@@ -6,6 +6,7 @@
 package main
 
 import (
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -263,27 +264,35 @@ func TestDeliverCallerSendsOnlyItsBacklog(t *testing.T) {
 	}
 }
 
-// A panic in the notify hook reaches the caller and strands nothing: the
-// events behind the one that caused it are sent before the caller panics.
+// A panic in the notify hook reaches no caller and strands nothing: Deliver
+// returns, and the events behind the one that caused it are sent. The caller
+// may sit on the SNMP UDP handler, which has no recover(), and the event may
+// be one another producer queued.
 func TestDeliverSurvivesNotifyPanic(t *testing.T) {
 	st := NewInterfaceState(4, nil, nil)
 	ch := make(chan StateChange, 16)
 	st.AddListener(ch)
-	var once sync.Once
+	hookCalls := 0
 	st.SetNotify(func(StateChange) {
-		once.Do(func() { panic("notify hook failed") })
+		hookCalls++
+		if hookCalls == 1 {
+			panic("notify hook failed")
+		}
 	})
 
 	st.SetLinkState(1, OperDown)
 	st.SetLinkState(2, OperDown)
 	func() {
 		defer func() {
-			if r := recover(); r != "notify hook failed" {
-				t.Fatalf("recovered %v, want the hook's panic", r)
+			if r := recover(); r != nil {
+				t.Fatalf("Deliver panicked with %v, want the hook's panic logged", r)
 			}
 		}()
 		st.Deliver()
 	}()
+	if hookCalls != 2 {
+		t.Fatalf("the hook ran %d times, want 2", hookCalls)
+	}
 	if len(ch) != 2 {
 		t.Fatalf("%d events out after the panic, want 2", len(ch))
 	}
@@ -294,5 +303,30 @@ func TestDeliverSurvivesNotifyPanic(t *testing.T) {
 	st.Deliver()
 	if len(ch) != 1 {
 		t.Fatalf("%d events out after the next mutation, want 1", len(ch))
+	}
+}
+
+// A notify hook that ends its goroutine, as t.Fatal does in a test, does not
+// leave the engine draining: the next Deliver sends what is queued.
+func TestDeliverSurvivesGoexitInNotifyHook(t *testing.T) {
+	st := NewInterfaceState(4, nil, nil)
+	ch := make(chan StateChange, 16)
+	st.AddListener(ch)
+	var once sync.Once
+	st.SetNotify(func(StateChange) {
+		once.Do(runtime.Goexit)
+	})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		st.SetLinkState(1, OperDown)
+		st.Deliver()
+	}()
+	<-done
+	st.SetLinkState(2, OperDown)
+	st.Deliver()
+	if len(ch) != 2 {
+		t.Fatalf("%d events out after the hook ended its goroutine, want 2", len(ch))
 	}
 }

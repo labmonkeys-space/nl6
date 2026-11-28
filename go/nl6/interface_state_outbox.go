@@ -37,12 +37,10 @@ func (s *InterfaceState) lockOutbox(queued *[]StateChange) func() {
 // Broadcast runs outside outMu because it runs the notify hook, which takes a
 // device lock: a device in teardown blocks its own drain and nobody else.
 //
-// A panic in Broadcast does not stop the drain. The events behind it are
-// sent first, by this caller up to its limit and by the engine's goroutine
-// after that, so no producer's events wait for the next mutation. The caller
-// then panics with the first value, as it did when callers broadcast
-// themselves. The value can come from an event another producer queued. A
-// panic on the engine's goroutine has no caller and is logged.
+// A panic in Broadcast does not stop the drain and reaches no caller. It is
+// logged, and the events behind it are sent. The caller can sit on the SNMP
+// UDP handler, which has no recover(), and the event can be one another
+// producer queued.
 func (s *InterfaceState) Deliver() {
 	s.outMu.Lock()
 	if s.draining || len(s.outbox) == 0 {
@@ -53,32 +51,26 @@ func (s *InterfaceState) Deliver() {
 	limit := len(s.outbox)
 	s.outMu.Unlock()
 
-	if p := s.drain(limit); p != nil {
-		panic(p)
-	}
+	s.drain(limit)
 }
 
-// drain sends up to limit events, or every event when limit is negative, and
-// returns the first panic value of a Broadcast. Later ones are logged. The caller has set draining.
-// drain clears it under the lock hold that sees the queue empty, or leaves it
-// set and hands the rest to a goroutine when the limit is reached first.
-func (s *InterfaceState) drain(limit int) (panicked any) {
+// drain sends up to limit events, or every event when limit is negative. The
+// caller has set draining. drain clears it under the lock hold that sees the
+// queue empty, or leaves it set and hands the rest to a goroutine when the
+// limit is reached first.
+func (s *InterfaceState) drain(limit int) {
 	for {
 		s.outMu.Lock()
 		if len(s.outbox) == 0 {
 			s.outbox = nil // a burst must not pin its backing array
 			s.draining = false
 			s.outMu.Unlock()
-			return panicked
+			return
 		}
 		if limit == 0 {
 			s.outMu.Unlock()
-			go func() {
-				if p := s.drain(-1); p != nil {
-					log.Printf("interface_state: delivery panicked with no caller to reach: %v", p)
-				}
-			}()
-			return panicked
+			go s.drain(-1)
+			return
 		}
 		evt := s.outbox[0]
 		s.outbox = s.outbox[1:]
@@ -86,19 +78,25 @@ func (s *InterfaceState) drain(limit int) (panicked any) {
 		if limit > 0 {
 			limit--
 		}
-		if p := s.broadcastRecovered(evt); p != nil {
-			if panicked == nil {
-				panicked = p
-			} else {
-				log.Printf("interface_state: delivery panicked again: %v", p)
-			}
-		}
+		s.broadcastRecovered(evt)
 	}
 }
 
-// broadcastRecovered runs Broadcast and returns the value it panicked with.
-func (s *InterfaceState) broadcastRecovered(evt StateChange) (panicked any) {
-	defer func() { panicked = recover() }()
+// broadcastRecovered runs Broadcast and logs a panic. A Broadcast that ends
+// its goroutine instead (runtime.Goexit, as t.Fatal does in a test's hook)
+// takes the drain with it, so draining is cleared here and the next Deliver
+// sends what is still queued.
+func (s *InterfaceState) broadcastRecovered(evt StateChange) {
+	returned := false
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("interface_state: delivery panicked: %v (ifIndex=%d)", p, evt.IfIndex)
+		} else if !returned {
+			s.outMu.Lock()
+			s.draining = false
+			s.outMu.Unlock()
+		}
+	}()
 	s.Broadcast(evt)
-	return nil
+	returned = true
 }
