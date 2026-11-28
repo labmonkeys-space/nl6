@@ -166,7 +166,8 @@ type InterfaceState struct {
 	// child stamped with the older one (ifLastChange going backwards and a
 	// final event disagreeing with the state), and a child move could
 	// derive from a parent value that changed before its CAS. Interfaces
-	// outside a family never take it. They take outMu, as every mutator does.
+	// outside a family never take it. They take outMu, as every mutator that
+	// can queue events does.
 	familyMu sync.Mutex
 
 	// outMu, outbox and draining order the events of this engine. A mutator

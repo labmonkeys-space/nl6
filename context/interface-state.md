@@ -97,7 +97,7 @@ A goroutine of the engine takes the drain over for the rest, without a gap.
 - A shared caller, such as the flap scheduler's one goroutine, never keeps draining for producers that keep mutating.
 - A panic in the Tier C hook does not stop the drain and reaches no caller. It is logged, and the events behind it are sent. The caller can sit on the SNMP UDP handler, which has no `recover()`, and the event can be one another producer queued.
 - A hook that ends its goroutine, as `t.Fatal` does in a test, ends that drain. The next `Deliver` sends what is still queued.
-- All mutations of one engine serialise on `outMu`, a parent's cascade included.
+- Every mutator that can queue events serialises on `outMu`, a parent's cascade included. `Seed` and `SeedPeerDown` queue nothing and do not take it.
 - The counter hold runs when a drain reaches the oper event. Under a race a poll right after a REST or SNMP SET reply can read counters that still advance on a port reported down.
 - A test that races producers calls `waitDelivered` before it reads its listener, because the last events can still be on the engine's goroutine.
 - `SeedPeerDown` is silent and queues nothing.
