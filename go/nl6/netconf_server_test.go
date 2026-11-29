@@ -307,6 +307,9 @@ func TestNetconfStatusEndpoint(t *testing.T) {
 	if err != nil || !ncSubIDRe.MatchString(r) {
 		t.Fatalf("subscribe: %q %v", r, err)
 	}
+	// handleEstablish makes the subscription visible only after its reply is
+	// on the wire, so the reply alone does not mean the status counts it.
+	waitNetconf(t, "the subscription in the status", func() bool { return mgr.GetNetconfStatus().Subscriptions == 1 })
 
 	rec := httptest.NewRecorder()
 	netconfStatusHandler(rec, httptest.NewRequest("GET", "/api/v1/netconf/status", nil))
