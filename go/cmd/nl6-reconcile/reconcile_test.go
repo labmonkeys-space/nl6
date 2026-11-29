@@ -657,3 +657,31 @@ func TestRun_NonemptyStderrReason(t *testing.T) {
 		t.Errorf("flagged DUP row: stderr %q, want empty (the DUP fails the run, not -nonempty)", errOut)
 	}
 }
+
+// TestRun_DashReadsInjectedStdin: '-' reads the stdin handed to run, not
+// os.Stdin. The received count of 100 can only come from that reader.
+func TestRun_DashReadsInjectedStdin(t *testing.T) {
+	rp := filepath.Join(t.TempDir(), "report")
+	report := `{"counters":[{"protocol":"syslog","source_ip":"10.42.0.1","collector":"c:514","sent":100}]}`
+	if err := os.WriteFile(rp, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	received := "protocol,source_ip,collector,received\nsyslog,10.42.0.1,c:514,100\n"
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"-report", rp, "-received", "-", "-format", "csv"}, strings.NewReader(received), &stdout, &stderr)
+	if code != 0 || !strings.HasSuffix(stdout.String(), ",100,100,0,0,OK\n") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and the row read from stdin", code, stdout.String(), stderr.String())
+	}
+}
+
+// TestRun_HelpExitsZero: -h prints the usage on stderr and exits 0, while an
+// unknown flag exits 2.
+func TestRun_HelpExitsZero(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-h"}, strings.NewReader(""), &stdout, &stderr); code != 0 || !strings.Contains(stderr.String(), "-nonempty") {
+		t.Errorf("-h: exit %d, stderr %q; want exit 0 and the usage", code, stderr.String())
+	}
+	if code := run([]string{"-no-such-flag"}, strings.NewReader(""), &stdout, &stderr); code != 2 {
+		t.Errorf("unknown flag: exit %d, want 2", code)
+	}
+}
