@@ -119,7 +119,8 @@ nl6-reconcile -report report.json -received collector.csv
   A single `EMPTY` row in a report that sent something does not fail the run.
   `EMPTY` needs a received row for the key with a count of 0.
   A key with no received row at all is `MISSING` and fails the run, with or without the flag.
-  A Prometheus range result has no series for a counter that never moved, so a zero key from that input is `MISSING`.
+  A collector that creates a counter series on its first increment has no series for a counter that never moved, so a zero key from a Prometheus range result is usually `MISSING`.
+  A series that is present at 0 gives `EMPTY`.
   Zero rows are legitimate with the `linear`, `sine` and `staged` profiles at a low rate, and with windows shorter than a gNMI sample interval or a flow export tick.
   Without the flag, the CSV and JSON output are unchanged.
 - **Output names for pipelines.** Without `-drained` a shortfall row carries status `RESIDUAL` in all three formats: the `STATUS` column in text, the `status` column in CSV and the `status` field in JSON. With `-drained` the same row carries `LOSS`. Match on both values.
