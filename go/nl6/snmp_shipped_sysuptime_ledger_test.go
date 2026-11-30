@@ -15,13 +15,13 @@ import (
 )
 
 // nl6#1031 serves sysUpTime.0 (1.3.6.1.2.1.1.3.0) LIVE from the device's boot
-// instant: findResponseAt and findNextOIDWithServed answer it from
-// liveSysUpTime (sysuptime.go) ahead of the static index on every device that
-// has a boot instant, and initDeviceCyclers stamps one on every device both
-// creation paths build. So the static sysUpTime.0 row 26 shipped profiles
-// carried is DEAD DATA on every production device, exactly like the static
-// ifTable .10 / .16 rows nl6#570 deleted once the cycler owned those columns:
-// the live value always wins and the row is never read.
+// instant: findResponseAt and findNextOIDWithServed answer it from the
+// request's reading of uptimeNow (sysuptime.go) ahead of the static index on
+// every device that has a boot instant, and initDeviceCyclers stamps one on
+// every device both creation paths build. So the static sysUpTime.0 row 26
+// shipped profiles carried is DEAD DATA on every production device, exactly
+// like the static ifTable .10 / .16 rows nl6#570 deleted once the cycler
+// owned those columns: the live value always wins and the row is never read.
 //
 // DELETED, NOT CORRECTED. No static value is right for a clock: a constant
 // sysUpTime.0 is a device that never ages, which is the defect nl6#1031 fixes,
@@ -32,6 +32,8 @@ import (
 //
 // hrSystemUptime.0 (1.3.6.1.2.1.25.1.1.0) is a different object (the host's
 // uptime, not the agent's) and is out of scope: it still ships where it did.
+// Since nl6#1087 a booted device serves it the same reading as sysUpTime.0,
+// and the row stays as a marker that the profile serves the object.
 //
 // ── why there is a ledger at all ────────────────────────────────────────────
 //

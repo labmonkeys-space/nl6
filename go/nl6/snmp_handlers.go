@@ -51,8 +51,8 @@ func (s *SNMPServer) readRequest() requestReading {
 
 // metricsPoint is the metric point served now, read once per request
 // through readRequest, so every binding of the request comes from it
-// (nl6#975). A device without a cycler
-// serves no metric OID, so 0 is never used to index anything.
+// (nl6#975). A device without a cycler serves no metric OID, so 0 is never
+// used to index anything.
 func (s *SNMPServer) metricsPoint() int {
 	if mc := s.device.metricsCycler; mc != nil {
 		return mc.point()
