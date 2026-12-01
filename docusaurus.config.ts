@@ -65,13 +65,21 @@ function countResourceFiles(): number {
 // counted.
 function countLinuxSSHCommands(): number {
   const dir = path.join(resourcesDir, 'linux_server');
-  let count = 0;
+  // The SSH server answers the first case-insensitive match, so a repeated
+  // command is counted once.
+  const commands = new Set<string>();
   for (const part of profileParts(dir)) {
-    const ssh = JSON.parse(fs.readFileSync(part, 'utf8'))?.ssh;
-    if (Array.isArray(ssh)) count += ssh.length;
+    let ssh: unknown;
+    try {
+      ssh = JSON.parse(fs.readFileSync(part, 'utf8'))?.ssh;
+    } catch (err) {
+      throw new Error(`Could not parse ${part}: ${(err as Error).message}`);
+    }
+    if (!Array.isArray(ssh)) continue;
+    for (const entry of ssh) commands.add(String(entry.command).toLowerCase());
   }
-  if (count === 0) throw new Error(`No ssh commands under ${dir}`);
-  return count;
+  if (commands.size === 0) throw new Error(`No ssh commands under ${dir}`);
+  return commands.size;
 }
 
 const config: Config = {
