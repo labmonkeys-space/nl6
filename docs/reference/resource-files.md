@@ -144,7 +144,7 @@ If you have hand-written resource files or scripts, check for these before upgra
 | A device-type directory that cannot be stat'd (permissions) | Treated as absent, so round-robin skipped it | Invalid content |
 | A `round_robin` request with a `category` matching nothing | Loaded every device type instead | `400` |
 | A value that does not encode at its leaf's declared type (a non-numeric `Counter32`, an unparseable `IpAddress`, a `Counter64` with a sign, a numeric value with surrounding whitespace or units) | Served as an OCTET STRING, and a collector typing the OID per its MIB dropped the metric on every poll | Invalid content |
-| An `snmp` key the encoder does not serve as written: an arc with a sign or whitespace, an empty or non-digit arc, an arc past `4294967295`, a single arc, or an illegal first pair | Named on the wire by the degenerate OID `06 00`, or, for a signed arc, by another key's OID, so a GETBULK named one OID twice and a walk skipped one (nl6#1131) | Invalid content |
+| An `snmp` key the encoder does not serve as written: an arc with a sign or whitespace, an empty or non-digit arc, an arc past `4294967295`, a single arc, or an illegal first pair | Named on the wire by the degenerate OID `06 00`, or, for a signed arc, by another key's OID, so a GETBULK named one OID twice and a walk skipped one | Invalid content |
 
 Four rules are enforced on `snmp` entries at load, one on the key and three on the value, and they cover resource files only.
 [SNMP data validation](snmp-data-validation.md) lists the rules, what they do not cover, and the vendor arc audit in one place.
@@ -200,9 +200,9 @@ Whether a value qualifies is decided by asking the encoder itself, so the loader
 Which leaves count as OID-typed is bounded by the encoder's type table, which today lists `sysObjectID`, `entPhysicalVendorType` and `hrStorageType`.
 A resource file whose `entPhysicalVendorType` or `hrStorageType` value is not an OID is refused at load.
 A non-OID value on any other OBJECT IDENTIFIER leaf still loads and is served as an OCTET STRING.
-An OID **key** is checked too, before its value, and a malformed one is refused at load (nl6#1131). It must be the OID the encoder puts on the wire: every arc plain decimal digits, with no sign and no whitespace.
+An OID **key** is checked too, before its value, and a malformed one is refused at load. It must be the OID the encoder puts on the wire: every arc plain decimal digits, with no sign and no whitespace.
 A key with a leading zero, such as `1.3.6.1.2.1.2.2.1.2.03`, still loads, because the loader first gives it its canonical spelling `.3`.
-Before nl6#1131 a malformed key loaded. Most went out as the degenerate encoding `06 00`, and a signed arc such as `+5` went out as `5`, the OID of another key.
+Earlier releases loaded a malformed key. Most went out as the degenerate encoding `06 00`, and a signed arc such as `+5` went out as `5`, the OID of another key.
 See [SNMP reference → The first OID sub-identifier is a varint](snmp.md#the-first-oid-sub-identifier-is-a-varint).
 
 ## Round-robin and category selection
