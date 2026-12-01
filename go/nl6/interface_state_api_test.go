@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -32,17 +33,28 @@ type stateAPIFixture struct {
 
 func newStateAPIFixture(t *testing.T) *stateAPIFixture {
 	t.Helper()
+	return newStateAPIFixtureN(t, 2)
+}
 
-	res := buildTestResources(t, []uint64{1_000_000_000, 1_000_000_000})
+// newStateAPIFixtureN is newStateAPIFixture with n interfaces, for tests
+// that need more pending auto-reverts than two interfaces can hold.
+func newStateAPIFixtureN(t *testing.T, n int) *stateAPIFixture {
+	t.Helper()
+
+	speeds := make([]uint64, n)
+	for i := range speeds {
+		speeds[i] = 1_000_000_000
+	}
+	res := buildTestResources(t, speeds)
 	// Seed initial state values via JSON so the InterfaceState boot
 	// value is predictable (all interfaces start UP). The JSON stores
 	// IF-MIB integer enum: 1=UP for both ifAdminStatus.<N> at .7 and
 	// ifOperStatus.<N> at .8. Tests that need DOWN start with a
 	// programmatic SetOperStatus or a REST POST.
-	res.oidIndex.Store(".1.3.6.1.2.1.2.2.1.7.1", "1")
-	res.oidIndex.Store(".1.3.6.1.2.1.2.2.1.8.1", "1")
-	res.oidIndex.Store(".1.3.6.1.2.1.2.2.1.7.2", "1")
-	res.oidIndex.Store(".1.3.6.1.2.1.2.2.1.8.2", "1")
+	for i := 1; i <= n; i++ {
+		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.7.%d", i), "1")
+		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.8.%d", i), "1")
+	}
 
 	device := &DeviceSimulator{
 		ID:            "test-device",
@@ -530,17 +542,26 @@ func TestCancelAutoRevertsForDevice(t *testing.T) {
 		t.Fatalf("POST: %d", rr.Code)
 	}
 	// Verify timer is registered.
-	count := 0
-	f.mgr.revertTimers.Range(func(_, _ any) bool { count++; return true })
+	count := revertEntries(f.mgr)
 	if count != 1 {
 		t.Errorf("revertTimers entries: got %d, want 1", count)
 	}
+	rt := revertTimerFor(f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true})
 	// Cancel as device.Stop would.
 	f.mgr.cancelAutoRevertsForDevice("10.42.0.1")
-	count = 0
-	f.mgr.revertTimers.Range(func(_, _ any) bool { count++; return true })
+	// `done` pre-empts a goroutine already past its select; without it a
+	// fire racing the teardown mutates an orphaned state engine.
+	if !rt.done.Load() {
+		t.Error("cancelled timer's done is false: a fire past its select still mutates")
+	}
+	count = revertEntries(f.mgr)
 	if count != 0 {
 		t.Errorf("revertTimers entries after cancel: got %d, want 0", count)
+	}
+	// The cancel frees the slots at once, so a device recreated at the same
+	// IP starts with its full cap.
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+		t.Errorf("pending reverts after cancel: got %d, want 0", n)
 	}
 }
 
@@ -737,9 +758,330 @@ func TestAwaitAutoReverts_CancelledPathSignalsExit(t *testing.T) {
 		t.Fatal("drain did not return promptly on the cancelled path")
 	}
 	// Claimed entry was removed by the drain.
-	count := 0
-	f.mgr.revertTimers.Range(func(_, _ any) bool { count++; return true })
+	count := revertEntries(f.mgr)
 	if count != 0 {
 		t.Errorf("revertTimers entries after drain: got %d, want 0", count)
+	}
+}
+
+// ── per-device auto-revert cap ────────────────────────────────────────────
+
+// revertEntries, revertPendingFor and revertTimerFor are the only test
+// reads of the revert registry, so its representation lives in one place.
+func revertEntries(mgr *SimulatorManager) int {
+	mgr.revertMu.Lock()
+	defer mgr.revertMu.Unlock()
+	n := 0
+	for _, pending := range mgr.revertTimers {
+		n += len(pending)
+	}
+	return n
+}
+
+func revertPendingFor(mgr *SimulatorManager, ip string) int {
+	mgr.revertMu.Lock()
+	defer mgr.revertMu.Unlock()
+	return len(mgr.revertTimers[ip])
+}
+
+func revertTimerFor(mgr *SimulatorManager, key revertKey) *revertTimer {
+	mgr.revertMu.Lock()
+	defer mgr.revertMu.Unlock()
+	return mgr.revertTimers[key.ip][key]
+}
+
+func postState(t *testing.T, f *stateAPIFixture, leaf string, ifIndex int, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", fmt.Sprintf("/api/v1/devices/10.42.0.1/interfaces/%d/%s", ifIndex, leaf), strings.NewReader(body))
+	rr := httptest.NewRecorder()
+	f.router.ServeHTTP(rr, req)
+	return rr
+}
+
+// fillReverts registers a 1h auto-revert on every ifIndex in [from, to]
+// of the given leaf.
+func fillReverts(t *testing.T, f *stateAPIFixture, leaf string, from, to int) {
+	t.Helper()
+	for i := from; i <= to; i++ {
+		if rr := postState(t, f, leaf, i, `{"status":"DOWN","duration":"1h"}`); rr.Code != http.StatusAccepted {
+			t.Fatalf("fill %s ifIndex %d: got %d, want 202; body=%s", leaf, i, rr.Code, rr.Body.String())
+		}
+	}
+}
+
+// TestAutoRevertCap_RefusalChangesNothing pins that a 429 is checked
+// BEFORE the mutation: the interface does not move and no listener hears
+// anything. Checking the cap after the mutation broadcast a refused change
+// and left it in place with no revert.
+func TestAutoRevertCap_RefusalChangesNothing(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixtureN(t, 101)
+			fillReverts(t, f, leaf, 1, 100)
+			state := f.device.metricsCycler.ifCounters.Load().State()
+			ch := make(chan StateChange, 16)
+			state.AddListener(ch)
+			defer state.RemoveListener(ch)
+
+			rr := postState(t, f, leaf, 101, `{"status":"DOWN","duration":"30s"}`)
+			if rr.Code != http.StatusTooManyRequests {
+				t.Fatalf("status: got %d, want 429; body=%s", rr.Code, rr.Body.String())
+			}
+			if got := rr.Header().Get("Retry-After"); got != "" {
+				t.Errorf("Retry-After: got %q, want none", got)
+			}
+			snap := state.Snapshot(101)
+			if snap.Link != OperUp || snap.Admin != AdminUp || snap.Oper != OperUp {
+				t.Errorf("ifIndex 101 after 429: link=%d admin=%d oper=%d, want all up", snap.Link, snap.Admin, snap.Oper)
+			}
+			// Broadcast is synchronous with the handler, so anything it sent
+			// is already in the channel.
+			if n := len(ch); n != 0 {
+				t.Errorf("listener received %d events for a refused request, want 0", n)
+			}
+			if n := revertEntries(f.mgr); n != 100 {
+				t.Errorf("revert entries: got %d, want 100", n)
+			}
+			if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 100 {
+				t.Errorf("pending reverts: got %d, want 100", n)
+			}
+		})
+	}
+}
+
+// TestAutoRevertCap_SupersedeAtCapIsAccepted pins that replacing a pending
+// revert takes no new slot, and that the replaced timer can no longer fire.
+func TestAutoRevertCap_SupersedeAtCapIsAccepted(t *testing.T) {
+	f := newStateAPIFixtureN(t, 100)
+	if rr := postState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`); rr.Code != http.StatusAccepted {
+		t.Fatalf("first POST: got %d", rr.Code)
+	}
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+	old := revertTimerFor(f.mgr, key)
+	if old == nil {
+		t.Fatal("first POST registered no revert")
+	}
+	fillReverts(t, f, "oper-status", 2, 100)
+
+	rr := postState(t, f, "oper-status", 1, `{"status":"TESTING","duration":"1h"}`)
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("supersede at cap: got %d, want 202; body=%s", rr.Code, rr.Body.String())
+	}
+	if !old.done.Load() {
+		t.Error("superseded timer not cancelled: it can still fire and restore its stale snapshot")
+	}
+	if revertTimerFor(f.mgr, key) == old {
+		t.Error("registry still holds the superseded timer")
+	}
+	if got := f.device.metricsCycler.ifCounters.Load().State().Snapshot(1).Link; got != OperTesting {
+		t.Errorf("link after supersede: got %d, want testing", got)
+	}
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 100 {
+		t.Errorf("pending reverts: got %d, want 100", n)
+	}
+}
+
+// TestAutoRevertCap_CountsBothLeaves pins that oper and admin reverts share
+// one cap per device.
+func TestAutoRevertCap_CountsBothLeaves(t *testing.T) {
+	f := newStateAPIFixtureN(t, 51)
+	fillReverts(t, f, "oper-status", 1, 50)
+	fillReverts(t, f, "admin-status", 1, 50)
+	if rr := postState(t, f, "oper-status", 51, `{"status":"DOWN","duration":"1h"}`); rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("101st revert: got %d, want 429", rr.Code)
+	}
+}
+
+// TestAutoRevertCap_ConcurrentSameKeyTakesOneSlot pins that racing POSTs on
+// one new key are supersedes of each other, not one slot each.
+func TestAutoRevertCap_ConcurrentSameKeyTakesOneSlot(t *testing.T) {
+	f := newStateAPIFixtureN(t, 100)
+	fillReverts(t, f, "oper-status", 1, 99)
+
+	const racers = 8
+	start := make(chan struct{})
+	codes := make([]int, racers)
+	var wg sync.WaitGroup
+	for i := range racers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			req := httptest.NewRequest("POST", "/api/v1/devices/10.42.0.1/interfaces/100/oper-status", strings.NewReader(`{"status":"DOWN","duration":"1h"}`))
+			rr := httptest.NewRecorder()
+			f.router.ServeHTTP(rr, req)
+			codes[i] = rr.Code
+		}()
+	}
+	close(start)
+	wg.Wait()
+	for i, c := range codes {
+		if c != http.StatusAccepted {
+			t.Errorf("racer %d: got %d, want 202", i, c)
+		}
+	}
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 100 {
+		t.Errorf("pending reverts: got %d, want 100", n)
+	}
+	if n := revertEntries(f.mgr); n != 100 {
+		t.Errorf("revert entries: got %d, want 100", n)
+	}
+}
+
+// TestCancelAllAutoReverts_FreesEverySlot pins that the shutdown sweep
+// cancels every pending revert and frees its slot at once, on every device.
+func TestCancelAllAutoReverts_FreesEverySlot(t *testing.T) {
+	f := newStateAPIFixtureN(t, 3)
+	fillReverts(t, f, "oper-status", 1, 3)
+	fillReverts(t, f, "admin-status", 1, 2)
+	rt := revertTimerFor(f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 2, isOper: false})
+	// A reservation with no goroutine: nothing but the sweep can free it,
+	// so a sweep that keeps the map fails here every run.
+	if _, err := f.mgr.reserveAutoRevert(revertKey{ip: "10.42.0.99", ifIndex: 1, isOper: true}, time.Hour); err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+
+	f.mgr.cancelAllAutoReverts()
+
+	if n := revertEntries(f.mgr); n != 0 {
+		t.Errorf("revert entries after shutdown sweep: got %d, want 0", n)
+	}
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+		t.Errorf("pending reverts after shutdown sweep: got %d, want 0", n)
+	}
+	if !rt.done.Load() {
+		t.Error("shutdown sweep left a timer's done false: a fire past its select still mutates")
+	}
+}
+
+// TestAbandonAutoRevert_FreesTheReservation pins what the deferred guard in
+// mutateInterfaceState does when a panic unwinds between reserveAutoRevert
+// and runAutoRevert: the slot, the drain counter and `finished` all come
+// back as if the goroutine had run and exited. No seam makes the state
+// engine panic, so this drives the helper the guard calls.
+func TestAbandonAutoRevert_FreesTheReservation(t *testing.T) {
+	sm := &SimulatorManager{}
+	key := revertKey{ip: "10.42.0.9", ifIndex: 1, isOper: true}
+	rt, err := sm.reserveAutoRevert(key, time.Hour)
+	if err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+
+	sm.abandonAutoRevert(key, rt)
+
+	if n := revertPendingFor(sm, key.ip); n != 0 {
+		t.Errorf("pending reverts after abandon: got %d, want 0", n)
+	}
+	if _, ok := sm.revertTimers[key.ip]; ok {
+		t.Error("abandon left the device's empty inner map in revertTimers")
+	}
+	if n := sm.revertCounterFor(key.ip).Load(); n != 0 {
+		t.Errorf("drain counter after abandon: got %d, want 0", n)
+	}
+	select {
+	case <-rt.finished:
+	default:
+		t.Error("finished not closed: a drain that claimed the entry would wait for ever")
+	}
+	if !rt.done.Load() {
+		t.Error("abandoned timer's done is false")
+	}
+	done := make(chan struct{})
+	go func() { sm.awaitAutoRevertsForDevice(key.ip); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("awaitAutoRevertsForDevice blocked on an abandoned reservation")
+	}
+}
+
+// TestAutoRevertCap_FiredRevertFreesSlot pins that a revert which fires
+// gives its slot back.
+func TestAutoRevertCap_FiredRevertFreesSlot(t *testing.T) {
+	f := newStateAPIFixtureN(t, 101)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	ch := make(chan StateChange, 256)
+	state.AddListener(ch)
+	defer state.RemoveListener(ch)
+
+	if rr := postState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"20ms"}`); rr.Code != http.StatusAccepted {
+		t.Fatalf("short POST: got %d", rr.Code)
+	}
+	fillReverts(t, f, "oper-status", 2, 100)
+
+	timeout := time.After(5 * time.Second)
+	for fired := false; !fired; {
+		select {
+		case ev := <-ch:
+			fired = ev.IfIndex == 1 && ev.Oper == OperUp
+		case <-timeout:
+			t.Fatal("ifIndex 1 revert never fired")
+		}
+	}
+	// The slot is released in the goroutine's defer, after the broadcast.
+	deadline := time.Now().Add(5 * time.Second)
+	for revertPendingFor(f.mgr, "10.42.0.1") != 99 {
+		if time.Now().After(deadline) {
+			t.Fatalf("pending reverts after fire: got %d, want 99", revertPendingFor(f.mgr, "10.42.0.1"))
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if rr := postState(t, f, "oper-status", 101, `{"status":"DOWN","duration":"1h"}`); rr.Code != http.StatusAccepted {
+		t.Fatalf("new key after a fire: got %d, want 202", rr.Code)
+	}
+}
+
+// TestAutoRevert_DurationCountsFromTheMutation pins that the revert delay
+// starts once the POST has applied and broadcast its change, not at the
+// reservation before it: a slow broadcast must not eat the window the
+// caller asked for.
+func TestAutoRevert_DurationCountsFromTheMutation(t *testing.T) {
+	f := newStateAPIFixture(t)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	const window = 100 * time.Millisecond
+	var once sync.Once
+	// broadcastDone is stamped when the POST's broadcast ends. runAutoRevert
+	// arms the timer after that, so this instant is never later than the
+	// arming. An instant taken after the POST returns is later, and made the
+	// bound below fail by that gap.
+	broadcastDone := make(chan time.Time, 1)
+	state.SetNotify(func(evt StateChange) {
+		if evt.Oper == OperDown {
+			// The POST's own broadcast outlasts the whole window.
+			once.Do(func() {
+				time.Sleep(2 * window)
+				broadcastDone <- time.Now()
+			})
+		}
+	})
+	defer state.SetNotify(nil)
+	ch := make(chan StateChange, 16)
+	state.AddListener(ch)
+	defer state.RemoveListener(ch)
+
+	if rr := postState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"100ms"}`); rr.Code != http.StatusAccepted {
+		t.Fatalf("POST: got %d", rr.Code)
+	}
+	var start time.Time
+	select {
+	case start = <-broadcastDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the POST's broadcast never reached the notify hook")
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Oper != OperUp {
+				continue
+			}
+			// A timer never fires early, so the lower bound is exact.
+			if held := time.Since(start); held < window {
+				t.Fatalf("link held down %v after the POST's broadcast, want at least %v", held, window)
+			}
+			return
+		case <-timeout:
+			t.Fatal("revert never fired")
+		}
 	}
 }
