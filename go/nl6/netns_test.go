@@ -381,7 +381,7 @@ func TestForwardRuleExit4WithoutLockMessageFallsBackToUntagged(t *testing.T) {
 	runCommand = func(name string, args ...string) ([]byte, error) {
 		output, err := record(name, args...)
 		if strings.Contains(name+" "+strings.Join(args, " "), "-m comment") {
-			return []byte("iptables v1.8.13 (nf_tables): RULE_INSERT failed (No such file or directory): rule in chain FORWARD"), exitStatus(4)
+			return []byte("iptables v1.8.13 (nf_tables): RULE_INSERT failed (No such file or directory): rule in chain FORWARD"), exitStatus(iptablesResourceProblem)
 		}
 		return output, err
 	}
@@ -406,7 +406,7 @@ func TestForwardRuleWithoutIptablesNamesTheCause(t *testing.T) {
 	record := runCommand
 	runCommand = func(name string, args ...string) ([]byte, error) {
 		if name == "iptables" {
-			record(name, args...)
+			_, _ = record(name, args...)
 			return nil, exec.ErrNotFound
 		}
 		return record(name, args...)
