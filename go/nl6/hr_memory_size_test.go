@@ -38,7 +38,7 @@ func TestHrMemorySizeIsTheProfileMemoryInKBytes(t *testing.T) {
 		s := bootedShippedDevice(t, profile, boot, nil)
 		for p := 0; p < numDataPoints; p++ {
 			reads++
-			if got := mustInt(t, profile, s.findResponseAt(hrMemorySizeOID, p)); got != w {
+			if got := mustInt(t, profile, s.findResponseAt(hrMemorySizeOID, requestReading{point: p})); got != w {
 				t.Fatalf("%s point %d: hrMemorySize.0 = %d, want %d", profile, p, got, w)
 			}
 		}
@@ -64,7 +64,7 @@ func TestHrMemorySizeClampsAtTheKBytesRange(t *testing.T) {
 		{4 * 1024 * 1024 * 1024, math.MaxInt32},
 	} {
 		s.device.metricsCycler.memTotal = tc.kb
-		if got := mustInt(t, "nvidia_dgx_a100.json", s.findResponseAt(hrMemorySizeOID, 0)); got != tc.want {
+		if got := mustInt(t, "nvidia_dgx_a100.json", s.findResponseAt(hrMemorySizeOID, requestReading{})); got != tc.want {
 			t.Errorf("MemTotalKB %d: hrMemorySize.0 = %d, want %d", tc.kb, got, tc.want)
 		}
 	}
@@ -80,7 +80,7 @@ func TestVendorMemoryTotalIsNotClamped(t *testing.T) {
 	}
 	s := bootedShippedDevice(t, "dell_poweredge_r750.json", time.Now().Add(-time.Hour), nil)
 	s.device.metricsCycler.memTotal = math.MaxInt32 + 1
-	if got := mustInt(t, "dell_poweredge_r750.json", s.findResponseAt(dellMemTotalOID, 0)); got != math.MaxInt32+1 {
+	if got := mustInt(t, "dell_poweredge_r750.json", s.findResponseAt(dellMemTotalOID, requestReading{})); got != math.MaxInt32+1 {
 		t.Errorf("iDRAC memory total = %d, want %d unclamped", got, int64(math.MaxInt32)+1)
 	}
 }
