@@ -138,7 +138,7 @@ go test ./nl6/ -run TestSomething
 | Path | Purpose |
 |------|---------|
 | `go/nl6/` | Core simulator — all device simulation logic and tests |
-| `go/nl6/resources/` | 414 JSON files (31 device types) with SNMP/SSH/REST response data |
+| `go/nl6/resources/` | JSON files (31 device types) with SNMP/SSH/REST response data |
 
 ### Core simulator components (`go/nl6/`)
 
@@ -224,7 +224,7 @@ go test ./nl6/ -run TestSomething
 
 **Topology visualization (web console):** `web/topology_logic.js` (pure, DOM-free, node-tested in `topology_logic.test.js`: model building, layouts, structure/state diffing, click-to-flap target resolution, scale guard) + `web/app_topology.js` (sigma.js/graphology glue, poll loop, interaction). Polls `GET /api/v1/topology/graph`, relayouts only on structure change (recolors on state-only). Two layouts: `tieredLayout` (**default** — horizontal fabric bands; tier rank from the device model label via the `TIER_RANK` table mirroring `deviceProfileMap` categories, compacted to dense bands, untyped/missing nodes fall one band below their highest typed neighbour, within-band barycenter sweeps cut crossings) and `forceLayout` (organic Fruchterman-Reingold). A Force/Tiered toggle in the topology panel switches layouts (a structural-render trigger). Device labels render over a theme-coloured background box (custom `defaultDrawNodeLabel`/`defaultDrawNodeHover`, bg from `--surface`/`--bg` at 0.88 alpha) so text stays legible over edges/nodes.
 
-**Resource loading:** `resources.go` loads and caches the 414 JSON files at startup. Each device type directory has split JSON files for SNMP, SSH, and REST responses that are merged at load time.
+**Resource loading:** `resources.go` loads and caches the JSON files at startup. Each device type directory has split JSON files for SNMP, SSH, and REST responses that are merged at load time.
 
 **Resource loading** (`resources.go`) caches the JSON profiles behind `resourcesCacheMu`; the canonical locking rule is the `resourcesCache` comment in `types.go` (two write sites, one per layout; a rejection is not cached). `POST /api/v1/resources/reload` is EVICTION, never mutation: a device holds its snapshot and serves exactly what it served before. `sm.deviceResources` is read from `resources/asr9k/` through the cache, and the reload holds `createBatchGate`. Record: `context/resource-reload.md`.
 
