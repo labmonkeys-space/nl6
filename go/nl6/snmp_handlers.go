@@ -154,8 +154,9 @@ func (s *SNMPServer) findResponseAt(oid string, at requestReading) string {
 //
 // A segment with a leading sign is a second exception. strconv.Atoi read "+5"
 // as 5 and this function reads it as 0. The fuzz inputs carry no signed
-// segment. A resource key can carry one, and the walk index sorts it by the
-// Atoi reading (nl6#1131).
+// segment, and no OID that reaches this function does either: a request OID
+// is decoded from BER, and since nl6#1131 the load refuses a resource key the
+// encoder does not serve as written, which a signed arc is not.
 func compareOIDs(oid1, oid2 string) int {
 	c1 := newOIDCursor(oid1)
 	c2 := newOIDCursor(oid2)

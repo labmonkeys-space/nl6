@@ -1,6 +1,6 @@
 ---
 sidebar_label: "SNMP validation"
-description: "The three load rules nl6 applies to every SNMP resource entry, and which vendor subtrees have been audited against a MIB."
+description: "The load rules nl6 applies to every SNMP resource entry, and which vendor subtrees have been audited against a MIB."
 ---
 
 # SNMP data validation
@@ -10,11 +10,12 @@ The reasoning behind each rule, and the audit findings, are on [SNMP data fideli
 
 ## Load rules
 
-`validateSNMPResourceValues` runs three rules over every `snmp` entry, in the order the encoder applies them.
+`validateSNMPResourceValues` checks the OID key of every `snmp` entry, then runs three rules over its value, in the order the encoder applies them.
 Each rule decides by calling the production encoder, never by a second predicate.
 
 | Rule | Refuses | Decided by |
 |---|---|---|
+| OID key | a key the encoder does not put on the wire as written: a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc, an illegal first pair | encoding the key with `encodeOID`, decoding it with `decodeOID`, and comparing the result with the key; a leading zero is normalised first and loads |
 | 1. Sentinel | a response exactly equal to `noSuchObject` or `endOfMibView` | `isSNMPExceptionValue`, the encoder's own exact test |
 | 2. OID-typed value | a value on an `OBJECT IDENTIFIER` leaf that `encodeOID` cannot represent | calling `encodeOID` and testing for the degenerate `06 00` |
 | 3. Typed class | a value on a leaf the type table types that does not encode at that type | calling `encodeTypedValue` and comparing the emitted tag with the declared one |
@@ -37,7 +38,7 @@ See [Web API → `resource_file` failures](web-api.md#resource_file-failures).
 
 | Surface | Status |
 |---|---|
-| OID keys | unchecked; only values are validated |
+| OID keys | only their form is checked; a well-formed key that is not a legal instance of its table loads (next row) |
 | Bare table columns and wrong INDEX arity | no load rule; needs the MIB. A hand audit deleted 61 entries. Two corpus guards, `TestBareColumnCensusHasNotGrown` and `TestNoShippedWalkEmitsABareColumnOID`, fail the test suite on a bare column that another shipped OID extends. A bare column nothing extends, and wrong INDEX arity in general, have no check |
 | Semantic faithfulness to the MIB | no rule; five arcs audited by hand plus NVIDIA, which has no MIB to audit against (six rows under [Audited arcs](#audited-arcs)), fourteen labelled `UNAUDITED-ARC(<pen>)` |
 | MAX-ACCESS (`write-only`, `not-accessible`) | no rule; one confirmed `write-only` object (`writeMem`) deleted |

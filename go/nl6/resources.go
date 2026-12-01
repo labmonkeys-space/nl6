@@ -507,7 +507,8 @@ func validateOpticalInventory(resourceFile string, resources *DeviceResources) e
 // the pair could map that OID to itself in oidNextMap, and a row written with
 // the zero was reachable by a walk but never by a GET, since a request OID
 // decoded from BER never carries one (nl6#1090). An arc that is not all digits
-// is left as written: the key is not validated here.
+// is left as written: the key is not validated here, and
+// validateSNMPResourceValues refuses it (nl6#1131).
 func normaliseResourceOID(oid string) string {
 	if len(oid) > 0 && oid[0] != '.' {
 		oid = "." + oid
@@ -562,8 +563,20 @@ func normaliseResourceOID(oid string) string {
 // writes compiled-in constants and is deliberately not guarded: no input can
 // make that check fire.
 //
-// THREE rules, in encodeTypedValue's own order, because the first diagnosis to
-// fire must be the one that matches what the wire would do:
+// The KEY is checked before any value (nl6#1131): its canonical spelling must
+// be the OID the encoder puts on the wire, decided by encoding it and decoding
+// the result (wireOIDOf). A key that fails takes one of two routes, both wrong.
+// Most go out as the degenerate 06 00: an empty, non-digit or out-of-range
+// arc, a single arc, an illegal first pair. A signed arc is worse, because
+// strconv.Atoi accepts it: ".5.+5" goes out as ".5.5", another key can name
+// the same OID, and the walk index (compareOIDsLexicographically, which reads
+// "+5" as 5) and findNextOIDWithServed (compareOIDs, which reads it as 0)
+// disagree about where it sorts. A v2c GETBULK then named one OID twice and a
+// walk skipped sysName.0. A leading zero is NOT refused: normaliseResourceOID
+// has already given the key its canonical spelling (nl6#1090).
+//
+// Then THREE rules on the value, in encodeTypedValue's own order, because the
+// first diagnosis to fire must be the one that matches what the wire would do:
 //
 //  1. Sentinel (nl6#523), first: encodeTypedValue tests the sentinel before the
 //     type tag, and only this message carries the "omit the entry" remedy.
@@ -609,6 +622,20 @@ func validateSNMPResourceValues(resourceFile string, resources *DeviceResources)
 	}
 	for _, r := range resources.SNMP {
 		oid := normaliseResourceOID(r.OID)
+
+		if wire := wireOIDOf(oid); wire == "" || wire != oid {
+			served := "the degenerate encoding 06 00"
+			if wire != "" {
+				served = "the OID " + wire + ", which another key can also name"
+			}
+			return invalidResource(resourceFile,
+				"OID key %q is not an OID the encoder serves as written: it would go out as %s. "+
+					"A key needs at least two dot-separated arcs, each plain decimal digits with no sign "+
+					"or whitespace and no greater than 4294967295, a first arc of 0, 1 or 2, a second "+
+					"arc no greater than 39 when the first is 0 or 1, and an encoded body under 65536 bytes. "+
+					"Correct the key",
+				r.OID, served)
+		}
 
 		if isSNMPExceptionValue(r.Response) {
 			return invalidResource(resourceFile,
@@ -680,6 +707,21 @@ func validateSNMPResourceValues(resourceFile string, resources *DeviceResources)
 		}
 	}
 	return nil
+}
+
+// wireOIDOf returns the OID encodeOID puts on the wire for oid, as decodeOID
+// reads it back, or "" when the encoder takes the degenerate 06 00 path. It
+// asks the encoder and the decoder rather than re-deriving their rules, for the
+// reason encodableAsOID gives (nl6#539).
+func wireOIDOf(oid string) string {
+	enc := encodeOID(oid)
+	// n <= 0 also refuses the degenerate 06 00, the form encodableAsOID tests
+	// for: an OID has at least two arcs, so its body is never empty.
+	n, pos := parseLength(enc, 1)
+	if n <= 0 || pos+n > len(enc) {
+		return ""
+	}
+	return decodeOID(enc[pos : pos+n])
 }
 
 // warnNegativeOnUnsignedLeaf logs a negative value on an unsigned 32-bit leaf.
@@ -1306,9 +1348,8 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 	// entry; for the last OID nothing did, and a GETNEXT of it answered itself
 	// forever (nl6#1090). normaliseResourceOID gives each OID whose arcs are
 	// all digits one spelling, so equal OIDs are equal strings and the sort puts
-	// them next to each other. A key that is not all digits is not validated
-	// and can still compare equal to another; findNextOIDWithServed ends a walk
-	// that would stall on one.
+	// them next to each other. A key that is not all digits never gets here:
+	// validateSNMPResourceValues refuses it at load (nl6#1131).
 	// oidIndex keeps one value per key, so a GET and a walk serve the same one
 	// of the entries.
 	resources.sortedOIDs = slices.Compact(resources.sortedOIDs)
