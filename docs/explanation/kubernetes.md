@@ -48,7 +48,7 @@ It reaches out and edits the host's network stack:
 
 - Creates and removes the `nl6sim` network namespace.
 - Installs a veth pair (`veth-sim-host` / `veth-sim-ns`) with a hardcoded CIDR (`10.254.0.0/30`).
-- Inserts an iptables rule: `iptables -I FORWARD 1 -i veth-sim-host -j ACCEPT` (and removes it on clean shutdown).
+- Inserts an iptables rule: `iptables -I FORWARD 1 -i veth-sim-host -m comment --comment nl6 -j ACCEPT` (and removes it on clean shutdown).
 - Writes sysctls: `net.ipv4.ip_forward=1`, `net.ipv4.conf.*.rp_filter=0`, `net.ipv4.conf.veth-sim-host.forwarding=1`.
 
 Under `hostNetwork: true` (the only mode that makes device IPs reachable, as point 4 explains) those edits land on the **node**, not on a pod-local network stack.

@@ -33,7 +33,7 @@ The v1 Trap-PDU and v3 USM notification paths are in `context/snmpv3-usm-and-not
 - Pending-inform map is bounded at 100 per device with oldest-drop overflow policy (exposed as `informsDropped` in `GET /api/v1/traps/status`).
 - Retransmissions consume global-cap tokens (design decision to prevent retry-storm amplification when the collector is unreachable).
 - Collector-side `rp_filter` may need relaxing (`net.ipv4.conf.*.rp_filter=0` or `2`) to accept UDP/162 with 10.42.0.0/16 source IPs. Flow export documents the same caveat.
-- Per-device UDP source binding reuses the same `setupVethPair` + `FORWARD -i veth-sim-host -j ACCEPT` iptables rule that flow export already relies on. No new netns / iptables surface.
+- Per-device UDP source binding reuses the same `setupVethPair` + `FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT` iptables rule that flow export already relies on. No new netns / iptables surface.
 - **`StopTrapExport` is shutdown-only** (phase-5 review D1). It is not safe to race concurrent device creation: `startDeviceTrapExporter` captures scheduler / pool / encoder pointers under a short RLock and uses them outside that lock, so a concurrent Stop can leave orphan exporters or closed sockets. Today it is only called from the process-exit signal handler. Do not introduce a runtime "restart trap subsystem" control path without first tightening the attach-path lock discipline.
 
 **Trap HTTP endpoints:**
@@ -77,7 +77,7 @@ In every branch the result is run through `sanitiseHostname`: spaces become hyph
 
 **Syslog operational notes:**
 - The format is per-device post-phase-5. Each device's `syslogConfig.Format` sets its own wire format. The shared-socket pool is keyed by `(collector, format)` so 5424 and 3164 streams never interleave on the same socket.
-- Per-device UDP source binding reuses the same `setupVethPair` + `FORWARD -i veth-sim-host -j ACCEPT` rule shared by flow / trap. No new netns / iptables surface.
+- Per-device UDP source binding reuses the same `setupVethPair` + `FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT` rule shared by flow / trap. No new netns / iptables surface.
 - Per-device bind failure is **non-fatal** for syslog (unlike INFORM): exporter logs a warning and falls back to the shared socket. When the primary per-device write fails but the shared fallback succeeds, the primary failure is logged and stats count the send as successful. If **both** per-device bind and shared-pool open fail, the attach is rejected so `ListDevices` doesn't show a ghost entry.
 - The collector-side `rp_filter` caveat is the same as flow / trap. Accept UDP from device IPs with `net.ipv4.conf.*.rp_filter=0` or `2`.
 - On-demand HTTP fires **bypass the global rate limiter** (test-harness use case; scheduler-driven traffic still honours `-syslog-global-cap`).

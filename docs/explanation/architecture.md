@@ -124,7 +124,7 @@ The [`Makefile`](https://github.com/labmonkeys-space/nl6/blob/main/Makefile) is 
 | Analytic IF-MIB counters | Every `ifTable` and `ifXTable` counter is computed on demand from a per-direction sine wave, with no polling loop | Traffic shapes other than the sine wave. See [SNMP reference](../reference/snmp.md#dynamic-if-mib-counters) |
 | One counter dispatcher | SNMP, gNMI, sFlow and YANG-Push read `IfCounterCycler.GetDynamicAt`, so every protocol reports the same number at the same instant | A protocol cannot carry its own traffic model |
 | Network namespace isolation | The `nl6sim` namespace keeps systemd-networkd off the TUN interfaces | Linux only, and root is required |
-| Per-device flow egress | A `FORWARD -i veth-sim-host -j ACCEPT` rule lets per-device exporters send out of the namespace on Docker hosts that default `FORWARD` to `DROP` | An iptables dependency in the image; the rule is removed in `NetNamespace.Close` |
+| Per-device flow egress | A `FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT` rule lets per-device exporters send out of the namespace on Docker hosts that default `FORWARD` to `DROP` | An iptables dependency in the image; the rule is removed in `NetNamespace.Close` |
 
 ## Container image
 
