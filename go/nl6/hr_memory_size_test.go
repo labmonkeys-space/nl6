@@ -24,7 +24,7 @@ func TestHrMemorySizeIsTheProfileMemoryInKBytes(t *testing.T) {
 		"nvidia_hgx_h200.json": 2147483647, // 2 TiB, clamped
 	}
 	boot := time.Now().Add(-time.Hour)
-	checked := 0
+	checked, reads := 0, 0
 	for _, profile := range shippedProfileNames(t) {
 		if _, ok := GetMetricOIDs(profile)[hrMemorySizeOID]; !ok {
 			continue
@@ -37,6 +37,7 @@ func TestHrMemorySizeIsTheProfileMemoryInKBytes(t *testing.T) {
 		}
 		s := bootedShippedDevice(t, profile, boot, nil)
 		for p := 0; p < numDataPoints; p++ {
+			reads++
 			if got := mustInt(t, profile, s.findResponseAt(hrMemorySizeOID, p)); got != w {
 				t.Fatalf("%s point %d: hrMemorySize.0 = %d, want %d", profile, p, got, w)
 			}
@@ -44,6 +45,11 @@ func TestHrMemorySizeIsTheProfileMemoryInKBytes(t *testing.T) {
 	}
 	if checked != len(want) {
 		t.Errorf("checked %d profiles that serve hrMemorySize.0 from the engine, want %d", checked, len(want))
+	}
+	// The profile count alone passes with a loop that reads nothing.
+	if reads != len(want)*numDataPoints {
+		t.Errorf("read hrMemorySize.0 %d times, want %d (every point of %d profiles)",
+			reads, len(want)*numDataPoints, len(want))
 	}
 }
 
