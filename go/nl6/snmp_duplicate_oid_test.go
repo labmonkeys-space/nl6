@@ -405,14 +405,14 @@ func TestV3BulkStepEndsAColumnOnASignedArc(t *testing.T) {
 		t.Fatalf("LoadSpecificResources: %v", err)
 	}
 	s := dupServer(res)
-	served, p := s.lldpServedOIDs(), s.metricsPoint()
+	served, at := s.lldpServedOIDs(), s.readRequest()
 
-	if next, _ := s.findNextOIDWithServed(signed, served, p); next != plain {
+	if next, _ := s.findNextOIDWithServed(signed, served, at); next != plain {
 		t.Fatalf("findNextOIDWithServed(%s) = %q, want %s: the step must pass the check there for bulkStep's to decide",
 			signed, next, plain)
 	}
 	var advanced bool
-	logged := captureLog(t, func() { _, _, advanced = s.bulkStep(signed, served, p) })
+	logged := captureLog(t, func() { _, _, advanced = s.bulkStep(signed, served, at) })
 	if advanced {
 		t.Errorf("bulkStep(%s) advanced to %s, which encodes as the same OID", signed, plain)
 	}

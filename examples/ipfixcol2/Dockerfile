@@ -10,7 +10,7 @@
 #
 # Pinned by digest so the gate's collector cannot move under a green CI;
 # Dependabot (docker ecosystem, /examples/ipfixcol2) bumps the pin.
-FROM debian:forky-slim@sha256:dd5fe0b4f8959afea87fe8d04cd7766aa5905476730607f3d7efacf80552edd3
+FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ipfixcol2 \
