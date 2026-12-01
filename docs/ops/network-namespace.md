@@ -47,7 +47,9 @@ It inserts that rule only when `iptables -C` reports no match, so the chain neve
 On clean shutdown nl6 removes it only if this run inserted it.
 After an unclean exit the untagged copy stays, and no later run deletes it, because nl6 cannot tell it from a rule you added.
 If the host later gains the comment match, the chain holds that untagged copy and one tagged copy.
-When the xtables lock stays busy for 5 seconds, nl6 logs a warning and inserts no rule, tagged or untagged.
+When the xtables lock stays busy for 5 seconds on the insert, nl6 logs a warning and inserts no rule, tagged or untagged.
+When the lock is busy only while nl6 removes leftover copies, it warns and still inserts, so the chain holds two tagged copies until the next stop removes both.
+Only the legacy backend takes the xtables lock; `iptables-nft` does not wait on it.
 The rule exists because hosts with Docker installed default the `FORWARD` chain to `DROP`, which silently blocks per-device flow-export UDP from reaching the collector.
 Without the rule the simulator logs a warning and flows disappear on such hosts.
 A rule that cannot be installed does not stop startup, because many hosts do not need it.

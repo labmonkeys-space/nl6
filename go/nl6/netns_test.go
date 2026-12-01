@@ -12,6 +12,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,11 +20,6 @@ import (
 	"testing"
 )
 
-// fakeNetnsCommands points namespace setup at a scratch directory and replaces
-// its commands. `ip netns add` and `ip netns delete` create and remove the
-// namespace file, and a command that starts with failOn fails. Every
-// `iptables -D` fails, as on a host where no rule matches, so a delete loop
-// ends. It returns the commands in the order they ran.
 // exitStatus is a failed run with an exit status, as *exec.ExitError reports
 // it, so the code under test can tell "no match" from a busy lock.
 type exitStatus int
@@ -31,6 +27,11 @@ type exitStatus int
 func (e exitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)) }
 func (e exitStatus) ExitCode() int { return int(e) }
 
+// fakeNetnsCommands points namespace setup at a scratch directory and replaces
+// its commands. `ip netns add` and `ip netns delete` create and remove the
+// namespace file, and a command that starts with failOn fails. Every
+// `iptables -D` fails, as on a host where no rule matches, so a delete loop
+// ends. It returns the commands in the order they ran.
 func fakeNetnsCommands(t *testing.T, failOn string) *[]string {
 	t.Helper()
 	originalDir, originalRun := netnsDir, runCommand
@@ -345,7 +346,7 @@ func lockBusyOn(command string) {
 	runCommand = func(name string, args ...string) ([]byte, error) {
 		output, err := record(name, args...)
 		if name+" "+strings.Join(args, " ") == command {
-			return []byte("Another app is currently holding the xtables lock. Stopped waiting after 5s."), exitStatus(iptablesLockBusy)
+			return []byte("Another app is currently holding the xtables lock. Stopped waiting after 5s."), exitStatus(iptablesResourceProblem)
 		}
 		return output, err
 	}
@@ -368,6 +369,64 @@ func TestForwardRuleLockBusyOnInsertSkipsUntaggedFallback(t *testing.T) {
 	}
 	if !strings.Contains(logged, "xtables lock busy") {
 		t.Errorf("no lock warning logged: %q", logged)
+	}
+}
+
+// iptables-nft never takes the xtables lock and exits 4 when the kernel lacks a
+// match, for example xt_comment. Without the lock message that exit status is a
+// missing comment match, so setup falls back to the untagged rule.
+func TestForwardRuleExit4WithoutLockMessageFallsBackToUntagged(t *testing.T) {
+	ran, copies := fakeNoCommentMatch(t, 0)
+	record := runCommand
+	runCommand = func(name string, args ...string) ([]byte, error) {
+		output, err := record(name, args...)
+		if strings.Contains(name+" "+strings.Join(args, " "), "-m comment") {
+			return []byte("iptables v1.8.13 (nf_tables): RULE_INSERT failed (No such file or directory): rule in chain FORWARD"), exitStatus(4)
+		}
+		return output, err
+	}
+	ns := &NetNamespace{Name: NETNS_NAME, NsFd: -1, OrigNsFd: -1}
+	logged := captureLog(t, func() {
+		if err := ns.setupVethPair(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if *copies != 1 || !ns.UntaggedForwardRule {
+		t.Errorf("untagged copies = %d, UntaggedForwardRule = %v; want 1, true: %q", *copies, ns.UntaggedForwardRule, *ran)
+	}
+	if strings.Contains(logged, "xtables lock busy") {
+		t.Errorf("exit 4 without the lock message logged as a busy lock: %q", logged)
+	}
+}
+
+// Without an iptables binary nothing can be installed or deleted. The log names
+// that cause, and setup does not try the untagged fallback.
+func TestForwardRuleWithoutIptablesNamesTheCause(t *testing.T) {
+	ran := fakeNetnsCommands(t, "no command fails")
+	record := runCommand
+	runCommand = func(name string, args ...string) ([]byte, error) {
+		if name == "iptables" {
+			record(name, args...)
+			return nil, exec.ErrNotFound
+		}
+		return record(name, args...)
+	}
+	ns := &NetNamespace{Name: NETNS_NAME, NsFd: -1, OrigNsFd: -1}
+	logged := captureLog(t, func() {
+		if err := ns.setupVethPair(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if n := countCommand(*ran, untaggedCheck); n != 0 {
+		t.Errorf("untagged checks = %d, want 0: %q", n, *ran)
+	}
+	if !strings.Contains(logged, "iptables missing?") {
+		t.Errorf("missing iptables not named: %q", logged)
+	}
+	for _, wrong := range []string{"comment match missing?", "copies may be left"} {
+		if strings.Contains(logged, wrong) {
+			t.Errorf("logged %q without iptables: %q", wrong, logged)
+		}
 	}
 }
 
@@ -405,6 +464,16 @@ func TestDeleteTaggedForwardRulesWarnsOnlyWhenNotDone(t *testing.T) {
 		}
 		if !strings.Contains(logged, "copies may be left") {
 			t.Errorf("no warning logged: %q", logged)
+		}
+	})
+	t.Run("comment match missing", func(t *testing.T) {
+		fakeNoCommentMatch(t, 0)
+		logged := captureLog(t, (&NetNamespace{}).deleteTaggedForwardRules)
+		if !strings.Contains(logged, "comment match missing?") {
+			t.Errorf("missing comment match not named: %q", logged)
+		}
+		if strings.Contains(logged, "copies may be left") {
+			t.Errorf("logged copies left where none can have been added: %q", logged)
 		}
 	})
 	t.Run("no match", func(t *testing.T) {

@@ -201,14 +201,21 @@ var untaggedForwardAcceptRule = []string{"-i", VETH_HOST, "-j", "ACCEPT"}
 // delete loop would read that failure as "no copy left".
 var iptablesWait = []string{"-w", "5"}
 
-// iptables exit statuses, measured with iptables 1.8.13 on both the nf_tables
-// and the legacy backend: -C and -D exit 1 when no rule matches, and any call
-// exits 4 when the xtables lock is still busy after -w. A match that cannot be
-// loaded, such as a missing comment match, exits 2.
+// iptables exit statuses, measured with iptables 1.8.13: -C and -D exit 1 when
+// no rule matches on both backends. A match library that cannot be loaded,
+// such as a missing comment match, exits 2. Exit 4 is a resource problem: on
+// legacy a lock still busy after -w, and on nf_tables a match the kernel lacks.
+// iptables-nft never takes the xtables lock.
 const (
-	iptablesNoMatch  = 1
-	iptablesLockBusy = 4
+	iptablesNoMatch          = 1
+	iptablesMatchUnavailable = 2
+	iptablesResourceProblem  = 4
 )
+
+// xtablesLockBusyMessage starts the line legacy iptables prints when the lock
+// stays busy, with or without -w. It tells a busy lock from the other causes of
+// exit 4.
+const xtablesLockBusyMessage = "Another app is currently holding the xtables lock"
 
 // iptablesExitStatus returns the exit status of a failed iptables run, or -1
 // when iptables did not run to an exit, for example when it is not installed.
@@ -220,13 +227,22 @@ func iptablesExitStatus(err error) int {
 	return -1
 }
 
+// iptablesLockBusy reports whether a failed iptables run gave up on the xtables
+// lock.
+func iptablesLockBusy(err error, output []byte) bool {
+	return iptablesExitStatus(err) == iptablesResourceProblem &&
+		strings.Contains(string(output), xtablesLockBusyMessage)
+}
+
 // maxForwardRuleDeletes bounds the delete loop. An iptables that reports
 // success without deleting anything would otherwise hang start and stop.
 const maxForwardRuleDeletes = 100
 
 // addForwardAcceptRule inserts the tagged FORWARD ACCEPT rule. It first removes
-// the copies an unclean exit left behind, so the chain never holds more than
-// one tagged copy. Best-effort: logs on failure but does not abort veth setup, since many
+// the copies an unclean exit left behind, so the chain holds one tagged copy.
+// The exception is a busy lock that ends the delete loop but frees up before the
+// insert: the chain then holds a second copy until the next stop or start.
+// Best-effort: logs on failure but does not abort veth setup, since many
 // deployments don't need the rule (no forwarded egress from the ns).
 func (ns *NetNamespace) addForwardAcceptRule() {
 	ns.deleteTaggedForwardRules()
@@ -236,7 +252,12 @@ func (ns *NetNamespace) addForwardAcceptRule() {
 		log.Printf("Installed FORWARD ACCEPT rule for %s (enables per-device egress from namespace)", VETH_HOST)
 		return
 	}
-	if iptablesExitStatus(err) == iptablesLockBusy {
+	switch {
+	case iptablesExitStatus(err) == -1:
+		// An untagged insert cannot succeed either.
+		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (iptables missing?): %v", VETH_HOST, err)
+		return
+	case iptablesLockBusy(err, output):
 		// The comment match is not the problem, so an untagged rule would
 		// only be a copy that the next start cannot delete.
 		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (xtables lock busy): %v, output: %s",
@@ -267,7 +288,7 @@ func (ns *NetNamespace) addUntaggedForwardAcceptRule() {
 	}
 	args := slices.Concat(iptablesWait, []string{"-I", "FORWARD", "1"}, untaggedForwardAcceptRule)
 	if output, err := runCommand("iptables", args...); err != nil {
-		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (iptables missing?): %v, output: %s",
+		log.Printf("Warning: failed to install untagged FORWARD ACCEPT rule for %s: %v, output: %s",
 			VETH_HOST, err, string(output))
 		return
 	}
@@ -287,7 +308,16 @@ func (ns *NetNamespace) deleteTaggedForwardRules() {
 		if err == nil {
 			continue
 		}
-		if iptablesExitStatus(err) != iptablesNoMatch {
+		switch iptablesExitStatus(err) {
+		case iptablesNoMatch:
+		case -1:
+			log.Printf("Warning: cannot delete tagged FORWARD ACCEPT rules for %s (iptables missing?): %v", VETH_HOST, err)
+		case iptablesMatchUnavailable:
+			// No run can add a tagged copy here. One is left only if an
+			// earlier run had the comment match.
+			log.Printf("Warning: cannot delete tagged FORWARD ACCEPT rules for %s (comment match missing?): %v, output: %s",
+				VETH_HOST, err, string(output))
+		default:
 			log.Printf("Warning: failed to delete tagged FORWARD ACCEPT rules for %s, copies may be left: %v, output: %s",
 				VETH_HOST, err, string(output))
 		}

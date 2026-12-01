@@ -97,6 +97,7 @@ while sudo iptables -D FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCE
 ```
 
 Older releases inserted the rule without the comment and could leave several copies.
+A crash on a host without the comment match leaves one untagged copy too (see [Network namespace](network-namespace.md#iptables-forward-rule)).
 Remove them with a second loop.
 It also removes an identical rule you added yourself.
 
