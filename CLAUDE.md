@@ -270,7 +270,7 @@ This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a 
   - `<YEAR>` = file's creation year. Do not bump it on every edit.
   - Email in angle brackets (`<…>`), not parens — REUSE/SPDX scanner convention.
   - **No `Created by` line.** Authorship lives in `git log`, not in headers — it goes stale and conflates authorship (factual) with copyright (legal).
-  - Header sits at the very top of the file, with one blank line between the closing `*/` and the next non-blank line (`//go:build` directive, `package` clause, or a leading comment block).
+  - Header sits at the very top of the file, with one blank line between the closing `*/` and the next non-blank line (`package` clause or a leading comment block). The one exception is a `//go:build` directive: gofmt moves it to line 1, so it goes first, followed by a blank line and the header.
 
 This overrides the OpenNMS Group form in the global `CLAUDE.md` for this repo only — the override is intentional because this fork is a personal project under no42.org, not OpenNMS Group work.
 
