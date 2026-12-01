@@ -228,7 +228,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // pre-change value shippedTagDigestBeforeHrMemorySize. Reversed by
 // TestHrMemorySizeDeletionReproducesTheParentCorpus in
 // snmp_shipped_hrmemorysize_ledger_test.go.
-const shippedTagDigest = "204b4de53379dd6c4b403d166497e64f2cb8906d1cfbf17650f315c14e669605"
+// Re-pinned by nl6#1086: the shipped HOST-RESOURCES-MIB rows are completed
+// (71 rows added on five profiles, dell_poweredge_r750's hrStorageTable row 3
+// deleted) and hrDeviceType is typed OBJECT IDENTIFIER, pre-change value
+// shippedTagDigestBeforeHrRows. Reversed by TestHrRowsReproduceTheParentCorpus
+// in snmp_shipped_hrrows_ledger_test.go.
+const shippedTagDigest = "a85414a9a5c67bddf9a1a9b925eb1f18f5fd5fe17b49e1b646f3040944c6111d"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

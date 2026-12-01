@@ -121,9 +121,18 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "HOST-RESOURCES-MIB rows completed",
+		file:         "snmp_shipped_hrrows_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       hrRowsParentRevision,
+		values:       restoreHrRows,
+		names:        hrRowsNamesBefore,
+		typedColumns: []string{hrDeviceTypeColumn},
+	},
+	{
 		name:         "static hrMemorySize.0 rows deleted",
 		file:         "snmp_shipped_hrmemorysize_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: hrRowsParentRevision,
 		parent:       hrMemorySizeParentRevision,
 		values:       restoreHrMemorySizeRows,
 		names:        hrMemorySizeOIDNamesBefore,
