@@ -112,7 +112,11 @@ All three default to on.
 When an export's flag is on, its packets originate from inside the `nl6sim` namespace and must traverse the `veth-sim-host` ↔ `veth-sim-ns` pair to reach the collector.
 Three things have to be in place:
 
-- **`iptables` installed on the simulator host.** At startup the simulator inserts `iptables -I FORWARD 1 -i veth-sim-host -j ACCEPT` so that hosts with a default-DROP `FORWARD` policy (common when Docker is installed) allow per-device egress. The rule is removed on clean shutdown. Without `iptables` a warning is logged and flows are silently dropped on such hosts. See [Network namespace](network-namespace.md).
+- **`iptables` installed on the simulator host.**
+  At startup the simulator inserts `iptables -I FORWARD 1 -i veth-sim-host -m comment --comment nl6 -j ACCEPT` so that hosts with a default-DROP `FORWARD` policy (common when Docker is installed) allow per-device egress.
+  The rule is removed on clean shutdown.
+  Without `iptables` a warning is logged and flows are silently dropped on such hosts.
+  See [Network namespace](network-namespace.md).
 - **Route to the collector from the namespace.** The namespace has a default route via `veth-sim-host` (`10.254.0.1`), so any collector reachable from the host via its normal routing table is reachable from the namespace. If you've customised host routing verify with:
   ```bash
   sudo ip netns exec nl6sim ip route get <collector-ip>
