@@ -41,27 +41,7 @@ func newStateAPIFixture(t *testing.T) *stateAPIFixture {
 func newStateAPIFixtureN(t *testing.T, n int) *stateAPIFixture {
 	t.Helper()
 
-	speeds := make([]uint64, n)
-	for i := range speeds {
-		speeds[i] = 1_000_000_000
-	}
-	res := buildTestResources(t, speeds)
-	// Seed initial state values via JSON so the InterfaceState boot
-	// value is predictable (all interfaces start UP). The JSON stores
-	// IF-MIB integer enum: 1=UP for both ifAdminStatus.<N> at .7 and
-	// ifOperStatus.<N> at .8. Tests that need DOWN start with a
-	// programmatic SetOperStatus or a REST POST.
-	for i := 1; i <= n; i++ {
-		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.7.%d", i), "1")
-		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.8.%d", i), "1")
-	}
-
-	device := &DeviceSimulator{
-		ID:            "test-device",
-		IP:            net.IPv4(10, 42, 0, 1),
-		metricsCycler: NewMetricsCycler(0, GetDeviceProfile(""), time.Now()),
-	}
-	device.metricsCycler.InitIfCountersWithScenario(res, 1, IfErrorClean)
+	device := newStateAPIDevice(t, "test-device", n)
 
 	mgr := &SimulatorManager{
 		devices:          map[string]*DeviceSimulator{device.ID: device},
@@ -89,6 +69,36 @@ func newStateAPIFixtureN(t *testing.T, n int) *stateAPIFixture {
 	}
 
 	return &stateAPIFixture{mgr: mgr, device: device, router: setupRoutes()}
+}
+
+// newStateAPIDevice builds the fixture's device at 10.42.0.1 with n
+// interfaces, all up, and an initialised interface state engine. It is
+// not registered with any manager.
+func newStateAPIDevice(t *testing.T, id string, n int) *DeviceSimulator {
+	t.Helper()
+
+	speeds := make([]uint64, n)
+	for i := range speeds {
+		speeds[i] = 1_000_000_000
+	}
+	res := buildTestResources(t, speeds)
+	// Seed initial state values via JSON so the InterfaceState boot
+	// value is predictable (all interfaces start UP). The JSON stores
+	// IF-MIB integer enum: 1=UP for both ifAdminStatus.<N> at .7 and
+	// ifOperStatus.<N> at .8. Tests that need DOWN start with a
+	// programmatic SetOperStatus or a REST POST.
+	for i := 1; i <= n; i++ {
+		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.7.%d", i), "1")
+		res.oidIndex.Store(fmt.Sprintf(".1.3.6.1.2.1.2.2.1.8.%d", i), "1")
+	}
+
+	device := &DeviceSimulator{
+		ID:            id,
+		IP:            net.IPv4(10, 42, 0, 1),
+		metricsCycler: NewMetricsCycler(0, GetDeviceProfile(""), time.Now()),
+	}
+	device.metricsCycler.InitIfCountersWithScenario(res, 1, IfErrorClean)
+	return device
 }
 
 var globalManagerSwapLock sync.Mutex
@@ -1083,5 +1093,236 @@ func TestAutoRevert_DurationCountsFromTheMutation(t *testing.T) {
 		case <-timeout:
 			t.Fatal("revert never fired")
 		}
+	}
+}
+
+// ── delete between lookup and reservation ─────────────────────────────────
+
+// standAtIfStateLookup installs ifStateLookupProbe for one test. The first
+// POST that reaches the probe signals reached and blocks until release
+// closes. Later POSTs pass straight through.
+func standAtIfStateLookup(t *testing.T) (reached <-chan struct{}, release chan<- struct{}) {
+	t.Helper()
+	return standAtProbe(t, &ifStateLookupProbe)
+}
+
+// standAtProbe installs probe for one test, with the behaviour described
+// at standAtIfStateLookup.
+func standAtProbe(t *testing.T, probe *func()) (reached <-chan struct{}, release chan<- struct{}) {
+	t.Helper()
+	r := make(chan struct{})
+	rel := make(chan struct{})
+	var first atomic.Bool
+	prev := *probe
+	*probe = func() {
+		if first.CompareAndSwap(false, true) {
+			close(r)
+			<-rel
+		}
+	}
+	t.Cleanup(func() { *probe = prev })
+	return r, rel
+}
+
+// postStateAsync serves one POST on its own goroutine and hands back the
+// recorder once the handler has returned.
+func postStateAsync(f *stateAPIFixture, leaf string, ifIndex int, body string) <-chan *httptest.ResponseRecorder {
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		req := httptest.NewRequest("POST", fmt.Sprintf("/api/v1/devices/10.42.0.1/interfaces/%d/%s", ifIndex, leaf), strings.NewReader(body))
+		rr := httptest.NewRecorder()
+		f.router.ServeHTTP(rr, req)
+		done <- rr
+	}()
+	return done
+}
+
+func assertAllUp(t *testing.T, state *InterfaceState, ifIndex int) {
+	t.Helper()
+	snap := state.Snapshot(ifIndex)
+	if snap.Link != OperUp || snap.Admin != AdminUp || snap.Oper != OperUp {
+		t.Errorf("deleted device ifIndex %d: link=%d admin=%d oper=%d, want all up", ifIndex, snap.Link, snap.Admin, snap.Oper)
+	}
+}
+
+// TestAutoRevert_DeleteBetweenLookupAndReserveLeavesNothing pins that a
+// duration POST whose device is deleted and recreated between the lookup
+// and the reservation answers 404 and leaves no pending revert. Without
+// the recheck the reservation landed after the delete's sweep, so the
+// recreated device started one slot short and the orphan later fired on
+// the deleted device's state engine.
+func TestAutoRevert_DeleteBetweenLookupAndReserveLeavesNothing(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixtureN(t, 100)
+			old := f.device
+			// Stop returns early on a hand-built device that is not running
+			// and has no servers, and would then never run the sweep.
+			old.running = true
+			oldState := old.metricsCycler.ifCounters.Load().State()
+
+			reached, release := standAtIfStateLookup(t)
+			done := postStateAsync(f, leaf, 1, `{"status":"DOWN","duration":"24h"}`)
+			<-reached
+
+			if err := f.mgr.DeleteDevice(old.ID); err != nil {
+				t.Fatalf("DeleteDevice: %v", err)
+			}
+			nd := newStateAPIDevice(t, "test-device-2", 100)
+			f.mgr.mu.Lock()
+			f.mgr.devices[nd.ID] = nd
+			f.mgr.deviceIPs[nd.IP.String()] = struct{}{}
+			f.mgr.indexDeviceByIP(nd)
+			f.mgr.mu.Unlock()
+
+			close(release)
+			rr := <-done
+
+			if rr.Code != http.StatusNotFound {
+				t.Fatalf("POST racing the delete: got %d, want 404; body=%s", rr.Code, rr.Body.String())
+			}
+			if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+				t.Errorf("pending reverts on the recreated device: got %d, want 0", n)
+			}
+			assertAllUp(t, oldState, 1)
+
+			fillReverts(t, f, leaf, 1, 100)
+			if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 100 {
+				t.Errorf("pending reverts after filling the recreated device: got %d, want 100", n)
+			}
+		})
+	}
+}
+
+// TestAutoRevert_DeleteWaitsForCheckAndReserve pins the sm.mu read lock
+// around the device check and the reservation. A DeleteDevice that starts
+// after the check passed waits until the reservation is made, and its
+// sweep then removes it. Without the lock the delete ran in between, and
+// the reservation landed after the sweep and outlived the device.
+func TestAutoRevert_DeleteWaitsForCheckAndReserve(t *testing.T) {
+	f := newStateAPIFixtureN(t, 100)
+	old := f.device
+	// Stop returns early on a hand-built device that is not running.
+	old.running = true
+
+	reached, release := standAtProbe(t, &ifStateReserveProbe)
+	done := postStateAsync(f, "oper-status", 1, `{"status":"DOWN","duration":"24h"}`)
+	<-reached
+
+	deleted := make(chan error, 1)
+	go func() { deleted <- f.mgr.DeleteDevice(old.ID) }()
+	early := false
+	select {
+	case <-deleted:
+		early = true
+		t.Error("DeleteDevice returned while a POST held the check-and-reserve section")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(release)
+	select {
+	case rr := <-done:
+		if rr.Code != http.StatusAccepted {
+			t.Errorf("POST that passed the check: got %d, want 202; body=%s", rr.Code, rr.Body.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("POST did not return after release")
+	}
+	if !early {
+		select {
+		case err := <-deleted:
+			if err != nil {
+				t.Fatalf("DeleteDevice: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("DeleteDevice did not return after the POST released the lock")
+		}
+	}
+
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+		t.Errorf("pending reverts after the delete: got %d, want 0", n)
+	}
+}
+
+// TestAutoRevert_DeleteAllBetweenLookupAndReserveLeavesNothing is the same
+// race against DeleteAllDevices, which unindexes under sm.mu and sweeps
+// later, outside it.
+func TestAutoRevert_DeleteAllBetweenLookupAndReserveLeavesNothing(t *testing.T) {
+	f := newStateAPIFixtureN(t, 2)
+	old := f.device
+	old.running = true
+	oldState := old.metricsCycler.ifCounters.Load().State()
+
+	reached, release := standAtIfStateLookup(t)
+	done := postStateAsync(f, "oper-status", 1, `{"status":"DOWN","duration":"24h"}`)
+	<-reached
+
+	if err := f.mgr.DeleteAllDevices(); err != nil {
+		t.Fatalf("DeleteAllDevices: %v", err)
+	}
+
+	close(release)
+	rr := <-done
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("POST racing the delete: got %d, want 404; body=%s", rr.Code, rr.Body.String())
+	}
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+		t.Errorf("pending reverts after DeleteAllDevices: got %d, want 0", n)
+	}
+	assertAllUp(t, oldState, 1)
+}
+
+// TestAutoRevert_StalePostDoesNotSupersedeLiveRevert pins that a POST
+// whose device was deleted while it stood between the lookup and the
+// reservation cannot replace a revert the recreated device already holds
+// on the same key. A reservation before the identity check cancelled the
+// live timer as a supersede and only then answered 404, leaving the
+// recreated device moved with no revert pending.
+func TestAutoRevert_StalePostDoesNotSupersedeLiveRevert(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixtureN(t, 2)
+			old := f.device
+			old.running = true
+			oldState := old.metricsCycler.ifCounters.Load().State()
+
+			reached, release := standAtIfStateLookup(t)
+			done := postStateAsync(f, leaf, 1, `{"status":"DOWN","duration":"24h"}`)
+			<-reached
+
+			if err := f.mgr.DeleteDevice(old.ID); err != nil {
+				t.Fatalf("DeleteDevice: %v", err)
+			}
+			nd := newStateAPIDevice(t, "test-device-2", 2)
+			f.mgr.mu.Lock()
+			f.mgr.devices[nd.ID] = nd
+			f.mgr.deviceIPs[nd.IP.String()] = struct{}{}
+			f.mgr.indexDeviceByIP(nd)
+			f.mgr.mu.Unlock()
+
+			if rr := postState(t, f, leaf, 1, `{"status":"DOWN","duration":"24h"}`); rr.Code != http.StatusAccepted {
+				t.Fatalf("POST on the recreated device: got %d, want 202; body=%s", rr.Code, rr.Body.String())
+			}
+			key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: leaf == "oper-status"}
+			live := revertTimerFor(f.mgr, key)
+
+			close(release)
+			rr := <-done
+
+			if rr.Code != http.StatusNotFound {
+				t.Errorf("stale POST: got %d, want 404; body=%s", rr.Code, rr.Body.String())
+			}
+			if got := revertTimerFor(f.mgr, key); got != live {
+				t.Errorf("live revert entry replaced by the stale POST")
+			}
+			if live.done.Load() {
+				t.Errorf("live revert timer cancelled by the stale POST")
+			}
+			if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 1 {
+				t.Errorf("pending reverts on the recreated device: got %d, want 1", n)
+			}
+			assertAllUp(t, oldState, 1)
+		})
 	}
 }

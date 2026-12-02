@@ -273,6 +273,16 @@ func ifStatusName(v uint8) string {
 	return strconv.Itoa(int(v))
 }
 
+// ifStateLookupProbe is nil in production and set only by a test. It runs
+// in mutateInterfaceState right after the device lookup, so a test can
+// delete the device between the lookup and the auto-revert reservation.
+var ifStateLookupProbe func()
+
+// ifStateReserveProbe is nil in production and set only by a test. It runs
+// inside the sm.mu read lock, after the device check passed and before the
+// reservation, so a test can start a delete while the section is held.
+var ifStateReserveProbe func()
+
 func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper bool, target uint8, revertAfter time.Duration) (stateChangeOutcome, error) {
 	// Use the manager's IP-keyed device lookup (existing helper) rather
 	// than a linear scan over `sm.devices`. At 30k devices the linear
@@ -280,6 +290,9 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 	device := sm.FindDeviceByIP(ip)
 	if device == nil {
 		return stateChangeOutcome{}, ErrIfStateDeviceNotFound
+	}
+	if ifStateLookupProbe != nil {
+		ifStateLookupProbe()
 	}
 	sm.mu.RLock()
 	mc := device.metricsCycler
@@ -317,8 +330,28 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 	var revert *revertTimer
 	revertK := revertKey{ip: ip, ifIndex: ifIndex, isOper: isOper}
 	if revertAfter > 0 {
+		// Check the device and reserve under one sm.mu read lock. A delete
+		// between the lookup above and the reservation has already swept
+		// this IP's reverts. Reserving anyway leaves an entry that outlives
+		// the device and holds a slot of any device recreated at the IP, or
+		// supersedes, and so cancels, a revert the recreated device holds on
+		// the same key. The read lock excludes DeleteDevice, which sweeps
+		// and unindexes under the write lock. DeleteAllDevices unindexes
+		// under it and sweeps later, so a passing check leaves the entry for
+		// that sweep. Lock order is sm.mu then revertMu, as in DeleteDevice;
+		// no revertMu section takes sm.mu.
 		var err error
-		if revert, err = sm.reserveAutoRevert(revertK, revertAfter); err != nil {
+		sm.mu.RLock()
+		if sm.devicesByIP[ip] != device {
+			err = ErrIfStateDeviceNotFound
+		} else {
+			if ifStateReserveProbe != nil {
+				ifStateReserveProbe()
+			}
+			revert, err = sm.reserveAutoRevert(revertK, revertAfter)
+		}
+		sm.mu.RUnlock()
+		if err != nil {
 			return stateChangeOutcome{}, err
 		}
 		defer func() {
