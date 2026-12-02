@@ -19,12 +19,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -44,6 +46,9 @@ const (
 	VETH_NS_IP = "10.254.0.2"
 	// Network mask for veth pair
 	VETH_NETMASK = "30"
+	// iptables comment on the FORWARD ACCEPT rule. It marks the rule as nl6's
+	// own, so that only its own copies are deleted.
+	FORWARD_RULE_COMMENT = "nl6"
 )
 
 // netnsDir is where iproute2 keeps named namespaces. A variable so a test can
@@ -63,6 +68,9 @@ type NetNamespace struct {
 	OrigNsFd  int  // Original namespace fd to return to
 	Active    bool // Whether namespace is active
 	VethSetup bool // Whether veth pair is configured
+	// UntaggedForwardRule is set when setup inserted the untagged fallback
+	// rule, so Close removes that one copy.
+	UntaggedForwardRule bool
 }
 
 // CreateNetNamespace creates and configures the nl6sim network namespace
@@ -180,24 +188,143 @@ func (ns *NetNamespace) setupVethPair() error {
 	return nil
 }
 
-// addForwardAcceptRule inserts a FORWARD ACCEPT rule matching traffic arriving
-// on the host side of the veth pair. Best-effort: logs on failure but does not
-// abort veth setup, since many deployments either don't need the rule (no
-// forwarded egress from the ns) or have it managed externally.
+// forwardAcceptRule is the FORWARD ACCEPT rule without its chain: traffic
+// arriving on the host side of the veth pair, tagged with FORWARD_RULE_COMMENT.
+var forwardAcceptRule = []string{"-i", VETH_HOST, "-m", "comment", "--comment", FORWARD_RULE_COMMENT, "-j", "ACCEPT"}
+
+// untaggedForwardAcceptRule is the fallback for hosts where the comment match
+// cannot be loaded, for example legacy iptables in a rootless container.
+var untaggedForwardAcceptRule = []string{"-i", VETH_HOST, "-j", "ACCEPT"}
+
+// iptablesWait makes iptables wait up to 5 seconds for the xtables lock. Without
+// it a call fails at once while Docker or kube-proxy holds the lock, and the
+// delete loop would read that failure as "no copy left".
+var iptablesWait = []string{"-w", "5"}
+
+// iptables exit statuses, measured with iptables 1.8.13: -C and -D exit 1 when
+// no rule matches on both backends. A match library that cannot be loaded,
+// such as a missing comment match, exits 2. Exit 4 is a resource problem: on
+// legacy a lock still busy after -w, and on nf_tables a match the kernel lacks.
+// iptables-nft never takes the xtables lock.
+const (
+	iptablesNoMatch          = 1
+	iptablesMatchUnavailable = 2
+	iptablesResourceProblem  = 4
+)
+
+// xtablesLockBusyMessage starts the line legacy iptables prints when the lock
+// stays busy, with or without -w. It tells a busy lock from the other causes of
+// exit 4.
+const xtablesLockBusyMessage = "Another app is currently holding the xtables lock"
+
+// iptablesExitStatus returns the exit status of a failed iptables run, or -1
+// when iptables did not run to an exit, for example when it is not installed.
+func iptablesExitStatus(err error) int {
+	var exit interface{ ExitCode() int }
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
+// iptablesLockBusy reports whether a failed iptables run gave up on the xtables
+// lock.
+func iptablesLockBusy(err error, output []byte) bool {
+	return iptablesExitStatus(err) == iptablesResourceProblem &&
+		strings.Contains(string(output), xtablesLockBusyMessage)
+}
+
+// maxForwardRuleDeletes bounds the delete loop. An iptables that reports
+// success without deleting anything would otherwise hang start and stop.
+const maxForwardRuleDeletes = 100
+
+// addForwardAcceptRule inserts the tagged FORWARD ACCEPT rule. It first removes
+// the copies an unclean exit left behind, so the chain holds one tagged copy.
+// The exception is a busy lock that ends the delete loop but frees up before the
+// insert: the chain then holds a second copy until the next stop or start.
+// Best-effort: logs on failure but does not abort veth setup, since many
+// deployments don't need the rule (no forwarded egress from the ns).
 func (ns *NetNamespace) addForwardAcceptRule() {
-	if output, err := runCommand("iptables", "-I", "FORWARD", "1", "-i", VETH_HOST, "-j", "ACCEPT"); err != nil {
-		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (iptables missing?): %v, output: %s",
+	ns.deleteTaggedForwardRules()
+	args := slices.Concat(iptablesWait, []string{"-I", "FORWARD", "1"}, forwardAcceptRule)
+	output, err := runCommand("iptables", args...)
+	if err == nil {
+		log.Printf("Installed FORWARD ACCEPT rule for %s (enables per-device egress from namespace)", VETH_HOST)
+		return
+	}
+	switch {
+	case iptablesExitStatus(err) == -1:
+		// An untagged insert cannot succeed either.
+		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (iptables missing?): %v", VETH_HOST, err)
+		return
+	case iptablesLockBusy(err, output):
+		// The comment match is not the problem, so an untagged rule would
+		// only be a copy that the next start cannot delete.
+		log.Printf("Warning: failed to install FORWARD ACCEPT rule for %s (xtables lock busy): %v, output: %s",
 			VETH_HOST, err, string(output))
 		return
 	}
-	log.Printf("Installed FORWARD ACCEPT rule for %s (enables per-device egress from namespace)", VETH_HOST)
+	log.Printf("Warning: failed to install tagged FORWARD ACCEPT rule for %s (comment match missing?): %v, output: %s",
+		VETH_HOST, err, string(output))
+	ns.addUntaggedForwardAcceptRule()
 }
 
-// removeForwardAcceptRule deletes the rule installed by addForwardAcceptRule.
-// Safe to call when the rule is absent (e.g. if the install failed) — iptables
-// simply returns non-zero and we swallow it.
-func (ns *NetNamespace) removeForwardAcceptRule() {
-	_, _ = runCommand("iptables", "-D", "FORWARD", "-i", VETH_HOST, "-j", "ACCEPT")
+// addUntaggedForwardAcceptRule inserts the rule without the tag, but only when
+// no untagged copy exists yet. The check keeps the chain at one untagged copy across
+// restarts, because nl6 cannot tell its own untagged rule from an operator's.
+func (ns *NetNamespace) addUntaggedForwardAcceptRule() {
+	check := slices.Concat(iptablesWait, []string{"-C", "FORWARD"}, untaggedForwardAcceptRule)
+	output, err := runCommand("iptables", check...)
+	if err == nil {
+		log.Printf("Untagged FORWARD ACCEPT rule for %s already present; leaving it in place", VETH_HOST)
+		return
+	}
+	if iptablesExitStatus(err) != iptablesNoMatch {
+		// Only "no match" proves the rule is absent. Inserting on any other
+		// failure, such as a busy lock, could add a second copy.
+		log.Printf("Warning: cannot check for an untagged FORWARD ACCEPT rule for %s, not installing one: %v, output: %s",
+			VETH_HOST, err, string(output))
+		return
+	}
+	args := slices.Concat(iptablesWait, []string{"-I", "FORWARD", "1"}, untaggedForwardAcceptRule)
+	if output, err := runCommand("iptables", args...); err != nil {
+		log.Printf("Warning: failed to install untagged FORWARD ACCEPT rule for %s: %v, output: %s",
+			VETH_HOST, err, string(output))
+		return
+	}
+	ns.UntaggedForwardRule = true
+	log.Printf("Installed untagged FORWARD ACCEPT rule for %s (comment match unavailable)", VETH_HOST)
+}
+
+// deleteTaggedForwardRules deletes every tagged copy of the FORWARD ACCEPT rule,
+// until iptables reports that none is left. Safe to call when the rule is
+// absent. Any other failure, such as a busy lock, ends the loop with a warning,
+// because copies may be left. A rule without the tag is never touched: it may be one an operator
+// added.
+func (ns *NetNamespace) deleteTaggedForwardRules() {
+	args := slices.Concat(iptablesWait, []string{"-D", "FORWARD"}, forwardAcceptRule)
+	for range maxForwardRuleDeletes {
+		output, err := runCommand("iptables", args...)
+		if err == nil {
+			continue
+		}
+		switch iptablesExitStatus(err) {
+		case iptablesNoMatch:
+		case -1:
+			log.Printf("Warning: cannot delete tagged FORWARD ACCEPT rules for %s (iptables missing?): %v", VETH_HOST, err)
+		case iptablesMatchUnavailable:
+			// No run can add a tagged copy here. One is left only if an
+			// earlier run had the comment match.
+			log.Printf("Warning: cannot delete tagged FORWARD ACCEPT rules for %s (comment match missing?): %v, output: %s",
+				VETH_HOST, err, string(output))
+		default:
+			log.Printf("Warning: failed to delete tagged FORWARD ACCEPT rules for %s, copies may be left: %v, output: %s",
+				VETH_HOST, err, string(output))
+		}
+		return
+	}
+	log.Printf("Warning: stopped deleting FORWARD ACCEPT rules for %s after %d deletes; iptables still reports a match",
+		VETH_HOST, maxForwardRuleDeletes)
 }
 
 // AddRouteToNamespace adds a route on the host to reach IPs inside the namespace
@@ -300,7 +427,11 @@ func (ns *NetNamespace) Close() error {
 
 	// Delete veth pair (deleting one end deletes both)
 	if ns.VethSetup {
-		ns.removeForwardAcceptRule()
+		ns.deleteTaggedForwardRules()
+		if ns.UntaggedForwardRule {
+			_, _ = runCommand("iptables", slices.Concat(iptablesWait, []string{"-D", "FORWARD"}, untaggedForwardAcceptRule)...)
+			ns.UntaggedForwardRule = false
+		}
 		_, _ = runCommand("ip", "link", "delete", VETH_HOST)
 		ns.VethSetup = false
 	}

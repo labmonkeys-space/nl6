@@ -235,7 +235,7 @@ go test ./nl6/ -run TestSomething
 - **Buffer pool** — reduces GC pressure on SNMP request handling
 - **Shared SSH/TLS keys** across all devices — avoids per-device key generation overhead
 - **Network namespace isolation** (`nl6sim` namespace) — prevents systemd-networkd interference
-- **Per-device flow egress** — `setupVethPair` installs a `FORWARD -i veth-sim-host -j ACCEPT` iptables rule so that per-device flow exporters can send UDP out of the ns through the host's routing table (Docker-present hosts default FORWARD to drop). Rule is removed in `NetNamespace.Close`. The simulator image includes `iptables` for this reason. On the downstream flow collector, `rp_filter` may need to be relaxed (`net.ipv4.conf.*.rp_filter=0` or `2`) to accept packets with 10.42.0.0/16 source IPs.
+- **Per-device flow egress** — `setupVethPair` installs a `FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT` iptables rule so that per-device flow exporters can send UDP out of the ns through the host's routing table (Docker-present hosts default FORWARD to drop). Setup first deletes every tagged copy, so the chain holds one tagged copy. `NetNamespace.Close` deletes them all. Only tagged rules are deleted, because an untagged one may be an operator's. Without the comment match, setup falls back to one untagged rule, inserted only if `iptables -C` finds none, and Close removes it only if this run inserted it; an unclean exit leaves that untagged copy for good. Only iptables exit 1 (no match) counts as absent: a busy lock ends the delete loop with a warning and never triggers the fallback. A busy lock is exit 4 WITH legacy's "holding the xtables lock" line, because `iptables-nft` never takes the lock and also exits 4 for a match the kernel lacks, which must still fall back. The simulator image includes `iptables` for this reason. On the downstream flow collector, `rp_filter` may need to be relaxed (`net.ipv4.conf.*.rp_filter=0` or `2`) to accept packets with 10.42.0.0/16 source IPs.
 
 ### Device types
 
@@ -270,7 +270,7 @@ This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a 
   - `<YEAR>` = file's creation year. Do not bump it on every edit.
   - Email in angle brackets (`<…>`), not parens — REUSE/SPDX scanner convention.
   - **No `Created by` line.** Authorship lives in `git log`, not in headers — it goes stale and conflates authorship (factual) with copyright (legal).
-  - Header sits at the very top of the file, with one blank line between the closing `*/` and the next non-blank line (`//go:build` directive, `package` clause, or a leading comment block).
+  - Header sits at the very top of the file, with one blank line between the closing `*/` and the next non-blank line (`package` clause or a leading comment block). The one exception is a `//go:build` directive: gofmt moves it to line 1, so it goes first, followed by a blank line and the header.
 
 This overrides the OpenNMS Group form in the global `CLAUDE.md` for this repo only — the override is intentional because this fork is a personal project under no42.org, not OpenNMS Group work.
 

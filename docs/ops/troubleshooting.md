@@ -92,8 +92,17 @@ Tear them down by hand:
 ```bash
 sudo ip netns delete nl6sim
 sudo ip link delete veth-sim-host
-# iptables rule, if still present
-sudo iptables -D FORWARD -i veth-sim-host -j ACCEPT 2>/dev/null
+# nl6's own FORWARD rule, every copy
+while sudo iptables -D FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT 2>/dev/null; do :; done
+```
+
+Older releases inserted the rule without the comment and could leave several copies.
+A crash on a host without the comment match leaves one untagged copy too (see [Network namespace](network-namespace.md#iptables-forward-rule)).
+Remove them with a second loop.
+It also removes an identical rule you added yourself.
+
+```bash
+while sudo iptables -D FORWARD -i veth-sim-host -j ACCEPT 2>/dev/null; do :; done
 ```
 
 See [Network namespace](network-namespace.md) for the full bridge anatomy.
