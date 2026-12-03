@@ -127,6 +127,30 @@ func TestHostResRowGapsFindsEachGap(t *testing.T) {
 	if gaps, n := hostResRowGaps(complete); len(gaps) != 0 || n != (hrRowCounts{1, 1, 1}) {
 		t.Fatalf("complete rows: gaps %q, counts %+v, want none and {1 1 1}", gaps, n)
 	}
+	// Every required column, dropped in turn, must be reported: a rule that
+	// stopped requiring one would otherwise pass, since the shipped data is
+	// complete. The columns are written out here rather than read from
+	// hrStorageRequiredColumns and hrDeviceRequiredColumns, so a column
+	// removed from those lists is still dropped and still expected.
+	for _, tbl := range []struct {
+		name, prefix string
+		required     []int
+	}{
+		{"hrStorageTable", hrStorageEntryPrefix, []int{1, 2, 3, 4, 5, 6}},
+		{"hrDeviceTable", hrDeviceEntryPrefix, []int{1, 2, 3}},
+	} {
+		for _, c := range tbl.required {
+			served := map[string]string{}
+			for k, v := range complete {
+				served[k] = v
+			}
+			delete(served, tbl.prefix+strconv.Itoa(c)+".1")
+			gaps, _ := hostResRowGaps(served)
+			if want := fmt.Sprintf("%s row 1 lacks column(s) %d", tbl.name, c); !strings.Contains(strings.Join(gaps, "\n"), want) {
+				t.Errorf("dropping %s column %d: gaps %q do not report %q", tbl.name, c, gaps, want)
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name, drop, set, value, want string
 	}{
