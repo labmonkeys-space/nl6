@@ -374,6 +374,30 @@ func (e *OpticalAlarmEvaluator) Deregister(deviceIP net.IP) {
 	e.nudge()
 }
 
+// DeregisterEngine is Deregister restricted to the entries of one engine. A
+// single delete drops its device's enrolment after the IP is free again, and
+// a device created at that IP in between has already enrolled its own engine
+// under the same keys; Deregister(ip) would remove that newer enrolment too.
+// A nil engine removes nothing.
+func (e *OpticalAlarmEvaluator) DeregisterEngine(deviceIP net.IP, oc *OpticalCycler) {
+	if oc == nil || len(deviceIP) == 0 {
+		return
+	}
+	ip := deviceIP.String()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for key, entry := range e.byKey {
+		if key.ip != ip || entry.oc != oc {
+			continue
+		}
+		if entry.index >= 0 && entry.index < e.heap.Len() {
+			heap.Remove(&e.heap, entry.index)
+		}
+		delete(e.byKey, key)
+	}
+	e.nudge()
+}
+
 // Run blocks until ctx is cancelled or Stop is called.
 func (e *OpticalAlarmEvaluator) Run(ctx context.Context) {
 	for {
