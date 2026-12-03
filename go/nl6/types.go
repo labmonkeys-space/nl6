@@ -569,13 +569,14 @@ type SimulatorManager struct {
 	// entry, so two batches can both observe false. The gate sits ABOVE the
 	// freeze check and does not reorder the FR35/FR38 interlock.
 	// SCOPE, stated because the docs claimed more than this once: the gate
-	// excludes one BATCH from another batch, and from a profile RELOAD, which
-	// borrows it for its evict and publishes resourceReload below (nl6#519).
-	// It does NOT exclude a batch from
-	// the paths that mutate the same state outside it — a previous batch's
-	// DETACHED pre-allocation stragglers (prealloc.go's 5-minute timeout returns
-	// while its workers keep writing tunInterfacePool), DeleteAllDevices, and
-	// Shutdown / CleanupPreAllocatedInterfaces. See the CLAUDE.md paragraph.
+	// excludes one BATCH from another batch, from a profile RELOAD, which
+	// borrows it for its evict and publishes resourceReload below (nl6#519),
+	// and from a DELETE-ALL, which holds it for its teardown and publishes
+	// deleteAll below. It does NOT exclude a batch from the paths that mutate
+	// the same state outside it — a previous batch's DETACHED pre-allocation
+	// stragglers (prealloc.go's 5-minute timeout returns while its workers keep
+	// writing tunInterfacePool), and Shutdown / CleanupPreAllocatedInterfaces,
+	// which run the delete-all teardown ungated. See the CLAUDE.md paragraph.
 	createBatchGate sync.Mutex
 	createBatchSeq  atomic.Int64
 	createBatch     atomic.Pointer[createBatchInfo]
