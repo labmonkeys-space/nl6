@@ -450,6 +450,28 @@ func TestLinkPropagation_DeleteDeviceReleasesTheSurvivor(t *testing.T) {
 	wantOper(t, "partner deleted", b, 2, "1")
 }
 
+// The delete releases its pruned links after sm.mu is released. A device
+// recreated at the freed IP in that window, and linked to a down partner on
+// the same ifIndex, is not an end of the pruned link and keeps its hold.
+func TestLinkPropagation_DeleteDeviceKeepsTheHoldOfADeviceRecreatedAtItsIP(t *testing.T) {
+	f, a, b := propagationFixture(t)
+	c := f.addDevice(t, 3, 4, "charlie")
+	postStatus(t, c, 3, "oper-status", "DOWN")
+
+	var a2 *DeviceSimulator
+	deleteDeviceHookProbe = func() {
+		a2 = f.addDeviceAt(t, a.IP.String(), 4, "alpha2", 11)
+		must(t, f.mgr.AddTopologyLinks([]LinkJSON{{A: ep(a2.IP.String(), 1), B: ep(c.IP.String(), 3)}}))
+	}
+	t.Cleanup(func() { deleteDeviceHookProbe = nil })
+
+	if err := f.mgr.DeleteDevice(a.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	wantOper(t, "recreated device held by its down partner", a2, 1, "2")
+	wantOper(t, "old partner released", b, 2, "1")
+}
+
 func TestLinkPropagation_ClearReleasesEveryEnd(t *testing.T) {
 	f, a, b := propagationFixture(t)
 	postStatus(t, a, 1, "oper-status", "DOWN")

@@ -486,16 +486,17 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	// is free and a new device may already have enrolled there.
 	var deregisterOpticalIP net.IP
 	var deregisterOC *OpticalCycler
-	// prunedLinks are released by the same deferred hook, for the same
-	// reason: the release resolves the surviving ends through FindDeviceByIP,
-	// which takes sm.mu (link propagation, nl6#1023).
-	var prunedLinks []topoLink
+	// releasedEnds are released by the same deferred hook, because the flush
+	// fires traps and syslog, which must not run under sm.mu. The ends are
+	// resolved under the lock, though: after the unlock a device created at
+	// the freed IP would resolve in place of the one whose link was pruned.
+	var releasedEnds []propEnd
 	defer func() {
 		if deleteDeviceHookProbe != nil {
 			deleteDeviceHookProbe()
 		}
 		sm.deregisterOpticalEngine(deregisterOpticalIP, deregisterOC)
-		sm.releaseLinks(prunedLinks)
+		sm.releaseEnds(releasedEnds)
 	}()
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
@@ -571,7 +572,12 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	// device leaves no dangling links (which would otherwise surface a
 	// stale neighbor row or a malformed `to__` ifAlias on the peer).
 	if sm.topology != nil {
-		prunedLinks = sm.topology.PruneDevice(device.IP.String())
+		pruned := sm.topology.PruneDevice(device.IP.String())
+		if sm.linkPropagationOn() {
+			// The device is already gone from devicesByIP, so its own end
+			// resolves to no state: it is dead and needs no release.
+			releasedEnds = sm.resolveLinkEndsLocked(pruned)
+		}
 	}
 
 	// Republish DNS zones now the device is gone (debounced; no-op if DNS off).
