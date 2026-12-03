@@ -889,8 +889,8 @@ func createDevicesErrorResponse(err error) (string, int) {
 // deleteDeviceErrorResponse maps a DeleteDevice or DeleteAllDevices error to
 // the message and the status the single and the bulk delete answer with.
 // DeleteAllDevices never returns errDeviceNotFound, so delete-all answers 409
-// for a frozen fleet or a held device-creation gate and 500 for anything else
-// (nl6#1115). Only DeleteAllDevices takes the gate, so only delete-all can see
+// for a frozen fleet or a held device-creation gate and 500 for anything else.
+// Only DeleteAllDevices takes the gate, so only delete-all can see
 // errCreateBatchInProgress.
 //
 // The default is 500, not 404: an error nobody classified is a server fault.

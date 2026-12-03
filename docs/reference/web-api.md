@@ -710,10 +710,11 @@ A profile that fails to load after the edit is answered by that create with the 
 | `200` | Evicted. `evicted` lists the keys as `<slug>.json`, sorted; with nothing cached it is `[]`. |
 | `400` | Malformed JSON, an unknown field, an explicitly empty `resource_file` (omit the field to mean "all"), a `resource_file` that is not a device-type slug, or one naming a type that is **not shipped** (no directory or file under `resources/`). |
 | `404` | `resource_file` names a type that is shipped but not cached, because no device of it has been created since startup or since the last reload. Not a silent no-op: the body names the key and says the next creation reads from disk regardless. |
-| `409` | A device-creation batch, or another reload, holds the gate. Same `Retry-After: 5` and body as the [create endpoint's `409`](#one-creation-batch-at-a-time-409). |
+| `409` | A device-creation batch, a delete-all or another reload holds the gate. Same `Retry-After: 5` and body as the [create endpoint's `409`](#one-creation-batch-at-a-time-409). |
 | `413` | The body exceeds 4 KiB. |
 
 **A reload is refused during a batch**, because evicting while a load is in flight could republish the old file.
+It is also refused while `DELETE /api/v1/devices` tears devices down, because the delete-all holds the same gate.
 While a reload holds the gate, `GET /api/v1/status` reports `resource_reload_in_progress: true`; poll it as for the [create endpoint's `409`](#one-creation-batch-at-a-time-409).
 
 There is no file watcher.

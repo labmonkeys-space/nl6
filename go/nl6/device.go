@@ -339,7 +339,7 @@ type deleteAllInfo struct {
 
 // createBatchRefusal composes the errCreateBatchInProgress error for a caller
 // that found createBatchGate held. Shared by tryEnterCreateBatch, by
-// ReloadResources (nl6#519) and by DeleteAllDevices. The last two hold the
+// ReloadResources and by DeleteAllDevices. The last two hold the
 // gate without being a batch and so must not go through tryEnterCreateBatch's
 // token publish.
 //
