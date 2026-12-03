@@ -575,7 +575,9 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 }
 
 // deleteAllTeardownProbe is a test seam: when set, deleteAllDevicesUngated
-// calls it after releasing sm.mu and before the per-device teardown.
+// calls it after the device.Stop loop and the TUN deletion, the last step
+// that touches per-device state. A gate still held there was held for the
+// whole teardown, since DeleteAllDevices takes it once before the snapshot.
 var deleteAllTeardownProbe func()
 
 // DeleteAllDevices is the REST delete-all. It holds createBatchGate from
@@ -645,9 +647,6 @@ func (sm *SimulatorManager) deleteAllDevicesUngated() error {
 		clearedLinks = sm.topology.Clear()
 	}
 	sm.mu.Unlock()
-	if deleteAllTeardownProbe != nil {
-		deleteAllTeardownProbe()
-	}
 	// Release after the unlock, as DeleteDevice does. Every end is already
 	// gone from devicesByIP, so today this stores nothing; it keeps Clear's
 	// contract (no peerDown outlives its link) independent of who calls it.
@@ -691,6 +690,10 @@ func (sm *SimulatorManager) deleteAllDevicesUngated() error {
 				errors = append(errors, fmt.Sprintf("bulk TUN deletion: %v", err))
 			}
 		}
+	}
+
+	if deleteAllTeardownProbe != nil {
+		deleteAllTeardownProbe()
 	}
 
 	// Republish DNS zones now the fleet is empty (debounced; no-op if DNS off).

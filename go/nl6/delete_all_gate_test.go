@@ -66,6 +66,8 @@ func TestDeleteAllHoldsTheGateThroughTeardown(t *testing.T) {
 		}
 		assertDeleteAllRefusal(t, "a create", err)
 		assertDeleteAllRefusal(t, "a second delete-all", sm.DeleteAllDevices())
+		_, err = sm.ReloadResources("")
+		assertDeleteAllRefusal(t, "a profile reload", err)
 
 		st := sm.GetStatus()
 		if !st.DeleteAllInProgress {
@@ -116,6 +118,29 @@ func TestDeleteAllDuringABatchIsRefused(t *testing.T) {
 	}
 	if sm.GetStatus().DeleteAllInProgress {
 		t.Error("a refused delete-all left delete_all_in_progress set")
+	}
+}
+
+// A delete-all during a profile reload is refused with the reload's message
+// and deletes nothing.
+func TestDeleteAllDuringAReloadIsRefused(t *testing.T) {
+	silenceCreateGateLogs(t)
+	sm := newDeleteAllGateTestManager()
+	addDeleteTestDevice(sm, "device-10.42.0.7", net.IPv4(10, 42, 0, 7), "")
+	withDeleteAllTeardownProbe(t, func() { t.Error("teardown ran while a reload held the gate") })
+	sm.createBatchGate.Lock()
+	sm.resourceReload.Store(&resourceReloadInfo{started: time.Now()})
+	defer func() {
+		sm.resourceReload.Store(nil)
+		sm.createBatchGate.Unlock()
+	}()
+
+	err := sm.DeleteAllDevices()
+	if !errors.Is(err, errCreateBatchInProgress) || !strings.Contains(err.Error(), "reload") {
+		t.Errorf("DeleteAllDevices during a reload = %v, want the refusal naming the reload", err)
+	}
+	if _, ok := sm.devices["device-10.42.0.7"]; !ok {
+		t.Error("a refused delete-all removed the device")
 	}
 }
 
