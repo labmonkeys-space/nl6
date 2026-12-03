@@ -163,17 +163,6 @@ func (sm *SimulatorManager) RegisterOpticalDevice(dev *DeviceSimulator) {
 	}
 }
 
-// DeregisterOpticalDevice drops a deleted device's channels from the evaluator.
-func (sm *SimulatorManager) DeregisterOpticalDevice(ip net.IP) {
-	sm.mu.RLock()
-	ev := sm.opticalAlarms
-	sm.mu.RUnlock()
-	if ev == nil {
-		return
-	}
-	ev.Deregister(ip)
-}
-
 // deregisterOpticalEngine drops one engine's channels from the evaluator,
 // leaving any other engine enrolled at the same IP. No-op when the subsystem
 // is not running or oc is nil.

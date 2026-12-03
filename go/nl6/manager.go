@@ -624,23 +624,29 @@ func (sm *SimulatorManager) DeleteAllDevices() error {
 	sm.tunPoolMutex.Unlock()
 	// Every device is gone, so every topology edge is now dangling —
 	// drop them all (matches the per-device prune in DeleteDevice).
-	var clearedLinks []topoLink
+	// The ends are resolved here, under the lock, and released after it, as
+	// DeleteDevice does. Every end is already gone from devicesByIP, so today
+	// this stores nothing; it keeps Clear's contract (no peerDown outlives its
+	// link) independent of who calls it.
+	var releasedEnds []propEnd
 	if sm.topology != nil {
-		clearedLinks = sm.topology.Clear()
+		cleared := sm.topology.Clear()
+		if sm.linkPropagationOn() {
+			releasedEnds = sm.resolveLinkEndsLocked(cleared)
+		}
 	}
 	sm.mu.Unlock()
-	// Release after the unlock, as DeleteDevice does. Every end is already
-	// gone from devicesByIP, so today this stores nothing; it keeps Clear's
-	// contract (no peerDown outlives its link) independent of who calls it.
-	sm.releaseLinks(clearedLinks)
+	sm.releaseEnds(releasedEnds)
 
 	// The fleet reset must also empty the alarm evaluator: DeleteAllDevices
 	// bypasses DeleteDevice, and without this every optical channel stayed
 	// enrolled forever — evaluated each cycle against a dead cycler, and
 	// (via Register's keyed idempotency) shadowing any re-created device on
-	// the same IP with the old device's band and start time.
+	// the same IP with the old device's band and start time. It removes each
+	// deleted device's ENGINE, not everything at its IP: the IPs are free
+	// now, and a device created at one may already have enrolled there.
 	for _, device := range devices {
-		sm.DeregisterOpticalDevice(device.IP)
+		sm.deregisterOpticalEngine(device.IP, device.metricsCycler.OpticalCyclerOf())
 	}
 
 	// Tear down outside the lock. The snapshot is private to this call, so the
