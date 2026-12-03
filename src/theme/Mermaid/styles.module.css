@@ -32,8 +32,10 @@
   opacity: 1;
 }
 
-/* Bounded container for the cloned SVG. Uses the theme's surface colour so
-   dark mode produces a dark inner card instead of a brightness-inverted one.
+/* Bounded container for the cloned SVG. Its background is the diagrams'
+   label background from src/css/mermaid.css, so the labels sit on it as
+   they do inline, with the theme's surface colour as the fallback; both are
+   dark in dark mode, not a brightness-inverted card.
    Width is explicit (not just max-width) so that mermaid's emitted
    `<svg width="100%">` has a concrete parent width to resolve against. A
    shrink-to-fit panel here creates a circular dependency the browser
@@ -44,7 +46,7 @@
   max-width: 95vw;
   max-height: 95vh;
   padding: 1.5rem;
-  background: var(--ifm-background-surface-color);
+  background: var(--mm-label-bg, var(--ifm-background-surface-color));
   border-radius: 0.5rem;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
   overflow: auto;

@@ -1,0 +1,61 @@
+/* ---------- Mermaid ----------
+ * The diagram vocabulary of the Signal system, in both modes. Mermaid embeds
+ * its own per-diagram <style> with #id selectors, so these rules need
+ * !important to win. Diagrams opt in to meaning with four classes:
+ *   nl6     nl6 itself: ink fill (light fill in dark mode)
+ *   stack   your stack: blue outline
+ *   device  a simulated device: green outline
+ *   person  a human: neutral
+ * and colour an edge by its id: `A send_export@--> B` is green (nl6 pushes)
+ * and `A ask_poll@--> B` blue (your tool polls); any other edge stays grey,
+ * being neither. Two routes do not work: linkStyle, whose parser refuses
+ * var(), so it cannot follow the mode, and `class <edge-id> <class>`, which
+ * Mermaid 11.16 does not put on the edge's path.
+ *
+ * Every rule also matches .nl6-mermaid-zoom, the enlarged copy that
+ * src/theme/Mermaid opens on click, which sits outside the container.
+ */
+:root {
+  --mm-fill: #ffffff; --mm-stroke: #c3c9c2; --mm-text: #10141a; --mm-dim: #4a535e;
+  --mm-band: #f6f7f5; --mm-band-stroke: #b9c0b8; --mm-label-bg: #f6f7f5;
+  --mm-nl6-fill: #10141a; --mm-nl6-text: #e6eae7;
+  --mm-stack-stroke: #5a86c8;
+  --mm-device-stroke: #3d9a5c;
+  --mm-send: #1b763c; --mm-ask: #2156a8; --mm-control: #5f6873;
+}
+[data-theme='dark'] {
+  --mm-fill: #121820; --mm-stroke: #3a4652; --mm-text: #e6eae7; --mm-dim: #9aa6a1;
+  --mm-band: #0b0f13; --mm-band-stroke: #3a4652; --mm-label-bg: #0b0f13;
+  --mm-nl6-fill: #e6eae7; --mm-nl6-text: #10141a;
+  --mm-stack-stroke: #4f79b0;
+  --mm-device-stroke: #2f7a4a;
+  --mm-send: #6fd08c; --mm-ask: #7db0f5; --mm-control: #8e9a95;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node :is(rect, polygon, circle, ellipse, path) {
+  fill: var(--mm-fill) !important; stroke: var(--mm-stroke) !important; stroke-width: 1px !important;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) :is(.nodeLabel, .label, .node text, .cluster-label, .cluster text) {
+  color: var(--mm-text) !important; fill: var(--mm-text) !important;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .cluster rect {
+  fill: var(--mm-band) !important; stroke: var(--mm-band-stroke) !important; stroke-dasharray: 5 4; rx: 12px; ry: 12px;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) :is(.flowchart-link, .edgePath path) { stroke: var(--mm-control) !important; }
+/* A diagram's edges share one arrowhead marker, so the marker takes the colour
+   of the edge that draws it (context-stroke). A browser without
+   context-stroke keeps the grey of the first declaration. */
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) :is(.arrowheadPath, .marker, marker path) {
+  fill: var(--mm-control) !important; stroke: var(--mm-control) !important;
+  fill: context-stroke !important; stroke: context-stroke !important;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .edgeLabel, :is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .edgeLabel :is(p, span, div) {
+  background-color: var(--mm-label-bg) !important; color: var(--mm-dim) !important;
+}
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .labelBkg { background-color: var(--mm-label-bg) !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node.nl6 :is(rect, polygon, circle, path) { fill: var(--mm-nl6-fill) !important; stroke: var(--mm-nl6-fill) !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node.nl6 :is(.nodeLabel, .label, text) { color: var(--mm-nl6-text) !important; fill: var(--mm-nl6-text) !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node.stack :is(rect, polygon, circle, path) { stroke: var(--mm-stack-stroke) !important; stroke-width: 1.5px !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node.device :is(rect, polygon, circle, path) { stroke: var(--mm-device-stroke) !important; stroke-width: 1.5px !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .node.person :is(rect, polygon, circle, path) { stroke-dasharray: 3 3; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .flowchart-link[id*='-send_'] { stroke: var(--mm-send) !important; stroke-width: 2px !important; }
+:is(.docusaurus-mermaid-container, .nl6-mermaid-zoom) .flowchart-link[id*='-ask_'] { stroke: var(--mm-ask) !important; stroke-width: 2px !important; }

@@ -11,18 +11,16 @@ The subsystem is **off by default**.
 Enable it with `-dns-enable`.
 For a step-by-step setup with a CoreDNS secondary, see [Resolve devices with DNS](../getting-started/dns.md).
 
-```
-                     device create/delete
-                            │  (debounced ~1s)
-   ┌── nl6 (hidden primary, :5353) ──────────────┐
-   │  derived zones over the live device set      │
-   │  SOA · NS · A · PTR · AXFR · NOTIFY          │
-   └───────────────┬──────────────────────────────┘
-                   │ NOTIFY  ▲ AXFR (SOA poll → transfer)
-                   ▼         │
-   ┌── CoreDNS (secondary, :53) ─────────────────┐
-   │  serves clients from the transferred copy    │
-   └──────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    trigger(["device create/delete"])
+    zones["<b>nl6</b> (hidden primary, :5353)<br/>derived zones over the live device set<br/><small>SOA · NS · A · PTR · AXFR · NOTIFY</small>"]
+    serve["<b>CoreDNS</b> (secondary, :53)<br/>serves clients from the transferred copy"]
+    trigger -->|"debounced ~1s"| zones
+    zones send_notify@-->|NOTIFY| serve
+    serve ask_axfr@-->|"AXFR (SOA poll → transfer)"| zones
+    class zones nl6
+    class serve stack
 ```
 
 ## Naming scheme
