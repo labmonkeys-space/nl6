@@ -295,6 +295,16 @@ var ifStateLookupProbe func()
 // reservation, so a test can start a delete while the section is held.
 var ifStateReserveProbe func()
 
+// ifStateMutateProbe is nil in production and set only by a test. It runs
+// in mutateInterfaceState after a successful reservation and before the
+// snapshot, so a test can hold one timed POST there while another arrives.
+var ifStateMutateProbe func()
+
+// autoRevertFireProbe is nil in production and set only by a test. It runs
+// in the revert goroutine after its timer fired and before it takes the
+// device lock, so a test can land a POST between the fire and the revert.
+var autoRevertFireProbe func()
+
 func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper bool, target uint8, revertAfter time.Duration) (stateChangeOutcome, error) {
 	// Use the manager's IP-keyed device lookup (existing helper) rather
 	// than a linear scan over `sm.devices`. At 30k devices the linear
@@ -351,8 +361,20 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 		// the same key. The read lock excludes DeleteDevice, which sweeps
 		// and unindexes under the write lock. DeleteAllDevices unindexes
 		// under it and sweeps later, so a passing check leaves the entry for
-		// that sweep. Lock order is sm.mu then revertMu, as in DeleteDevice;
-		// no revertMu section takes sm.mu.
+		// that sweep. Lock order is device.ifRevertMu, then sm.mu, then
+		// revertMu, as in DeleteDevice for the last two; no revertMu section
+		// takes sm.mu and neither takes ifRevertMu.
+		//
+		// ifRevertMu is held to the end of this function, across the
+		// snapshot, the mutation and arming the timer, so a concurrent timed
+		// POST on this device waits and registers after this one. Holding
+		// it past the mutation, through arming, is not required (a POST
+		// that superseded in that gap finds revertTo already written and
+		// the goroutine exits on the closed stop); it keeps one deferred
+		// unlock. Its defer is registered before abandonAutoRevert's, so it
+		// unlocks last.
+		device.ifRevertMu.Lock()
+		defer device.ifRevertMu.Unlock()
 		var err error
 		sm.mu.RLock()
 		if sm.devicesByIP[ip] != device {
@@ -372,6 +394,9 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 				sm.abandonAutoRevert(revertK, revert)
 			}
 		}()
+		if ifStateMutateProbe != nil {
+			ifStateMutateProbe()
+		}
 	}
 
 	// Snapshot the pre-mutation tuple atomically. Using the
@@ -456,7 +481,7 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 	}
 
 	if revert != nil {
-		sm.runAutoRevert(revertK, revert, state)
+		sm.runAutoRevert(revertK, revert, state, &device.ifRevertMu)
 		revert = nil // the goroutine owns it now; the deferred guard has nothing to undo
 	}
 	return outcome, nil
@@ -540,11 +565,11 @@ func (sm *SimulatorManager) reserveAutoRevert(key revertKey, delay time.Duration
 	}
 	rt.timer.Stop() // armed by runAutoRevert
 	// Inherit only from a timer that has not fired. A fired goroutine
-	// releases its entry in its deferred cleanup, after its mutation, so a
-	// POST in that gap finds a spent entry (done set) whose chain is over:
-	// the slot may have moved since, through a flap or a plain POST, and
-	// must be snapshotted. oldDone was read before cancelRevertLocked set
-	// done. Nor inherit from another device's timer left on this IP.
+	// releases its entry after it unlocks ifRevertMu, so a POST in that
+	// gap finds a spent entry (done set) whose chain is over: the slot
+	// may have moved since, through a flap or a plain POST, and must be
+	// snapshotted. oldDone was read before cancelRevertLocked set done.
+	// Nor from another device's timer left on this IP.
 	inherited := superseding && !oldDone && old.owner == owner
 	if inherited {
 		rt.revertTo = old.revertTo
@@ -592,8 +617,11 @@ func (sm *SimulatorManager) abandonAutoRevert(key revertKey, rt *revertTimer) {
 
 // runAutoRevert starts the goroutine for a timer reserveAutoRevert
 // returned. It reverts the leaf to rt.revertTo when the timer fires, unless a
-// canceller got there first.
-func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, state *InterfaceState) {
+// canceller got there first. serial is the device's ifRevertMu. The
+// goroutine takes it after the timer fires and BEFORE its done CAS: a CAS
+// won outside the lock would let a POST that holds the lock supersede this
+// timer and then be overwritten by its stale revert.
+func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, state *InterfaceState, serial *sync.Mutex) {
 	ip, ifIndex, isOper, revertTo := key.ip, key.ifIndex, key.isOper, rt.revertTo
 	counter := sm.revertCounterFor(ip)
 	// Arm the timer now that the mutation is out. A sweep may already have
@@ -627,6 +655,12 @@ func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, state 
 			return
 		case <-rt.timer.C:
 		}
+		if autoRevertFireProbe != nil {
+			autoRevertFireProbe()
+		}
+		// Unlocks before the deferred release and close(finished) above.
+		serial.Lock()
+		defer serial.Unlock()
 		// CAS-style "this goroutine wins". If a canceller arrived in
 		// the cancel-after-fire window and set `done` first, the
 		// mutation is no longer authoritative — bail.
@@ -717,8 +751,11 @@ func (sm *SimulatorManager) awaitAutoRevertsForDevice(ip string) {
 	// defer, after its last read of process-global state, and an atomic
 	// Load observing zero is ordered after those decrements. Under the
 	// quiescent contract the counter only drains, so this terminates as
-	// soon as the last in-flight fire (already past its CAS, thus
-	// unstoppable) completes.
+	// soon as the last superseded goroutine exits. Such a goroutine was
+	// cancelled while it waited, in its select or queued on ifRevertMu
+	// after its timer fired, so it loses its CAS and mutates nothing. A
+	// fired revert that won its CAS holds ifRevertMu until its mutation is
+	// done, so no POST replaces its entry mid-fire.
 	counter := sm.revertCounterFor(ip)
 	for counter.Load() > 0 {
 		time.Sleep(200 * time.Microsecond)
