@@ -580,11 +580,6 @@ func (s *SNMPServer) handleSNMPv3GetBulk(startOID string, msg *SNMPv3Message, sc
 //	                       rejects such a file at load, which is the
 //	                       mitigation; this is the consequence if one gets past
 //	                       it.
-//
-// bulkStep had its own non-advance check, a second bound behind
-// findNextOIDWithServed's, for the one case that check missed: a resource key
-// with a signed arc, which the two comparators read differently. The load now
-// refuses such a key (nl6#1131), so the check is gone.
 func (s *SNMPServer) bulkStep(currentOID string, lldpServed []kvOID, at requestReading) (string, string, bool) {
 	nextOID, response := s.findNextOIDWithServed(currentOID, lldpServed, at)
 	if nextOID == "" || response == valueEndOfMibView {

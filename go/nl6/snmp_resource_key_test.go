@@ -17,7 +17,7 @@ import (
 
 // malformedResourceKeys are keys the encoder cannot serve as written. The
 // first two go on the wire as a DIFFERENT OID that another key can also name,
-// which is nl6#1131: two keys, one wire OID, and a walk index that sorts them
+// the harmful case: two keys, one wire OID, and a walk index that sorts them
 // by one reading while findNextOIDWithServed checks them by another. The rest
 // go out as the degenerate encoding 06 00.
 var malformedResourceKeys = []struct{ key, why string }{
@@ -34,6 +34,9 @@ var malformedResourceKeys = []struct{ key, why string }{
 	{"", "an empty key"},
 	{"3.1.2", "a first arc above 2"},
 	{"1.40.1", "a second arc above 39 under the first arc 1"},
+	{"2.4294967216", "a second arc above 4294967215 under the first arc 2"},
+	{"1.3.6.1.2.1.1.5.0\t", "a trailing tab"},
+	{"1.3.6.1.2.1.1.5.\u0665", "a non-ASCII digit (ARABIC-INDIC DIGIT FIVE)"},
 }
 
 // wellFormedResourceKeys must keep loading. The leading-zero spelling is
@@ -47,11 +50,12 @@ var wellFormedResourceKeys = []string{
 	"1.3.6.1.4.1.9.9.4294967295",
 	"2.999.1",
 	"0.39",
+	"2.4294967215",
 }
 
 // TestValidateSNMPResourceValues_KeyMustBeServedAsWritten refuses a key whose
 // wire OID is not the key, naming the file and the key as written, and keeps
-// every well-formed spelling loading (nl6#1131).
+// every well-formed spelling loading.
 func TestValidateSNMPResourceValues_KeyMustBeServedAsWritten(t *testing.T) {
 	for _, tc := range malformedResourceKeys {
 		res := guardResources([2]string{tc.key, "value"})
@@ -72,6 +76,26 @@ func TestValidateSNMPResourceValues_KeyMustBeServedAsWritten(t *testing.T) {
 			t.Errorf("key %q is well formed, want it loaded, got %v", key, err)
 		}
 	}
+
+	// The message names the route the key would take: another key's OID for a
+	// signed arc, the degenerate 06 00 for the rest.
+	for key, want := range map[string]string{
+		"1.3.6.1.2.1.1.5.+5": "it would go out as the OID .1.3.6.1.2.1.1.5.5, which another key can also name",
+		"1.3.6.1.2.1.1.x.0":  "it would go out as the degenerate encoding 06 00",
+	} {
+		err := validateSNMPResourceValues("operator_snmp.json", guardResources([2]string{key, "value"}))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("key %q: error %v does not say %q", key, err, want)
+		}
+	}
+
+	// The key is checked before any value: a malformed key whose value is
+	// also a sentinel is reported as a key.
+	err := validateSNMPResourceValues("operator_snmp.json",
+		guardResources([2]string{"1.3.6.1.2.1.1.5.+5", valueNoSuchObject}))
+	if err == nil || !strings.Contains(err.Error(), "OID key") || strings.Contains(err.Error(), "sentinel") {
+		t.Errorf("malformed key with a sentinel value: error %v, want the key error, not the sentinel one", err)
+	}
 }
 
 // TestKeyRuleAgreesWithEncodingASN1 is the anti-drift check for the key rule.
@@ -83,6 +107,9 @@ func TestKeyRuleAgreesWithEncodingASN1(t *testing.T) {
 	for _, tc := range malformedResourceKeys {
 		keys = append(keys, tc.key)
 	}
+	// encoding/asn1 refuses a sub-identifier wider than its int bound, so it
+	// cannot read back these two, whose wire carries 4294967295.
+	unreadable := map[string]bool{"1.3.6.1.4.1.9.9.4294967295": true, "2.4294967215": true}
 	checked := 0
 	for _, key := range keys {
 		guardAccepts := validateSNMPResourceValues("probe.json", guardResources([2]string{key, "value"})) == nil
@@ -100,7 +127,9 @@ func TestKeyRuleAgreesWithEncodingASN1(t *testing.T) {
 			// encoding/asn1 refuses an arc wider than its int bound, as
 			// TestOIDEncodingMatchesEncodingASN1 records. Such a key is in the
 			// table above for the guard, not for this comparison.
-			t.Logf("encoding/asn1 cannot read the encoding of %q (%v); skipped here", key, err)
+			if !unreadable[key] {
+				t.Errorf("encoding/asn1 cannot read the encoding of %q (%v)", key, err)
+			}
 			continue
 		}
 		if servedAsWritten := "."+ref.String() == canonical; guardAccepts != servedAsWritten {
@@ -109,12 +138,12 @@ func TestKeyRuleAgreesWithEncodingASN1(t *testing.T) {
 		}
 		checked++
 	}
-	if checked < len(keys)-1 {
-		t.Errorf("compared %d of %d keys against encoding/asn1, want all but the full-width arc", checked, len(keys))
+	if checked != len(keys)-len(unreadable) {
+		t.Errorf("compared %d of %d keys against encoding/asn1, want all but the %d it cannot read", checked, len(keys), len(unreadable))
 	}
 }
 
-// TestSignedArcProfileIsRefusedAtLoad is the profile of nl6#1131 itself: three
+// TestSignedArcProfileIsRefusedAtLoad is the profile that showed the bug: three
 // rows in sysDescr and sysName, one with a signed arc. Before the fix it
 // loaded, a v2c GETBULK named .1.3.6.1.2.1.1.5.5 twice and a walk never
 // reached sysName.0. It must now fail to load, naming the part and the key.
@@ -136,7 +165,7 @@ func TestSignedArcProfileIsRefusedAtLoad(t *testing.T) {
 	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
 	res, err := sm.LoadSpecificResources(slug + ".json")
 	if err == nil {
-		t.Fatalf("the nl6#1131 profile loaded (%d entries), want it refused", snmpCount(res))
+		t.Fatalf("the signed-arc profile loaded (%d entries), want it refused", snmpCount(res))
 	}
 	for _, want := range []string{part, `".1.3.6.1.2.1.1.5.+5"`} {
 		if !strings.Contains(err.Error(), want) {

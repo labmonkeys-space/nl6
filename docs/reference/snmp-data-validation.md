@@ -15,7 +15,7 @@ Each rule decides by calling the production encoder, never by a second predicate
 
 | Rule | Refuses | Decided by |
 |---|---|---|
-| OID key | a key the encoder does not put on the wire as written: a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc, an illegal first pair | encoding the key with `encodeOID`, decoding it with `decodeOID`, and comparing the result with the key; a leading zero is normalised first and loads |
+| OID key | a key the encoder does not put on the wire as written: a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc, an illegal first pair (a first arc above 2, or a second arc above 39 under 0 or 1, or above 4294967215 under 2) | encoding the key with `encodeOID`, decoding it with `decodeOID`, and comparing the result with the key; a leading zero is normalised first and loads |
 | 1. Sentinel | a response exactly equal to `noSuchObject` or `endOfMibView` | `isSNMPExceptionValue`, the encoder's own exact test |
 | 2. OID-typed value | a value on an `OBJECT IDENTIFIER` leaf that `encodeOID` cannot represent | calling `encodeOID` and testing for the degenerate `06 00` |
 | 3. Typed class | a value on a leaf the type table types that does not encode at that type | calling `encodeTypedValue` and comparing the emitted tag with the declared one |

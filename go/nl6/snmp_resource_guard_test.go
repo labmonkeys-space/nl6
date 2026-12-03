@@ -220,7 +220,7 @@ func TestGuardIsWiredIntoLoaders(t *testing.T) {
 		// nl6#541 rule, and the class that shipped nl6#515. Wiring is per
 		// RULE, so this needs its own case at every loader.
 		badTypedEntry = `{"oid":"1.3.6.1.2.1.2.2.1.10.1","response":"n/a"}`
-		// A key with a signed arc: the nl6#1131 rule. It is the one malformed
+		// A key with a signed arc, which the key rule refuses. It is the one malformed
 		// key the encoder serves as ANOTHER OID rather than as 06 00.
 		badKeyEntry = `{"oid":"1.3.6.1.2.1.1.5.+5","response":"router-1"}`
 	)
