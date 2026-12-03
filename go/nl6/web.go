@@ -592,6 +592,12 @@ func deleteAllDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	err := manager.DeleteAllDevices()
 	if err != nil {
 		message, status := deleteDeviceErrorResponse(err)
+		// Another holder of the device-creation gate is transient, so say
+		// when to retry. Keyed on the gate error, not on the 409, as in the
+		// create handler: a frozen fleet is also a 409 and has no known end.
+		if errors.Is(err, errCreateBatchInProgress) {
+			w.Header().Set("Retry-After", createConflictRetryAfterSeconds)
+		}
 		sendErrorResponse(w, message, status)
 		return
 	}
@@ -898,6 +904,8 @@ func createDevicesErrorResponse(err error) (string, int) {
 // body changed with the status.
 func deleteDeviceErrorResponse(err error) (string, int) {
 	switch {
+	case errors.Is(err, errCreateBatchInProgress):
+		return err.Error(), http.StatusConflict
 	case errors.Is(err, errFleetFrozen):
 		return err.Error(), http.StatusConflict
 	case errors.Is(err, errDeviceNotFound):
