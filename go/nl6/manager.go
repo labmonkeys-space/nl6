@@ -379,6 +379,7 @@ func (sm *SimulatorManager) GetStatus() ManagerStatus {
 		CreateBatchInProgress:    batch != nil,
 		CreateBatchRequested:     batchRequested,
 		ResourceReloadInProgress: sm.resourceReload.Load() != nil,
+		DeleteAllInProgress:      sm.deleteAll.Load() != nil,
 		IsPreAllocating:          sm.isPreAllocating.Load().(bool),
 		PreAllocProgress:         preAllocProgressFor(sm.preAllocProgress.Load(), sm.preAllocProgressBase.Load()),
 		PreAllocTotal:            sm.tunPoolSize,
@@ -573,15 +574,46 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	return nil
 }
 
+// deleteAllTeardownProbe is a test seam: when set, deleteAllDevicesUngated
+// calls it after releasing sm.mu and before the per-device teardown.
+var deleteAllTeardownProbe func()
+
+// DeleteAllDevices is the REST delete-all. It holds createBatchGate from
+// before the freeze check until the teardown returns, the way a create batch
+// holds it, and refuses with errCreateBatchInProgress when another holder has
+// it. The teardown runs outside sm.mu, and device.Stop removes per-device
+// state by IP: pending auto-reverts and the trap, syslog and flap scheduler
+// entries. A device created at a freed IP during that window would lose its
+// own registrations to the old device's Stop. The gate keeps every create out
+// until the teardown is done, and keeps a running batch's IP walk from seeing
+// deviceIPs and tunInterfacePool cleared under it.
+//
+// Shutdown calls deleteAllDevicesUngated instead, so a running batch can
+// never block or refuse shutdown.
 func (sm *SimulatorManager) DeleteAllDevices() error {
+	if !sm.createBatchGate.TryLock() {
+		return sm.createBatchRefusal()
+	}
+	sm.deleteAll.Store(&deleteAllInfo{started: time.Now()})
+	defer func() {
+		// Clear BEFORE the unlock, the createBatch discipline.
+		sm.deleteAll.Store(nil)
+		sm.createBatchGate.Unlock()
+	}()
+	return sm.deleteAllDevicesUngated()
+}
+
+// deleteAllDevicesUngated is the delete-all teardown without the gate. Only
+// DeleteAllDevices and Shutdown call it.
+func (sm *SimulatorManager) deleteAllDevicesUngated() error {
 	// Snapshot the device set and clear all registries under the lock, then
 	// release it BEFORE the slow per-device teardown. Holding sm.mu across
 	// Stop() for every device (each tears down 4 protocol servers + 3
 	// exporters + TUN) blocked every reader — /status, /devices, /system-stats
 	// — for the whole teardown, so the console froze ("nothing happens") at
-	// fabric scale. Clearing the maps up front also makes a concurrent second
-	// call idempotent: it snapshots an empty map and tears down nothing, so a
-	// double-click can't double-free.
+	// fabric scale. A second REST delete-all is refused by the gate; for
+	// Shutdown, clearing the maps up front still makes a second call
+	// idempotent: it snapshots an empty map and tears down nothing.
 	sm.mu.Lock()
 	// Freeze check (FR35): delete-all is the biggest membership hammer and
 	// must respect a running scenario like single-device delete does. The
@@ -613,6 +645,9 @@ func (sm *SimulatorManager) DeleteAllDevices() error {
 		clearedLinks = sm.topology.Clear()
 	}
 	sm.mu.Unlock()
+	if deleteAllTeardownProbe != nil {
+		deleteAllTeardownProbe()
+	}
 	// Release after the unlock, as DeleteDevice does. Every end is already
 	// gone from devicesByIP, so today this stores nothing; it keeps Clear's
 	// contract (no peerDown outlives its link) independent of who calls it.
@@ -764,7 +799,7 @@ func (sm *SimulatorManager) Shutdown() error {
 		sm.shutdownFast()
 	} else {
 		// Slow path: no namespace, must delete interfaces individually
-		if err := sm.DeleteAllDevices(); err != nil {
+		if err := sm.deleteAllDevicesUngated(); err != nil {
 			log.Printf("Warning: errors deleting devices during shutdown: %v", err)
 		}
 		sm.CleanupPreAllocatedInterfaces()

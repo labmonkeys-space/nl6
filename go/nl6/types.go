@@ -586,7 +586,13 @@ type SimulatorManager struct {
 	// is running, and GET /api/v1/status reports it as
 	// resource_reload_in_progress. Same discipline as createBatch: stored
 	// after the TryLock, cleared before the Unlock.
-	resourceReload       atomic.Pointer[resourceReloadInfo]
+	resourceReload atomic.Pointer[resourceReloadInfo]
+	// deleteAll is the THIRD holder of createBatchGate: DeleteAllDevices holds
+	// the gate for its whole teardown, because device.Stop removes per-device
+	// state by IP and would reach a device created at a freed IP meanwhile.
+	// GET /api/v1/status reports it as delete_all_in_progress. Same discipline
+	// as createBatch: stored after the TryLock, cleared before the Unlock.
+	deleteAll            atomic.Pointer[deleteAllInfo]
 	isCreatingDevices    atomic.Value // bool - STATUS FLAG (UI + freeze interlock), never an exclusion primitive; see createBatchGate
 	deviceCreateProgress atomic.Value // int - number of devices created so far
 	deviceCreateTotal    atomic.Value // int - total number of devices to create
@@ -1107,11 +1113,13 @@ type ManagerStatus struct {
 	// CreateBatchRequested is that batch's requested device count, 0 when idle.
 	//
 	// ResourceReloadInProgress is the OTHER holder of the same gate (nl6#519):
-	// a profile reload borrows it for its evict. The gate is held exactly when
-	// either flag is true, so a 409'd client polls both.
+	// a profile reload borrows it for its evict. DeleteAllInProgress is the
+	// third: a delete-all holds it for its teardown. The gate is held exactly
+	// when any of the three flags is true, so a 409'd client polls all three.
 	CreateBatchInProgress    bool `json:"create_batch_in_progress"`
 	CreateBatchRequested     int  `json:"create_batch_requested"`
 	ResourceReloadInProgress bool `json:"resource_reload_in_progress"`
+	DeleteAllInProgress      bool `json:"delete_all_in_progress"`
 	IsPreAllocating          bool `json:"is_pre_allocating"`
 	PreAllocProgress         int  `json:"pre_alloc_progress"`
 	PreAllocTotal            int  `json:"pre_alloc_total"`
