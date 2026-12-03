@@ -713,7 +713,14 @@ async function deleteAllDevices() {
         showAlert(response.message, 'success');
         await loadDevices();
     } catch (error) {
-        showAlert('Failed to delete all devices: ' + error.message, 'error');
+        // A second click while the first delete-all still tears down gets a
+        // 409 naming that delete-all. The first one is doing the work, so this
+        // is not a failure.
+        if (error.status === 409 && error.message.includes('a delete-all (')) {
+            showAlert('A delete-all is already running. The devices are being removed.', 'warning');
+        } else {
+            showAlert('Failed to delete all devices: ' + error.message, 'error');
+        }
     } finally {
         setLoading('deleteAllLoading', false);
     }
