@@ -220,3 +220,55 @@ func TestDeleteDeviceDoesNotDeadlockWithLiveTrapAndSyslogSubsystems(t *testing.T
 		t.Errorf("device.running = true after DeleteDevice")
 	}
 }
+
+// opticalDeleteFixture is a device with an optical engine, enrolled in an
+// evaluator that is not running.
+func opticalDeleteFixture(t *testing.T) (*lldpFixture, *DeviceSimulator, *OpticalAlarmEvaluator) {
+	t.Helper()
+	f, a, _ := propagationFixture(t)
+	a.metricsCycler.InitOpticalCycler(twoChannelInventory(), 1, opticalBandFor(OpticalClean))
+	ev := NewOpticalAlarmEvaluator(OpticalAlarmEvaluatorOptions{})
+	f.mgr.opticalAlarms = ev
+	f.mgr.RegisterOpticalDevice(a)
+	return f, a, ev
+}
+
+// enrolledEngines returns the number of evaluator entries and whether every
+// one of them is on want.
+func enrolledEngines(ev *OpticalAlarmEvaluator, want *OpticalCycler) (int, bool) {
+	ev.mu.Lock()
+	defer ev.mu.Unlock()
+	for _, entry := range ev.byKey {
+		if entry.oc != want {
+			return len(ev.byKey), false
+		}
+	}
+	return len(ev.byKey), true
+}
+
+func TestDeleteDeviceDeregistersItsOpticalEngine(t *testing.T) {
+	f, a, ev := opticalDeleteFixture(t)
+	if err := f.mgr.DeleteDevice(a.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	if n, _ := enrolledEngines(ev, nil); n != 0 {
+		t.Errorf("%d entries still enrolled after delete, want 0", n)
+	}
+}
+
+// The delete's deferred hook runs after sm.mu is released. A device created
+// at the freed IP in that window has enrolled its own engine under the same
+// keys, and the old device's hook must leave it alone.
+func TestDeleteDeviceKeepsTheOpticalEnrolmentOfADeviceRecreatedAtItsIP(t *testing.T) {
+	f, a, ev := opticalDeleteFixture(t)
+	newOC := newOpticalCycler(t, 2, opticalBandFor(OpticalClean))
+	deleteDeviceHookProbe = func() { ev.Register(a.IP, newOC) }
+	t.Cleanup(func() { deleteDeviceHookProbe = nil })
+
+	if err := f.mgr.DeleteDevice(a.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	if n, onNew := enrolledEngines(ev, newOC); n != 2 || !onNew {
+		t.Errorf("after delete: %d entries, all on the new engine = %v; want 2, true", n, onNew)
+	}
+}

@@ -173,3 +173,19 @@ func (sm *SimulatorManager) DeregisterOpticalDevice(ip net.IP) {
 	}
 	ev.Deregister(ip)
 }
+
+// deregisterOpticalEngine drops one engine's channels from the evaluator,
+// leaving any other engine enrolled at the same IP. No-op when the subsystem
+// is not running or oc is nil.
+func (sm *SimulatorManager) deregisterOpticalEngine(ip net.IP, oc *OpticalCycler) {
+	if oc == nil {
+		return
+	}
+	sm.mu.RLock()
+	ev := sm.opticalAlarms
+	sm.mu.RUnlock()
+	if ev == nil {
+		return
+	}
+	ev.DeregisterEngine(ip, oc)
+}
