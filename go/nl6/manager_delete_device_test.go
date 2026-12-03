@@ -272,3 +272,33 @@ func TestDeleteDeviceKeepsTheOpticalEnrolmentOfADeviceRecreatedAtItsIP(t *testin
 		t.Errorf("after delete: %d entries, all on the new engine = %v; want 2, true", n, onNew)
 	}
 }
+
+// Delete-all deregisters after sm.mu is released, as the single delete does.
+// The evaluator here already holds another engine at the device's IP, which
+// is the state a device created at the freed IP leaves before the loop
+// reaches that IP. Delete-all must remove only the engines it deleted.
+func TestDeleteAllDevicesKeepsTheOpticalEnrolmentOfAnotherEngineAtTheIP(t *testing.T) {
+	f, a, ev := opticalDeleteFixture(t)
+	newOC := newOpticalCycler(t, 2, opticalBandFor(OpticalClean))
+	ev.Register(a.IP, newOC)
+
+	if err := f.mgr.DeleteAllDevices(); err != nil {
+		t.Fatalf("DeleteAllDevices: %v", err)
+	}
+	if n, onNew := enrolledEngines(ev, newOC); n != 2 || !onNew {
+		t.Errorf("after delete-all: %d entries, all on the new engine = %v; want 2, true", n, onNew)
+	}
+}
+
+// With no evaluator running, deleting a device that has an optical engine
+// deregisters nothing and does not panic.
+func TestDeleteDeviceWithoutAnOpticalEvaluator(t *testing.T) {
+	f, a, _ := opticalDeleteFixture(t)
+	f.mgr.mu.Lock()
+	f.mgr.opticalAlarms = nil
+	f.mgr.mu.Unlock()
+
+	if err := f.mgr.DeleteDevice(a.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+}

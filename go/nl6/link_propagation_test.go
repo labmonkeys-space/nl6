@@ -472,6 +472,38 @@ func TestLinkPropagation_DeleteDeviceKeepsTheHoldOfADeviceRecreatedAtItsIP(t *te
 	wantOper(t, "old partner released", b, 2, "1")
 }
 
+// The delete frees the survivor's port and releases it after sm.mu is
+// released. A link added to that port in the window already holds it down
+// through a down partner, and the late release must not clear that hold.
+func TestLinkPropagation_DeleteDeviceKeepsTheHoldOfASurvivorLinkedAgain(t *testing.T) {
+	f, a, b := propagationFixture(t)
+	c := f.addDevice(t, 3, 4, "charlie")
+	postStatus(t, c, 3, "oper-status", "DOWN")
+
+	deleteDeviceHookProbe = func() {
+		must(t, f.mgr.AddTopologyLinks([]LinkJSON{{A: ep(b.IP.String(), 2), B: ep(c.IP.String(), 3)}}))
+	}
+	t.Cleanup(func() { deleteDeviceHookProbe = nil })
+
+	if err := f.mgr.DeleteDevice(a.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	wantOper(t, "survivor held by its new down partner", b, 2, "2")
+}
+
+// Deleting the device at the B end of a link releases the survivor at the
+// A end: both ends of a pruned link are resolved, not just the second.
+func TestLinkPropagation_DeleteDeviceAtTheBEndReleasesTheSurvivor(t *testing.T) {
+	f, a, b := propagationFixture(t)
+	postStatus(t, b, 2, "oper-status", "DOWN")
+	wantOper(t, "before delete", a, 1, "2")
+
+	if err := f.mgr.DeleteDevice(b.ID); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	wantOper(t, "partner deleted", a, 1, "1")
+}
+
 func TestLinkPropagation_ClearReleasesEveryEnd(t *testing.T) {
 	f, a, b := propagationFixture(t)
 	postStatus(t, a, 1, "oper-status", "DOWN")
