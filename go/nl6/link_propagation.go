@@ -252,6 +252,9 @@ func (sm *SimulatorManager) resolveLinkEndsLocked(links []topoLink) []propEnd {
 
 // releaseEnds clears peerDown on every resolved end and delivers what that
 // queued. Caller does not hold sm.mu: the flush fires traps and syslog.
+// An end whose port has a link again is skipped: the link was added after
+// the caller removed the old one, and its resync, which ran under the same
+// linkPropMu, already stored the hold that link calls for.
 func (sm *SimulatorManager) releaseEnds(ends []propEnd) {
 	if len(ends) == 0 {
 		return
@@ -259,6 +262,9 @@ func (sm *SimulatorManager) releaseEnds(ends []propEnd) {
 	sm.linkPropMu.Lock()
 	var pending []pendingBroadcast
 	for _, e := range ends {
+		if _, linked := sm.topology.PeerOf(e.end.IP, e.end.IfIndex); linked {
+			continue
+		}
 		pending = setPeerDownLocked(e, false, pending)
 	}
 	sm.linkPropMu.Unlock()
