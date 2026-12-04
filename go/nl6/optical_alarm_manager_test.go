@@ -237,6 +237,7 @@ func TestOpticalAlarmReachesTheWire(t *testing.T) {
 	mgr.publishOpticalAlarm(OpticalAlarmEvent{
 		DeviceIP: dev.IP, Component: "OCH-1-1",
 		Condition: opticalCondSF, Raised: true, OSNRdB: 11.2,
+		engine: omc.OpticalCyclerOf(),
 	})
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -245,6 +246,70 @@ func TestOpticalAlarmReachesTheWire(t *testing.T) {
 	}
 	if mc.received.Load() == 0 {
 		t.Fatal("crossing published no trap to the collector")
+	}
+}
+
+// TestOpticalAlarmFromAnotherEngineIsDropped: the evaluator publishes outside
+// its lock, so the device at an event's IP may have been deleted and recreated
+// since the evaluation. The recreated device has a different engine (or none),
+// and a transition raised by the deleted device's engine must not reach the
+// wire through it.
+func TestOpticalAlarmFromAnotherEngineIsDropped(t *testing.T) {
+	newEngine := func(seed int64) *OpticalCycler {
+		mc := &MetricsCycler{}
+		mc.InitOpticalCycler(twoChannelInventory(), seed, opticalBandFor(OpticalClean))
+		return mc.OpticalCyclerOf()
+	}
+	optical := &MetricsCycler{}
+	optical.InitOpticalCycler(twoChannelInventory(), 51, opticalBandFor(OpticalClean))
+
+	cases := []struct {
+		name      string
+		devCycler *MetricsCycler
+		engine    *OpticalCycler
+	}{
+		{"stale engine", optical, newEngine(52)},
+		{"nil engine on device", &MetricsCycler{}, newEngine(52)},
+		{"nil metrics cycler", nil, newEngine(52)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mc := newMockCollector(t, false)
+			defer mc.Close()
+
+			dev := &DeviceSimulator{
+				ID: "optical", IP: net.IPv4(127, 0, 0, 1),
+				resourceFile: opticalResourceFile, metricsCycler: tc.devCycler,
+			}
+			dev.trapExporter = newScenarioTrapExporter(t, TrapModeTrap, mc.addr)
+			defer dev.trapExporter.Close()
+
+			mgr := &SimulatorManager{
+				devices:          map[string]*DeviceSimulator{dev.ID: dev},
+				deviceIPs:        map[string]struct{}{dev.IP.String(): {}},
+				deviceTypesByIP:  map[string]string{dev.IP.String(): "ciena_waveserver5"},
+				resourcesCache:   map[string]*DeviceResources{},
+				tunInterfacePool: map[string]*TunInterface{},
+			}
+			mgr.indexDeviceByIP(dev)
+			t.Cleanup(swapGlobalManager(mgr))
+			cat, err := LoadCatalogFromFile("resources/ciena_waveserver5/traps.json")
+			if err != nil {
+				t.Fatalf("load overlay: %v", err)
+			}
+			mgr.trapCatalogsByType = map[string]*Catalog{"ciena_waveserver5": cat}
+
+			mgr.publishOpticalAlarm(OpticalAlarmEvent{
+				DeviceIP: dev.IP, Component: "OCH-1-1",
+				Condition: opticalCondSF, Raised: true, OSNRdB: 11.2,
+				engine: tc.engine,
+			})
+
+			time.Sleep(300 * time.Millisecond)
+			if n := mc.received.Load(); n != 0 {
+				t.Fatalf("collector received %d datagrams from another engine's transition, want 0", n)
+			}
+		})
 	}
 }
 

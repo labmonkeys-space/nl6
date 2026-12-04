@@ -179,6 +179,11 @@ func TestOpticalAlarmEscalationOrder(t *testing.T) {
 	if len(evs) != 2 {
 		t.Fatalf("got %d events, want 2 (SD then SF): %+v", len(evs), evs)
 	}
+	for i, ev := range evs {
+		if ev.engine != oc {
+			t.Errorf("event %d engine = %p, want the entry's engine %p", i, ev.engine, oc)
+		}
+	}
 	if evs[0].Condition != opticalCondSD || !evs[0].Raised {
 		t.Errorf("first event = %v raised=%v, want SD raised", evs[0].Condition, evs[0].Raised)
 	}
@@ -191,6 +196,11 @@ func TestOpticalAlarmEscalationOrder(t *testing.T) {
 	evs = entry.evaluateAt(now.Add(2*time.Second), 0)
 	if len(evs) != 2 {
 		t.Fatalf("got %d events on recovery, want 2 (SF then SD): %+v", len(evs), evs)
+	}
+	for i, ev := range evs {
+		if ev.engine != oc {
+			t.Errorf("clear %d engine = %p, want the entry's engine %p", i, ev.engine, oc)
+		}
 	}
 	if evs[0].Condition != opticalCondSF || evs[0].Raised {
 		t.Errorf("first clear = %v raised=%v, want SF cleared", evs[0].Condition, evs[0].Raised)
