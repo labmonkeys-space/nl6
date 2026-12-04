@@ -117,7 +117,13 @@ type propEnd struct {
 
 // resolveEnd looks end up. Called without linkPropMu.
 func (sm *SimulatorManager) resolveEnd(end linkEndpoint) propEnd {
-	ic := deviceIfCounters(sm.FindDeviceByIP(end.IP))
+	return sm.propEndOf(sm.FindDeviceByIP(end.IP), end)
+}
+
+// propEndOf is resolveEnd for a device already looked up: nil, or a device
+// without that ifIndex, gives an end with no state.
+func (sm *SimulatorManager) propEndOf(dev *DeviceSimulator, end linkEndpoint) propEnd {
+	ic := deviceIfCounters(dev)
 	if ic.State() == nil || !containsInt(ic.IfIndices(), end.IfIndex) {
 		return propEnd{end: end}
 	}
@@ -227,10 +233,38 @@ func (sm *SimulatorManager) releaseLinks(links []topoLink) {
 	for _, l := range links {
 		ends = append(ends, sm.resolveEnd(l.A), sm.resolveEnd(l.B))
 	}
+	sm.releaseEnds(ends)
+}
 
+// resolveLinkEndsLocked resolves both ends of every link in links to the
+// devices live right now. Caller holds sm.mu. DeleteDevice resolves its
+// pruned links here, under the lock, because once the lock is released a
+// device created at the freed IP would resolve in place of the deleted one.
+func (sm *SimulatorManager) resolveLinkEndsLocked(links []topoLink) []propEnd {
+	ends := make([]propEnd, 0, 2*len(links))
+	for _, l := range links {
+		ends = append(ends,
+			sm.propEndOf(sm.devicesByIP[l.A.IP], l.A),
+			sm.propEndOf(sm.devicesByIP[l.B.IP], l.B))
+	}
+	return ends
+}
+
+// releaseEnds clears peerDown on every resolved end and delivers what that
+// queued. Caller does not hold sm.mu: the flush fires traps and syslog.
+// An end whose port has a link again is skipped: the link was added after
+// the caller removed the old one, and its resync, which ran under the same
+// linkPropMu, already stored the hold that link calls for.
+func (sm *SimulatorManager) releaseEnds(ends []propEnd) {
+	if len(ends) == 0 {
+		return
+	}
 	sm.linkPropMu.Lock()
 	var pending []pendingBroadcast
 	for _, e := range ends {
+		if _, linked := sm.topology.PeerOf(e.end.IP, e.end.IfIndex); linked {
+			continue
+		}
 		pending = setPeerDownLocked(e, false, pending)
 	}
 	sm.linkPropMu.Unlock()

@@ -329,6 +329,45 @@ func TestOpticalAlarmEvaluatorRegisterDeregister(t *testing.T) {
 	}
 }
 
+// TestOpticalAlarmEvaluatorDeregisterEngineKeepsANewerEngine: a deleted
+// device's late deregistration must not remove the entries of a newer device
+// that already enrolled at the same IP.
+func TestOpticalAlarmEvaluatorDeregisterEngineKeepsANewerEngine(t *testing.T) {
+	oldOC := newOpticalCycler(t, 44, opticalBandFor(OpticalClean))
+	newOC := newOpticalCycler(t, 45, opticalBandFor(OpticalClean))
+	ev := NewOpticalAlarmEvaluator(OpticalAlarmEvaluatorOptions{})
+	ip := net.IPv4(10, 42, 0, 1)
+
+	ev.Register(ip, oldOC)
+	ev.Register(ip, newOC) // replaces the old engine's entries
+
+	wantEngine := func(step string, wantN int, want *OpticalCycler) {
+		t.Helper()
+		ev.mu.Lock()
+		defer ev.mu.Unlock()
+		if n, h := len(ev.byKey), ev.heap.Len(); n != wantN || h != wantN {
+			t.Errorf("%s: %d keys / %d heap entries, want %d/%d", step, n, h, wantN, wantN)
+		}
+		for key, entry := range ev.byKey {
+			if entry.oc != want {
+				t.Errorf("%s: %v enrolled on the wrong engine", step, key)
+			}
+		}
+	}
+
+	ev.DeregisterEngine(ip, oldOC)
+	wantEngine("after DeregisterEngine(old)", 2, newOC)
+
+	ev.DeregisterEngine(ip, nil)
+	wantEngine("after DeregisterEngine(nil)", 2, newOC)
+
+	ev.DeregisterEngine(ip, newOC)
+	wantEngine("after DeregisterEngine(new)", 0, nil)
+	if _, _, ok := ev.ActiveAlarms("10.42.0.1", "OCH-1-1"); ok {
+		t.Error("ActiveAlarms still reports a deregistered channel")
+	}
+}
+
 // TestOpticalAlarmDegradeEndpointDrivesFullCycle joins this to #334: the REST
 // degrade endpoint with a duration must produce raise then clear across the
 // window's own expiry, with no explicit revert call.
