@@ -708,9 +708,17 @@ func TestReconcile_MissingWithZeroSentHasZeroRatio(t *testing.T) {
 		if !strings.Contains(js, "\"loss_ratio\": 0,") || !strings.Contains(js, "\"status\": \"MISSING\"") {
 			t.Errorf("nonempty=%v: JSON lacks loss_ratio 0 on the MISSING row:\n%s", nonempty, js)
 		}
+		// Check the row's own LOSS% column: the summary line prints a
+		// fleet_delta=0.00% that would satisfy a whole-text match.
 		txt := renderText(res, 0.005, false, nonempty)
-		if !strings.Contains(txt, "0.00%") || strings.Contains(txt, "100.00%") {
-			t.Errorf("nonempty=%v: text must print 0.00%%, not 100.00%%:\n%s", nonempty, txt)
+		var rowLoss string
+		for _, line := range strings.Split(txt, "\n") {
+			if f := strings.Fields(line); len(f) == 8 && f[0] == "syslog" {
+				rowLoss = f[6]
+			}
+		}
+		if rowLoss != "0.00%" {
+			t.Errorf("nonempty=%v: MISSING row LOSS%% = %q, want 0.00%%:\n%s", nonempty, rowLoss, txt)
 		}
 	}
 	res := reconcile(map[joinKey]uint64{key: 5}, nil, 0.005, false, false)
