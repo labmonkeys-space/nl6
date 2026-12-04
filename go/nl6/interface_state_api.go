@@ -171,6 +171,15 @@ type revertTimer struct {
 	done      atomic.Bool
 	finished  chan struct{}
 	delay     time.Duration // armed by runAutoRevert, after the mutation
+	// revertTo is the value the revert restores. A timer that supersedes
+	// another inherits it, so a chain of timed POSTs ends where it began.
+	// Only the POST that starts a chain snapshots the slot.
+	revertTo uint8
+	// owner is the state engine the timer reverts. A supersede inherits
+	// only from a timer of the same engine: revertTimers is keyed by IP,
+	// so a device recreated at the IP can find a deleted device's entry
+	// before the sweep reaches it.
+	owner *InterfaceState
 }
 
 // closeStop is the only safe way to close rt.stop. Concurrent callers
@@ -193,6 +202,9 @@ func (rt *revertTimer) closeStop() {
 //   - POST TESTING duration=30s reverts to the actual prior value
 //   - A subsequent duration POST on the same leaf cancels the first
 //     (registered in `sm.revertTimers` keyed by (ip, ifIndex, isOper))
+//     and inherits its destination: a chain of timed POSTs restores the
+//     value from before the chain began. Only the POST that starts a
+//     chain snapshots; the chain ends when its revert runs
 //
 // Lifetime: timers are tracked in `sm.revertTimers`; `device.Stop()`
 // cancels per-device entries; `manager.Shutdown()` cancels all. The
@@ -283,6 +295,16 @@ var ifStateLookupProbe func()
 // reservation, so a test can start a delete while the section is held.
 var ifStateReserveProbe func()
 
+// ifStateMutateProbe is nil in production and set only by a test. It runs
+// in mutateInterfaceState after a successful reservation and before the
+// snapshot, so a test can hold one timed POST there while another arrives.
+var ifStateMutateProbe func()
+
+// autoRevertFireProbe is nil in production and set only by a test. It runs
+// in the revert goroutine after its timer fired and before it takes the
+// device lock, so a test can land a POST between the fire and the revert.
+var autoRevertFireProbe func()
+
 func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper bool, target uint8, revertAfter time.Duration) (stateChangeOutcome, error) {
 	// Use the manager's IP-keyed device lookup (existing helper) rather
 	// than a linear scan over `sm.devices`. At 30k devices the linear
@@ -328,6 +350,7 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 	// anyway (the state engine, the far-end resync) is caught by the deferred
 	// abandonAutoRevert, so it cannot hold the slot.
 	var revert *revertTimer
+	var inherited bool
 	revertK := revertKey{ip: ip, ifIndex: ifIndex, isOper: isOper}
 	if revertAfter > 0 {
 		// Check the device and reserve under one sm.mu read lock. A delete
@@ -338,8 +361,20 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 		// the same key. The read lock excludes DeleteDevice, which sweeps
 		// and unindexes under the write lock. DeleteAllDevices unindexes
 		// under it and sweeps later, so a passing check leaves the entry for
-		// that sweep. Lock order is sm.mu then revertMu, as in DeleteDevice;
-		// no revertMu section takes sm.mu.
+		// that sweep. Lock order is device.ifRevertMu, then sm.mu, then
+		// revertMu, as in DeleteDevice for the last two; no revertMu section
+		// takes sm.mu and neither takes ifRevertMu.
+		//
+		// ifRevertMu is held to the end of this function, across the
+		// snapshot, the mutation and arming the timer, so a concurrent timed
+		// POST on this device waits and registers after this one. Holding
+		// it past the mutation, through arming, is not required (a POST
+		// that superseded in that gap finds revertTo already written and
+		// the goroutine exits on the closed stop); it keeps one deferred
+		// unlock. Its defer is registered before abandonAutoRevert's, so it
+		// unlocks last.
+		device.ifRevertMu.Lock()
+		defer device.ifRevertMu.Unlock()
 		var err error
 		sm.mu.RLock()
 		if sm.devicesByIP[ip] != device {
@@ -348,7 +383,7 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 			if ifStateReserveProbe != nil {
 				ifStateReserveProbe()
 			}
-			revert, err = sm.reserveAutoRevert(revertK, revertAfter)
+			revert, inherited, err = sm.reserveAutoRevert(revertK, revertAfter, state)
 		}
 		sm.mu.RUnlock()
 		if err != nil {
@@ -359,6 +394,9 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 				sm.abandonAutoRevert(revertK, revert)
 			}
 		}()
+		if ifStateMutateProbe != nil {
+			ifStateMutateProbe()
+		}
 	}
 
 	// Snapshot the pre-mutation tuple atomically. Using the
@@ -376,6 +414,14 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 		preSnap = snap.Link
 	} else {
 		preSnap = snap.Admin
+	}
+	// Only the POST that starts a chain sets the destination. A supersede
+	// inherited it in reserveAutoRevert, so the chain ends where it began.
+	// Written under revertMu, where a later supersede reads it.
+	if revert != nil && !inherited {
+		sm.revertMu.Lock()
+		revert.revertTo = preSnap
+		sm.revertMu.Unlock()
 	}
 
 	// The oper-status endpoint sets the LINK; the observable oper-status
@@ -435,7 +481,7 @@ func (sm *SimulatorManager) mutateInterfaceState(ip string, ifIndex int, isOper 
 	}
 
 	if revert != nil {
-		sm.runAutoRevert(revertK, revert, preSnap, state)
+		sm.runAutoRevert(revertK, revert, state, &device.ifRevertMu)
 		revert = nil // the goroutine owns it now; the deferred guard has nothing to undo
 	}
 	return outcome, nil
@@ -460,7 +506,11 @@ func (sm *SimulatorManager) revertCounterFor(ip string) *atomic.Int64 {
 //
 //   - key already pending: a supersede. The old timer is cancelled
 //     (timer.Stop, done, closeStop) and replaced; the pending count does
-//     not change, so a supersede is never refused.
+//     not change, so a supersede is never refused. The new timer inherits
+//     the old one's revertTo unless the old one already fired or belongs
+//     to another state engine (a deleted device at the same IP), and the
+//     bool result reports the inheritance so the caller does not
+//     snapshot over it.
 //   - key not pending and the device already holds maxRevertTimersPerDevice
 //     keys: ErrIfStateRevertCapExceeded (429). NOTHING was touched: no
 //     timer was created and none was cancelled.
@@ -483,14 +533,15 @@ func (sm *SimulatorManager) revertCounterFor(ip string) *atomic.Int64 {
 // which is idempotent. A canceller reaching an entry whose goroutine has
 // not started yet is covered the same way: the goroutine finds `stop`
 // closed and exits.
-func (sm *SimulatorManager) reserveAutoRevert(key revertKey, delay time.Duration) (*revertTimer, error) {
+func (sm *SimulatorManager) reserveAutoRevert(key revertKey, delay time.Duration, owner *InterfaceState) (*revertTimer, bool, error) {
 	sm.revertMu.Lock()
 	defer sm.revertMu.Unlock()
 	pending := sm.revertTimers[key.ip]
 	old, superseding := pending[key]
 	if !superseding && len(pending) >= maxRevertTimersPerDevice {
-		return nil, ErrIfStateRevertCapExceeded
+		return nil, false, ErrIfStateRevertCapExceeded
 	}
+	oldDone := superseding && old.done.Load()
 	if superseding {
 		// The `done` store pre-empts a goroutine already past its select
 		// (timer fired, CAS not yet run). Without it the superseded
@@ -510,11 +561,22 @@ func (sm *SimulatorManager) reserveAutoRevert(key revertKey, delay time.Duration
 		timer:    time.NewTimer(delay),
 		finished: make(chan struct{}),
 		delay:    delay,
+		owner:    owner,
 	}
 	rt.timer.Stop() // armed by runAutoRevert
+	// Inherit only from a timer that has not fired. A fired goroutine
+	// releases its entry after it unlocks ifRevertMu, so a POST in that
+	// gap finds a spent entry (done set) whose chain is over: the slot
+	// may have moved since, through a flap or a plain POST, and must be
+	// snapshotted. oldDone was read before cancelRevertLocked set done.
+	// Nor from another device's timer left on this IP.
+	inherited := superseding && !oldDone && old.owner == owner
+	if inherited {
+		rt.revertTo = old.revertTo
+	}
 	pending[key] = rt
 	sm.revertCounterFor(key.ip).Add(1)
-	return rt, nil
+	return rt, inherited, nil
 }
 
 // releaseAutoRevert removes key's entry and gives its slot back, but only
@@ -554,10 +616,13 @@ func (sm *SimulatorManager) abandonAutoRevert(key revertKey, rt *revertTimer) {
 }
 
 // runAutoRevert starts the goroutine for a timer reserveAutoRevert
-// returned. It reverts the leaf to revertTo when the timer fires, unless a
-// canceller got there first.
-func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, revertTo uint8, state *InterfaceState) {
-	ip, ifIndex, isOper := key.ip, key.ifIndex, key.isOper
+// returned. It reverts the leaf to rt.revertTo when the timer fires, unless a
+// canceller got there first. serial is the device's ifRevertMu. The
+// goroutine takes it after the timer fires and BEFORE its done CAS: a CAS
+// won outside the lock would let a POST that holds the lock supersede this
+// timer and then be overwritten by its stale revert.
+func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, state *InterfaceState, serial *sync.Mutex) {
+	ip, ifIndex, isOper, revertTo := key.ip, key.ifIndex, key.isOper, rt.revertTo
 	counter := sm.revertCounterFor(ip)
 	// Arm the timer now that the mutation is out. A sweep may already have
 	// cancelled this entry (done set under the same lock); the check skips
@@ -590,6 +655,12 @@ func (sm *SimulatorManager) runAutoRevert(key revertKey, rt *revertTimer, revert
 			return
 		case <-rt.timer.C:
 		}
+		if autoRevertFireProbe != nil {
+			autoRevertFireProbe()
+		}
+		// Unlocks before the deferred release and close(finished) above.
+		serial.Lock()
+		defer serial.Unlock()
 		// CAS-style "this goroutine wins". If a canceller arrived in
 		// the cancel-after-fire window and set `done` first, the
 		// mutation is no longer authoritative — bail.
@@ -680,8 +751,11 @@ func (sm *SimulatorManager) awaitAutoRevertsForDevice(ip string) {
 	// defer, after its last read of process-global state, and an atomic
 	// Load observing zero is ordered after those decrements. Under the
 	// quiescent contract the counter only drains, so this terminates as
-	// soon as the last in-flight fire (already past its CAS, thus
-	// unstoppable) completes.
+	// soon as the last superseded goroutine exits. Such a goroutine was
+	// cancelled while it waited, in its select or queued on ifRevertMu
+	// after its timer fired, so it loses its CAS and mutates nothing. A
+	// fired revert that won its CAS holds ifRevertMu until its mutation is
+	// done, so no POST replaces its entry mid-fire.
 	counter := sm.revertCounterFor(ip)
 	for counter.Load() > 0 {
 		time.Sleep(200 * time.Microsecond)

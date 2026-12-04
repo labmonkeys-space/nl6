@@ -486,9 +486,13 @@ func TestSetOperStatus_DurationCancelsPriorTimer(t *testing.T) {
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("first POST: %d", rr.Code)
 	}
+	first := revertTimerFor(f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true})
+	if first == nil {
+		t.Fatal("first POST registered no revert")
+	}
 	// Second POST 50ms later: TESTING with 200ms duration. Should
-	// cancel the first revert AND register a new one whose revert
-	// target is "snapshot at time of second POST" = OperDown.
+	// cancel the first revert AND register a new one that inherits its
+	// destination, the value before the chain = OperUp.
 	//
 	// This sleep is a SCHEDULING GAP, not an await: POST #2 must land
 	// inside POST #1's 1s revert window (a relative-ordering margin;
@@ -502,23 +506,27 @@ func TestSetOperStatus_DurationCancelsPriorTimer(t *testing.T) {
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("second POST: %d", rr.Code)
 	}
+	// The first revert restores the same value the second one does, so
+	// the event values cannot show a failed cancellation. Its timer can.
+	if !first.done.Load() {
+		t.Error("first revert not cancelled by the second POST")
+	}
 	// Await the deterministic event sequence: DOWN (POST #1), TESTING
-	// (POST #2), then the second revert's DOWN (snapshot at POST #2).
-	// The cancelled first revert (would have been UP) produces no event;
-	// receiving the final DOWN is the happens-before edge with the
+	// (POST #2), then the second revert's UP (the value before the
+	// chain). Receiving the final UP is the happens-before edge with the
 	// surviving revert goroutine.
-	for _, want := range []uint8{OperDown, OperTesting, OperDown} {
+	for _, want := range []uint8{OperDown, OperTesting, OperUp} {
 		select {
 		case ev := <-ch:
 			if ev.Oper != want {
-				t.Fatalf("listener event Oper = %d, want %d (a stale first-revert UP here means cancellation failed)", ev.Oper, want)
+				t.Fatalf("listener event Oper = %d, want %d", ev.Oper, want)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("timed out waiting for Oper=%d event", want)
 		}
 	}
-	if got := ic.State().OperStatus(1); got != OperDown {
-		t.Errorf("after second-POST revert: got %d, want OperDown (snapshot before second POST)", got)
+	if got := ic.State().OperStatus(1); got != OperUp {
+		t.Errorf("after second-POST revert: got %d, want OperUp (the value before the chain)", got)
 	}
 }
 
@@ -673,17 +681,16 @@ func TestAwaitAutoReverts_EmptyReturnsImmediately(t *testing.T) {
 	// The fixture cleanup drains the real pending timer.
 }
 
-// TestAwaitAutoReverts_SupersededFireIsAwaited pins the review finding
-// on the supersede path: a revert goroutine already past its CAS when a
-// second POST Swaps its map entry away is claimable by neither the sweep
-// nor its own CompareAndDelete — only the per-device counter barrier
-// covers it. Sequence: POST1's revert fires and blocks in the notify
-// hook (past CAS, mid-Broadcast); POST2 supersedes on the same leaf;
-// the drain must not return until the blocked fire completes.
-func TestAwaitAutoReverts_SupersededFireIsAwaited(t *testing.T) {
+// TestAutoRevertChain_PostWaitsForInFlightFire pins that a timed POST on a
+// device waits while a fired revert on it is mid-broadcast, and then starts
+// a fresh chain from the restored value. Before the device lock the POST
+// superseded the entry of a goroutine already past its CAS, which only the
+// drain's per-device counter barrier could still see. That state no longer
+// arises: the goroutine holds ifRevertMu from its CAS to its mutation's end.
+func TestAutoRevertChain_PostWaitsForInFlightFire(t *testing.T) {
 	f := newStateAPIFixture(t)
-	ic := f.device.metricsCycler.ifCounters.Load()
-	state := ic.State()
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
 
 	// Block ONLY the revert-to-UP fire; DOWN transitions pass so the
 	// POST handlers are never blocked by their own initial mutation.
@@ -697,50 +704,44 @@ func TestAwaitAutoReverts_SupersededFireIsAwaited(t *testing.T) {
 		}
 	})
 
-	body := strings.NewReader(`{"status":"DOWN","duration":"20ms"}`)
-	req := httptest.NewRequest("POST", "/api/v1/devices/10.42.0.1/interfaces/1/oper-status", body)
-	rr := httptest.NewRecorder()
-	f.router.ServeHTTP(rr, req)
-	if rr.Code != http.StatusAccepted {
-		t.Fatalf("POST1: %d %s", rr.Code, rr.Body.String())
-	}
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	// Registered after the fixture's drain, so it runs first on a failure
+	// path and the drain does not wait on a hook that is never released.
+	t.Cleanup(unblock)
 
-	// Revert fired: goroutine is past its CAS, blocked in the hook.
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"20ms"}`)
+	first := revertTimerFor(f.mgr, key)
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
 		t.Fatal("revert never reached the notify hook")
 	}
 
-	// POST2 supersedes on the same (ip, ifIndex, leaf): Swap replaces
-	// the map entry, so the blocked goroutine is invisible to the sweep.
-	body = strings.NewReader(`{"status":"DOWN","duration":"1h"}`)
-	req = httptest.NewRequest("POST", "/api/v1/devices/10.42.0.1/interfaces/1/oper-status", body)
-	rr = httptest.NewRecorder()
-	f.router.ServeHTTP(rr, req)
-	if rr.Code != http.StatusAccepted {
-		t.Fatalf("POST2: %d %s", rr.Code, rr.Body.String())
-	}
-
-	drained := make(chan struct{})
-	go func() {
-		f.mgr.awaitAutoRevertsForDevice("10.42.0.1")
-		close(drained)
-	}()
-
-	// Positive-hold: the superseded fire is still executing; the drain
-	// (which claimed only POST2's timer) must not have returned.
+	second := postStateAsync(f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	// Positive hold: the POST must wait for the fire that holds the lock.
 	select {
-	case <-drained:
-		t.Fatal("drain returned while the superseded revert goroutine was still executing")
+	case rr := <-second:
+		t.Fatalf("POST returned %d while a fired revert was mid-broadcast", rr.Code)
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	close(release)
+	unblock()
 	select {
-	case <-drained:
+	case rr := <-second:
+		if rr.Code != http.StatusAccepted {
+			t.Fatalf("POST after the fire: got %d, want 202; body=%s", rr.Code, rr.Body.String())
+		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("drain did not return after the superseded goroutine exited")
+		t.Fatal("POST never ran after the fire completed")
+	}
+	<-first.finished
+
+	if got := state.Snapshot(1).Link; got != OperDown {
+		t.Errorf("link: got %d, want down (the POST after the fire)", got)
+	}
+	if got := revertToFor(t, f.mgr, key); got != OperUp {
+		t.Errorf("revert target: got %d, want up (the value the fire restored)", got)
 	}
 }
 
@@ -889,6 +890,9 @@ func TestAutoRevertCap_SupersedeAtCapIsAccepted(t *testing.T) {
 	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 100 {
 		t.Errorf("pending reverts: got %d, want 100", n)
 	}
+	if got := revertToFor(t, f.mgr, key); got != OperUp {
+		t.Errorf("revert target after supersede at cap: got %d, want up (pre-chain)", got)
+	}
 }
 
 // TestAutoRevertCap_CountsBothLeaves pins that oper and admin reverts share
@@ -947,7 +951,7 @@ func TestCancelAllAutoReverts_FreesEverySlot(t *testing.T) {
 	rt := revertTimerFor(f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 2, isOper: false})
 	// A reservation with no goroutine: nothing but the sweep can free it,
 	// so a sweep that keeps the map fails here every run.
-	if _, err := f.mgr.reserveAutoRevert(revertKey{ip: "10.42.0.99", ifIndex: 1, isOper: true}, time.Hour); err != nil {
+	if _, _, err := f.mgr.reserveAutoRevert(revertKey{ip: "10.42.0.99", ifIndex: 1, isOper: true}, time.Hour, nil); err != nil {
 		t.Fatalf("reserve: %v", err)
 	}
 
@@ -972,7 +976,7 @@ func TestCancelAllAutoReverts_FreesEverySlot(t *testing.T) {
 func TestAbandonAutoRevert_FreesTheReservation(t *testing.T) {
 	sm := &SimulatorManager{}
 	key := revertKey{ip: "10.42.0.9", ifIndex: 1, isOper: true}
-	rt, err := sm.reserveAutoRevert(key, time.Hour)
+	rt, _, err := sm.reserveAutoRevert(key, time.Hour, nil)
 	if err != nil {
 		t.Fatalf("reserve: %v", err)
 	}
@@ -1324,5 +1328,384 @@ func TestAutoRevert_StalePostDoesNotSupersedeLiveRevert(t *testing.T) {
 			}
 			assertAllUp(t, oldState, 1)
 		})
+	}
+}
+
+// chainLeafUp returns the up value of a leaf, so a chain test can run
+// against both endpoints.
+func chainLeafUp(leaf string) uint8 {
+	if leaf == "oper-status" {
+		return OperUp
+	}
+	return AdminUp
+}
+
+// mustPostState fails the test unless the POST answers 202.
+func mustPostState(t *testing.T, f *stateAPIFixture, leaf string, ifIndex int, body string) {
+	t.Helper()
+	if rr := postState(t, f, leaf, ifIndex, body); rr.Code != http.StatusAccepted {
+		t.Fatalf("POST %s %s: got %d, want 202; body=%s", leaf, body, rr.Code, rr.Body.String())
+	}
+}
+
+// revertToFor reads the restore target of key's pending revert, failing
+// the test when none is pending.
+func revertToFor(t *testing.T, mgr *SimulatorManager, key revertKey) uint8 {
+	t.Helper()
+	mgr.revertMu.Lock()
+	defer mgr.revertMu.Unlock()
+	rt := mgr.revertTimers[key.ip][key]
+	if rt == nil {
+		t.Fatalf("no pending revert for %+v", key)
+	}
+	return rt.revertTo
+}
+
+// awaitOperEvent receives listener events until one carries want.
+func awaitOperEvent(t *testing.T, ch <-chan StateChange, want uint8) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Oper == want {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for Oper=%d event", want)
+		}
+	}
+}
+
+// TestAutoRevertChain_SupersedeInheritsTarget pins that a timed POST which
+// supersedes a pending revert restores the value from before the chain,
+// not the value the first POST set.
+func TestAutoRevertChain_SupersedeInheritsTarget(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixture(t)
+			mustPostState(t, f, leaf, 1, `{"status":"DOWN","duration":"1h"}`)
+			mustPostState(t, f, leaf, 1, `{"status":"TESTING","duration":"1h"}`)
+			key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: leaf == "oper-status"}
+			if got, want := revertToFor(t, f.mgr, key), chainLeafUp(leaf); got != want {
+				t.Errorf("revert target: got %d, want %d (pre-chain)", got, want)
+			}
+		})
+	}
+}
+
+// TestAutoRevertChain_OppositeDirectionInherits pins that a supersede in
+// the opposite direction keeps the chain's destination too.
+func TestAutoRevertChain_OppositeDirectionInherits(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixture(t)
+			mustPostState(t, f, leaf, 1, `{"status":"DOWN","duration":"1h"}`)
+			mustPostState(t, f, leaf, 1, `{"status":"UP","duration":"1h"}`)
+			key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: leaf == "oper-status"}
+			if got, want := revertToFor(t, f.mgr, key), chainLeafUp(leaf); got != want {
+				t.Errorf("revert target: got %d, want %d (pre-chain)", got, want)
+			}
+		})
+	}
+}
+
+// TestAutoRevertChain_SequentialEndsAtPreChainState pins the issue's
+// sequence run back to back: the interface ends up, not stuck at the first
+// POST's DOWN.
+func TestAutoRevertChain_SequentialEndsAtPreChainState(t *testing.T) {
+	f := newStateAPIFixture(t)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	ch := make(chan StateChange, 16)
+	state.AddListener(ch)
+	defer state.RemoveListener(ch)
+
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	mustPostState(t, f, "oper-status", 1, `{"status":"TESTING","duration":"100ms"}`)
+	awaitOperEvent(t, ch, OperUp)
+	// The event is delivered inside the revert's broadcast. The goroutine
+	// releases its entry only after that, so wait for the release.
+	awaitRevertReleased(t, f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true})
+
+	if got := state.Snapshot(1).Link; got != OperUp {
+		t.Errorf("link after the chain ended: got %d, want up", got)
+	}
+	if n := revertPendingFor(f.mgr, "10.42.0.1"); n != 0 {
+		t.Errorf("pending reverts after the chain ended: got %d, want 0", n)
+	}
+}
+
+// awaitRevertReleased waits until key has no pending entry. A fired
+// goroutine releases its entry after its broadcast.
+func awaitRevertReleased(t *testing.T, mgr *SimulatorManager, key revertKey) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for revertTimerFor(mgr, key) != nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("revert for %+v never released its entry", key)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestAutoRevertChain_FiredChainStartsFresh pins that a chain ends when its
+// timer fires: the next timed POST snapshots the slot as it then is.
+func TestAutoRevertChain_FiredChainStartsFresh(t *testing.T) {
+	f := newStateAPIFixture(t)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	ch := make(chan StateChange, 16)
+	state.AddListener(ch)
+	defer state.RemoveListener(ch)
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"100ms"}`)
+	awaitOperEvent(t, ch, OperUp)
+	awaitRevertReleased(t, f.mgr, key)
+
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN"}`)
+	mustPostState(t, f, "oper-status", 1, `{"status":"TESTING","duration":"1h"}`)
+	if got := revertToFor(t, f.mgr, key); got != OperDown {
+		t.Errorf("revert target of a new chain: got %d, want down (the slot when it started)", got)
+	}
+}
+
+// TestAutoRevertChain_PlainPostDoesNotResetTarget pins that a POST without
+// duration inside a chain leaves the chain's destination alone.
+func TestAutoRevertChain_PlainPostDoesNotResetTarget(t *testing.T) {
+	for _, leaf := range []string{"oper-status", "admin-status"} {
+		t.Run(leaf, func(t *testing.T) {
+			f := newStateAPIFixture(t)
+			mustPostState(t, f, leaf, 1, `{"status":"DOWN","duration":"1h"}`)
+			mustPostState(t, f, leaf, 1, `{"status":"TESTING"}`)
+			mustPostState(t, f, leaf, 1, `{"status":"DOWN","duration":"1h"}`)
+			key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: leaf == "oper-status"}
+			if got, want := revertToFor(t, f.mgr, key), chainLeafUp(leaf); got != want {
+				t.Errorf("revert target: got %d, want %d (pre-chain)", got, want)
+			}
+		})
+	}
+}
+
+// TestAutoRevertChain_LeavesChainIndependently pins that the oper and admin
+// chains of one ifIndex do not share a destination.
+func TestAutoRevertChain_LeavesChainIndependently(t *testing.T) {
+	f := newStateAPIFixture(t)
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	mustPostState(t, f, "admin-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	mustPostState(t, f, "oper-status", 1, `{"status":"UP","duration":"1h"}`)
+	if got := revertToFor(t, f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}); got != OperUp {
+		t.Errorf("oper revert target: got %d, want up", got)
+	}
+	if got := revertToFor(t, f.mgr, revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: false}); got != AdminUp {
+		t.Errorf("admin revert target: got %d, want up", got)
+	}
+}
+
+// TestAutoRevertChain_ConcurrentLastRegistrantOwnsState forces the issue's
+// interleaving: A has reserved and not yet mutated when B arrives. B must
+// wait for A, so the visible state and the pending timer are both B's.
+// Without the device lock B mutates while A is held, A's DOWN lands last,
+// and only B's 10s timer exists to end it.
+func TestAutoRevertChain_ConcurrentLastRegistrantOwnsState(t *testing.T) {
+	f := newStateAPIFixture(t)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+
+	reached, release := standAtProbe(t, &ifStateMutateProbe)
+	a := postStateAsync(f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	<-reached
+	b := postStateAsync(f, "oper-status", 1, `{"status":"TESTING","duration":"10s"}`)
+	// A SCHEDULING GAP, not an await: there is no event for "B is
+	// blocked on the lock". Without the lock B completes inside it.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	for name, ch := range map[string]<-chan *httptest.ResponseRecorder{"A": a, "B": b} {
+		if rr := <-ch; rr.Code != http.StatusAccepted {
+			t.Fatalf("POST %s: got %d, want 202; body=%s", name, rr.Code, rr.Body.String())
+		}
+	}
+
+	if got := state.Snapshot(1).Link; got != OperTesting {
+		t.Errorf("link: got %d, want testing (the last registrant's)", got)
+	}
+	rt := revertTimerFor(f.mgr, key)
+	if rt == nil {
+		t.Fatal("no pending revert")
+	}
+	if rt.delay != 10*time.Second {
+		t.Errorf("pending revert delay: got %v, want 10s (the last registrant's)", rt.delay)
+	}
+	if got := revertToFor(t, f.mgr, key); got != OperUp {
+		t.Errorf("revert target: got %d, want up (pre-chain)", got)
+	}
+}
+
+// TestAutoRevertChain_FireDuringPostDoesNotRestoreAfterIt pins that a
+// timer which fires while a POST holds the device lock neither reverts
+// during that POST nor restores after it. The POST is parked inside the
+// lock at ifStateReserveProbe when the timer fires. A goroutine that skips
+// the lock reverts while the POST is parked; one that runs its done CAS
+// before taking the lock wins the CAS, waits, and restores after the POST.
+func TestAutoRevertChain_FireDuringPostDoesNotRestoreAfterIt(t *testing.T) {
+	f := newStateAPIFixture(t)
+	state := f.device.metricsCycler.ifCounters.Load().State()
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+
+	fired, releaseFire := standAtProbe(t, &autoRevertFireProbe)
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"30ms"}`)
+	first := revertTimerFor(f.mgr, key)
+	if first == nil {
+		t.Fatal("first POST registered no revert")
+	}
+
+	parked, releasePost := standAtProbe(t, &ifStateReserveProbe)
+	b := postStateAsync(f, "oper-status", 1, `{"status":"TESTING","duration":"1h"}`)
+	<-parked
+	<-fired
+	close(releaseFire)
+	// A SCHEDULING GAP, not an await: there is no event for "the fired
+	// goroutine is blocked on the lock". A goroutine that skips the lock
+	// reverts inside it.
+	time.Sleep(50 * time.Millisecond)
+	if got := state.Snapshot(1).Link; got != OperDown {
+		t.Errorf("link while the POST holds the lock: got %d, want down (the revert ran under a held lock)", got)
+	}
+
+	close(releasePost)
+	if rr := <-b; rr.Code != http.StatusAccepted {
+		t.Fatalf("second POST: got %d, want 202; body=%s", rr.Code, rr.Body.String())
+	}
+	<-first.finished
+
+	if got := state.Snapshot(1).Link; got != OperTesting {
+		t.Errorf("link: got %d, want testing (the fired revert must not restore after the POST)", got)
+	}
+	if got := revertToFor(t, f.mgr, key); got != OperUp {
+		t.Errorf("revert target: got %d, want up (pre-chain)", got)
+	}
+}
+
+// TestAutoRevertChain_SpentEntryStartsFreshChain pins that a timed POST
+// which finds a FIRED entry still in the registry starts a fresh chain.
+// A fired goroutine releases its entry after it unlocks ifRevertMu, so a
+// POST in that gap finds an entry whose done is set. Inheriting from it
+// would restore the fired destination even though a flap or a plain POST
+// may have moved the slot since.
+func TestAutoRevertChain_SpentEntryStartsFreshChain(t *testing.T) {
+	sm := &SimulatorManager{}
+	key := revertKey{ip: "10.42.0.9", ifIndex: 1, isOper: true}
+	spent, _, err := sm.reserveAutoRevert(key, time.Hour, nil)
+	if err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	sm.revertMu.Lock()
+	spent.revertTo = OperUp
+	sm.revertMu.Unlock()
+	// The fire won its CAS; its entry is not yet released.
+	spent.done.Store(true)
+
+	rt, superseded, err := sm.reserveAutoRevert(key, time.Hour, nil)
+	if err != nil {
+		t.Fatalf("second reserve: %v", err)
+	}
+	if superseded {
+		t.Error("a spent entry reported as a supersede, so the POST would not snapshot")
+	}
+	sm.revertMu.Lock()
+	got := rt.revertTo
+	sm.revertMu.Unlock()
+	if got != 0 {
+		t.Errorf("revert target inherited from a spent entry: got %d, want unset", got)
+	}
+	if n := revertPendingFor(sm, key.ip); n != 1 {
+		t.Errorf("pending reverts: got %d, want 1 (the spent entry is replaced, not added to)", n)
+	}
+	sm.abandonAutoRevert(key, rt)
+	sm.revertCounterFor(key.ip).Add(-1) // the spent entry's goroutine never ran
+}
+
+// TestAutoRevertChain_RecreatedDeviceDoesNotInherit pins that a device
+// recreated at an IP starts its own chain even when the deleted device's
+// entry is still in the registry. DeleteAllDevices unindexes every device
+// under sm.mu and sweeps their reverts later, one device at a time, so a
+// device created at the IP in between finds the old entry on its key.
+func TestAutoRevertChain_RecreatedDeviceDoesNotInherit(t *testing.T) {
+	f := newStateAPIFixture(t)
+	old := f.device
+	mustPostState(t, f, "oper-status", 1, `{"status":"TESTING"}`)
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+	stale := revertTimerFor(f.mgr, key)
+	if stale == nil {
+		t.Fatal("old device registered no revert")
+	}
+
+	// The DeleteAllDevices window: the old device is unindexed, its revert
+	// not yet swept, and a new device is published at the same IP.
+	nd := newStateAPIDevice(t, "test-device-2", 2)
+	f.mgr.mu.Lock()
+	delete(f.mgr.devices, old.ID)
+	f.mgr.devices[nd.ID] = nd
+	f.mgr.indexDeviceByIP(nd)
+	f.mgr.mu.Unlock()
+	if ic := nd.metricsCycler.ifCounters.Load(); ic != nil && ic.State() != nil {
+		ic.State().SetCounters(&f.mgr.gnmiStateEventsEmitted, &f.mgr.gnmiStateEventsDropped)
+	}
+
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"1h"}`)
+	if got := revertToFor(t, f.mgr, key); got != OperUp {
+		t.Errorf("recreated device's revert target: got %d, want up (its own slot), not the deleted device's testing", got)
+	}
+	if !stale.done.Load() {
+		t.Error("the deleted device's revert is still live")
+	}
+}
+
+// TestAwaitAutoReverts_SupersededGoroutineIsAwaited pins the drain's
+// per-device counter barrier. A revert goroutine whose timer fired is
+// parked before it takes ifRevertMu, and a superseding POST then replaces
+// its entry. The sweep cannot reach it, so only the counter keeps the
+// drain from returning before it exits.
+func TestAwaitAutoReverts_SupersededGoroutineIsAwaited(t *testing.T) {
+	f := newStateAPIFixture(t)
+	key := revertKey{ip: "10.42.0.1", ifIndex: 1, isOper: true}
+
+	fired, releaseFire := standAtProbe(t, &autoRevertFireProbe)
+	var once sync.Once
+	unpark := func() { once.Do(func() { close(releaseFire) }) }
+	// Registered after the fixture's drain, so it runs first on a failure
+	// path and the drain does not wait on a goroutine that is never released.
+	t.Cleanup(unpark)
+
+	mustPostState(t, f, "oper-status", 1, `{"status":"DOWN","duration":"20ms"}`)
+	first := revertTimerFor(f.mgr, key)
+	<-fired
+	mustPostState(t, f, "oper-status", 1, `{"status":"TESTING","duration":"1h"}`)
+	if revertTimerFor(f.mgr, key) == first {
+		t.Fatal("the superseding POST did not replace the parked goroutine's entry")
+	}
+
+	drained := make(chan struct{})
+	go func() {
+		f.mgr.awaitAutoRevertsForDevice("10.42.0.1")
+		close(drained)
+	}()
+	// Positive hold: the parked goroutine has not exited.
+	select {
+	case <-drained:
+		t.Fatal("drain returned while a superseded revert goroutine was still running")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	unpark()
+	select {
+	case <-drained:
+	case <-time.After(5 * time.Second):
+		t.Fatal("drain did not return after the superseded goroutine exited")
+	}
+	select {
+	case <-first.finished:
+	default:
+		t.Error("drain returned before the superseded goroutine finished")
 	}
 }
