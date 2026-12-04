@@ -220,6 +220,9 @@ func TestGuardIsWiredIntoLoaders(t *testing.T) {
 		// nl6#541 rule, and the class that shipped nl6#515. Wiring is per
 		// RULE, so this needs its own case at every loader.
 		badTypedEntry = `{"oid":"1.3.6.1.2.1.2.2.1.10.1","response":"n/a"}`
+		// A key with a signed arc, which the key rule refuses. It is the one malformed
+		// key the encoder serves as ANOTHER OID rather than as 06 00.
+		badKeyEntry = `{"oid":"1.3.6.1.2.1.1.5.+5","response":"router-1"}`
 	)
 
 	for _, layout := range []string{"directory", "single-file"} {
@@ -272,6 +275,23 @@ func TestGuardIsWiredIntoLoaders(t *testing.T) {
 						t.Errorf("error %q does not name the offending file %q", err, wantNamed)
 					}
 					for _, want := range []string{"1.3.6.1.2.1.2.2.1.10.1", "n/a", "Counter32"} {
+						if !strings.Contains(err.Error(), want) {
+							t.Errorf("error %q does not mention %q", err, want)
+						}
+					}
+				})
+
+				t.Run("rejects-malformed-key", func(t *testing.T) {
+					wantNamed, load := guardFixture(t, layout, loader, badKeyEntry)
+					res, err := load()
+					if err == nil {
+						t.Fatalf("%s (%s layout) loaded the key %q (%d entries); "+
+							"it goes on the wire as .1.3.6.1.2.1.1.5.5", loader, layout, "1.3.6.1.2.1.1.5.+5", snmpCount(res))
+					}
+					if !strings.Contains(err.Error(), wantNamed) {
+						t.Errorf("error %q does not name the offending file %q", err, wantNamed)
+					}
+					for _, want := range []string{"1.3.6.1.2.1.1.5.+5", "key"} {
 						if !strings.Contains(err.Error(), want) {
 							t.Errorf("error %q does not mention %q", err, want)
 						}

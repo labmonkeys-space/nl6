@@ -467,27 +467,37 @@ func (sm *SimulatorManager) fleetFreezeCheckLocked() error {
 		errFleetFrozen, strings.Join(holders, ", "))
 }
 
+// deleteDeviceHookProbe is a test seam: when set, DeleteDevice's deferred
+// hook calls it first, after sm.mu is released and before the hook touches
+// anything. A device created at the freed IP can appear exactly there.
+var deleteDeviceHookProbe func()
+
 func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	// Drop the device's optical channels from the shared SD/SF evaluator —
 	// but only once the delete has actually COMMITTED. The first cut
 	// deregistered up front, so a freeze-rejected delete (scenario running,
 	// FR35) permanently silenced a device that stayed alive and serving.
 	//
-	// Mechanics: deregisterOpticalIP is set at the commit point below, and
-	// this deferred hook runs AFTER the write lock is released (defers are
-	// LIFO; the Unlock defer is registered later, so it fires first) —
-	// required because DeregisterOpticalDevice takes sm.mu itself and Go's
-	// RWMutex is not reentrant.
+	// Mechanics: deregisterOpticalIP and deregisterOC are set at the commit
+	// point below, and this deferred hook runs AFTER the write lock is
+	// released (defers are LIFO; the Unlock defer is registered later, so it
+	// fires first) — required because deregisterOpticalEngine takes sm.mu
+	// itself and Go's RWMutex is not reentrant. The hook removes the old
+	// device's ENGINE, not everything at its IP: by the time it runs, the IP
+	// is free and a new device may already have enrolled there.
 	var deregisterOpticalIP net.IP
-	// prunedLinks are released by the same deferred hook, for the same
-	// reason: the release resolves the surviving ends through FindDeviceByIP,
-	// which takes sm.mu (link propagation, nl6#1023).
-	var prunedLinks []topoLink
+	var deregisterOC *OpticalCycler
+	// releasedEnds are released by the same deferred hook, because the flush
+	// fires traps and syslog, which must not run under sm.mu. The ends are
+	// resolved under the lock, though: after the unlock a device created at
+	// the freed IP would resolve in place of the one whose link was pruned.
+	var releasedEnds []propEnd
 	defer func() {
-		if deregisterOpticalIP != nil {
-			sm.DeregisterOpticalDevice(deregisterOpticalIP)
+		if deleteDeviceHookProbe != nil {
+			deleteDeviceHookProbe()
 		}
-		sm.releaseLinks(prunedLinks)
+		sm.deregisterOpticalEngine(deregisterOpticalIP, deregisterOC)
+		sm.releaseEnds(releasedEnds)
 	}()
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
@@ -554,6 +564,7 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	delete(sm.devices, deviceID)
 	sm.releaseSysNameLocked(device.sysName)
 	deregisterOpticalIP = device.IP // committed: safe to drop alarm enrolment
+	deregisterOC = device.metricsCycler.OpticalCyclerOf()
 	delete(sm.deviceIPs, device.IP.String())
 	delete(sm.deviceTypesByIP, device.IP.String())
 	delete(sm.devicesByIP, device.IP.String())
@@ -562,7 +573,12 @@ func (sm *SimulatorManager) DeleteDevice(deviceID string) error {
 	// device leaves no dangling links (which would otherwise surface a
 	// stale neighbor row or a malformed `to__` ifAlias on the peer).
 	if sm.topology != nil {
-		prunedLinks = sm.topology.PruneDevice(device.IP.String())
+		pruned := sm.topology.PruneDevice(device.IP.String())
+		if sm.linkPropagationOn() {
+			// The device is already gone from devicesByIP, so its own end
+			// resolves to no state: it is dead and needs no release.
+			releasedEnds = sm.resolveLinkEndsLocked(pruned)
+		}
 	}
 
 	// Republish DNS zones now the device is gone (debounced; no-op if DNS off).
@@ -642,23 +658,29 @@ func (sm *SimulatorManager) deleteAllDevicesUngated() error {
 	sm.tunPoolMutex.Unlock()
 	// Every device is gone, so every topology edge is now dangling —
 	// drop them all (matches the per-device prune in DeleteDevice).
-	var clearedLinks []topoLink
+	// The ends are resolved here, under the lock, and released after it, as
+	// DeleteDevice does. Every end is already gone from devicesByIP, so today
+	// this stores nothing; it keeps Clear's contract (no peerDown outlives its
+	// link) independent of who calls it.
+	var releasedEnds []propEnd
 	if sm.topology != nil {
-		clearedLinks = sm.topology.Clear()
+		cleared := sm.topology.Clear()
+		if sm.linkPropagationOn() {
+			releasedEnds = sm.resolveLinkEndsLocked(cleared)
+		}
 	}
 	sm.mu.Unlock()
-	// Release after the unlock, as DeleteDevice does. Every end is already
-	// gone from devicesByIP, so today this stores nothing; it keeps Clear's
-	// contract (no peerDown outlives its link) independent of who calls it.
-	sm.releaseLinks(clearedLinks)
+	sm.releaseEnds(releasedEnds)
 
 	// The fleet reset must also empty the alarm evaluator: DeleteAllDevices
 	// bypasses DeleteDevice, and without this every optical channel stayed
 	// enrolled forever — evaluated each cycle against a dead cycler, and
 	// (via Register's keyed idempotency) shadowing any re-created device on
-	// the same IP with the old device's band and start time.
+	// the same IP with the old device's band and start time. It removes each
+	// deleted device's ENGINE, not everything at its IP: the IPs are free
+	// now, and a device created at one may already have enrolled there.
 	for _, device := range devices {
-		sm.DeregisterOpticalDevice(device.IP)
+		sm.deregisterOpticalEngine(device.IP, device.metricsCycler.OpticalCyclerOf())
 	}
 
 	// Tear down outside the lock. The snapshot is private to this call, so the

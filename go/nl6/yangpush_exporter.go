@@ -184,6 +184,9 @@ func (e *YangPushExporter) run() {
 		st.AddListenerCounting(sc, &e.stateEventsDropped)
 		defer st.RemoveListener(sc)
 	}
+	// Send and count the start messages before arming any timer. Tests wait
+	// for the timers to be armed and then read the counters, so this order
+	// is what makes those reads complete.
 	e.ensureStarted()
 
 	// One timer per periodic subscription. Subscription 9 fires 3 s after 8.
