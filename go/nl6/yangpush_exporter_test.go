@@ -835,7 +835,7 @@ func TestYangPushStatusEndpoint(t *testing.T) {
 	e, fc := startYangPushTest(t, dev, c.addr())
 	readStart(t, c)
 	// readStart returns once the collector has the 4th message, which can be
-	// before send counts it (nl6#1132). The run loop arms its timers only
+	// before send counts it. The run loop arms its timers only
 	// after the start messages are counted.
 	waitArmed(t, fc)
 	dev.yangPushExporter = e
