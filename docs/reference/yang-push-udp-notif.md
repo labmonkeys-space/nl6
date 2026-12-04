@@ -16,9 +16,15 @@ NetCalyx v0.4.0 is the collector nl6 is checked against.
 [nl6 in the NMOP YANG-Push test chain](../explanation/nmop-test-chain.md) shows the chain behind the collector and what a run through it shows.
 The collector learns the schema by logging in to the device over NETCONF, so NETCONF must be on too.
 
-```
-   device ── UDP-notif (JSON, segmented) ──▶ collector
-   device ◀── NETCONF over SSH (YANG library, get-schema, get) ── collector
+```mermaid
+%%{init: {'flowchart': {'rankSpacing': 160}}}%%
+flowchart LR
+    device["device"]
+    collector["collector"]
+    device send_notif@-->|"UDP-notif (JSON, segmented)"| collector
+    collector ask_netconf@-->|"NETCONF over SSH<br/>(YANG library, get-schema, get)"| device
+    class device device
+    class collector stack
 ```
 
 ## Enable it
