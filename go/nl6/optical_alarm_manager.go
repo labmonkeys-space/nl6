@@ -91,8 +91,9 @@ func (sm *SimulatorManager) publishOpticalAlarm(evt OpticalAlarmEvent) {
 	}
 	// The evaluator publishes outside its lock, so the device at this IP may
 	// have been deleted and recreated since the evaluation. A transition
-	// belongs to the engine that raised it; any other device drops it.
-	if dev.metricsCycler.OpticalCyclerOf() != evt.engine {
+	// belongs to the engine that raised it; any other device drops it, and so
+	// does an event that names no engine.
+	if evt.engine == nil || dev.metricsCycler.OpticalCyclerOf() != evt.engine {
 		return
 	}
 
