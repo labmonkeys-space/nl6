@@ -406,8 +406,9 @@ type SimulatorManager struct {
 	// is reserved BEFORE the device reaches `devices`, so an in-flight
 	// parallel worker holds its name here and nowhere else. That is why
 	// DeleteAllDevices releases per deleted device and never resets the map:
-	// it is not gated against a running batch, and a reset would free names
-	// the batch has reserved but not yet published. Lazily created, so a
+	// Shutdown runs the same teardown ungated, beside a batch that may still
+	// be running, and a reset would free names the batch has reserved but not
+	// yet published. Lazily created, so a
 	// directly constructed manager needs no initialisation.
 	sysNamesInUse map[string]struct{}
 	// topology is the simulator-wide inter-device link graph (LLDP
@@ -565,13 +566,14 @@ type SimulatorManager struct {
 	// entry, so two batches can both observe false. The gate sits ABOVE the
 	// freeze check and does not reorder the FR35/FR38 interlock.
 	// SCOPE, stated because the docs claimed more than this once: the gate
-	// excludes one BATCH from another batch, and from a profile RELOAD, which
-	// borrows it for its evict and publishes resourceReload below (nl6#519).
-	// It does NOT exclude a batch from
-	// the paths that mutate the same state outside it — a previous batch's
-	// DETACHED pre-allocation stragglers (prealloc.go's 5-minute timeout returns
-	// while its workers keep writing tunInterfacePool), DeleteAllDevices, and
-	// Shutdown / CleanupPreAllocatedInterfaces. See the CLAUDE.md paragraph.
+	// excludes one BATCH from another batch, from a profile RELOAD, which
+	// borrows it for its evict and publishes resourceReload below,
+	// and from a DELETE-ALL, which holds it for its teardown and publishes
+	// deleteAll below. It does NOT exclude a batch from the paths that mutate
+	// the same state outside it — a previous batch's DETACHED pre-allocation
+	// stragglers (prealloc.go's 5-minute timeout returns while its workers keep
+	// writing tunInterfacePool), and Shutdown / CleanupPreAllocatedInterfaces,
+	// which run the delete-all teardown ungated. See the CLAUDE.md paragraph.
 	createBatchGate sync.Mutex
 	createBatchSeq  atomic.Int64
 	createBatch     atomic.Pointer[createBatchInfo]
@@ -582,7 +584,13 @@ type SimulatorManager struct {
 	// is running, and GET /api/v1/status reports it as
 	// resource_reload_in_progress. Same discipline as createBatch: stored
 	// after the TryLock, cleared before the Unlock.
-	resourceReload       atomic.Pointer[resourceReloadInfo]
+	resourceReload atomic.Pointer[resourceReloadInfo]
+	// deleteAll is the THIRD holder of createBatchGate: DeleteAllDevices holds
+	// the gate for its whole teardown, because device.Stop removes per-device
+	// state by IP and would reach a device created at a freed IP meanwhile.
+	// GET /api/v1/status reports it as delete_all_in_progress. Same discipline
+	// as createBatch: stored after the TryLock, cleared before the Unlock.
+	deleteAll            atomic.Pointer[deleteAllInfo]
 	isCreatingDevices    atomic.Value // bool - STATUS FLAG (UI + freeze interlock), never an exclusion primitive; see createBatchGate
 	deviceCreateProgress atomic.Value // int - number of devices created so far
 	deviceCreateTotal    atomic.Value // int - total number of devices to create
@@ -1102,12 +1110,16 @@ type ManagerStatus struct {
 	// released, so it is a proxy that can read false while the gate is held.
 	// CreateBatchRequested is that batch's requested device count, 0 when idle.
 	//
-	// ResourceReloadInProgress is the OTHER holder of the same gate (nl6#519):
-	// a profile reload borrows it for its evict. The gate is held exactly when
-	// either flag is true, so a 409'd client polls both.
+	// ResourceReloadInProgress is the OTHER holder of the same gate: a
+	// profile reload borrows it for its evict. DeleteAllInProgress is the
+	// third: a delete-all holds it for its teardown. A holder publishes its
+	// flag just after taking the gate and clears it just before releasing it,
+	// so the gate can be held for an instant with all three false. A 409'd
+	// client polls all three and retries; at worst it gets one more 409.
 	CreateBatchInProgress    bool `json:"create_batch_in_progress"`
 	CreateBatchRequested     int  `json:"create_batch_requested"`
 	ResourceReloadInProgress bool `json:"resource_reload_in_progress"`
+	DeleteAllInProgress      bool `json:"delete_all_in_progress"`
 	IsPreAllocating          bool `json:"is_pre_allocating"`
 	PreAllocProgress         int  `json:"pre_alloc_progress"`
 	PreAllocTotal            int  `json:"pre_alloc_total"`

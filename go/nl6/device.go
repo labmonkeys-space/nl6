@@ -331,16 +331,24 @@ type resourceReloadInfo struct {
 	started time.Time
 }
 
+// deleteAllInfo identifies a delete-all holding createBatchGate for its
+// teardown. Published and cleared like resourceReloadInfo.
+type deleteAllInfo struct {
+	started time.Time
+}
+
 // createBatchRefusal composes the errCreateBatchInProgress error for a caller
-// that found createBatchGate held. Shared by tryEnterCreateBatch and by
-// ReloadResources (nl6#519), which holds the gate without being a batch and so
-// must not go through tryEnterCreateBatch's token publish.
+// that found createBatchGate held. Shared by tryEnterCreateBatch, by
+// ReloadResources and by DeleteAllDevices. The last two hold the
+// gate without being a batch and so must not go through tryEnterCreateBatch's
+// token publish.
 //
 // THE DIAGNOSIS NAMES THE HOLDER'S KIND. A gate held by a reload is not a
 // batch: there is no IP cursor at stake and nothing to wait minutes for, so
 // telling a colliding create "another batch is running" with the cursor
-// remedy would be a false diagnosis (nl6#519 review). The reload branch is
-// checked SECOND so a real batch is never misreported as a reload.
+// remedy would be a false diagnosis (nl6#519 review). The same holds for a
+// delete-all. The batch branch is checked FIRST so a real batch is never
+// misreported as another holder.
 func (sm *SimulatorManager) createBatchRefusal() error {
 	const remedy = "retry once it finishes. Device IP allocation is a shared cursor, so a second " +
 		"concurrent batch would hand out overlapping addresses and silently create fewer devices " +
@@ -357,6 +365,11 @@ func (sm *SimulatorManager) createBatchRefusal() error {
 		return fmt.Errorf("%w: a profile reload (POST /api/v1/resources/reload, started %s ago) holds "+
 			"the device-creation gate for the duration of its evict; retry in a moment (nl6#519)",
 			errCreateBatchInProgress, time.Since(reload.started).Round(time.Millisecond))
+	}
+	if deleteAll := sm.deleteAll.Load(); deleteAll != nil {
+		return fmt.Errorf("%w: a delete-all (DELETE /api/v1/devices, started %s ago) holds "+
+			"the device-creation gate for the duration of its teardown; retry once it finishes",
+			errCreateBatchInProgress, time.Since(deleteAll.started).Round(time.Millisecond))
 	}
 	return fmt.Errorf("%w: another holder of the device-creation gate is running; %s", errCreateBatchInProgress, remedy)
 }
