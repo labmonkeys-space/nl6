@@ -138,6 +138,23 @@ let checks = 0;
         checks += 5;
     }
 
+    // deleteAllDevices: a second click during a running delete-all gets a 409
+    // naming it. That is a warning, not a failure, and the reload shows what
+    // the first delete-all has removed so far.
+    {
+        const app = loadAppApi({
+            deleteStatus: 409,
+            deleteMessage: 'device creation already in progress: a delete-all (DELETE /api/v1/devices, started 1.2s ago) holds the device-creation gate for the duration of its teardown; retry once it finishes',
+            listAfter: [],
+        });
+        await app.ctx.deleteAllDevices();
+        assert.deepStrictEqual(app.requests, ['DELETE /api/v1/devices', 'GET /api/v1/devices']);
+        assert.deepStrictEqual(app.alerts,
+            [{ message: 'A delete-all is already running. The devices are being removed.', type: 'warning' }]);
+        assert.deepStrictEqual(app.shown(), []);
+        checks += 3;
+    }
+
     // deleteAllDevices: a declined confirmation sends nothing.
     {
         const app = loadAppApi({ deleteStatus: 200, deleteMessage: 'All devices deleted', listAfter: [], confirmed: false });
