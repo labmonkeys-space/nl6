@@ -380,7 +380,8 @@ func applySyslogTCPSocketOptions(tc *net.TCPConn, deviceIP net.IP) {
 // collector attributes the stream to the right device.
 //
 // Same mechanism UDP already uses, over the same veth pair and
-// `FORWARD -i veth-sim-host -j ACCEPT` rule — no new netns or iptables surface.
+// `FORWARD -i veth-sim-host -m comment --comment nl6 -j ACCEPT` rule — no new
+// netns or iptables surface.
 // nl6#92 listed per-device source IP over TCP as "feasibility TBD"; it is not.
 //
 // When namespaces are off (tests, -no-namespace) this falls back to the default

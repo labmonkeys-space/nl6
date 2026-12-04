@@ -67,6 +67,7 @@ func TestDeleteDeviceErrorResponse(t *testing.T) {
 		want int
 	}{
 		{"frozen fleet", fmt.Errorf("%w by running scenario(s) s-000001", errFleetFrozen), http.StatusConflict},
+		{"gate held", fmt.Errorf("%w: batch #1", errCreateBatchInProgress), http.StatusConflict},
 		{"unknown device, wrapped twice", fmt.Errorf("outer: %w", fmt.Errorf("device x %w", errDeviceNotFound)), http.StatusNotFound},
 		{"teardown failure", fmt.Errorf("delete TUN interface sim1: %w", errors.New("exit status 1")), http.StatusInternalServerError},
 		{"unclassified error", errors.New("boom"), http.StatusInternalServerError},
@@ -170,6 +171,55 @@ func TestDeleteAllDevicesHandler_FrozenFleetAnswers409(t *testing.T) {
 	assertNoRetryAfter(t, w)
 	if _, exists := sm.devices["device-10.42.0.7"]; !exists {
 		t.Error("a refused delete-all removed the device")
+	}
+}
+
+// A delete-all refused because another holder has the device-creation gate
+// answers the retryable 409, Retry-After included, and deletes nothing.
+func TestDeleteAllDevicesHandler_BatchInFlightAnswers409WithRetryAfter(t *testing.T) {
+	sm := newFreezeTestManager()
+	addDeleteTestDevice(sm, "device-10.42.0.7", net.IPv4(10, 42, 0, 7), "")
+	hold, err := sm.tryEnterCreateBatch(2000)
+	if err != nil {
+		t.Fatalf("tryEnterCreateBatch: %v", err)
+	}
+	defer hold()
+
+	w := deleteDeviceReq(t, sm, "/api/v1/devices")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 (body %s)", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Retry-After"); got != createConflictRetryAfterSeconds {
+		t.Errorf("Retry-After = %q, want %q", got, createConflictRetryAfterSeconds)
+	}
+	if resp := decodeAPIResponse(t, w); !strings.Contains(resp.Message, "2000") {
+		t.Errorf("message = %q, want the batch refusal naming 2000", resp.Message)
+	}
+	if _, exists := sm.devices["device-10.42.0.7"]; !exists {
+		t.Error("a refused delete-all removed the device")
+	}
+}
+
+// The gate is judged before the freeze, so a batch in flight wins on a frozen
+// fleet and the caller gets the retryable 409.
+func TestDeleteAllDevicesHandler_BatchInFlightOnFrozenFleetKeepsRetryAfter(t *testing.T) {
+	sm := newFreezeTestManager()
+	mustFreeze(t, sm, "s-000001")
+	hold, err := sm.tryEnterCreateBatch(2000)
+	if err != nil {
+		t.Fatalf("tryEnterCreateBatch: %v", err)
+	}
+	defer hold()
+
+	w := deleteDeviceReq(t, sm, "/api/v1/devices")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 (body %s)", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Retry-After"); got != createConflictRetryAfterSeconds {
+		t.Errorf("Retry-After = %q, want %q", got, createConflictRetryAfterSeconds)
+	}
+	if resp := decodeAPIResponse(t, w); strings.Contains(resp.Message, "frozen") {
+		t.Errorf("message = %q, want the batch refusal, not the freeze", resp.Message)
 	}
 }
 

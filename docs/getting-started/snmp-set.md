@@ -87,7 +87,7 @@ Devices created over the REST API carry their own admission settings.
 
 **Wait for the auto-start batch to finish.** Only one device-creation batch runs at a time, and `-auto-start-ip` counts as one.
 A `POST /api/v1/devices` issued while the fleet is still coming up is refused with `409 Conflict` and a `Retry-After` header.
-Poll `GET /api/v1/status` and wait for `create_batch_in_progress` to clear, or retry.
+Poll `GET /api/v1/status` and wait for the flags listed under [one creation batch at a time](../reference/web-api.md#one-creation-batch-at-a-time-409) to clear, or retry.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/devices \

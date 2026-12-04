@@ -17,7 +17,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 )
 
 // SNMPv3 message parsing and authentication functions
@@ -385,12 +384,12 @@ func (s *SNMPServer) validateSNMPv3Credentials(msg *SNMPv3Message) bool {
 // endOfMibView rather than an empty list.
 //
 // What still differs from v2c, and only on DEFECTIVE data: bulkStep ends a
-// column on the endOfMibView SENTINEL and on a non-advancing successor as well
-// as on an absent one, and names that binding with the REQUESTED OID, where
-// v2c's non-repeater loop tests only for an absent successor. Both extra exits
-// are nl6#526/#524 properties that a shared walk must not lose, and neither is
-// reachable on data that loads (validateSNMPResourceValues rejects the
-// sentinel; a non-advancing oidNextMap is a resource-file defect).
+// column on the endOfMibView SENTINEL as well as on an absent successor, and
+// names that binding with the REQUESTED OID, where v2c's non-repeater loop
+// tests only for an absent successor. That exit is an nl6#526 property a shared
+// walk must not lose, and it is not reachable on data that loads
+// (validateSNMPResourceValues rejects the sentinel). A non-advancing successor
+// reaches both paths as absent, since findNextOIDWithServed ends it (nl6#1090).
 func (s *SNMPServer) handleSNMPv3GetBulk(startOID string, msg *SNMPv3Message, scopedPDU []byte) []byte {
 	nonRepeaters, maxRepetitions := s.parseSNMPv3GetBulkParams(scopedPDU)
 	// Defence in depth, as on the v2c path: the parser already rejects
@@ -566,63 +565,27 @@ func (s *SNMPServer) handleSNMPv3GetBulk(startOID string, msg *SNMPv3Message, sc
 }
 
 // bulkStep is one GETNEXT step of a GETBULK column. advanced is false when the
-// column has reached the end of its MIB view, by any of three routes that are
+// column has reached the end of its MIB view, by either of two routes that are
 // NOT the same thing but take the same answer — each ends the walk with a
 // well-formed exception a manager cannot distinguish from a genuine end of MIB:
 //
-//	nextOID == ""          genuine end of the MIB view.
+//	nextOID == ""          genuine end of the MIB view, or a successor that
+//	                       does not advance: since nl6#1090
+//	                       findNextOIDWithServed answers an oidNextMap that
+//	                       maps an OID to itself or to a smaller one as end of
+//	                       MIB on every path, and logs it once per device.
 //	response == sentinel   a RESOURCE VALUE that is literally the string
 //	                       "endOfMibView". That truncates the walk early and
 //	                       undetectably. validateSNMPResourceValues (nl6#523)
 //	                       rejects such a file at load, which is the
 //	                       mitigation; this is the consequence if one gets past
 //	                       it.
-//	non-advancing          an oidNextMap that maps an OID to itself or to a
-//	                       smaller one. Without this the loop hands back a
-//	                       non-increasing OID with no exception, which is
-//	                       EXACTLY the symptom nl6#526 set out to remove,
-//	                       arriving by a different route. Since nl6#1090
-//	                       findNextOIDWithServed answers such a successor as
-//	                       end of MIB on every path, so this check is a
-//	                       second bound. It still decides one case. It
-//	                       compares with compareOIDsLexicographically, which
-//	                       reads a signed arc such as "+5" as 5, where
-//	                       compareOIDs in findNextOIDWithServed reads it as
-//	                       0. A key ".2.+5" beside ".2.5" loads, passes that
-//	                       check and ends the column here
-//	                       (TestV3BulkStepEndsAColumnOnASignedArc). Both keys
-//	                       encode as ".2.5", so without this check one
-//	                       response would carry that OID twice. Remove it
-//	                       when resource keys with a non-numeric arc are
-//	                       refused at load (nl6#1131).
-//
-// The v2c reference tests only the first two; the non-advance guard is a v3
-// property (nl6#526) and is kept per column rather than dropped for symmetry.
 func (s *SNMPServer) bulkStep(currentOID string, lldpServed []kvOID, at requestReading) (string, string, bool) {
 	nextOID, response := s.findNextOIDWithServed(currentOID, lldpServed, at)
 	if nextOID == "" || response == valueEndOfMibView {
 		return "", "", false
 	}
-	if compareOIDsLexicographically(nextOID, currentOID) <= 0 {
-		// A data defect, so log it once per device (same gate as the v1 skip
-		// loop): without a line here the manager sees a walk that ends early,
-		// indistinguishable from a short MIB.
-		s.logFirstBulkAbort(nextOID, currentOID)
-		return "", "", false
-	}
 	return nextOID, response, true
-}
-
-// logFirstBulkAbort emits at most one log line per device when the SNMPv3
-// GETBULK collection loop ends on a non-advancing successor (nl6#526). Same
-// gating rationale as logFirstSkipAbort: the condition is a resource-file
-// defect present from load, so ungated it would repeat on every bulk walk of
-// every device sharing the profile.
-func (s *SNMPServer) logFirstBulkAbort(next, at string) {
-	s.firstBulkAbort.Do(func() {
-		log.Printf("SNMP %s: v3 GETBULK successor %s does not advance past %s; answering end-of-MIB (further aborts suppressed for this device)",
-			s.device.ID, next, at)
-	})
 }
 
 // clampBulkWalk bounds how far a GETBULK walks, as distinct from how much it
