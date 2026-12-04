@@ -157,6 +157,10 @@ type OpticalAlarmEvent struct {
 	// notification's description varbind.
 	OSNRdB float64
 	At     time.Time
+	// engine identifies the engine that raised the transition. The evaluator
+	// publishes outside its lock, so publish drops the event unless the
+	// device at DeviceIP still holds this engine.
+	engine *OpticalCycler
 }
 
 // OpticalAlarmNotifyFn receives published transitions. Installed by the
@@ -491,6 +495,7 @@ func (a *opticalAlarmEntry) evaluateAt(now time.Time, soak time.Duration) []Opti
 		events = append(events, OpticalAlarmEvent{
 			DeviceIP: a.deviceIP, Component: a.component,
 			Condition: c, Raised: raised, OSNRdB: osnr, At: now,
+			engine: a.oc,
 		})
 	}
 	// Raises escalate SD -> SF; clears de-escalate SF -> SD.
