@@ -100,6 +100,8 @@ They behave like the per-GPU metrics, including the minute-boundary case, descri
 
 `hrSystemUptime.0` (`1.3.6.1.2.1.25.1.1.0`) is live as well, though not from the metrics cycler: it counts from the device's boot instant and reads the same as `sysUpTime.0`; see [SNMP → Live system objects](../snmp.md#live-system-objects).
 The other Host Resources OIDs, including storage row 2, are static.
+`hrDeviceTable` lists ten devices: the two CPUs, typed `hrDeviceProcessor`, and the eight GPUs, typed `hrDeviceCoprocessor`, since HOST-RESOURCES-MIB has no GPU type.
+Only the first CPU has an `hrProcessorLoad` row.
 
 ## SSH
 
