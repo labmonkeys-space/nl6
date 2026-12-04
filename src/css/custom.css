@@ -3,6 +3,7 @@
  *
  * - Infima tokens (primary colors, fonts) drive navbar, links, code blocks,
  *   sidebar, TOC — everything outside the homepage component.
+ * - --nl6-* tokens are shared by the docs and the landing page.
  * - nl6-* classes are scoped to the landing page (src/pages/index.tsx)
  *   and are safe to leave loaded on every docs page.
  */
@@ -110,20 +111,33 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ---------- Infima overrides ---------- */
+/* ---------- Signal tokens ----------
+ * One palette for the docs and the landing page, in two modes. Green is what
+ * nl6 sends, blue is what your tools ask; both have a text shade that passes
+ * 4.5:1 on every surface it sits on, the 5% hover tint of Infima's menu and
+ * breadcrumbs included.
+ */
 :root {
-  --ifm-color-primary:         #319c46;
-  --ifm-color-primary-dark:    #2a8a3d;
-  --ifm-color-primary-darker:  #258035;
-  --ifm-color-primary-darkest: #1c6828;
-  --ifm-color-primary-light:   #3fc057;
-  --ifm-color-primary-lighter: #52c868;
-  --ifm-color-primary-lightest:#7bd98b;
+  --ifm-color-primary:         #1b763c;
+  --ifm-color-primary-dark:    #196e38;
+  --ifm-color-primary-darker:  #186835;
+  --ifm-color-primary-darkest: #14552b;
+  --ifm-color-primary-light:   #1f8644;
+  --ifm-color-primary-lighter: #208c47;
+  --ifm-color-primary-lightest:#249f51;
+
+  --ifm-background-color:         #f6f7f5;
+  --ifm-background-surface-color: #ffffff;
+  --ifm-font-color-base:          #10141a;
+  --ifm-color-content-secondary:  #3a424d;
+  --ifm-toc-border-color:         #dde1dc;
+  --ifm-hr-background-color:      #dde1dc;
+  --ifm-code-background:          #eef0ed;
 
   --ifm-font-family-base: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --ifm-font-family-monospace: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ifm-heading-font-family: var(--ifm-font-family-monospace);
-  --ifm-heading-font-weight: 500;
+  --ifm-heading-font-family: var(--nl6-display);
+  --ifm-heading-font-weight: 600;
 
   --ifm-code-font-size: 88%;
   --ifm-global-radius: 2px;
@@ -131,59 +145,78 @@
 
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.08);
 
-  /* l8 landing tokens (light-mode values) */
-  --nl6-bg:       oklch(0.985 0.004 90);
-  --nl6-bg-1:     oklch(0.97 0.005 90);
-  --nl6-bg-2:     oklch(0.94 0.006 90);
-  --nl6-fg:       oklch(0.22 0.01 250);
-  --nl6-fg-dim:   oklch(0.42 0.01 250);
-  --nl6-fg-mute:  oklch(0.62 0.01 250);
-  --nl6-hair:         rgba(0, 0, 0, 0.1);
-  --nl6-hair-strong:  rgba(0, 0, 0, 0.22);
-  --nl6-accent:   oklch(0.55 0.18 145);
-  --nl6-accent-2: oklch(0.55 0.15 230);
+  --nl6-display: "Space Grotesk", var(--ifm-font-family-base);
+
+  /* landing tokens (light) */
+  --nl6-bg:       #f6f7f5;
+  --nl6-bg-1:     #ffffff;
+  --nl6-bg-2:     #f1f2f0;
+  --nl6-fg:       #10141a;
+  --nl6-fg-dim:   #3a424d;
+  --nl6-fg-mute:  #4a535e;
+  --nl6-hair:         #dde1dc;
+  --nl6-hair-strong:  #c3c9c2;
+  --nl6-accent:   #1b763c;
+  --nl6-accent-2: #2156a8;
 }
 
-[data-theme='dark'] {
-  --ifm-color-primary:         #7bd98b;
-  --ifm-color-primary-dark:    #52c868;
-  --ifm-color-primary-darker:  #3fc057;
-  --ifm-color-primary-darkest: #319c46;
-  --ifm-color-primary-light:   #a4e6af;
-  --ifm-color-primary-lighter: #b5ebbe;
-  --ifm-color-primary-lightest:#d7f4db;
+html[data-theme='dark'] {
+  --ifm-color-primary:         #6fd08c;
+  --ifm-color-primary-dark:    #57c879;
+  --ifm-color-primary-darker:  #4bc46f;
+  --ifm-color-primary-darkest: #37a859;
+  --ifm-color-primary-light:   #87d89f;
+  --ifm-color-primary-lighter: #93dca9;
+  --ifm-color-primary-lightest:#b7e8c6;
+
+  --ifm-background-color:         #0b0f13;
+  --ifm-background-surface-color: #121820;
+  --ifm-font-color-base:          #e6eae7;
+  --ifm-color-content-secondary:  #b7c1bc;
+  --ifm-toc-border-color:         #26303a;
+  --ifm-hr-background-color:      #26303a;
+  --ifm-code-background:          #161d24;
 
   --docusaurus-highlighted-code-line-bg: rgba(255, 255, 255, 0.06);
 
-  --nl6-bg:       oklch(0.18 0.008 250);
-  --nl6-bg-1:     oklch(0.21 0.009 250);
-  --nl6-bg-2:     oklch(0.24 0.01 250);
-  --nl6-fg:       oklch(0.96 0.005 90);
-  --nl6-fg-dim:   oklch(0.72 0.008 250);
-  --nl6-fg-mute:  oklch(0.52 0.008 250);
-  --nl6-hair:         rgba(255, 255, 255, 0.08);
-  --nl6-hair-strong:  rgba(255, 255, 255, 0.16);
-  --nl6-accent:   oklch(0.82 0.16 145);
-  --nl6-accent-2: oklch(0.78 0.14 230);
+  /* landing tokens (dark) */
+  --nl6-bg:       #0b0f13;
+  --nl6-bg-1:     #121820;
+  --nl6-bg-2:     #161d24;
+  --nl6-fg:       #e6eae7;
+  --nl6-fg-dim:   #b7c1bc;
+  --nl6-fg-mute:  #9aa6a1;
+  --nl6-hair:         #26303a;
+  --nl6-hair-strong:  #3a4652;
+  --nl6-accent:   #6fd08c;
+  --nl6-accent-2: #7db0f5;
 }
 
-/* ---------- navbar + docs typography ---------- */
+/* ---------- navbar + docs typography ----------
+ * Headings in Space Grotesk, text in Inter, and mono only for what a machine
+ * would print: code, and the small caps labels of the sidebar categories.
+ */
 .navbar {
   border-bottom: 1px solid var(--nl6-hair);
   box-shadow: none;
 }
-.navbar__link, .navbar__brand { font-family: var(--ifm-font-family-monospace); font-size: 13px; }
 .navbar__title { letter-spacing: -0.02em; }
 
+/* Infima sets the family and weight from --ifm-heading-font-*. */
 article h1, article h2, article h3, article h4 {
-  font-family: var(--ifm-font-family-monospace);
   letter-spacing: -0.02em;
-  font-weight: 500;
 }
-.theme-doc-sidebar-menu .menu__link,
-.table-of-contents__link {
+.theme-doc-sidebar-menu .menu__link { font-size: 14px; }
+.table-of-contents__link { font-size: 13px; }
+.theme-doc-sidebar-menu .menu__list-item-collapsible > .menu__link--sublist {
   font-family: var(--ifm-font-family-monospace);
-  font-size: 13px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* The category that holds the current page keeps Infima's active green. */
+.theme-doc-sidebar-menu .menu__list-item-collapsible > .menu__link--sublist:not(.menu__link--active) {
+  color: var(--nl6-fg-mute);
 }
 
 /* ---------- landing page ---------- */
