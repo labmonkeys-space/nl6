@@ -2,7 +2,7 @@
  * Copyright 2026 Ronny Trommer <ronny@no42.org>
  * SPDX-License-Identifier: Apache-2.0
  *
- * Node test for the console's delete actions (nl6#1126). app_api.js is a
+ * Node test for the console's delete actions. app_api.js is a
  * browser script that reads its collaborators (fetch, showAlert, setLoading,
  * renderDevices, confirm) from the global scope, so it is evaluated inside a
  * vm context whose globals are stubs. Run with `node app_api_delete.test.js`.
@@ -92,7 +92,7 @@ let checks = 0;
         assert.strictEqual(app.renders(), 1, `deleteDevice ${tc.status}: renders`);
         const errors = app.alerts.filter((a) => a.type === 'error');
         assert.strictEqual(errors.length, 1, `deleteDevice ${tc.status}: ${JSON.stringify(app.alerts)}`);
-        assert.ok(errors[0].message.includes(tc.message), `deleteDevice ${tc.status}: ${errors[0].message}`);
+        assert.strictEqual(errors[0].message, 'Failed to delete device: ' + tc.message, `deleteDevice ${tc.status}: alert`);
         checks += 5;
     }
 
@@ -112,7 +112,7 @@ let checks = 0;
         const app = loadAppApi({ deleteStatus: 404, deleteMessage: 'device sim-1 not found', listStatus: 500 });
         await app.ctx.deleteDevice('sim-1');
         assert.deepStrictEqual(app.alerts.map((a) => a.type), ['error', 'error']);
-        assert.ok(app.alerts[0].message.includes('device sim-1 not found'), app.alerts[0].message);
+        assert.strictEqual(app.alerts[0].message, 'Failed to delete device: device sim-1 not found');
         assert.ok(app.alerts[1].message.startsWith('Failed to load devices'), app.alerts[1].message);
         assert.deepStrictEqual(app.shown(), ['sim-1', 'sim-2']);
         checks += 4;
@@ -131,7 +131,7 @@ let checks = 0;
         assert.deepStrictEqual(app.shown(), tc.want, `deleteAllDevices ${tc.status}: devices shown after the reload`);
         const errors = app.alerts.filter((a) => a.type === 'error');
         assert.strictEqual(errors.length, 1, `deleteAllDevices ${tc.status}: ${JSON.stringify(app.alerts)}`);
-        assert.ok(errors[0].message.includes(tc.message), `deleteAllDevices ${tc.status}: ${errors[0].message}`);
+        assert.strictEqual(errors[0].message, 'Failed to delete all devices: ' + tc.message, `deleteAllDevices ${tc.status}: alert`);
         const spinner = app.loading.filter((l) => l.id === 'deleteAllLoading');
         assert.deepStrictEqual(spinner[spinner.length - 1], { id: 'deleteAllLoading', on: false },
             `deleteAllDevices ${tc.status}: spinner left on`);
