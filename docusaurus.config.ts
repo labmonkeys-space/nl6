@@ -235,7 +235,12 @@ const config: Config = {
     navbar: {
       logo: {
         alt: 'nl6 — network device simulator',
-        src: 'img/nl6-logo-with-text.svg',
+        // The original logo is drawn for a dark background: its off-white
+        // and light green parts vanish on the light navbar. The light variant
+        // draws the off-white parts in ink and the light green ones in the
+        // brand green #319c46, 3.5:1 on white, above the 3:1 a graphic needs.
+        src: 'img/nl6-logo-with-text-light.svg',
+        srcDark: 'img/nl6-logo-with-text.svg',
       },
       items: [
         {

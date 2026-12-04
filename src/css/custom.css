@@ -219,6 +219,55 @@ article h1, article h2, article h3, article h4 {
   color: var(--nl6-fg-mute);
 }
 
+/* ---------- footer ----------
+ * Console ink in both modes instead of Infima's slate grey: lifted text,
+ * green on hover.
+ */
+.footer--dark {
+  --ifm-footer-background-color: #0f1419;
+  --ifm-footer-color: #9aa6a1;
+  --ifm-footer-link-color: #c9d1cc;
+  --ifm-footer-link-hover-color: #6fd08c;
+  --ifm-footer-title-color: #e6eae7;
+  border-top: 1px solid #26303a;
+}
+.footer__title { font-family: var(--nl6-display); font-weight: 600; }
+.footer__copyright { font-size: 13px; color: #9aa6a1; }
+
+/* ---------- docs cards ----------
+ * The category index cards (DocCard) and the previous/next links: a hairline
+ * border, 14px corners, no shadow, the accent border on hover. The card icon
+ * comes from the wrapper in src/theme/DocCard/Heading/Icon.
+ */
+.theme-doc-card-container.card {
+  border: 1px solid var(--nl6-hair);
+  border-radius: 14px;
+  box-shadow: none;
+  background: var(--nl6-bg-1);
+}
+.theme-doc-card-container.card:hover {
+  border-color: var(--nl6-accent);
+  box-shadow: none;
+}
+.theme-doc-card-description { color: var(--nl6-fg-dim); }
+/* Upstream sets the size (1.6rem) and the right margin. The height is the
+   line height an emoji gets at that size, so a card keeps its height whether
+   it shows a stroke icon or an emoji. */
+.theme-doc-card-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  vertical-align: top;
+  height: 1.25em;
+  color: var(--nl6-accent);
+}
+.pagination-nav__link {
+  border: 1px solid var(--nl6-hair);
+  border-radius: 14px;
+  background: var(--nl6-bg-1);
+}
+.pagination-nav__link:hover { border-color: var(--nl6-accent); }
+
 /* ---------- landing page ---------- */
 .nl6-page {
   font-family: var(--ifm-font-family-base);
