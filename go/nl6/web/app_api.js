@@ -702,6 +702,10 @@ async function deleteDevice(deviceId) {
         await loadDevices();
     } catch (error) {
         showAlert('Failed to delete device: ' + error.message, 'error');
+        // Reload after any failed delete. A 404 or a failed teardown means
+        // the device is already gone, so the list must not keep its row until
+        // the next poll; a 409 reloads an unchanged list.
+        await loadDevices();
     }
 }
 
@@ -721,6 +725,10 @@ async function deleteAllDevices() {
         } else {
             showAlert('Failed to delete all devices: ' + error.message, 'error');
         }
+        // Reload after any failed delete. A failed teardown answers 500 after
+        // every device was removed, and a running delete-all is removing them;
+        // a frozen fleet's 409 reloads an unchanged list.
+        await loadDevices();
     } finally {
         setLoading('deleteAllLoading', false);
     }
