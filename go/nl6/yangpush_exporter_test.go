@@ -832,8 +832,12 @@ func TestYangPushStatusEndpoint(t *testing.T) {
 	prev := manager
 	manager = sm
 	t.Cleanup(func() { manager = prev })
-	e, _ := startYangPushTest(t, dev, c.addr())
+	e, fc := startYangPushTest(t, dev, c.addr())
 	readStart(t, c)
+	// readStart returns once the collector has the 4th message, which can be
+	// before send counts it. The run loop arms its timers only
+	// after the start messages are counted.
+	waitArmed(t, fc)
 	dev.yangPushExporter = e
 	dev.yangPushExporterPtr.Store(e)
 
