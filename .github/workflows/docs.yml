@@ -23,6 +23,7 @@ on:
       - 'scripts/check-doc-orphans.mjs'
       - 'scripts/inject-csp.mjs'
       - 'scripts/check-csp.mjs'
+      - 'scripts/doc-card-icon.test.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.nvmrc'
