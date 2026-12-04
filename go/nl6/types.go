@@ -292,10 +292,6 @@ type SNMPServer struct {
 	// scoped PDU does not parse (see logFirstMalformedV3).
 	firstMalformedV3 sync.Once
 
-	// firstBulkAbort gates the log line for a v3 GETBULK collection loop that
-	// ended on a non-advancing successor (see logFirstBulkAbort).
-	firstBulkAbort sync.Once
-
 	// firstNonAdvance gates the log line for a walk successor, on a GETNEXT
 	// or a GETBULK, that does not advance past the OID it was asked about
 	// (see logFirstNonAdvance).
