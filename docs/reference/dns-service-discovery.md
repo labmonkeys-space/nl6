@@ -14,13 +14,13 @@ For a step-by-step setup with a CoreDNS secondary, see [Resolve devices with DNS
 ```
                      device create/delete
                             │  (debounced ~1s)
-   ┌── nl6 (hidden primary, :5353) ──────────────┐
+   ┌── nl6 (hidden primary, :5353) ───────────────┐
    │  derived zones over the live device set      │
    │  SOA · NS · A · PTR · AXFR · NOTIFY          │
    └───────────────┬──────────────────────────────┘
                    │ NOTIFY  ▲ AXFR (SOA poll → transfer)
                    ▼         │
-   ┌── CoreDNS (secondary, :53) ─────────────────┐
+   ┌── CoreDNS (secondary, :53) ──────────────────┐
    │  serves clients from the transferred copy    │
    └──────────────────────────────────────────────┘
 ```
