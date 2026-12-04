@@ -12,6 +12,10 @@
  * var(), so it cannot follow the mode, and `class <edge-id> <class>`, which
  * Mermaid 11.16 does not put on the edge's path.
  *
+ * The edge rules match Mermaid 11's edge ids, which embed the edge id the
+ * diagram gives. After a major Mermaid bump, check that the diagrams still
+ * show green and blue edges.
+ *
  * Every rule also matches .nl6-mermaid-zoom, the enlarged copy that
  * src/theme/Mermaid opens on click, which sits outside the container.
  */

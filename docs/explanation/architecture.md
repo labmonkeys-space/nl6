@@ -39,8 +39,9 @@ flowchart LR
     class operator person
     class nms stack
     class simulator,resources nl6
-    class tun device
 ```
+
+Green arrows are what nl6 sends, and blue arrows are what your tools ask of it.
 
 The namespace was `opensim` before the fork was renamed; see [Network namespace](../ops/network-namespace.md) for the one-time cleanup.
 
