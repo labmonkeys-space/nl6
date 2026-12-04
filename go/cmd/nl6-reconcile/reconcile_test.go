@@ -685,3 +685,44 @@ func TestRun_HelpExitsZero(t *testing.T) {
 		t.Errorf("unknown flag: exit %d, want 2", code)
 	}
 }
+
+// TestReconcile_MissingWithZeroSentHasZeroRatio: a MISSING key that sent
+// nothing has no baseline, so its loss_ratio is 0 as the LossRatio field
+// documents, not 1. The row stays MISSING. A MISSING key that
+// sent something still reads total loss.
+func TestReconcile_MissingWithZeroSentHasZeroRatio(t *testing.T) {
+	key := k("syslog", "10.42.0.1", "c:514")
+	for _, nonempty := range []bool{false, true} {
+		res := reconcile(map[joinKey]uint64{key: 0}, nil, 0.005, false, nonempty)
+		if len(res) != 1 || res[0].Status != statusMissing || res[0].LossRatio != 0 {
+			t.Fatalf("nonempty=%v: got %+v, want one MISSING row with loss_ratio 0", nonempty, res)
+		}
+		const wantCSV = "protocol,source_ip,collector,sent,received,delta,loss_ratio,status\nsyslog,10.42.0.1,c:514,0,0,0,0,MISSING\n"
+		if got := renderCSV(res); got != wantCSV {
+			t.Errorf("nonempty=%v: CSV\n got %q\nwant %q", nonempty, got, wantCSV)
+		}
+		js, err := renderJSON(res)
+		if err != nil {
+			t.Fatalf("nonempty=%v: renderJSON: %v", nonempty, err)
+		}
+		if !strings.Contains(js, "\"loss_ratio\": 0,") || !strings.Contains(js, "\"status\": \"MISSING\"") {
+			t.Errorf("nonempty=%v: JSON lacks loss_ratio 0 on the MISSING row:\n%s", nonempty, js)
+		}
+		// Check the row's own LOSS% column: the summary line prints a
+		// fleet_delta=0.00% that would satisfy a whole-text match.
+		txt := renderText(res, 0.005, false, nonempty)
+		var rowLoss string
+		for _, line := range strings.Split(txt, "\n") {
+			if f := strings.Fields(line); len(f) == 8 && f[0] == "syslog" {
+				rowLoss = f[6]
+			}
+		}
+		if rowLoss != "0.00%" {
+			t.Errorf("nonempty=%v: MISSING row LOSS%% = %q, want 0.00%%:\n%s", nonempty, rowLoss, txt)
+		}
+	}
+	res := reconcile(map[joinKey]uint64{key: 5}, nil, 0.005, false, false)
+	if len(res) != 1 || res[0].Status != statusMissing || res[0].LossRatio != 1 {
+		t.Errorf("sent 5, no received row: got %+v, want MISSING with loss_ratio 1", res)
+	}
+}
