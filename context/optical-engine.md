@@ -22,5 +22,6 @@ The evaluator evaluates a channel under its lock and publishes the transitions a
 A delete and a create at that IP can both complete in the gap between evaluation and publish.
 So each `OpticalAlarmEvent` carries the engine that raised it, and publish drops the event unless the device at the IP holds that engine.
 A recreated device has a new engine, or none if it is not optical, so it never sends the deleted device's alarm.
+An event that names no engine is dropped as well, so an emit site that forgets the field fails closed.
 Do not drop the check on the grounds that deregistration already removed the entry: the evaluation may have run before the delete.
 `TestOpticalAlarmFromAnotherEngineIsDropped` pins it.
