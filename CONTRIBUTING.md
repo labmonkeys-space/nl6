@@ -58,6 +58,11 @@ New and edited source files carry an SPDX license header — see the "Source fil
 headers" section of [CLAUDE.md](CLAUDE.md) for the exact form (forked upstream
 files keep their original Apache header).
 
+Docs diagrams are Mermaid and share one colour vocabulary.
+Mark nodes with the classes `nl6`, `stack`, `device` and `person`.
+Give an edge an id starting `send_` for what nl6 sends, or `ask_` for what a tool asks of it.
+The header of [`src/css/mermaid.css`](src/css/mermaid.css) defines each one.
+
 ## Commit
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):

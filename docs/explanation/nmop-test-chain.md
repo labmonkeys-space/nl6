@@ -14,14 +14,19 @@ The flags and the API are on the [YANG-Push reference page](../reference/yang-pu
 
 ## Components
 
-```
-nl6 (simulated NE8000)  ──UDP-notif──▶  YANG-Push receiver  ──▶  message broker producer
-        ▲                                     │                          │
-        └────── NETCONF: YANG library ────────┘                          ▼
-                                                    Kafka + YANG schema registry
-                                                                         │
-                                                                         ▼
-                                                    message broker consumer  ──▶  time series database
+```mermaid
+flowchart TB
+    nl6["nl6<br/><small>simulated NE8000</small>"]
+    receiver["YANG-Push receiver"]
+    producer["message broker producer"]
+    kafka["Kafka + YANG schema registry"]
+    consumer["message broker consumer"]
+    tsdb["time series database"]
+    nl6 send_notif@-->|UDP-notif| receiver
+    receiver ask_yanglib@-->|"NETCONF: YANG library"| nl6
+    receiver --> producer --> kafka --> consumer --> tsdb
+    class nl6 nl6
+    class receiver,producer,kafka,consumer,tsdb stack
 ```
 
 | Role in the draft | In the tested chain | Talks to |
@@ -33,7 +38,7 @@ nl6 (simulated NE8000)  ──UDP-notif──▶  YANG-Push receiver  ──▶ 
 | Message broker consumer | A libyang 6.4.13 consumer that validates by Schema ID | Kafka, the schema registry and ClickHouse |
 
 nl6 is only the publisher.
-Everything to the right of it is the software under test.
+Everything downstream of it is the software under test.
 
 ## What nl6 changes compared with a capture replay
 

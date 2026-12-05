@@ -16,12 +16,12 @@ A shortfall is real wire/collector loss, not measurement noise.
 
 ## The idea
 
-```
-      arm                    run [T0,T1)                 stop
- connect, stay silent   →   gated push only        →   finalize report
-      │                          │                          │
- nothing on the wire      exactly what nl6            immutable sent-ledger
- (measurement pre-roll)   emits, counted at send      you diff vs received
+```mermaid
+flowchart LR
+    arm["<b>arm</b><br/>connect, stay silent<br/><small>nothing on the wire<br/>(measurement pre-roll)</small>"]
+    run["<b>run [T0,T1)</b><br/>gated push only<br/><small>exactly what nl6 emits,<br/>counted at send</small>"]
+    stop["<b>stop</b><br/>finalize report<br/><small>immutable sent-ledger<br/>you diff vs received</small>"]
+    arm --> run --> stop
 ```
 
 - **Bounded window.** A scenario suppresses background telemetry for its participants, emits only during `[T0,T1)`, then finalizes an immutable report.

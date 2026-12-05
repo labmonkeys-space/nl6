@@ -239,9 +239,12 @@ func reconcile(sent, received map[joinKey]uint64, tolerance float64, drained, no
 			// it is as often a join gap as a delivery problem. But it is the
 			// 100% case of the same ambiguity, so it counts as UNCLASSIFIED
 			// until the drain is asserted, and callers must not read it as
-			// total loss on its own.
+			// total loss on its own. A key that sent nothing has no baseline,
+			// so its ratio stays 0, as the LossRatio field says.
 			res.Status = statusMissing
-			res.LossRatio = 1
+			if s > 0 {
+				res.LossRatio = 1
+			}
 		default:
 			if s == 0 {
 				// No sent baseline: any received is duplication, else clean

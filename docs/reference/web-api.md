@@ -407,9 +407,10 @@ The response carries `Retry-After: 5`, and a body naming the batch in the way:
 }
 ```
 
-**How to wait.** Poll `GET /api/v1/status` until both `create_batch_in_progress` and `resource_reload_in_progress` are `false`, then retry.
+**How to wait.** Poll `GET /api/v1/status` until `create_batch_in_progress`, `resource_reload_in_progress` and `delete_all_in_progress` are all `false`, then retry.
 `create_batch_requested` reports the running batch's requested device count.
 A [profile reload](#reload-device-profiles) holds the same gate briefly; a create refused during one is told so in its `409` body.
+`DELETE /api/v1/devices` holds the gate for its whole teardown, and a create refused during one is told so too.
 Do not poll `is_creating_devices`: it can read `false` while a create would still be refused.
 `Retry-After` is always 5 seconds.
 
@@ -418,8 +419,8 @@ Do not poll `is_creating_devices`: it can read `false` while a create would stil
 - `scripts/fleet.sh import` treats a `409` that carries `Retry-After` as a wait: it retries the entry (`RETRY_409_LIMIT` attempts, default 60, `RETRY_409_DELAY` seconds apart, default 5). It fails at once on a `409` without `Retry-After`, which is a frozen fleet. A client of your own should do the same.
 - The web console's Clos-fabric wizard does **not** retry. A `409` from another batch aborts it and leaves a **half-built fabric**: the devices created so far stay, and the topology links are not loaded. Re-running the wizard on the same subnet is safe, because existing addresses are absorbed as successes.
 
-**What the gate does not cover.** `DELETE /api/v1/devices`, shutdown, and the detached pre-allocation workers of a batch that timed out in pre-allocation (5-minute timeout) do not take the gate.
-A create that overlaps a delete-all, or follows such a timed-out batch, is not protected.
+**What the gate does not cover.** Shutdown and the detached pre-allocation workers of a batch that timed out in pre-allocation (5-minute timeout) do not take the gate.
+A create that follows such a timed-out batch is not protected.
 
 **Check order.** Malformed request *shape* is refused with 400 before the gate, with no server log line: `device_count`, `max_workers`, `netmask`, `snmp_port`, the SNMPv3 block and the export blocks.
 Everything else runs inside the gate, in this order: `start_ip`, then the batch publishes its progress state (`is_creating_devices`, `create_batch_in_progress`), then the fleet freeze check, `resource_file` and the privilege check.
@@ -709,10 +710,11 @@ A profile that fails to load after the edit is answered by that create with the 
 | `200` | Evicted. `evicted` lists the keys as `<slug>.json`, sorted; with nothing cached it is `[]`. |
 | `400` | Malformed JSON, an unknown field, an explicitly empty `resource_file` (omit the field to mean "all"), a `resource_file` that is not a device-type slug, or one naming a type that is **not shipped** (no directory or file under `resources/`). |
 | `404` | `resource_file` names a type that is shipped but not cached, because no device of it has been created since startup or since the last reload. Not a silent no-op: the body names the key and says the next creation reads from disk regardless. |
-| `409` | A device-creation batch, or another reload, holds the gate. Same `Retry-After: 5` and body as the [create endpoint's `409`](#one-creation-batch-at-a-time-409). |
+| `409` | A device-creation batch, a delete-all or another reload holds the gate. Same `Retry-After: 5` and body as the [create endpoint's `409`](#one-creation-batch-at-a-time-409). |
 | `413` | The body exceeds 4 KiB. |
 
 **A reload is refused during a batch**, because evicting while a load is in flight could republish the old file.
+It is also refused while `DELETE /api/v1/devices` tears devices down, because the delete-all holds the same gate.
 While a reload holds the gate, `GET /api/v1/status` reports `resource_reload_in_progress: true`; poll it as for the [create endpoint's `409`](#one-creation-batch-at-a-time-409).
 
 There is no file watcher.
@@ -760,6 +762,8 @@ Every error body is `{"success": false, "message": "..."}`.
 
 `DELETE /api/v1/devices` answers `200` when every device is deleted.
 It answers `409` on a frozen fleet, with the same message and no `Retry-After`, and deletes nothing.
+It answers `409` with `Retry-After: 5` while a create batch, a profile reload or another delete-all holds the [device-creation gate](#one-creation-batch-at-a-time-409), and deletes nothing.
+It holds that gate until its teardown returns, so no device can be created meanwhile.
 It answers `500` when a device's teardown fails.
 The devices are removed from the simulator anyway, and the message names what failed.
 

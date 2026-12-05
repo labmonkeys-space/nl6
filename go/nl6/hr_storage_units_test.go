@@ -30,7 +30,7 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		"nvidia_dgx_h100.json":     2097152,    // 2 TiB in units of 1048576
 		"nvidia_hgx_h200.json":     2097152,    // 2 TiB in units of 1048576
 		"dell_poweredge_r750.json": 33554432,   // 32 GiB in units of 1024
-		"arista_7280r3.json":       16777216,   // 16 GiB, no units row: 1024
+		"arista_7280r3.json":       16777216,   // 16 GiB in units of 1024 (a row since nl6#1086)
 	}
 	checked := 0
 	for _, profile := range shippedProfileNames(t) {

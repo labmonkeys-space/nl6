@@ -12,11 +12,19 @@ Dial-out is firewall/NAT-friendly (outbound only, no inbound service) and is the
 
 Dial-out is **opt-in and per-device**, so the fleet can run mixed: some devices serve dial-in on `:9339` while others push dial-out to a collector.
 
-```
-   dial-in  (default)                 dial-out (opt-in)
-   collector ── Subscribe ─▶ device   device ── Publish(stream) ─▶ collector
-                                       (source IP = device IP; one
-                                        ClientConn + stream per device)
+```mermaid
+flowchart LR
+    subgraph dialin ["dial-in (default)"]
+        direction LR
+        c1["collector"] ask_subscribe@-->|Subscribe| d1["device"]
+    end
+    subgraph dialout ["dial-out (opt-in)"]
+        direction LR
+        d2["device<br/><small>source IP = device IP; one<br/>ClientConn + stream per device</small>"] send_publish@-->|"Publish (stream)"| c2["collector"]
+    end
+    dialin ~~~ dialout
+    class c1,c2 stack
+    class d1,d2 device
 ```
 
 ## Wire protocol

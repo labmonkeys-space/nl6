@@ -166,8 +166,16 @@ It runs after a masked link move too, because a masked move fires nothing but ch
 | `AddTopologyLinks` | `resyncLinks(links, false)` | Yes |
 | Device publication, both creation paths, beside `invalidateLLDPServedCache` | `resyncDeviceLinks`, which calls `resyncLinks(links, true)` | No, see below |
 | Any mutation through `publishStateChanges` | Resync of the moved port's links | Yes |
-| `RemoveTopologyLink`, `Clear` | Release | Yes |
-| `PruneDevice`, deferred after `sm.mu` in `DeleteDevice` | Release | Yes |
+| `RemoveTopologyLink` | Release | Yes |
+| `PruneDevice` in `DeleteDevice`, `Clear` in `DeleteAllDevices` | Ends resolved under `sm.mu`, released after it | Yes |
+
+**Release after a delete:** the delete resolves the pruned ends under `sm.mu` and releases them after the unlock, because the flush fires traps and syslog.
+Resolved under the lock, each end names the device that held the pruned link, never a device created at the freed IP after the unlock.
+The release also skips an end whose port has a link again (`releaseEnds` checks `PeerOf` under `linkPropMu`).
+A link added to the freed port in that window was resynced under the same mutex, so its hold is already right.
+A device recreated at the freed IP is protected by both: it holds a port only through a new link, and the skip leaves that port alone.
+The skip is the one that keeps a relinked port's hold, so the lock does not make it redundant.
+The optical alarm evaluator follows the same rule: a delete deregisters the deleted device's engine (`DeregisterEngine`), never every entry at its IP.
 
 **Silent seed at publication (nl6#1029):** with **`-topology-config`**, a port seeded down holds its partner from the moment the later of the two devices is published.
 `SeedPeerDown` sets the bit and the counter hold with no event and no `lastChange` stamp, on both ends.

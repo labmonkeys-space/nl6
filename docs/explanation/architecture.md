@@ -16,8 +16,8 @@ It shows what lives inside the nl6 process, the host-side Linux infrastructure i
 ```mermaid
 %%{init: {'themeVariables': {'fontSize': '18px'}}}%%
 flowchart LR
-    operator(["Operator<br/><small>human</small>"]):::person
-    nms(["NMS / Monitoring<br/><small>Prometheus, flow / trap / syslog /<br/>gNMI / YANG-Push collectors</small>"]):::ext
+    operator(["Operator<br/><small>human</small>"])
+    nms(["NMS / Monitoring<br/><small>Prometheus, flow / trap / syslog /<br/>gNMI / YANG-Push collectors</small>"])
 
     subgraph nl6 ["nl6 (Go process)"]
         simulator["<b>Simulator</b><br/><small>Go binary</small><br/>Device lifecycle,<br/>SNMP v1/v2c/v3, SSH, gNMI,<br/>NETCONF, HTTPS REST,<br/>metrics engine, exporters"]
@@ -33,14 +33,15 @@ flowchart LR
     simulator -->|loads on first use| resources
     simulator -->|creates, writes<br/><small>ioctl</small>| tun
     simulator -->|runs inside| netns
-    nms -->|"polls devices<br/><small>SNMP / SSH / gNMI /<br/>NETCONF / HTTPS</small>"| tun
-    simulator -->|"exports and dials<br/><small>NetFlow, IPFIX, sFlow,<br/>traps, syslog, gNMI dial-out,<br/>NETCONF call home,<br/>YANG-Push (UDP-notif)</small>"| nms
+    nms ask_poll@-->|"polls devices<br/><small>SNMP / SSH / gNMI /<br/>NETCONF / HTTPS</small>"| tun
+    simulator send_export@-->|"exports and dials<br/><small>NetFlow, IPFIX, sFlow,<br/>traps, syslog, gNMI dial-out,<br/>NETCONF call home,<br/>YANG-Push (UDP-notif)</small>"| nms
 
-    classDef person fill:#08427b,stroke:#052e56,color:#fff
-    classDef ext fill:#999,stroke:#666,color:#fff
-    classDef default fill:#438dd5,stroke:#2e6da4,color:#fff
-    class simulator,resources,netns,tun default
+    class operator person
+    class nms stack
+    class simulator,resources nl6
 ```
+
+Green arrows are what nl6 sends, and blue arrows are what your tools ask of it.
 
 The namespace was `opensim` before the fork was renamed; see [Network namespace](../ops/network-namespace.md) for the one-time cleanup.
 

@@ -451,7 +451,12 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeHrMemorySize. Reversed by
 // TestHrMemorySizeRePinIsOnlyTheDeletion in
 // snmp_shipped_hrmemorysize_ledger_test.go.
-const shippedOIDEncodingDigest = "fa94dfb5a3d9c69baf45deffa7bba6d2a100e332a1bebfc51bf42eada0fdda88"
+// Re-pinned by nl6#1086: 22 names enter the corpus, the hrDeviceIndex and
+// hrDeviceType keys of rows 1 to 10 and, with hrDeviceType typed, its values
+// hrDeviceProcessor and hrDeviceCoprocessor, pre-change value
+// shippedOIDEncodingDigestBeforeHrRows. Reversed by TestHrRowsRePinIsOnlyTheEdit
+// in snmp_shipped_hrrows_ledger_test.go.
+const shippedOIDEncodingDigest = "efa0e6357821b8c8843d7904a7a4ea8ae9f53fa5889ef19742d1ee0351a3ebff"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as
