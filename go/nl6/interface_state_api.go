@@ -564,11 +564,14 @@ func (sm *SimulatorManager) reserveAutoRevert(key revertKey, delay time.Duration
 		owner:    owner,
 	}
 	rt.timer.Stop() // armed by runAutoRevert
-	// Inherit only from a timer that has not fired. A fired goroutine
-	// releases its entry after it unlocks ifRevertMu, so a POST in that
-	// gap finds a spent entry (done set) whose chain is over: the slot
-	// may have moved since, through a flap or a plain POST, and must be
-	// snapshotted. oldDone was read before cancelRevertLocked set done.
+	// Inherit only from a timer whose revert has not run. A timer that
+	// fired and still waits for ifRevertMu has not run (done is false),
+	// so this POST joins its chain and the goroutine then loses its CAS.
+	// A revert that ran releases its entry after it unlocks ifRevertMu,
+	// so a POST in that gap finds a spent entry (done set) whose chain
+	// is over: the slot may have moved since, through a flap or a plain
+	// POST, and must be snapshotted. oldDone was read before
+	// cancelRevertLocked set done.
 	// Nor from another device's timer left on this IP.
 	inherited := superseding && !oldDone && old.owner == owner
 	if inherited {
