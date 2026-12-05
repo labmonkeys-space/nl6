@@ -203,21 +203,21 @@ func TestOpticalRoleForMapsEveryTransition(t *testing.T) {
 	}
 }
 
-// TestOpticalAlarmReachesTheWire is the end-to-end proof: a crossing published
-// by the evaluator must arrive at a real collector as a real datagram. Every
-// layer in between (role lookup, overlay entry, exporter, UDP) is exercised.
-func TestOpticalAlarmReachesTheWire(t *testing.T) {
+// newOpticalPublishFixture builds a manager holding one ciena_waveserver5
+// device at 127.0.0.1 whose trap exporter points at a mock collector. The
+// caller owns the collector; the device's exporter and the global manager are
+// cleaned up with the test.
+func newOpticalPublishFixture(t *testing.T, cycler *MetricsCycler) (*SimulatorManager, *DeviceSimulator, *mockCollector) {
+	t.Helper()
 	mc := newMockCollector(t, false)
-	defer mc.Close()
+	t.Cleanup(mc.Close)
 
-	omc := &MetricsCycler{}
-	omc.InitOpticalCycler(twoChannelInventory(), 51, opticalBandFor(OpticalClean))
 	dev := &DeviceSimulator{
 		ID: "optical", IP: net.IPv4(127, 0, 0, 1),
-		resourceFile: opticalResourceFile, metricsCycler: omc,
+		resourceFile: opticalResourceFile, metricsCycler: cycler,
 	}
 	dev.trapExporter = newScenarioTrapExporter(t, TrapModeTrap, mc.addr)
-	defer dev.trapExporter.Close()
+	t.Cleanup(func() { _ = dev.trapExporter.Close() })
 
 	mgr := &SimulatorManager{
 		devices:          map[string]*DeviceSimulator{dev.ID: dev},
@@ -233,10 +233,21 @@ func TestOpticalAlarmReachesTheWire(t *testing.T) {
 		t.Fatalf("load overlay: %v", err)
 	}
 	mgr.trapCatalogsByType = map[string]*Catalog{"ciena_waveserver5": cat}
+	return mgr, dev, mc
+}
+
+// TestOpticalAlarmReachesTheWire is the end-to-end proof: a crossing published
+// by the evaluator must arrive at a real collector as a real datagram. Every
+// layer in between (role lookup, overlay entry, exporter, UDP) is exercised.
+func TestOpticalAlarmReachesTheWire(t *testing.T) {
+	omc := &MetricsCycler{}
+	omc.InitOpticalCycler(twoChannelInventory(), 51, opticalBandFor(OpticalClean))
+	mgr, dev, mc := newOpticalPublishFixture(t, omc)
 
 	mgr.publishOpticalAlarm(OpticalAlarmEvent{
 		DeviceIP: dev.IP, Component: "OCH-1-1",
 		Condition: opticalCondSF, Raised: true, OSNRdB: 11.2,
+		engine: omc.OpticalCyclerOf(),
 	})
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -245,6 +256,54 @@ func TestOpticalAlarmReachesTheWire(t *testing.T) {
 	}
 	if mc.received.Load() == 0 {
 		t.Fatal("crossing published no trap to the collector")
+	}
+}
+
+// TestOpticalAlarmFromAnotherEngineIsDropped: the evaluator publishes outside
+// its lock, so the device at an event's IP may have been deleted and recreated
+// since the evaluation. The recreated device has a different engine (or none),
+// and a transition raised by the deleted device's engine must not reach the
+// wire through it. An event that names no engine is dropped the same way.
+//
+// The trap exporter counts Sent when the write returns, inside the publish
+// call, so the assertion needs no wait. The control case proves the counter
+// moves for a transition the device does own.
+func TestOpticalAlarmFromAnotherEngineIsDropped(t *testing.T) {
+	newEngine := func(seed int64) *OpticalCycler {
+		mc := &MetricsCycler{}
+		mc.InitOpticalCycler(twoChannelInventory(), seed, opticalBandFor(OpticalClean))
+		return mc.OpticalCyclerOf()
+	}
+	optical := &MetricsCycler{}
+	optical.InitOpticalCycler(twoChannelInventory(), 51, opticalBandFor(OpticalClean))
+
+	cases := []struct {
+		name      string
+		devCycler *MetricsCycler
+		engine    *OpticalCycler
+		wantSent  uint64
+	}{
+		{"own engine (control)", optical, optical.OpticalCyclerOf(), 1},
+		{"stale engine", optical, newEngine(52), 0},
+		{"nil engine on device", &MetricsCycler{}, newEngine(52), 0},
+		{"nil metrics cycler", nil, newEngine(52), 0},
+		{"nil event engine, device without engine", &MetricsCycler{}, nil, 0},
+		{"nil event engine, nil metrics cycler", nil, nil, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr, dev, _ := newOpticalPublishFixture(t, tc.devCycler)
+
+			mgr.publishOpticalAlarm(OpticalAlarmEvent{
+				DeviceIP: dev.IP, Component: "OCH-1-1",
+				Condition: opticalCondSF, Raised: true, OSNRdB: 11.2,
+				engine: tc.engine,
+			})
+
+			if got := dev.trapExporter.Stats().Sent.Load(); got != tc.wantSent {
+				t.Fatalf("exporter sent %d datagrams, want %d", got, tc.wantSent)
+			}
+		})
 	}
 }
 
