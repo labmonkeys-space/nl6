@@ -6,7 +6,13 @@
 // or removes the inline <svg> from the output, handleOpen becomes a silent
 // no-op. The --danger swizzle flag was required for exactly this reason.
 
-import React, {type ReactNode, useCallback, useRef, useState} from 'react';
+import React, {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import OriginalMermaid from '@theme-original/Mermaid';
 import type MermaidType from '@theme/Mermaid';
 import type {WrapperProps} from '@docusaurus/types';
@@ -45,7 +51,44 @@ type Props = WrapperProps<typeof MermaidType>;
 // width. Without a definite parent width the SVG collapses to its
 // foreignObject minimum or to zero.
 
+// Mermaid sizes each label's box when it renders, with whatever font it finds
+// then. The site serves Inter itself (src/fonts) and docusaurus.config.ts sets
+// it for diagrams, so on a cold load Inter can arrive after the render, and
+// every label then overflows a box measured in the fallback font. The diagram
+// is mounted once Inter has loaded. If Inter has not loaded after
+// INTER_WAIT_MS, the diagram is mounted with the fallback font, so a font that
+// never arrives does not keep it from rendering, and mounted again, measured
+// in Inter, if Inter arrives later.
+const INTER_WAIT_MS = 3000;
+
+type InterState = 'waiting' | 'fallback' | 'loaded';
+
+function useInterState(): InterState {
+  const [state, setState] = useState<InterState>('waiting');
+  useEffect(() => {
+    let live = true;
+    const timer = window.setTimeout(() => {
+      if (live) {
+        setState((s) => (s === 'waiting' ? 'fallback' : s));
+      }
+    }, INTER_WAIT_MS);
+    const settle = () => {
+      if (live) {
+        window.clearTimeout(timer);
+        setState(document.fonts.check('1em Inter') ? 'loaded' : 'fallback');
+      }
+    };
+    document.fonts.load('1em Inter').then(settle, settle);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  return state;
+}
+
 export default function MermaidWrapper(props: Props): ReactNode {
+  const interState = useInterState();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [overlaySvg, setOverlaySvg] = useState<string | null>(null);
 
@@ -91,7 +134,11 @@ export default function MermaidWrapper(props: Props): ReactNode {
         role="button"
         tabIndex={0}
         aria-label="Click to enlarge diagram">
-        <OriginalMermaid {...props} />
+        {interState === 'waiting' ? null : (
+          // The key remounts the diagram when Inter arrives after the
+          // fallback render, so Mermaid measures its labels again.
+          <OriginalMermaid key={interState} {...props} />
+        )}
       </div>
       <MermaidZoomOverlay svg={overlaySvg} onClose={handleClose} />
     </>
