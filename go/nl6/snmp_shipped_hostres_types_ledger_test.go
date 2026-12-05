@@ -72,8 +72,10 @@ func hostResTypedColumnPrefixes() []string {
 // through findNextOIDWithServed, and the two can disagree (nl6#1056). The GETs
 // are driven by the shipped rows of the four columns, the walk by the walk
 // itself, so an instance the walk skips is caught by the walk count and a
-// wrong tag on either path by the encode check. Both counts pin the 17
-// instances the issue measured.
+// wrong tag on either path by the encode check. Both counts were the 17
+// instances the issue measured; nl6#1086 made them 19, adding hrStorageType on
+// arista_7280r3 row 1 and nvidia_dgx_a100 rows 1 and 2 and deleting
+// dell_poweredge_r750 row 3.
 func TestHostResourcesColumnsGoOutAtTheirMIBType(t *testing.T) {
 	boot := time.Now().Add(-time.Hour)
 	tagFor := func(oid string) (byte, bool) {
@@ -127,8 +129,8 @@ func TestHostResourcesColumnsGoOutAtTheirMIBType(t *testing.T) {
 			}
 		}
 	}
-	if got != 17 || walked != 17 {
-		t.Errorf("checked %d GET instances from the shipped rows and %d walked instances of the four columns, want 17 each", got, walked)
+	if got != 19 || walked != 19 {
+		t.Errorf("checked %d GET instances from the shipped rows and %d walked instances of the four columns, want 19 each", got, walked)
 	}
 }
 

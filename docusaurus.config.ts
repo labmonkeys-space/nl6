@@ -213,7 +213,7 @@ const config: Config = {
         },
         blog: false,
         theme: {
-          customCss: './src/css/custom.css',
+          customCss: ['./src/css/custom.css', './src/css/mermaid.css'],
         },
       } satisfies Preset.Options,
     ],
@@ -222,6 +222,15 @@ const config: Config = {
   themeConfig: {
     colorMode: {
       respectPrefersColorScheme: true,
+    },
+    // Mermaid measures label text with its own font setting, so Inter has to
+    // be set here: a CSS font change after the render clips the labels. The
+    // colours come from src/css/mermaid.css, which follows the colour mode.
+    mermaid: {
+      theme: {light: 'base', dark: 'base'},
+      options: {
+        fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
+      },
     },
     navbar: {
       logo: {
