@@ -592,6 +592,12 @@ func deleteAllDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	err := manager.DeleteAllDevices()
 	if err != nil {
 		message, status := deleteDeviceErrorResponse(err)
+		// Another holder of the device-creation gate is transient, so say
+		// when to retry. Keyed on the gate error, not on the 409, as in the
+		// create handler: a frozen fleet is also a 409 and has no known end.
+		if errors.Is(err, errCreateBatchInProgress) {
+			w.Header().Set("Retry-After", createConflictRetryAfterSeconds)
+		}
 		sendErrorResponse(w, message, status)
 		return
 	}
@@ -883,7 +889,9 @@ func createDevicesErrorResponse(err error) (string, int) {
 // deleteDeviceErrorResponse maps a DeleteDevice or DeleteAllDevices error to
 // the message and the status the single and the bulk delete answer with.
 // DeleteAllDevices never returns errDeviceNotFound, so delete-all answers 409
-// for a frozen fleet and 500 for anything else (nl6#1115).
+// for a frozen fleet or a held device-creation gate and 500 for anything else.
+// Only DeleteAllDevices takes the gate, so only delete-all can see
+// errCreateBatchInProgress.
 //
 // The default is 500, not 404: an error nobody classified is a server fault.
 // The handler used to answer 404 for every error, which told a client that an
@@ -892,12 +900,15 @@ func createDevicesErrorResponse(err error) (string, int) {
 //
 // A frozen fleet is a state conflict the caller resolves by waiting for the
 // scenario or stopping it, so 409. It carries no Retry-After, because the
-// freeze has no known end.
+// freeze has no known end. A held gate is transient, so the delete-all handler
+// adds Retry-After for that 409 alone.
 //
 // The message is returned verbatim, as the handler always did, so no response
 // body changed with the status.
 func deleteDeviceErrorResponse(err error) (string, int) {
 	switch {
+	case errors.Is(err, errCreateBatchInProgress):
+		return err.Error(), http.StatusConflict
 	case errors.Is(err, errFleetFrozen):
 		return err.Error(), http.StatusConflict
 	case errors.Is(err, errDeviceNotFound):

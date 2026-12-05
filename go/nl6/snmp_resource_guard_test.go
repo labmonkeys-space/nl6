@@ -84,6 +84,28 @@ func TestValidateSNMPResourceValues_HrStorageTypeMustBeAnOID(t *testing.T) {
 	}
 }
 
+// TestValidateSNMPResourceValues_HrDeviceTypeMustBeAnOID: hrDeviceType is an
+// AutonomousType, typed OBJECT IDENTIFIER since the shipped profiles serve it,
+// so a value that is not an OID is refused at load, naming the file, the OID
+// and the value, as for hrStorageType. Before the column was typed such a value
+// loaded and went out as an OCTET STRING.
+func TestValidateSNMPResourceValues_HrDeviceTypeMustBeAnOID(t *testing.T) {
+	res := guardResources([2]string{".1.3.6.1.2.1.25.3.2.1.2.1", "hrDeviceProcessor"})
+	err := validateSNMPResourceValues("operator_snmp.json", res)
+	if err == nil {
+		t.Fatal(`hrDeviceType.1 = "hrDeviceProcessor": want rejection, got nil`)
+	}
+	for _, want := range []string{"operator_snmp.json", ".1.3.6.1.2.1.25.3.2.1.2.1", `"hrDeviceProcessor"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+	ok := guardResources([2]string{".1.3.6.1.2.1.25.3.2.1.2.1", "1.3.6.1.2.1.25.3.1.3"})
+	if err := validateSNMPResourceValues("operator_snmp.json", ok); err != nil {
+		t.Errorf("hrDeviceType.1 = hrDeviceProcessor as an OID: want it loaded, got %v", err)
+	}
+}
+
 // TestValidateSNMPResourceValues_MatchIsExact covers the three "is data" rows
 // of the matrix. isSNMPExceptionValue is an exact string test, and this pins
 // that the guard did not widen it into a substring or case-folding match.
@@ -220,6 +242,9 @@ func TestGuardIsWiredIntoLoaders(t *testing.T) {
 		// nl6#541 rule, and the class that shipped nl6#515. Wiring is per
 		// RULE, so this needs its own case at every loader.
 		badTypedEntry = `{"oid":"1.3.6.1.2.1.2.2.1.10.1","response":"n/a"}`
+		// A key with a signed arc, which the key rule refuses. It is the one malformed
+		// key the encoder serves as ANOTHER OID rather than as 06 00.
+		badKeyEntry = `{"oid":"1.3.6.1.2.1.1.5.+5","response":"router-1"}`
 	)
 
 	for _, layout := range []string{"directory", "single-file"} {
@@ -272,6 +297,23 @@ func TestGuardIsWiredIntoLoaders(t *testing.T) {
 						t.Errorf("error %q does not name the offending file %q", err, wantNamed)
 					}
 					for _, want := range []string{"1.3.6.1.2.1.2.2.1.10.1", "n/a", "Counter32"} {
+						if !strings.Contains(err.Error(), want) {
+							t.Errorf("error %q does not mention %q", err, want)
+						}
+					}
+				})
+
+				t.Run("rejects-malformed-key", func(t *testing.T) {
+					wantNamed, load := guardFixture(t, layout, loader, badKeyEntry)
+					res, err := load()
+					if err == nil {
+						t.Fatalf("%s (%s layout) loaded the key %q (%d entries); "+
+							"it goes on the wire as .1.3.6.1.2.1.1.5.5", loader, layout, "1.3.6.1.2.1.1.5.+5", snmpCount(res))
+					}
+					if !strings.Contains(err.Error(), wantNamed) {
+						t.Errorf("error %q does not name the offending file %q", err, wantNamed)
+					}
+					for _, want := range []string{"1.3.6.1.2.1.1.5.+5", "key"} {
 						if !strings.Contains(err.Error(), want) {
 							t.Errorf("error %q does not mention %q", err, want)
 						}

@@ -38,8 +38,11 @@ function OverlayBody({svg, onClose}: {svg: string; onClose: () => void}) {
       aria-label="Enlarged diagram"
       tabIndex={-1}
       onClick={onClose}>
+      {/* nl6-mermaid-zoom is a global class: the diagram theme in
+          src/css/mermaid.css styles the clone through it, since the clone
+          sits outside .docusaurus-mermaid-container. */}
       <div
-        className={styles.inner}
+        className={`${styles.inner} nl6-mermaid-zoom`}
         onClick={(e) => e.stopPropagation()}
         dangerouslySetInnerHTML={{__html: svg}}
       />
