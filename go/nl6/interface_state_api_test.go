@@ -59,7 +59,7 @@ func newStateAPIFixtureN(t *testing.T, n int) *stateAPIFixture {
 	// auto-revert goroutines BEFORE `manager` is restored — a fired
 	// revert reads that global (invalidateLLDPServedCache), and sleeps
 	// in tests give no happens-before edge against the restore (#417).
-	t.Cleanup(func() { mgr.awaitAutoRevertsForDevice(device.IP.String()) })
+	t.Cleanup(func() { awaitAutoRevertsOrFail(t, mgr, device.IP.String()) })
 
 	// Wire the state engine counters to the manager aggregates so the
 	// /api/v1/gnmi/status integration test in this file can observe
@@ -255,6 +255,24 @@ func waitRevertsDone(t *testing.T, mgr *SimulatorManager, ip string) {
 			t.Fatal("auto-revert goroutines did not exit within 5s")
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// awaitAutoRevertsOrFail runs awaitAutoRevertsForDevice and fails the test,
+// naming ip and the revert goroutines still counted, if it has not returned
+// within 5s. The drain cancels every pending timer first, so on a correct
+// build it waits only for fires already in flight; a goroutine it cannot
+// reach, such as a superseded timer nobody cancelled, would otherwise hang
+// until the package timeout with no assertion message.
+func awaitAutoRevertsOrFail(t *testing.T, mgr *SimulatorManager, ip string) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { mgr.awaitAutoRevertsForDevice(ip); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("awaitAutoRevertsForDevice(%s) still waiting after 5s: %d revert goroutine(s) counted",
+			ip, mgr.revertCounterFor(ip).Load())
 	}
 }
 
@@ -996,13 +1014,7 @@ func TestAbandonAutoRevert_FreesTheReservation(t *testing.T) {
 	if !rt.done.Load() {
 		t.Error("abandoned timer's done is false")
 	}
-	done := make(chan struct{})
-	go func() { sm.awaitAutoRevertsForDevice(key.ip); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("awaitAutoRevertsForDevice blocked on an abandoned reservation")
-	}
+	awaitAutoRevertsOrFail(t, sm, key.ip)
 }
 
 // TestAutoRevertCap_FiredRevertFreesSlot pins that a revert which fires
