@@ -339,7 +339,8 @@ const (
 const hrMemorySizeOID = ".1.3.6.1.2.1.25.2.2.0"
 
 // defaultHrStorageUnits is the HOST-RESOURCES KBytes unit, used when a profile
-// ships no hrStorageAllocationUnits.1, which keeps arista_7280r3's values.
+// ships no hrStorageAllocationUnits.1. Every shipped profile that serves
+// hrStorageSize.1 ships one since nl6#1086, so this applies to custom profiles.
 const defaultHrStorageUnits = 1024
 
 // hrStorageAllocationUnits reads hrStorageAllocationUnits.1 from the profile's

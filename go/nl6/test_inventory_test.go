@@ -118,7 +118,7 @@ import (
 // `go test ./...` without -v never prints.
 //
 // Lower it ONLY when tests were removed on purpose, and say so in the commit.
-const minimumTestFunctions = 2439
+const minimumTestFunctions = 2446
 
 // minimumFuzzTargets is the same floor for `func FuzzXxx(*testing.F)`.
 const minimumFuzzTargets = 27
@@ -464,6 +464,10 @@ var loadBearingGuards = []loadBearingGuard{
 	{"TestInterfaceStateClockDefaultsToWallClock", "interface_state_clock_test.go",
 		"The only pin that production stays on time.Now: the seam must expose which clock is " +
 			"read without changing what an un-injected engine does"},
+	{"TestShippedHostResourcesRowsAreComplete", "hr_rows_complete_test.go",
+		"The only check that a shipped HOST-RESOURCES-MIB row carries the columns a collector reads, " +
+			"counting the OIDs the metric engine serves as served. Without it a partial row, or a row " +
+			"only the engine answers, ships with a green suite"},
 	{"TestNoShippedStaticRowShadowsAMetricOID", "snmp_shipped_metric_shadow_ledger_test.go",
 		"nl6#1056. The walk tie rule serves the metric value over a static row on a metric OID, so " +
 			"such a row is invisible on the wire; this test is the only thing that shows one shipping"},

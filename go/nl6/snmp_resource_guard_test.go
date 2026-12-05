@@ -84,6 +84,28 @@ func TestValidateSNMPResourceValues_HrStorageTypeMustBeAnOID(t *testing.T) {
 	}
 }
 
+// TestValidateSNMPResourceValues_HrDeviceTypeMustBeAnOID: hrDeviceType is an
+// AutonomousType, typed OBJECT IDENTIFIER since the shipped profiles serve it,
+// so a value that is not an OID is refused at load, naming the file, the OID
+// and the value, as for hrStorageType. Before the column was typed such a value
+// loaded and went out as an OCTET STRING.
+func TestValidateSNMPResourceValues_HrDeviceTypeMustBeAnOID(t *testing.T) {
+	res := guardResources([2]string{".1.3.6.1.2.1.25.3.2.1.2.1", "hrDeviceProcessor"})
+	err := validateSNMPResourceValues("operator_snmp.json", res)
+	if err == nil {
+		t.Fatal(`hrDeviceType.1 = "hrDeviceProcessor": want rejection, got nil`)
+	}
+	for _, want := range []string{"operator_snmp.json", ".1.3.6.1.2.1.25.3.2.1.2.1", `"hrDeviceProcessor"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+	ok := guardResources([2]string{".1.3.6.1.2.1.25.3.2.1.2.1", "1.3.6.1.2.1.25.3.1.3"})
+	if err := validateSNMPResourceValues("operator_snmp.json", ok); err != nil {
+		t.Errorf("hrDeviceType.1 = hrDeviceProcessor as an OID: want it loaded, got %v", err)
+	}
+}
+
 // TestValidateSNMPResourceValues_MatchIsExact covers the three "is data" rows
 // of the matrix. isSNMPExceptionValue is an exact string test, and this pins
 // that the guard did not widen it into a substring or case-folding match.
