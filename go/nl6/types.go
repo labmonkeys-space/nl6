@@ -141,6 +141,14 @@ type DeviceSimulator struct {
 	flowExporter      *FlowExporter   // NetFlow/IPFIX exporter (nil if flow export disabled)
 	trapExporter      *TrapExporter   // SNMP trap/inform exporter (nil if trap export disabled)
 	syslogExporter    *SyslogExporter // UDP syslog exporter (nil if syslog export disabled)
+	// ifRevertMu serialises the REST interface mutations that carry or
+	// execute an auto-revert: a duration POST from its reservation to
+	// arming its timer, and a fired revert around its done CAS and its
+	// mutation. Among timed POSTs, the last registrant of a chain therefore
+	// also owns the visible state. A plain POST, an SNMP SET or a flap takes
+	// no lock and is not serialised with a fired revert. Lock order:
+	// ifRevertMu, then sm.mu, then revertMu.
+	ifRevertMu sync.Mutex
 	// Per-device export configuration (nil = disabled for this device).
 	// Set at device creation from either the CLI seed (auto-start path) or
 	// the `flow`/`traps`/`syslog` blocks in POST /api/v1/devices. Wiring
