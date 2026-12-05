@@ -215,6 +215,9 @@ Returns:
   A consumer that wants "held by partner" versus "shut" reads this field and nothing else.
 - `400 Bad Request` for malformed body, unknown `status`, or unknown `ifIndex` (400 body includes `validIfIndexes` array)
 - `404 Not Found` for unknown device IP
+- `429 Too Many Requests` for a `duration` POST on an `(ifIndex, leaf)` with no pending auto-revert, when the device already has 100 pending auto-reverts (see [Auto-revert semantics](#auto-revert-semantics)).
+  Nothing is applied and nothing fires.
+  There is no `Retry-After` header, because the wait lasts until the earliest pending revert, which the caller chose and which can be 24 hours.
 - `503 Service Unavailable` when the device has no metrics cycler / state engine
 
 Examples:
@@ -284,6 +287,10 @@ Properties:
 - A subsequent `duration` POST on the same leaf **cancels** the prior timer (the new timer's snapshot wins)
 - Deleting the device or shutting the simulator down cancels all pending timers
 - `duration` is capped at **24 hours**; values above this are rejected with 400
+- A device holds at most **100 pending auto-reverts**, `oper-status` and `admin-status` counted together.
+  A `duration` POST on a leaf that already has one replaces it and takes no new slot, so it is never refused.
+  At 100, a `duration` POST on any other leaf answers 429 and changes nothing.
+  A revert that fires or is cancelled frees its slot.
 - Auto-revert **bypasses** `-if-flap-global-cap`, which limits only scheduler-driven flaps
 
 If the slot was already at the requested status when the POST arrived (idempotent no-op), the auto-revert still fires but returns the slot to that same snapshotted value.

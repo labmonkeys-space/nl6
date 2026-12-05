@@ -17,7 +17,7 @@ The user-facing reference is `docs/reference/interface-state.md`.
 | [Link propagation](#link-propagation-across-the-topology-graph) | nl6#1023, nl6#1029 | The far end holds a `peerDown` cause bit; what propagates is `Transmits`, never the bit |
 | [Subinterfaces](#subinterfaces-follow-their-parent) | nl6#842, nl6#843 | A child reads `lowerLayerDown(7)` while its parent is not up |
 | [Scenario seed](#-if-scenario-is-a-seed) | nl6#692 | The scenario seeds once at init; there is no read-time override |
-| [REST auto-revert](#rest-auto-revert) | | `duration` reverts the slot, keyed per leaf, capped at 24h |
+| [REST auto-revert](#rest-auto-revert) | nl6#1137 | `duration` reverts the slot, keyed per leaf, capped at 24h and 100 pending keys per device; the slot is reserved before the mutation, under `sm.mu` with a device identity check, so a delete cannot orphan it |
 
 ## Oper status is derived, never stored
 
@@ -279,7 +279,40 @@ It shadows a SET and a REST POST, which is what nl6#692 was filed for, and re-sp
 | Behaviour | Detail |
 | --- | --- |
 | Snapshot | The handler snapshots the pre-mutation slot value at POST time; for `oper-status` that is `Snapshot().Link`, never the derived oper |
-| Timer key | `SimulatorManager.revertTimers`, keyed by `(ip, ifIndex, isOper)`; a later duration POST on the same leaf cancels the first |
+| Timer key | `SimulatorManager.revertTimers`, one inner map per device IP keyed by `(ip, ifIndex, isOper)`; a later duration POST on the same leaf cancels the first and takes its slot |
 | Cancellation | `device.Stop()` cancels per-device timers, `manager.Shutdown()` cancels all |
-| Cap | 24h (`maxRevertAfter`); over cap returns 400 |
+| Duration cap | 24h (`maxRevertAfter`); over cap returns 400 |
+| Pending cap | 100 pending keys per device, both leaves counted (`maxRevertTimersPerDevice`, the length of the device's inner map, under `revertMu`); a new key over the cap returns 429 with no `Retry-After`; a supersede is never refused |
 | Rate limit | On-demand HTTP fires bypass the flap scheduler's `-if-flap-global-cap`, matching the trap and syslog convention for test-harness use |
+
+**Reserve before you mutate (nl6#1137):** `mutateInterfaceState` reserves the slot with `reserveAutoRevert` after validation and before the snapshot and the mutation, and starts the goroutine with `runAutoRevert` after it.
+The cap used to be checked after the mutation had been broadcast.
+A 429 then left the interface moved, the trap, syslog, gNMI update and far-end transition sent, and no revert registered.
+Reserving first also cancels a superseded timer before it can fire between the new POST's mutation and its registration.
+
+Every read or write of `revertTimers` happens under `revertMu`.
+The map is per device, so a device sweep touches that device's entries only.
+The lock is never held across a mutation, a broadcast or a wait on `finished`, so it never meets `device.mu`.
+The goroutine counter (`revertTimerCounts`) is a separate number: it is the drain barrier of `awaitAutoRevertsForDevice` for goroutines whose entry a supersede replaced.
+A panic that unwinds `mutateInterfaceState` between the reservation and `runAutoRevert` is caught by a deferred `abandonAutoRevert`, which frees the slot, drops the counter and closes `finished`. No test reaches that call site: no seam makes the state engine panic, so `TestAbandonAutoRevert_FreesTheReservation` drives the helper directly, and a guard that never calls it passes every test.
+
+**Check the device and reserve under `sm.mu` (nl6#1153):** the handler looks the device up, validates, and only then reserves.
+A delete in between ran its sweep (`device.Stop()` → `cancelAutoRevertsForDevice`) before the entry existed.
+The entry then outlived the device, held a slot of any device recreated at the IP for up to 24h, and fired on the dead state engine under an IP that now belongs to another device.
+Worse, when the recreated device already held a revert on the same key, the stale reservation counted as a supersede and cancelled that live revert.
+So the handler takes `sm.mu.RLock`, checks that `devicesByIP[ip]` is still the device it looked up, reserves, and releases the lock; a mismatch answers 404 before anything is touched.
+The read lock excludes `DeleteDevice`, which sweeps and unindexes under the write lock.
+`DeleteAllDevices` unindexes under the write lock and sweeps later, outside it, so a passing check leaves the entry for that sweep.
+When a sweep cancels the entry after the check, `runAutoRevert` arms no timer and the goroutine exits on the closed `stop`.
+The POST may still move the dying device's state once; a POST without a duration does the same.
+Lock order is `sm.mu` then `revertMu`, the order `DeleteDevice` already takes, and no `revertMu` section takes `sm.mu`.
+A recheck after the reservation was tried first and is not enough: by then a supersede has already cancelled the live timer.
+`ifStateLookupProbe`, nil in production, stands a test between the lookup and the reservation.
+`TestAutoRevert_DeleteBetweenLookupAndReserveLeavesNothing` (delete and recreate, both leaves), `TestAutoRevert_DeleteAllBetweenLookupAndReserveLeavesNothing` and `TestAutoRevert_StalePostDoesNotSupersedeLiveRevert` (both leaves) each failed 20 of 20 runs with the identity check removed.
+Their device is marked running because `Stop` returns before the sweep on a hand-built device that is neither running nor serving.
+
+**Do not reintroduce:**
+
+- A cap check after the mutation. It broadcasts a change the caller is told was refused.
+- Reserving without checking the device under the same `sm.mu` read lock. A delete between the lookup and the reservation leaves an orphan the sweep never saw, or a supersede that cancels the recreated device's revert.
+- A cap that counts goroutines. It refuses a supersede, and merging it with the drain counter breaks the barrier for superseded goroutines.
