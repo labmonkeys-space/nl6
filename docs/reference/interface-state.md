@@ -215,6 +215,9 @@ Returns:
   A consumer that wants "held by partner" versus "shut" reads this field and nothing else.
 - `400 Bad Request` for malformed body, unknown `status`, or unknown `ifIndex` (400 body includes `validIfIndexes` array)
 - `404 Not Found` for unknown device IP
+- `429 Too Many Requests` for a `duration` POST on an `(ifIndex, leaf)` with no pending auto-revert, when the device already has 100 pending auto-reverts (see [Auto-revert semantics](#auto-revert-semantics)).
+  Nothing is applied and nothing fires.
+  There is no `Retry-After` header, because the wait lasts until the earliest pending revert, which the caller chose and which can be 24 hours.
 - `503 Service Unavailable` when the device has no metrics cycler / state engine
 
 Examples:
@@ -270,7 +273,7 @@ RFC 2863 forbids that state, and no mutation source can produce it.
 
 When `duration` is set, the handler:
 
-1. **Snapshots** the pre-mutation value at POST time. For `oper-status` that is the **link**, not the derived `ifOperStatus`, so a masked POST's revert restores the link it found instead of writing the mask into it
+1. **Snapshots** the pre-mutation value at POST time, if this POST starts a chain (see below). For `oper-status` that is the **link**, not the derived `ifOperStatus`, so a masked POST's revert restores the link it found instead of writing the mask into it
 2. Performs the requested mutation immediately
 3. Registers a timer keyed by `(ip, ifIndex, leaf)`
 4. After `duration` elapses, reverts the slot back to the snapshotted value
@@ -281,9 +284,20 @@ It is released to whatever the link has reached, not forced up, and fires the ma
 
 Properties:
 
-- A subsequent `duration` POST on the same leaf **cancels** the prior timer (the new timer's snapshot wins)
+- A later `duration` POST on the same leaf **cancels** the prior timer and keeps its destination.
+  The revert restores the value from before the chain of timed POSTs started, not the value the earlier POST set.
+  So `DOWN` for 1 h followed by `TESTING` for 10 s returns the interface to where it was before the `DOWN`, after 10 s.
+- A chain ends when its revert runs.
+  A timed POST that arrives as the timer fires, before the revert has run, still joins the chain.
+  A POST without `duration` neither starts nor ends a chain, and a pending revert still fires after it.
+- Timed POSTs on one device, and their reverts, are applied one at a time.
+  The last of two concurrent POSTs on a leaf owns both the visible state and the pending revert.
 - Deleting the device or shutting the simulator down cancels all pending timers
 - `duration` is capped at **24 hours**; values above this are rejected with 400
+- A device holds at most **100 pending auto-reverts**, `oper-status` and `admin-status` counted together.
+  A `duration` POST on a leaf that already has one replaces it and takes no new slot, so it is never refused.
+  At 100, a `duration` POST on any other leaf answers 429 and changes nothing.
+  A revert that fires or is cancelled frees its slot.
 - Auto-revert **bypasses** `-if-flap-global-cap`, which limits only scheduler-driven flaps
 
 If the slot was already at the requested status when the POST arrived (idempotent no-op), the auto-revert still fires but returns the slot to that same snapshotted value.

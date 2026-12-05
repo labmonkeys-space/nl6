@@ -141,6 +141,14 @@ type DeviceSimulator struct {
 	flowExporter      *FlowExporter   // NetFlow/IPFIX exporter (nil if flow export disabled)
 	trapExporter      *TrapExporter   // SNMP trap/inform exporter (nil if trap export disabled)
 	syslogExporter    *SyslogExporter // UDP syslog exporter (nil if syslog export disabled)
+	// ifRevertMu serialises the REST interface mutations that carry or
+	// execute an auto-revert: a duration POST from its reservation to
+	// arming its timer, and a fired revert around its done CAS and its
+	// mutation. Among timed POSTs, the last registrant of a chain therefore
+	// also owns the visible state. A plain POST, an SNMP SET or a flap takes
+	// no lock and is not serialised with a fired revert. Lock order:
+	// ifRevertMu, then sm.mu, then revertMu.
+	ifRevertMu sync.Mutex
 	// Per-device export configuration (nil = disabled for this device).
 	// Set at device creation from either the CLI seed (auto-start path) or
 	// the `flow`/`traps`/`syslog` blocks in POST /api/v1/devices. Wiring
@@ -868,14 +876,23 @@ type SimulatorManager struct {
 	flapDefaultIfs IfFlapScenario // auto-start seed only; REST devices default to clean
 	flapRunCancel  context.CancelFunc
 
-	// revertTimers tracks pending REST auto-revert goroutines (POST
-	// .../oper-status with a `duration` field). Keyed by `revertKey{ip,
-	// ifIndex, isOper}` so a second duration POST on the same leaf
-	// cancels the first. `device.Stop()` cancels every entry for the
-	// device IP; `manager.Shutdown()` cancels all. Bypasses the flap
-	// scheduler's global cap (matches trap/syslog on-demand HTTP fire
-	// convention — test-harness use case, no rate-limit competition).
-	revertTimers sync.Map // revertKey → *revertTimer
+	// revertTimers tracks pending REST auto-revert timers (POST
+	// .../oper-status or .../admin-status with a `duration` field), one
+	// inner map per device IP, keyed by `revertKey{ip, ifIndex, isOper}` so a
+	// second duration POST on the same leaf supersedes the first. The inner
+	// map's length is the device's pending count, which
+	// `maxRevertTimersPerDevice` caps, so a supersede takes no new slot. An
+	// inner map that empties is deleted; the outer map is nil until the
+	// first reservation. `device.Stop()` cancels every entry for the device
+	// IP; `manager.Shutdown()` cancels all. Bypasses the flap scheduler's
+	// global cap, as trap and syslog on-demand HTTP fires do. It is a
+	// test-harness feature and competes for no rate limit.
+	//
+	// LOCK RULE: every read or write of revertTimers happens under revertMu,
+	// and revertMu is never held across a state mutation, a broadcast or a
+	// wait on a timer's `finished`.
+	revertMu     sync.Mutex
+	revertTimers map[string]map[revertKey]*revertTimer
 
 	// opticalAlarms is the shared SD/SF threshold evaluator (#347), started
 	// unconditionally at subsystem-start (nil only before that point and in
@@ -884,11 +901,14 @@ type SimulatorManager struct {
 	opticalAlarms *OpticalAlarmEvaluator
 
 	// revertTimerCounts is the per-device atomic counter of in-flight
-	// auto-revert goroutines (string IP → *atomic.Int64). Schedule
-	// rejects when the counter would exceed `maxRevertTimersPerDevice`;
-	// the goroutine's defer decrements on exit. Live entries linger
-	// across device delete because cleanup runs in the goroutine; this
-	// is fine because they zero out and stop growing.
+	// auto-revert goroutines (string IP → *atomic.Int64), incremented at
+	// reservation and decremented in the goroutine's defer, or by
+	// abandonAutoRevert when no goroutine was started. It is the drain
+	// barrier of awaitAutoRevertsForDevice for goroutines whose entry a
+	// supersede replaced; it does NOT gate the cap, which counts pending
+	// keys (the device's inner revertTimers map). Live entries linger
+	// across device delete because cleanup runs in the goroutine; this is
+	// fine because they zero out and stop growing.
 	revertTimerCounts sync.Map // string IP → *atomic.Int64
 
 	mu sync.RWMutex
