@@ -12,10 +12,16 @@ The records update automatically as devices come and go.
 nl6 runs an authoritative DNS server as a **hidden primary**; a stock [CoreDNS](https://coredns.io) runs as a **secondary**, transferring the zones via AXFR and refreshing on NOTIFY.
 No custom CoreDNS plugin.
 
-```
- dig @localhost  ──►  CoreDNS :53 (secondary)  ──AXFR/NOTIFY──►  nl6 :5353 (primary)
-                                                                  derived from the
-                                                                  live device set
+```mermaid
+flowchart LR
+    client["dig @localhost"]
+    coredns["CoreDNS :53<br/><small>secondary</small>"]
+    nl6["nl6 :5353<br/><small>primary, derived from the<br/>live device set</small>"]
+    client ask_query@--> coredns
+    nl6 send_notify@-->|NOTIFY| coredns
+    coredns ask_axfr@-->|AXFR| nl6
+    class client,coredns stack
+    class nl6 nl6
 ```
 
 - **Forward** `<device-name>.nl6.local` → device management IP

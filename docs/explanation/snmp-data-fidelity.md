@@ -32,13 +32,15 @@ Report it with the MIB name and the object.
 
 ## Resource values are validated at load
 
-`validateSNMPResourceValues` runs three rules over the `snmp` array of every resource file, in the order `encodeTypedValue` applies them, so the first diagnosis to fire is the one that matches what the wire would do.
+`validateSNMPResourceValues` checks the OID key of every entry in the `snmp` array of every resource file, then runs three rules over its value, in the order `encodeTypedValue` applies them, so the first diagnosis to fire is the one that matches what the wire would do.
 
 | Rule | Leaves | Refuses | Note |
 |------|--------|---------|------|
 | **1. Exception sentinels** | All | A value exactly equal to `noSuchObject` or `endOfMibView` | nl6 carries SNMP exceptions internally as those strings. The match is exact: `NoSuchObject` or `noSuchObject seen` is ordinary data |
 | **2. OID values** | OID-typed leaves, today `sysObjectID`, `entPhysicalVendorType`, `hrStorageType` and `hrDeviceType` | A value the encoder cannot represent as an OID | |
 | **3. Numeric types** | `Counter32`, `Gauge32`, `TimeTicks`, `Counter64`, `IpAddress` | A value that does not encode at that type: whitespace, units, hex, fractions, out of range | A negative value on a 32-bit unsigned leaf loads with a warning and goes out wrap-cast, so `-1` becomes `4294967295`. The same `-1` on a `Counter64` is refused, because that type has no signed fallback |
+
+The key check comes first. A key must be the OID the encoder puts on the wire, decided by encoding it and decoding the result. That refuses a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc and an illegal first pair: a first arc above 2, or a second arc above 39 under 0 or 1, or above 4294967215 under 2. A signed arc was the harmful one: `.5.+5` went out as `.5.5`, so beside a `.5.5` key a GETBULK named that OID twice and a walk skipped `sysName.0`. A leading zero still loads, because the loader first gives `.03` its canonical spelling `.3`.
 
 Rule 3 is the class that once shipped a real bug: a `freeMem` entry carrying the device's name went out as an OCTET STRING, and a collector that types the OID as a gauge logged a conversion error on every poll.
 The full outcome table is in [SNMP data validation → Load rules](../reference/snmp-data-validation.md#load-rules).
@@ -52,7 +54,7 @@ How the rules run:
 What the rules do not reach:
 
 - A leaf the type table does not type. It is served as INTEGER when the value parses as a number and as OCTET STRING otherwise. Both are legitimate encodings, so a mistyped value on an untyped leaf loads and is served.
-- The OID key. The rules check the value, never whether the name is a legal instance of its table.
+- Whether the OID key is a legal instance of its table. The key check proves only that the key is a well-formed OID the encoder serves as written.
 - Semantics. A value that encodes cleanly passes even when the object at that OID is a different object, or does not exist.
 - Access modes.
 - `sysName` and `sysLocation`, which are served outside the resource map. `sysName` derives from the device. `sysLocation` comes from the worldcities dataset, and a location spelled like an exception sentinel is replaced with `Unknown Location`.

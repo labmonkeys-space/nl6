@@ -54,6 +54,7 @@
     "overrides-entries": {
       "serialize-javascript": "Advisory fix (GHSA-m5mm-p8h7-m29v, fixed in 7.1.3, hence the floor). Forces 7.x on copy-webpack-plugin@11 and css-minimizer-webpack-plugin@5, both of which declare ^6.x. That is a deliberate major-boundary crossing. Without it the tree drops to 6.0.2. REMOVE WHEN both plugins accept ^7.1.3.",
       "sockjs>uuid": "Advisory fix for uuid 8.3.2, reached only via sockjs under webpack-dev-server (npm run start) -- never in the production build or the shipped site. Scoped to sockjs so it does not cap mermaid, which accepts ^11 || ^12 || ^13 || ^14. Forces 11.1.1 on sockjs, whose declared range is ^8.3.2. REMOVE WHEN sockjs accepts a patched uuid.",
+      "sockjs>websocket-driver": "Advisory fix (GHSA-v36f-rjg3-3v46, critical, and four high, fixed in 0.8.1). Forces 0.8.x on sockjs@0.3.24, whose declared range is ^0.7.4. faye-websocket accepts >=0.5.1 and dedupes onto the same copy. Reached only via webpack-dev-server (npm run start) -- never in the production build or the shipped site. Scoped to sockjs so nothing else is capped. REMOVE WHEN sockjs accepts ^0.8.1.",
       "express>qs": "Advisory fix (GHSA-4mjr-xmp4-gh2g, GHSA-x5fp-wj9c-mxmx) for qs 6.15.3, reached only via express and body-parser under webpack-dev-server (npm run start) -- never in the production build or the shipped site. express@4.22 pins ~6.15.1, so 6.16.0 is a deliberate range crossing. Scoped to express so nothing else is capped. REMOVE WHEN express accepts ^6.16.",
       "cheerio>undici": "Advisory fix (GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c and four medium, fixed in 8.12.2). Forces 8.x on cheerio@1.2.0 under @easyops-cn/docusaurus-search-local (build-time search indexing), which declares ^7.19.0. That is a deliberate major-boundary crossing. 7.30.1 also fixes these GHSAs, but the 8.x line clears Aikido-reported undici findings that 7.x was not confirmed to fix. Scoped to cheerio so no other consumer is capped at 8.x. REMOVE WHEN cheerio accepts ^8.12.2.",
       "katex": "Advisory fix (GHSA-238p-pmpm-9mq7, fixed in 0.18.2). Forces 0.18.x on the locked mermaid 11.16.1, which declares ^0.16.45. Without it mermaid gets 0.16.47. Mermaid 12 already asks for ^0.18.0. REMOVE WHEN the lockfile resolves mermaid >= 12.",
@@ -63,7 +64,8 @@
   "overrides": {
     "serialize-javascript": "^7.1.3",
     "sockjs": {
-      "uuid": "^11.1.1"
+      "uuid": "^11.1.1",
+      "websocket-driver": "^0.8.1"
     },
     "express": {
       "qs": "^6.16.0"
