@@ -1,3 +1,6 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 # Build stage runs on the host platform (native, no emulation needed).
 # The binary is cross-compiled for the target platform.
 # Digest-pinned (tag is in the reference; the `docker` Dependabot ecosystem

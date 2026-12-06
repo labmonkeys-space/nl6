@@ -54,9 +54,11 @@ instead means silently scanning less (measured: 1,028 fewer lines). `make lint`
 also retries once with a clean analysis cache on failure, because a stale cache
 can invent findings that do not exist.
 
-New and edited source files carry an SPDX license header — see the "Source file
-headers" section of [CLAUDE.md](CLAUDE.md) for the exact form (forked upstream
-files keep their original Apache header).
+New and edited source files carry an SPDX license header naming `The nl6 Authors`, the collective holder: everyone in the git history, recorded by the DCO sign-off.
+The "Source file headers" section of [CLAUDE.md](CLAUDE.md) gives the exact form.
+Forked upstream files keep their original Apache header.
+A forked file that came without a header names upstream's copyright holder, then `The nl6 Authors`.
+`make check-headers`, part of `make test`, fails on a source file without one of these headers.
 
 Docs diagrams are Mermaid and share one colour vocabulary.
 Mark nodes with the classes `nl6`, `stack`, `device` and `person`.

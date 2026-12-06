@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # Install a built nl6 package in a clean distro container and assert that the

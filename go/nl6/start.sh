@@ -1,3 +1,7 @@
+# Copyright 2025 Sharon Aicler <saichler@gmail.com>
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 sudo ulimit -Sn 10000000 # soft limit
 sudo ulimit -Hn 10000000 # hard limit
 

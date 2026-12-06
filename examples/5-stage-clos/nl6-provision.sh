@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # nl6-provision.sh — stand up the 5-stage Clos fabric in a running nl6 instance.

@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 // Content tables for the nl6 landing page.
 // Kept as a plain module so it's cheap to tweak without touching components.
 

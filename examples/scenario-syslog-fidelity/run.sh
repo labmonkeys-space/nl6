@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # run.sh — drive one syslog fidelity scenario over the nl6 REST API and

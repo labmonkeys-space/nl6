@@ -1,4 +1,4 @@
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 { lib
 , buildGo127Module  # go.mod requires Go >= 1.27.4

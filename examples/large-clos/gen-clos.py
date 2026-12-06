@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # gen-clos.py — generate a k-ary fat-tree (folded 3-tier Clos) for nl6.
