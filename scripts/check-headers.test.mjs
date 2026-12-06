@@ -30,10 +30,9 @@ assert.equal(headerProblem(afterDoctype), null);
 
 // Near misses: each names what is missing.
 assert.match(headerProblem('package main\n'), /no copyright/);
-assert.match(
-  headerProblem('/*\n * Copyright 2026 Ronny Trommer <ronny@no42.org>\n * SPDX-License-Identifier: Apache-2.0\n */\n'),
-  /no copyright/
-);
+// The old one-person form, split so `git grep` for it finds no file.
+const onePerson = 'Copyright 2026 ' + 'Ronny Trommer <ronny@no42.org>';
+assert.match(headerProblem(`/*\n * ${onePerson}\n * SPDX-License-Identifier: Apache-2.0\n */\n`), /no copyright/);
 assert.match(headerProblem('/*\n * Copyright The nl6 Authors\n */\n'), /no SPDX-License-Identifier: Apache-2.0/);
 assert.match(headerProblem('/*\n * Copyright The nl6 Authors\n * SPDX-License-Identifier: MIT\n */\n'), /no SPDX-License-Identifier: Apache-2.0/);
 assert.match(headerProblem('/*\n * © 2025 Sharon Aicler (saichler@gmail.com)\n */\n'), /no SPDX-License-Identifier: Apache-2.0/);
