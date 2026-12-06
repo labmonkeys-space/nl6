@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 // Which stroke icon a doc card shows in place of its emoji. Kept apart from
 // the component, with no import, so scripts/doc-card-icon.test.mjs can run it
 // under plain node.

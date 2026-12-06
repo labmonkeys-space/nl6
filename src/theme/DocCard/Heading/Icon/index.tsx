@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 // --wrap swizzle of @docusaurus/theme-classic DocCard/Heading/Icon. Upstream
 // renders the span and its styles; this wrapper only swaps the icon it is
 // given. The emoji a doc card shows (🗃 for a category, 📄 for a page, 🔗 for
@@ -10,7 +15,8 @@
 // (getFallbackEmojiIcon). scripts/doc-card-icon.test.mjs reads them from the
 // installed package and fails `make docs-build` if iconKind no longer maps
 // one of them, so a Docusaurus upgrade that changes them is caught at build
-// time. The test covers iconKind, not this file.
+// time. The test covers iconKind; scripts/check-doc-cards.mjs checks this
+// file's output in the built pages.
 
 import React, {type ReactNode} from 'react';
 import Icon from '@theme-original/DocCard/Heading/Icon';

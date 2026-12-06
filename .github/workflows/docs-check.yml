@@ -12,7 +12,7 @@ on:
   pull_request:
     # Keep in step with the docs.yml push paths: everything `make docs-build`
     # reads (go/go.mod feeds the landing-page Go version, go/nl6/resources
-    # its resource-file and SSH-command counts, the five scripts run inside
+    # its resource-file and SSH-command counts, the six scripts run inside
     # the build), plus both docs workflow files.
     paths:
       - 'docs/**'
@@ -28,6 +28,7 @@ on:
       - 'scripts/check-csp.mjs'
       - 'scripts/doc-card-icon.test.mjs'
       - 'scripts/check-csp.test.mjs'
+      - 'scripts/check-doc-cards.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.nvmrc'
