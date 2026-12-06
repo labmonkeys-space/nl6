@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Copyright 2026 Ronny Trommer <ronny@no42.org>
+ * Copyright The nl6 Authors
  * SPDX-License-Identifier: Apache-2.0
  *
  * inject-csp.mjs injects a Content-Security-Policy into every built HTML page.

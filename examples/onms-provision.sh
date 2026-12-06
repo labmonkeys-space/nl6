@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # onms-provision.sh — generate and import an OpenNMS requisition from nl6 devices

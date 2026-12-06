@@ -1,4 +1,4 @@
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # nfpm config — builds both .deb (Debian/Ubuntu) and .rpm (CentOS/Rocky/Alma)

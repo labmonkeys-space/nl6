@@ -1,4 +1,4 @@
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # pyroscope — continuous profiling of a live nl6 fleet (nl6#635). nl6 pushes

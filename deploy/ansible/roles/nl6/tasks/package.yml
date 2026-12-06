@@ -1,4 +1,4 @@
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 ---
 # Each release ships a .deb smoke-tested on Debian 13 and Ubuntu 24.04 and
