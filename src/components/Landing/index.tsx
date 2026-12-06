@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs inside the client container. Each request is its own TCP connection
 # (Connection: close) so each becomes its own flow with one host and one URI.
 # Also a few non-HTTP flows so the capture carries other application ids.

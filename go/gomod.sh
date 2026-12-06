@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025 Sharon Aicler <saichler@gmail.com>
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
 
 # Fail on errors and don't open cover file
 set -e

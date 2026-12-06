@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Click-target affordance for the rendered mermaid container. */
 .wrapper {
   cursor: zoom-in;

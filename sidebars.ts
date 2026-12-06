@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 
 // One sidebar for the whole site, so a reader on any page can see every
