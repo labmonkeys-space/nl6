@@ -11,11 +11,13 @@ The reasoning behind each rule, and the audit findings, are on [SNMP data fideli
 ## Load rules
 
 `validateSNMPResourceValues` checks the OID key of every `snmp` entry, then runs three rules over its value, in the order the encoder applies them.
-Each rule decides by calling the production encoder, never by a second predicate.
+A second check, across all the parts of a profile, refuses a key listed twice.
+Each of the other rules decides by calling the production encoder, never by a second predicate.
 
 | Rule | Refuses | Decided by |
 |---|---|---|
 | OID key | a key the encoder does not put on the wire as written: a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc, an illegal first pair (a first arc above 2, or a second arc above 39 under 0 or 1, or above 4294967215 under 2) | encoding the key with `encodeOID`, decoding it with `decodeOID`, and comparing the result with the key; a leading zero is normalised first and loads |
+| Repeated key | a key the profile already lists, in the same file or in another part, even with the same value | comparing the keys in their canonical spelling, across the whole profile |
 | 1. Sentinel | a response exactly equal to `noSuchObject` or `endOfMibView` | `isSNMPExceptionValue`, the encoder's own exact test |
 | 2. OID-typed value | a value on an `OBJECT IDENTIFIER` leaf that `encodeOID` cannot represent | calling `encodeOID` and testing for the degenerate `06 00` |
 | 3. Typed class | a value on a leaf the type table types that does not encode at that type | calling `encodeTypedValue` and comparing the emitted tag with the declared one |
@@ -31,7 +33,7 @@ Rule 3 covers `Counter32`, `Gauge32`, `TimeTicks`, `Counter64` and `IpAddress` l
 | `IpAddress` leaf not a dotted-quad IPv4 | refused |
 
 A rejection at startup exits the process.
-A rejection over REST answers `400` with the file's base name, the OID and the value.
+A rejection over REST answers `400` with the file's base name and the OID, with the value when the value is at fault.
 See [Web API → `resource_file` failures](web-api.md#resource_file-failures).
 
 ## What the rules do not cover

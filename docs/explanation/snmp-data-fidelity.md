@@ -42,14 +42,16 @@ Report it with the MIB name and the object.
 
 The key check comes first. A key must be the OID the encoder puts on the wire, decided by encoding it and decoding the result. That refuses a sign or whitespace in an arc, an empty or non-digit arc, an arc past `4294967295`, a single arc and an illegal first pair: a first arc above 2, or a second arc above 39 under 0 or 1, or above 4294967215 under 2. A signed arc was the harmful one: `.5.+5` went out as `.5.5`, so beside a `.5.5` key a GETBULK named that OID twice and a walk skipped `sysName.0`. A leading zero still loads, because the loader first gives `.03` its canonical spelling `.3`.
 
+A key may appear once in a profile. After a file passes these rules, each of its keys is compared with the keys the profile already has, from the same file and from its other parts. A key listed twice is refused, and the message names the file or files that list it. A device serves one value for an OID, and which of the two it served did not follow the files: adding an unrelated entry could switch it. Two copies of the same value are refused as well.
+
 Rule 3 is the class that once shipped a real bug: a `freeMem` entry carrying the device's name went out as an OCTET STRING, and a collector that types the OID as a gauge logged a conversion error on every poll.
 The full outcome table is in [SNMP data validation → Load rules](../reference/snmp-data-validation.md#load-rules).
 
 How the rules run:
 
-- Every rule calls the production encoder and inspects what it emits. A second predicate would drift from the encoder, and then the loader would accept what the wire refuses, or the other way round.
+- Every rule but the repeated key calls the production encoder and inspects what it emits. A second predicate would drift from the encoder, and then the loader would accept what the wire refuses, or the other way round.
 - They run on every load path: startup, round-robin creation and REST device creation.
-- A rejection at startup exits the process. Over REST it answers HTTP 400 with the file's base name, the OID and the value; the full path stays in the server log. Round-robin creation fails the call rather than skipping the offending type. See [Web API → `resource_file` failures](../reference/web-api.md#resource_file-failures).
+- A rejection at startup exits the process. Over REST it answers HTTP 400 with the file's base name and the OID, with the value when the value is at fault; the full path stays in the server log. Round-robin creation fails the call rather than skipping the offending type. See [Web API → `resource_file` failures](../reference/web-api.md#resource_file-failures).
 
 What the rules do not reach:
 

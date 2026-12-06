@@ -121,9 +121,19 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "second copies of 111 ifHighSpeed rows deleted",
+		file:         "snmp_shipped_ifhighspeed_duplicates_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       ifHighSpeedDuplicatesParentRevision,
+		valuesAbsentReason: "each deleted row had a twin with the same OID and value in the same profile, " +
+			"and the value map holds one entry per (profile, OID), so it is the same map before and after",
+		namesAbsentReason: "every deleted OID name is still shipped by its twin, and collectShippedOIDs " +
+			"lists each name once, so the list is the same before and after",
+	},
+	{
 		name:         "HOST-RESOURCES-MIB rows completed",
 		file:         "snmp_shipped_hrrows_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: ifHighSpeedDuplicatesParentRevision,
 		parent:       hrRowsParentRevision,
 		values:       restoreHrRows,
 		names:        hrRowsNamesBefore,

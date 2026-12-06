@@ -344,6 +344,9 @@ func (sm *SimulatorManager) LoadResources(filename string) error {
 	if err := validateSNMPResourceValues(filename, resources); err != nil {
 		return err
 	}
+	if err := make(snmpKeySources).add(filename, resources); err != nil {
+		return err
+	}
 
 	// Build indexes for loaded default resources
 	sm.buildResourceIndexes(resources)
@@ -372,6 +375,7 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 	}
 
 	parts := 0
+	keys := make(snmpKeySources)
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -401,6 +405,9 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 		// Validated per part: a resource directory holds ~15 split files, and
 		// validating once after the merge would name only the directory.
 		if err := validateSNMPResourceValues(filePath, &partResources); err != nil {
+			return err
+		}
+		if err := keys.add(filePath, &partResources); err != nil {
 			return err
 		}
 
@@ -707,6 +714,40 @@ func validateSNMPResourceValues(resourceFile string, resources *DeviceResources)
 			}
 			warnNegativeOnUnsignedLeaf(resourceFile, r.OID, r.Response, declared)
 		}
+	}
+	return nil
+}
+
+// snmpKeySources records which file of a profile carries each snmp key, by its
+// canonical spelling. One value covers one profile: a directory loader passes
+// every part through it, because a key can repeat across parts.
+type snmpKeySources map[string]string
+
+// add records the keys of one file and refuses one the profile already has.
+//
+// The two entries would be one OID to a collector, and which value it got
+// would not follow the files: buildResourceIndexes sorts the rows with an
+// unstable sort and the last copy stored wins, so adding an unrelated row can
+// switch it. Two copies of the same value are refused as well, since the next
+// edit of one of them makes them differ.
+//
+// It runs after validateSNMPResourceValues, whose key rule is what makes a
+// string comparison enough: two spellings left after normaliseResourceOID are
+// two OIDs on the wire.
+func (k snmpKeySources) add(resourceFile string, resources *DeviceResources) error {
+	for _, r := range resources.SNMP {
+		oid := normaliseResourceOID(r.OID)
+		if source, dup := k[oid]; dup {
+			where := "in this file"
+			if source != resourceFile {
+				where = "here and in " + filepath.Base(source)
+			}
+			return invalidResource(resourceFile,
+				"OID key %s is listed twice in one profile, %s. A device serves one value for an OID, "+
+					"and which of the two would be served does not follow the order of the entries. "+
+					"Delete one of them", oid, where)
+		}
+		k[oid] = resourceFile
 	}
 	return nil
 }
@@ -1220,6 +1261,9 @@ func (sm *SimulatorManager) LoadSpecificResources(filename string) (*DeviceResou
 	if err := validateSNMPResourceValues(resourcePath, resources); err != nil {
 		return nil, err
 	}
+	if err := make(snmpKeySources).add(resourcePath, resources); err != nil {
+		return nil, err
+	}
 
 	// Build performance indexes for fast lookups (also sorts by OID after normalizing)
 	sm.buildResourceIndexes(resources)
@@ -1246,6 +1290,7 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 	}
 
 	parts := 0
+	keys := make(snmpKeySources)
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -1271,6 +1316,9 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 
 		// Validated per part, for the same reason as loadResourcesFromDir.
 		if err := validateSNMPResourceValues(filePath, &partResources); err != nil {
+			return nil, err
+		}
+		if err := keys.add(filePath, &partResources); err != nil {
 			return nil, err
 		}
 
@@ -1343,13 +1391,14 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 		return compareOIDsLexicographically(resources.sortedOIDs[i], resources.sortedOIDs[j]) < 0
 	})
 
-	// One walk entry per OID. A profile can list an OID twice (shipped profiles
-	// repeat some ifHighSpeed rows), and an equal pair here stored that OID as
-	// its own successor. In the middle of the slice the next pair overwrote the
-	// entry; for the last OID nothing did, and a GETNEXT of it answered itself
-	// forever (nl6#1090). normaliseResourceOID gives each OID whose arcs are
-	// all digits one spelling, so equal OIDs are equal strings and the sort puts
-	// them next to each other. A key that is not all digits never gets here:
+	// One walk entry per OID. The loaders refuse a profile that lists an OID
+	// twice (snmpKeySources); this keeps the index sound for a set that did not
+	// come through them. An equal pair here stored that OID as its own
+	// successor. In the middle of the slice the next pair overwrote the entry;
+	// for the last OID nothing did, and a GETNEXT of it answered itself forever
+	// (nl6#1090). normaliseResourceOID gives each OID whose arcs are all digits
+	// one spelling, so equal OIDs are equal strings and the sort puts them next
+	// to each other. A key that is not all digits never gets here:
 	// validateSNMPResourceValues refuses it at load.
 	// oidIndex keeps one value per key, so a GET and a walk serve the same one
 	// of the entries.

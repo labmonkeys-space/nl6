@@ -442,11 +442,11 @@ Response:
 
 | Status | Body | When |
 |--------|------|------|
-| `400 Bad Request` | `{"success": false, "message": "resource <base-name>: <what is wrong>"}` | The file name is not a device-type slug; no such device type is shipped (including a `round_robin` batch in which none of the requested types is, or a `category` matching none); or the file's content is invalid: JSON that does not parse, a document that is literally `null`, anything trailing the document, no entries at all, a device-type directory with no JSON part or whose parts hold no entries between them, an SNMP value the load-time guard rejects, or an optical inventory disagreeing with the type's channel count. |
+| `400 Bad Request` | `{"success": false, "message": "resource <base-name>: <what is wrong>"}` | The file name is not a device-type slug; no such device type is shipped (including a `round_robin` batch in which none of the requested types is, or a `category` matching none); or the file's content is invalid: JSON that does not parse, a document that is literally `null`, anything trailing the document, no entries at all, a device-type directory with no JSON part or whose parts hold no entries between them, an SNMP key or value the load-time guard rejects, an SNMP key listed twice in one profile, or an optical inventory disagreeing with the type's channel count. |
 | `500 Internal Server Error` | `{"success": false, "message": "<raw error>"}` | The loader could not classify the failure: a file it cannot open, a directory it cannot list. The raw message may contain a full path. |
 
 The `message` field carries the diagnosis.
-It names the file's **base name**, and for a fault attributable to one entry the OID and the value as well:
+It names the file's **base name**, and for a fault attributable to one entry the OID as well, with the value when the value is at fault. For a key listed twice in two parts, it names both files:
 
 ```json
 {
