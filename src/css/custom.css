@@ -143,6 +143,9 @@
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.08);
 
   --nl6-display: "Space Grotesk", var(--ifm-font-family-base);
+  /* Doc cards and previous/next links, rounder on purpose than the 2px
+     (--ifm-global-radius) of code blocks, buttons and landing panels. */
+  --nl6-card-radius: 14px;
 
   /* landing tokens (light) */
   --nl6-bg:       #f6f7f5;
@@ -233,12 +236,13 @@ article h1, article h2, article h3, article h4 {
 
 /* ---------- docs cards ----------
  * The category index cards (DocCard) and the previous/next links: a hairline
- * border, 14px corners, no shadow, the accent border on hover. The card icon
- * comes from the wrapper in src/theme/DocCard/Heading/Icon.
+ * border, rounded corners (--nl6-card-radius), no shadow, the accent border
+ * on hover. The card icon comes from the wrapper in
+ * src/theme/DocCard/Heading/Icon.
  */
 .theme-doc-card-container.card {
   border: 1px solid var(--nl6-hair);
-  border-radius: 14px;
+  border-radius: var(--nl6-card-radius);
   box-shadow: none;
   background: var(--nl6-bg-1);
 }
@@ -260,7 +264,7 @@ article h1, article h2, article h3, article h4 {
 }
 .pagination-nav__link {
   border: 1px solid var(--nl6-hair);
-  border-radius: 14px;
+  border-radius: var(--nl6-card-radius);
   background: var(--nl6-bg-1);
 }
 .pagination-nav__link:hover { border-color: var(--nl6-accent); }
