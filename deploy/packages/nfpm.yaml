@@ -91,6 +91,17 @@ contents:
   # Apache 2.0 section 4(d): a redistribution carries the NOTICE file.
   - src: ./NOTICE
     dst: /usr/share/doc/nl6/NOTICE
+  # NOTICE names The nl6 Authors listed here.
+  - src: ./AUTHORS.md
+    dst: /usr/share/doc/nl6/AUTHORS.md
+
+  # The rpm has no DEP-5 copyright reader: its systems lack
+  # /usr/share/common-licenses, so it ships the license text as %license.
+  # The deb carries its license in the copyright file above instead.
+  - src: ./LICENSE
+    dst: /usr/share/licenses/nl6/LICENSE
+    type: license
+    packager: rpm
 
 scripts:
   postinstall: ./deploy/packages/scripts/postinstall.sh

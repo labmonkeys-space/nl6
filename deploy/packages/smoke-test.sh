@@ -63,13 +63,30 @@ echo "    nl6 -version => $ver"
 [ -f /usr/lib/systemd/system/nl6.service ] || fail "systemd unit not installed"
 [ -f /etc/nl6/nl6.conf ]                   || fail "/etc/nl6/nl6.conf not installed"
 [ -d /usr/share/nl6/web ]                  || fail "web/ data not installed"
-# Apache 2.0 section 4(d): every package carries the NOTICE file. Check the
-# package, not the install: Ubuntu container images tell dpkg to skip
-# /usr/share/doc/* except copyright, so NOTICE is never written there.
+# Apache 2.0 section 4: every package carries the license, NOTICE and the
+# AUTHORS.md that NOTICE names. Check the package listing, not the install:
+# Ubuntu container images tell dpkg to skip /usr/share/doc/* except copyright.
+# The .deb carries its license in the DEP-5 copyright file, so no LICENSE;
+# the .rpm carries LICENSE as a %license file.
 case "$pkg" in
-  *.deb) dpkg-deb -c "$pkg" | grep -q "/usr/share/doc/nl6/NOTICE$" ;;
-  *.rpm) rpm -qlp "$pkg" | grep -qx "/usr/share/doc/nl6/NOTICE" ;;
-esac || fail "NOTICE file not in the package"
+  *.deb) listing="$(dpkg-deb -c "$pkg" | awk "{print \$NF}" | sed "s#^\.##")" ;;
+  *.rpm) listing="$(rpm -qlp "$pkg")" ;;
+esac
+has() { printf "%s\n" "$listing" | grep -qx "$1" || fail "$1 not in the package"; }
+has /usr/share/doc/nl6/NOTICE
+has /usr/share/doc/nl6/AUTHORS.md
+case "$pkg" in
+  *.deb)
+    if printf "%s\n" "$listing" | grep -q "/LICENSE$"; then
+      fail "the deb carries a LICENSE file; its license is the copyright file"
+    fi
+    ;;
+  *.rpm)
+    has /usr/share/licenses/nl6/LICENSE
+    rpm -qp --licensefiles "$pkg" | grep -qx /usr/share/licenses/nl6/LICENSE \
+      || fail "/usr/share/licenses/nl6/LICENSE is not marked as a license file"
+    ;;
+esac
 # Debian Policy 12.5 — deb packages must ship a copyright file, and it must be
 # machine-readable DEP-5. Presence alone is NOT enough to assert: a verbatim
 # LICENSE sits at the same path and satisfies Policy, but syft reads the
