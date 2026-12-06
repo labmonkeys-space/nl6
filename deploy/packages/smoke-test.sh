@@ -63,6 +63,13 @@ echo "    nl6 -version => $ver"
 [ -f /usr/lib/systemd/system/nl6.service ] || fail "systemd unit not installed"
 [ -f /etc/nl6/nl6.conf ]                   || fail "/etc/nl6/nl6.conf not installed"
 [ -d /usr/share/nl6/web ]                  || fail "web/ data not installed"
+# Apache 2.0 section 4(d): every package carries the NOTICE file. Check the
+# package, not the install: Ubuntu container images tell dpkg to skip
+# /usr/share/doc/* except copyright, so NOTICE is never written there.
+case "$pkg" in
+  *.deb) dpkg-deb -c "$pkg" | grep -q "/usr/share/doc/nl6/NOTICE$" ;;
+  *.rpm) rpm -qlp "$pkg" | grep -qx "/usr/share/doc/nl6/NOTICE" ;;
+esac || fail "NOTICE file not in the package"
 # Debian Policy 12.5 — deb packages must ship a copyright file, and it must be
 # machine-readable DEP-5. Presence alone is NOT enough to assert: a verbatim
 # LICENSE sits at the same path and satisfies Policy, but syft reads the

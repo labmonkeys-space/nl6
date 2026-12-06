@@ -54,7 +54,7 @@ instead means silently scanning less (measured: 1,028 fewer lines). `make lint`
 also retries once with a clean analysis cache on failure, because a stale cache
 can invent findings that do not exist.
 
-New and edited source files carry an SPDX license header naming `The nl6 Authors`, the collective holder: everyone in the git history, recorded by the DCO sign-off.
+New and edited source files carry an SPDX license header naming `The nl6 Authors`, the collective holder: the people in [AUTHORS.md](AUTHORS.md) and everyone in the git history, recorded by the DCO sign-off.
 The "Source file headers" section of [CLAUDE.md](CLAUDE.md) gives the exact form.
 Forked upstream files keep their original Apache header.
 A forked file that came without a header names upstream's copyright holder, then `The nl6 Authors`.
