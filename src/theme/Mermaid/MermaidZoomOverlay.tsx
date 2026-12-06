@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import React, {useEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
 import BrowserOnly from '@docusaurus/BrowserOnly';

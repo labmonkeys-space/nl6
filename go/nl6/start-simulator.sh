@@ -1,3 +1,6 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 sudo ls -lt
 # -snmpv3-auth/-snmpv3-priv are omitted deliberately: authentication is not
 # implemented and privacy needs authPriv, so only noAuthNoPriv is reachable

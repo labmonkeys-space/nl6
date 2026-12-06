@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 // --wrap swizzle of @docusaurus/theme-mermaid.
 //
 // Depends on theme-mermaid internal structure: we query the rendered <svg>

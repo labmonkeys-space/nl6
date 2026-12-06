@@ -1,3 +1,6 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 # IPFIXcol2 for `make test-interop-ipfix` (see compose.yml and ipfixcol2.xml).
 #
 # Debian testing (forky) is the nearest distribution that PACKAGES ipfixcol2

@@ -1,3 +1,8 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import React from 'react';
 import Layout from '@theme/Layout';
 import Head from '@docusaurus/Head';
