@@ -24,6 +24,7 @@ on:
       - 'scripts/inject-csp.mjs'
       - 'scripts/check-csp.mjs'
       - 'scripts/doc-card-icon.test.mjs'
+      - 'scripts/check-csp.test.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.nvmrc'

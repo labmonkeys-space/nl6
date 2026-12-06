@@ -823,6 +823,7 @@ docs-typecheck: node_modules/.package-lock.json
 ## docs-test: Unit-test the docs site sources under node (no build needed)
 docs-test: node_modules/.package-lock.json
 	node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/doc-card-icon.test.mjs
+	node scripts/check-csp.test.mjs
 
 ## docs-check-csp: Verify every built page carries an enforceable CSP (needs a build in build/)
 docs-check-csp: check-node
