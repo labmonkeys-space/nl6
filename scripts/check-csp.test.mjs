@@ -10,11 +10,16 @@
  * message check-csp must give: the reports it must make, the forms that must
  * not hide a host, and the references it must leave alone. Mutation-verify by
  * deleting one report from check-csp.mjs: the cases that expect it fail.
+ *
+ * The last part checks the font files: none may fall under the size below
+ * which Docusaurus inlines a file into every page's CSS as a data: URL.
  */
 
+import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -190,8 +195,23 @@ for (const [name, {html = page(), css = 'body{color:#000}'}, expected] of CASES)
   }
 }
 
+// No font file may be small enough for Docusaurus to inline it: an inlined
+// font is carried by every page's CSS whether the page uses it or not.
+const require = createRequire(import.meta.url);
+const {WEBPACK_URL_LOADER_LIMIT} = require('@docusaurus/utils');
+const fontsDir = path.join(HERE, '..', 'src', 'fonts');
+const fonts = readdirSync(fontsDir, {recursive: true}).filter((f) => f.endsWith('.woff2'));
+assert.ok(fonts.length > 0, `no .woff2 under ${fontsDir}`);
+for (const font of fonts) {
+  const size = statSync(path.join(fontsDir, font)).size;
+  if (size < Number(WEBPACK_URL_LOADER_LIMIT)) {
+    failed++;
+    console.error(`FAIL src/fonts/${font} is ${size} bytes, under the ${WEBPACK_URL_LOADER_LIMIT}-byte limit below which every page inlines it`);
+  }
+}
+
 if (failed > 0) {
   console.error(`check-csp.test: ${failed} failure(s)`);
   process.exit(1);
 }
-console.log(`check-csp.test: OK (${CASES.length} cases)`);
+console.log(`check-csp.test: OK (${CASES.length} cases, ${fonts.length} font files)`);

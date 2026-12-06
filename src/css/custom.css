@@ -12,29 +12,34 @@
  * Inter for text, Space Grotesk for headings, JetBrains Mono for what a
  * machine would print. Served from the site itself, so no page sends its
  * visitors to a font CDN; the content security policy allows fonts from
- * 'self' and data: only. The files are the variable woff2 builds of
+ * 'self' only. The files are the variable woff2 builds of
  * Fontsource 5.3.0 (@fontsource-variable/inter, jetbrains-mono,
  * space-grotesk), split by script with the same unicode ranges; a browser
- * fetches a subset only when a page uses a character in its range. A file
- * under 10 KB is the exception: Docusaurus inlines it into this stylesheet
- * as a data: URL, so every page carries it (the JetBrains Mono greek file).
- * Each family is under the SIL Open Font License 1.1, in
+ * fetches a subset only when a page uses a character in its range. Every
+ * file stays above 10,000 bytes, under which Docusaurus would inline it into
+ * this stylesheet as a data: URL and every page would carry it;
+ * scripts/check-csp.test.mjs checks the sizes. JetBrains Mono ships no greek
+ * file: the Greek letters in code, a π and a few Σ in inline code with
+ * nothing aligned after them, come from the next monospace font. Each family
+ * is under the SIL Open Font License 1.1, in
  * src/fonts/<family>/OFL.txt.
  *
  * JetBrains Mono has a fourth file, symbols, that Fontsource does not ship:
  * the 291 characters from U+2070 up that the font has and none of its
- * subsets declares, among them the box drawing (U+2500-257F), arrows and
- * triangles of the text diagrams in code blocks, and the math signs of a few
- * code comments. Without it, a browser takes those from another monospace
- * font whose width differs (SF Mono in Safari, Consolas on Windows), and the
- * columns of a diagram drift. It is cut from the same font as the
+ * subsets declares, among them the box drawing (U+2500-257F) of the file
+ * tree in docs/reference/resource-files.md, the arrows and math signs of a
+ * few code blocks, and the ⌘ of the search shortcut on a Mac. Without it, a
+ * browser takes those from another monospace font whose width differs (SF
+ * Mono in Safari, Consolas on Windows), and the columns of the tree drift.
+ * It is cut from the same font as the
  * Fontsource files, JetBrainsMono[wght].ttf Version 2.211 at google/fonts
  * commit 2e05c1cf00a6e4f40a4b931600a90881c26e15cd (ofl/jetbrainsmono),
  * with fonttools 4.55.3 and Brotli 1.1.0, the output renamed:
  *   pyftsubset 'JetBrainsMono[wght].ttf' --unicodes=<its unicode-range>
  *     --layout-features='*' --flavor=woff2
  * At 10,452 bytes it stays above the 10,000 under which Docusaurus would
- * inline it into every page; another Brotli could change the size. Inter
+ * inline it into every page; another Brotli could change the size, and the
+ * test above would then fail. Inter
  * and Space Grotesk have no such file: a symbol in text falls back to the
  * next font, which shifts no column.
  */
@@ -61,14 +66,6 @@
   font-weight: 100 900;
   src: url("../fonts/inter/inter-latin-wght-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 800;
-  src: url("../fonts/jetbrains-mono/jetbrains-mono-greek-wght-normal.woff2") format("woff2");
-  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
 }
 @font-face {
   font-family: "JetBrains Mono";

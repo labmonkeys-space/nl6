@@ -114,9 +114,9 @@ function buildPolicy(scriptHashes) {
     "form-action 'self'",
     `script-src 'self' ${scriptHashes.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
-    // The fonts are served from the site itself (src/fonts); data: carries
-    // the font files small enough for Docusaurus to inline into the CSS.
-    "font-src 'self' data:",
+    // The fonts are files served from the site itself (src/fonts), none small
+    // enough for Docusaurus to inline: scripts/check-csp.test.mjs checks that.
+    "font-src 'self'",
     // data: for the SVG icons Infima references from CSS backgrounds.
     "img-src 'self' data:",
     "connect-src 'self'",
