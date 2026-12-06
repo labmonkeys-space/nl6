@@ -255,9 +255,18 @@ Each device type has resource files under `resources/<device-type>/` containing 
 
 ## Source file headers
 
-This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a source file is **forked** (basename exists in `go/simulator/*.go` upstream) or **new** (created in this fork):
+This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a source file is **forked** (its path exists under `go/simulator/` upstream, such as `go/simulator/*.go` or the web console files under `go/simulator/web/`) or **new** (created in this fork):
 
 - **Forked files** keep upstream's full Apache 2.0 boilerplate header verbatim. Do not replace, trim, or modify it — Apache 2.0 §4(c) requires the original copyright notice be preserved when redistributing.
+- **Forked files that came without a header** (the upstream original has none) get the SPDX-short header with upstream's holder first, with the year upstream added the file, then the project's collective holder, `Copyright The nl6 Authors`, with no year. The four web console files `go/nl6/web/app_api.js`, `app_ui.js`, `index.html` and `styles.css` are such files and carry:
+
+  ```
+  Copyright 2025 Sharon Aicler <saichler@gmail.com>
+  Copyright The nl6 Authors
+  SPDX-License-Identifier: Apache-2.0
+  ```
+
+  In HTML the comment goes directly after `<!DOCTYPE html>`, never before it.
 - **New files** (every file in `go/nl6/` whose basename has no upstream counterpart) get the canonical SPDX-short header, no exceptions:
 
   ```go
