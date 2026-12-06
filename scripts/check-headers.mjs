@@ -16,8 +16,8 @@
  *     "Copyright" in others; both are accepted.
  *
  * The holder is collective, as Kubernetes writes `Copyright The Kubernetes
- * Authors.`: who the authors are is the git history, under the DCO. A header
- * naming one person is refused, so the old form cannot come back.
+ * Authors.`: who the authors are is the git history, under the DCO. A file whose
+ * only holder is one person fails, so the old form cannot come back.
  *
  * Exits 1 and names every failing file. The pure parts are exported for
  * check-headers.test.mjs.
