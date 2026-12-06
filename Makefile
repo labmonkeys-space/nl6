@@ -179,6 +179,9 @@ check-tidy: check-go
 ## and the nl6-reconcile CLI (linux/darwin/windows × amd64/arm64)
 dist: check-go
 	mkdir -p dist
+	# Apache 2.0 section 4: the release carries the license and NOTICE next to
+	# the bare binaries, which cannot hold them. NOTICE names AUTHORS.md.
+	cp LICENSE NOTICE AUTHORS.md dist/
 	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o ../dist/$(BINARY)-linux-amd64 ./nl6
 	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o ../dist/$(BINARY)-linux-arm64 ./nl6
 	# nl6-reconcile is pure Go (no TUN/netns/root) and runs where the operator

@@ -118,7 +118,7 @@ jobs:
       - name: Generate SHA-256 checksums
         working-directory: dist
         run: |
-          sha256sum -- nl6-linux-amd64 nl6-linux-arm64 nl6-reconcile-* *.deb *.rpm > checksums.txt
+          sha256sum -- nl6-linux-amd64 nl6-linux-arm64 nl6-reconcile-* *.deb *.rpm LICENSE NOTICE AUTHORS.md > checksums.txt
           cat checksums.txt
 
       - name: Install cosign
@@ -240,6 +240,9 @@ jobs:
             dist/nl6-reconcile-*
             dist/*.deb
             dist/*.rpm
+            dist/LICENSE
+            dist/NOTICE
+            dist/AUTHORS.md
             dist/checksums.txt
             dist/checksums.txt.cosign.bundle
             dist/checksums.txt.sigstore.json
