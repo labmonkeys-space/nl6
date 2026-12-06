@@ -258,7 +258,7 @@ Each device type has resource files under `resources/<device-type>/` containing 
 This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a source file is **forked** (its path exists under `go/simulator/` upstream, such as `go/simulator/*.go` or the web console files under `go/simulator/web/`) or **new** (created in this fork):
 
 - **Forked files** keep upstream's full Apache 2.0 boilerplate header verbatim. Do not replace, trim, or modify it — Apache 2.0 §4(c) requires the original copyright notice be preserved when redistributing.
-- **Forked files that came without a header** (the upstream original has none) get the SPDX-short header with upstream's holder first, with the year upstream added the file, then the project's collective holder, `Copyright The nl6 Authors`, with no year. The four web console files `go/nl6/web/app_api.js`, `app_ui.js`, `index.html` and `styles.css` are such files and carry:
+- **Forked files that came without a header** (the upstream original has none) get the SPDX-short header with upstream's holder first, with the year upstream added the file, then the project's collective holder, `Copyright The nl6 Authors`, with no year. Such files are the web console's `go/nl6/web/app_api.js`, `app_ui.js`, `index.html` and `styles.css`, and seven shell scripts: `go/gomod.sh`, and `setup_systemd_ignore.sh`, `start-sim.sh`, `start.sh`, `start_all_devices.sh`, `stop-simulator.sh` and `stop_all_devices.sh` under `go/nl6/`. They carry:
 
   ```
   Copyright 2025 Sharon Aicler <saichler@gmail.com>
@@ -267,19 +267,21 @@ This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a 
   ```
 
   In HTML the comment goes directly after `<!DOCTYPE html>`, never before it.
-- **New files** (every file in `go/nl6/` whose basename has no upstream counterpart) get the canonical SPDX-short header, no exceptions:
+- **New files** (every file this fork created) get the SPDX-short header, no exceptions:
 
   ```go
   /*
-   * Copyright <YEAR> Ronny Trommer <ronny@no42.org>
+   * Copyright The nl6 Authors
    * SPDX-License-Identifier: Apache-2.0
    */
   ```
 
-  - `<YEAR>` = file's creation year. Do not bump it on every edit.
-  - Email in angle brackets (`<…>`), not parens — REUSE/SPDX scanner convention.
-  - **No `Created by` line.** Authorship lives in `git log`, not in headers — it goes stale and conflates authorship (factual) with copyright (legal).
-  - Header sits at the very top of the file, with one blank line between the closing `*/` and the next non-blank line (`package` clause or a leading comment block). The one exception is a `//go:build` directive: gofmt moves it to line 1, so it goes first, followed by a blank line and the header.
+  - The holder is collective, as Kubernetes writes `Copyright The Kubernetes Authors.`, with no year and no personal name. The nl6 Authors are everyone in the git history; each commit's DCO sign-off records who wrote what. A per-person line goes stale with the next contributor.
+  - **No `Created by` line.** Authorship lives in `git log`, not in headers.
+  - Header sits at the very top of the file, with one blank line between it and the next non-blank line (`package` clause or a leading comment block). Two things go above it: a `//go:build` directive (gofmt moves it to line 1, then a blank line) and a shebang.
+  - Comment syntax follows the language: `/* */` for Go, JS, TS and CSS, `#` per line for shell, Python, Nix, YAML, Dockerfiles and the Makefile, `<!-- -->` for HTML.
+
+`make check-headers`, which `make test` runs, fails on a `.go`, `.js`, `.mjs`, `.ts`, `.tsx`, `.css`, `.html`, `.sh`, `.py` or `.nix` file, a `Dockerfile` or the `Makefile` that carries neither the collective header nor upstream's boilerplate in its first 25 lines (`scripts/check-headers.mjs`; vendored `go/nl6/web/libs/` is exempt). It refuses the old `Copyright <YEAR> Ronny Trommer` form.
 
 This overrides the OpenNMS Group form in the global `CLAUDE.md` for this repo only — the override is intentional because this fork is a personal project under no42.org, not OpenNMS Group work.
 
