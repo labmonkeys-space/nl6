@@ -1,6 +1,6 @@
 /*
  * Copyright 2025 Sharon Aicler <saichler@gmail.com>
- * Copyright 2026 Ronny Trommer <ronny@no42.org>
+ * Copyright The nl6 Authors
  * SPDX-License-Identifier: Apache-2.0
  */
 

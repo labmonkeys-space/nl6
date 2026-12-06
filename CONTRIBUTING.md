@@ -57,7 +57,7 @@ can invent findings that do not exist.
 New and edited source files carry an SPDX license header.
 The "Source file headers" section of [CLAUDE.md](CLAUDE.md) gives the exact form.
 Forked upstream files keep their original Apache header.
-A forked file that came without a header names upstream's copyright holder and the fork's.
+A forked file that came without a header names upstream's copyright holder, then `The nl6 Authors`.
 
 Docs diagrams are Mermaid and share one colour vocabulary.
 Mark nodes with the classes `nl6`, `stack`, `device` and `person`.
