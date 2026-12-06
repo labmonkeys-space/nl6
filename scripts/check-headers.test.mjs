@@ -10,6 +10,11 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { headerProblem, inScope } from './check-headers.mjs';
 
 const collective = '/*\n * Copyright The nl6 Authors\n * SPDX-License-Identifier: Apache-2.0\n */\n\npackage main\n';
@@ -49,6 +54,22 @@ for (const p of ['go/nl6/device.go', 'go/nl6/web/app_api.js', 'scripts/check-csp
 for (const p of ['go/nl6/web/libs/sigma.min.js', 'go/nl6/resources/asr9k/asr9k_snmp.json', 'README.md',
   'go.mod', 'examples/x/config.yaml', 'assets/nl6-logo.svg', 'go/nl6/testdata/x.tsv']) {
   assert.equal(inScope(p), false, p);
+}
+
+// The script itself: in a repository holding one file without a header it exits 1
+// and names the file. The script runs from a path with a space, so it must still
+// recognise itself as the entry point.
+const dir = mkdtempSync(join(tmpdir(), 'check headers '));
+try {
+  copyFileSync(fileURLToPath(new URL('./check-headers.mjs', import.meta.url)), join(dir, 'check-headers.mjs'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  writeFileSync(join(dir, 'bad.go'), 'package main\n');
+  execFileSync('git', ['add', 'bad.go'], { cwd: dir });
+  const run = spawnSync(process.execPath, [join(dir, 'check-headers.mjs')], { cwd: dir, encoding: 'utf8' });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stderr, /bad\.go: no copyright/);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
 }
 
 console.log('check-headers.test.mjs: ok');

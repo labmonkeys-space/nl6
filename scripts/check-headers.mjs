@@ -24,7 +24,8 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // A header below this line does not count: it sits under code a reader sees first.
 const HEADER_LINES = 25;
@@ -73,4 +74,5 @@ function main() {
   console.log(`check-headers: every source file carries an allowed header`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+// Compare real paths: a URL percent-encodes a space, and argv[1] may run through a symlink.
+if (fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) main();
