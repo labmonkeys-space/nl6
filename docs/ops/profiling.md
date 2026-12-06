@@ -207,7 +207,15 @@ Measured at `f4fbfec` on an Apple M1 with Go 1.27.4, each N in its own process, 
 The first measurement, at `fcb7706`, read 16.7 and 78.5 MiB: the heap of the same fleet has grown since.
 The devices in this measurement have no sockets, TUN interfaces or namespace, so a real fleet's heap is larger and its GC slower.
 Other profiles carry other engines, so the heap per device differs: built the same way, it ranges from about 3 KiB (`aws_s3_storage`) to about 54 KiB (the three NVIDIA GPU servers), and about half of the profiles are well below `asr9k`.
-Check it on your fleet: time one forced GC on a host running 30,000 real devices.
+To measure yours, name its device type and read `KiB/device`:
+
+```bash
+cd go
+NL6_GC_BENCH_PROFILE=aws_s3_storage NL6_GC_BENCH_DEVICES=2000 \
+  go test ./nl6/ -run '^$' -bench BenchmarkForcedGCOnFleetHeap -benchtime=1x
+```
+
+Check the forced GC on your fleet: time one on a host running 30,000 real devices.
 If it crosses 150 ms (1% of the 15 s window), flip the default and its constant, or run with `-profiling-force-gc=false`.
 
 ## Web console

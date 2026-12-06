@@ -19,6 +19,8 @@ Run each N in its own process (`-bench 'BenchmarkForcedGCOnFleetHeap/devices=500
 Every call of a sub-benchmark, Go's `b.N=1` probe included, loads the profile again, and `stackCache` (`interface_hierarchy.go`) keeps each loaded copy alive, about 0.5 MiB for `asr9k`.
 The figures above include the probe's copy, and a `-count=3` run grows by about 1.06 MiB per repeat.
 `fcb7706` predates `stackCache` (#854).
+To measure another profile, name it: `NL6_GC_BENCH_PROFILE=aws_s3_storage NL6_GC_BENCH_DEVICES=2000 go test ./nl6/ -run '^$' -bench BenchmarkForcedGCOnFleetHeap -benchtime=1x` from `go/`.
+`KiB/device` is the growth of the live heap while the devices are built, after the profile is loaded, so it leaves out the process, the profile and the probe's copy.
 The benchmark is an in-process proxy.
 Its devices carry their value engines and resource pointers but no sockets, TUN interfaces or namespace, so a real 30,000-device fleet's heap is larger and its GC slower.
 The fleet-scale measurement is still open.
