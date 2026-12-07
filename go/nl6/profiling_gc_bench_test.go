@@ -38,19 +38,18 @@ import (
 // NL6_GC_BENCH_DEVICES=<n> to measure one size.
 var benchFleetSizes = []int{1000, 5000}
 
+// benchDefaultProfile is the default fleet profile. Override with
+// NL6_GC_BENCH_PROFILE=<device type>, for example aws_s3_storage, to measure
+// another one.
+const benchDefaultProfile = "asr9k.json"
+
 // buildTUNFreeFleet constructs n devices the way CreateDevicesWithOptions
 // does, minus everything that needs a network device: the shared resource
-// profile, a metrics cycler with GPU, interface-counter and optical engines,
-// and the per-device identity strings.
-func buildTUNFreeFleet(tb testing.TB, n int) []*DeviceSimulator {
-	tb.Helper()
-	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
-	const profile = "asr9k.json" // the default fleet profile
-	res, err := sm.LoadSpecificResources(profile)
-	if err != nil {
-		tb.Fatalf("LoadSpecificResources(%s): %v", profile, err)
-	}
-	dp := GetDeviceProfile(profile)
+// profile, the per-device identity strings, and the value engines, built by
+// initDeviceCyclers as on both creation paths, so an engine added there counts
+// in KiB/device.
+func buildTUNFreeFleet(profile string, res *DeviceResources, n int) []*DeviceSimulator {
+	slug := slugifyDeviceType(profile)
 	fleet := make([]*DeviceSimulator, 0, n)
 	for i := 0; i < n; i++ {
 		ip := net.IPv4(10, 42, byte(i>>8), byte(i))
@@ -60,20 +59,19 @@ func buildTUNFreeFleet(tb testing.TB, n int) []*DeviceSimulator {
 			SNMPPort:     161,
 			resources:    res,
 			resourceFile: profile,
-			sysName:      fmt.Sprintf("asr9k-%05d", i+1),
+			sysName:      fmt.Sprintf("%s-%05d", slug, i+1),
 			sysLocation:  "Bench, Nowhere",
 		}
-		d.metricsCycler = NewMetricsCycler(int64(i), dp, time.Now())
-		d.metricsCycler.InitGPUMetrics(int64(i), dp.GPU)
-		d.metricsCycler.InitIfCountersWithScenario(res, int64(i)^0x4843_0000, IfErrorClean)
-		d.metricsCycler.InitOpticalCycler(res, int64(i), opticalBandFor(OpticalClean))
+		initDeviceCyclers(d)
 		fleet = append(fleet, d)
 	}
 	return fleet
 }
 
 // BenchmarkForcedGCOnFleetHeap reports the wall time of one runtime.GC() on
-// a heap holding N devices, and the live heap it walked.
+// a heap holding N devices, the live heap it walked, and the part of it each
+// device adds. That last one leaves out what the process and the profile hold
+// whatever N is.
 //
 //	cd go && go test ./nl6/ -run '^$' -bench BenchmarkForcedGCOnFleetHeap -benchtime=5x
 func BenchmarkForcedGCOnFleetHeap(b *testing.B) {
@@ -86,11 +84,24 @@ func BenchmarkForcedGCOnFleetHeap(b *testing.B) {
 		}
 		sizes = []int{n}
 	}
+	// A named profile goes in front, so -bench '/devices=5000$' still matches.
+	profile, prefix := benchDefaultProfile, ""
+	if v := os.Getenv("NL6_GC_BENCH_PROFILE"); v != "" {
+		profile = resourceFileKey(v)
+		prefix = "profile=" + resourceDirName(profile) + ","
+	}
 	for _, n := range sizes {
-		b.Run(fmt.Sprintf("devices=%d", n), func(b *testing.B) {
-			fleet := buildTUNFreeFleet(b, n)
+		b.Run(fmt.Sprintf("%sdevices=%d", prefix, n), func(b *testing.B) {
+			sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
+			res, err := sm.LoadSpecificResources(profile)
+			if err != nil {
+				b.Fatalf("LoadSpecificResources(%s): %v", profile, err)
+			}
+			var before, ms runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			fleet := buildTUNFreeFleet(profile, res, n)
 			runtime.GC() // settle the heap before timing
-			var ms runtime.MemStats
 			runtime.ReadMemStats(&ms)
 
 			b.ResetTimer()
@@ -101,11 +112,12 @@ func BenchmarkForcedGCOnFleetHeap(b *testing.B) {
 				total += time.Since(start)
 			}
 			b.StopTimer()
-			// Both metrics after the loop: the testing package resets the
+			// All metrics after the loop: the testing package resets the
 			// extra-metric map per run, so one reported before the loop is
 			// dropped on the final (printed) run.
 			b.ReportMetric(float64(total.Microseconds())/float64(b.N)/1000, "ms/gc")
 			b.ReportMetric(float64(ms.HeapAlloc)/(1<<20), "live-heap-MiB")
+			b.ReportMetric((float64(ms.HeapAlloc)-float64(before.HeapAlloc))/float64(n)/1024, "KiB/device")
 			// Keep the fleet reachable through the timed loop.
 			runtime.KeepAlive(fleet)
 		})
