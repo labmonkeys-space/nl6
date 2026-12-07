@@ -76,14 +76,18 @@ var totalFormats = []totalFormat{
 	{"", regexp.MustCompile(`^Processor\s+(\d+)\s`), 1, true},
 }
 
-// freeHuman reads the Mem: row of "free -h" (125Gi, 1.0Ti) and top's
-// "MiB Mem : 128000.0 total".
+// freeHuman and topMiB read the total from the Mem: row of "free -h" (125Gi,
+// 1.0Ti) and from top's "MiB Mem : 128000.0 total". freeCacheRow and topMemRow
+// read the same two rows whole, for the buffers-and-cache breakdown: a row
+// freeHuman reads must also match freeCacheRow, or the breakdown check fails.
 var (
-	freeHuman = regexp.MustCompile(`^Mem:\s+([\d.]+)(Ki|Mi|Gi|Ti)\b`)
-	topMiB    = regexp.MustCompile(`^MiB Mem :\s*([\d.]+) total`)
+	freeHuman    = regexp.MustCompile(`^Mem:\s+([\d.]+)(Ki|Mi|Gi|Ti)\b`)
+	freeCacheRow = regexp.MustCompile(`^Mem:(?:\s+[\d.]+(?:[KMGT]i|B)){4}\s+([\d.]+)(Ki|Mi|Gi|Ti|B)\b`)
+	topMiB       = regexp.MustCompile(`^MiB Mem :\s*([\d.]+) total`)
+	topMemRow    = regexp.MustCompile(`^MiB Mem :\s*([\d.]+) total,\s*([\d.]+) free,\s*([\d.]+) used,\s*([\d.]+) buff/cache`)
 )
 
-var freeUnit = map[string]float64{"Ki": bytesPerKB, "Mi": bytesPerMB, "Gi": bytesPerGB, "Ti": bytesPerTB}
+var freeUnit = map[string]float64{"B": 1, "Ki": bytesPerKB, "Mi": bytesPerMB, "Gi": bytesPerGB, "Ti": bytesPerTB}
 
 // statedTotal is one memory total a CLI response states, in bytes. pool marks a
 // memory pool row (see totalFormat).
@@ -403,6 +407,250 @@ func TestSSHMemoryFloorFailsWhenAListedTotalIsGone(t *testing.T) {
 		stated := memoryStatements("arista_7280r3.json", c.resources, c.skip, map[string]bool{})
 		if msgs := checkMemoryFloor("arista_7280r3.json", stated); len(msgs) != c.want {
 			t.Errorf("%s: want %d floor messages, got %v", c.name, c.want, msgs)
+		}
+	}
+}
+
+// svmonMemoryRow and svmonWorkRow read svmon -G: the memory row's inuse and pin columns, and the
+// pin and in use rows of the work/pers/clnt/other table, all in 4 KiB frames.
+var (
+	svmonMemoryRow = regexp.MustCompile(`^memory\s+\d+\s+(\d+)\s+\d+\s+(\d+)\s+\d+$`)
+	svmonWorkRow   = regexp.MustCompile(`^(pin|in use)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)$`)
+)
+
+// checkSvmon returns one message per pin or in use row of an svmon -G
+// response that does not sum to the memory row's pin or inuse column, and one
+// per row of the three it cannot read. svmon prints the memory row first, so one
+// pass sees it before the rows it checks. Any other command yields nothing.
+func checkSvmon(profile, command, response string) []string {
+	if command != "svmon -G" {
+		return nil
+	}
+	var msgs []string
+	var inuse, pin int64
+	hasMemory := false
+	checked := map[string]bool{}
+	for _, line := range strings.Split(response, "\n") {
+		if m := svmonMemoryRow.FindStringSubmatch(line); m != nil {
+			inuse, _ = strconv.ParseInt(m[1], 10, 64)
+			pin, _ = strconv.ParseInt(m[2], 10, 64)
+			hasMemory = true
+		}
+		m := svmonWorkRow.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		checked[m[1]] = true
+		var sum int64
+		for _, v := range m[2:] {
+			n, _ := strconv.ParseInt(v, 10, 64)
+			sum += n
+		}
+		want := pin
+		if m[1] == "in use" {
+			want = inuse
+		}
+		if sum != want {
+			msgs = append(msgs, fmt.Sprintf("%s %s: %q row sums to %d, memory row says %d", profile, command, m[1], sum, want))
+		}
+	}
+	if !hasMemory {
+		msgs = append(msgs, profile+" "+command+": no memory row")
+	}
+	for _, row := range []string{"pin", "in use"} {
+		if !checked[row] {
+			msgs = append(msgs, fmt.Sprintf("%s %s: no %q row", profile, command, row))
+		}
+	}
+	return msgs
+}
+
+var (
+	meminfoRow = regexp.MustCompile(`^(Buffers|Cached|SReclaimable):\s+(\d+) kB$`)
+	// vmstatHeader is the column row of procps vmstat; vmstatRow reads buff and
+	// cache, in kB, from the data row under it.
+	vmstatHeader = regexp.MustCompile(`^\s*r\s+b\s+swpd\s+free\s+buff\s+cache\b`)
+	vmstatRow    = regexp.MustCompile(`^\s*\d+\s+\d+\s+\d+\s+\d+\s+(\d+)\s+(\d+)\s`)
+)
+
+// cacheReading is one buffers-and-cache figure the SSH text states, in kB.
+// precisionKB is one unit in its last printed place; zero means exact.
+type cacheReading struct {
+	source      string
+	kB          float64
+	precisionKB float64
+}
+
+// checkMemoryBreakdowns returns one message per place where the text of one
+// profile disagrees with itself: an svmon -G response that does not sum or
+// lacks a row it must print, a top row that does not add up, a free -h Mem row
+// with no buff/cache column, or two buffer/cache readings (top, free -h,
+// /proc/meminfo, vmstat) that differ by more than the coarser one's printed
+// precision.
+func checkMemoryBreakdowns(profile string, resources []SSHResource) []string {
+	var msgs []string
+	var readings []cacheReading
+	for _, r := range resources {
+		msgs = append(msgs, checkSvmon(profile, r.Command, r.Response)...)
+		var meminfoKB int64
+		hasMeminfo, afterVmstatHeader := false, false
+		for _, line := range strings.Split(r.Response, "\n") {
+			if m := topMemRow.FindStringSubmatch(line); m != nil {
+				total, _ := strconv.ParseFloat(m[1], 64)
+				free, _ := strconv.ParseFloat(m[2], 64)
+				used, _ := strconv.ParseFloat(m[3], 64)
+				cache, _ := strconv.ParseFloat(m[4], 64)
+				if d := free + used + cache - total; d > 0.1 || d < -0.1 {
+					msgs = append(msgs, fmt.Sprintf("%s %s: free+used+buff/cache is %.1f MiB, total says %.1f", profile, r.Command, free+used+cache, total))
+				}
+				// top prints one decimal in MiB.
+				readings = append(readings, cacheReading{"top", cache * 1024, 0.1 * 1024})
+			}
+			if m := freeCacheRow.FindStringSubmatch(line); m != nil {
+				unitKB := freeUnit[m[2]] / bytesPerKB
+				v, _ := strconv.ParseFloat(m[1], 64)
+				precision := unitKB
+				if i := strings.IndexByte(m[1], '.'); i >= 0 {
+					for range m[1][i+1:] {
+						precision /= 10
+					}
+				}
+				readings = append(readings, cacheReading{"free -h", v * unitKB, precision})
+			} else if freeHuman.MatchString(line) {
+				msgs = append(msgs, fmt.Sprintf("%s %s: Mem row has no buff/cache column: %s", profile, r.Command, line))
+			}
+			if m := meminfoRow.FindStringSubmatch(line); m != nil {
+				n, _ := strconv.ParseInt(m[2], 10, 64)
+				meminfoKB += n
+				hasMeminfo = true
+			}
+			if vmstatHeader.MatchString(line) {
+				afterVmstatHeader = true
+				continue
+			}
+			// Only the first data row: later rows are later samples.
+			if afterVmstatHeader {
+				afterVmstatHeader = false
+				if m := vmstatRow.FindStringSubmatch(line); m != nil {
+					buff, _ := strconv.ParseInt(m[1], 10, 64)
+					cache, _ := strconv.ParseInt(m[2], 10, 64)
+					readings = append(readings, cacheReading{"vmstat", float64(buff + cache), 0})
+				}
+			}
+		}
+		if hasMeminfo {
+			readings = append(readings, cacheReading{"/proc/meminfo Buffers+Cached+SReclaimable", float64(meminfoKB), 0})
+		}
+	}
+	for i, a := range readings {
+		for _, b := range readings[i+1:] {
+			tolerance := max(a.precisionKB, b.precisionKB)
+			if d := a.kB - b.kB; d > tolerance || d < -tolerance {
+				msgs = append(msgs, fmt.Sprintf("%s: %s buff/cache is %.0f kB, %s says %.0f kB", profile, a.source, a.kB, b.source, b.kB))
+			}
+		}
+	}
+	return msgs
+}
+
+func TestSSHMemoryBreakdownsAgree(t *testing.T) {
+	for profile, resources := range shippedSSHResources(t) {
+		for _, msg := range checkMemoryBreakdowns(profile, resources) {
+			t.Error(msg)
+		}
+	}
+}
+
+func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
+	// Every reading below states 256 MiB of buffers and cache.
+	const (
+		svmon = "               size       inuse        free         pin     virtual\n" +
+			"memory       1000         600         400         100         600\n" +
+			"               work        pers        clnt       other\n"
+		svmonPin   = "pin           40          30          20          10\n"
+		svmonInUse = "in use       300         200          50          50\n"
+		top        = "MiB Mem :   1024.0 total,    512.0 free,    256.0 used,    256.0 buff/cache"
+		free       = "              total        used        free      shared  buff/cache   available\n" +
+			"Mem:          1.0Gi       256Mi       512Mi       1.0Mi       256Mi       700Mi"
+		meminfo = "MemTotal:        1048576 kB\nBuffers:           65536 kB\nCached:           196608 kB"
+		vmstat  = "procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n" +
+			" r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n" +
+			" 1  0      0 524288  65536 196608    0    0     0     0    1    1  1  1 98  0  0\n" +
+			" 0  0      0 524288  65536 999999    0    0     0     0    1    1  1  1 98  0  0"
+	)
+	ssh := func(pairs ...string) []SSHResource {
+		var out []SSHResource
+		for i := 0; i < len(pairs); i += 2 {
+			out = append(out, SSHResource{Command: pairs[i], Response: pairs[i+1]})
+		}
+		return out
+	}
+	cases := []struct {
+		name      string
+		resources []SSHResource
+		want      string // a substring of the one expected message; empty for none
+	}{
+		{"all readings agree", ssh("svmon -G", svmon+svmonPin+svmonInUse, "top", top, "free -h", free,
+			"meminfo", meminfo, "vmstat 1 3", vmstat), ""},
+		{"SReclaimable counts", ssh("top", top, "meminfo",
+			"Buffers:           65536 kB\nCached:           131072 kB\nSReclaimable:      65536 kB"), ""},
+		{"svmon pin row off by one", ssh("svmon -G", svmon+"pin           40          30          20          11\n"+svmonInUse),
+			`"pin" row sums to 101`},
+		{"svmon in use row off by one", ssh("svmon -G", svmon+svmonPin+"in use       300         200          50          51\n"),
+			`"in use" row sums to 601`},
+		{"svmon pin row with a trailing space", ssh("svmon -G", svmon+"pin           40          30          20          11 \n"+svmonInUse),
+			`no "pin" row`},
+		{"svmon in use row labelled inuse", ssh("svmon -G", svmon+svmonPin+"inuse       300         200          50          51\n"),
+			`no "in use" row`},
+		{"svmon without a memory row", ssh("svmon -G", svmonPin+svmonInUse), "no memory row"},
+		{"top row sums high", ssh("top", "MiB Mem :   1024.0 total,    513.0 free,    256.0 used,    256.0 buff/cache"),
+			"free+used+buff/cache"},
+		{"top row sums low", ssh("top", "MiB Mem :   1024.0 total,    511.0 free,    256.0 used,    256.0 buff/cache"),
+			"free+used+buff/cache"},
+		{"free -h off from top by more than one unit", ssh("top", top, "free -h",
+			strings.Replace(free, "1.0Mi       256Mi", "1.0Mi       258Mi", 1)), "free -h"},
+		{"free -h decimal within 0.1 unit of top", ssh("top", top, "free -h",
+			strings.Replace(free, "1.0Mi       256Mi", "1.0Mi       0.3Gi", 1)), ""},
+		{"free -h decimal off from top by more than 0.1 unit", ssh("top", top, "free -h",
+			strings.Replace(free, "1.0Mi       256Mi", "1.0Mi       0.4Gi", 1)), "free -h"},
+		{"free -h with a 0B column", ssh("top", top, "free -h",
+			strings.Replace(free, "1.0Mi", "   0B", 1)), ""},
+		// top prints one decimal in MiB, so it holds another reading to 0.1 MiB.
+		{"meminfo within 0.1 MiB of top", ssh("top", top, "meminfo",
+			strings.Replace(meminfo, "65536", "65636", 1)), ""},
+		{"meminfo off from top by more than 0.1 MiB", ssh("top", top, "meminfo",
+			strings.Replace(meminfo, "65536", "65640", 1)), "/proc/meminfo"},
+		{"meminfo off from vmstat by 1 kB", ssh("vmstat 1 3", vmstat, "meminfo",
+			strings.Replace(meminfo, "65536", "65537", 1)), "/proc/meminfo"},
+		{"meminfo off from free -h, no top", ssh("free -h", free, "meminfo",
+			strings.Replace(meminfo, "65536", "67584", 1)), "/proc/meminfo"},
+		// meminfo agrees with top exactly, so only the free -h pair can name it.
+		{"meminfo off from free -h, top present", ssh("top", top, "free -h",
+			strings.Replace(free, "1.0Mi       256Mi", "1.0Mi       258Mi", 1), "meminfo", meminfo),
+			"free -h buff/cache is 264192 kB, /proc/meminfo"},
+		{"vmstat off from meminfo by 1 kB", ssh("meminfo", meminfo, "vmstat 1 3",
+			strings.Replace(vmstat, "65536 196608", "65536 196609", 1)), "vmstat"},
+		// Each neighbour pair agrees within free -h's 1 MiB; top and meminfo,
+		// the first and the last, are 1000 kB apart.
+		{"only the first and last readings disagree", ssh("top", top, "free -h", free, "meminfo",
+			strings.Replace(meminfo, "65536", "66536", 1)), "top buff/cache is 262144 kB, /proc/meminfo"},
+		{"free -h Mem row without a breakdown", ssh("free -h", "Mem:          1.0Gi       256Mi"),
+			"no buff/cache column"},
+	}
+	for _, c := range cases {
+		msgs := checkMemoryBreakdowns("x.json", c.resources)
+		if c.want == "" {
+			if len(msgs) != 0 {
+				t.Errorf("%s: want no message, got %v", c.name, msgs)
+			}
+			continue
+		}
+		found := false
+		for _, m := range msgs {
+			found = found || strings.Contains(m, c.want)
+		}
+		if !found {
+			t.Errorf("%s: want a message containing %q, got %v", c.name, c.want, msgs)
 		}
 	}
 }
