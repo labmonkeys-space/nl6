@@ -5218,12 +5218,12 @@
         {
           "name": "system/memory/state/free",
           "type": "uint64",
-          "gen": "sine:17179869184,-2147483648,1800"
+          "gen": "sine:34359738368,-4294967296,1800"
         },
         {
           "name": "system/memory/state/physical",
           "type": "uint64",
-          "gen": "const:34359738368"
+          "gen": "const:68719476736"
         },
         {
           "name": "system/memory/state/reserved",
@@ -5233,7 +5233,7 @@
         {
           "name": "system/memory/state/used",
           "type": "uint64",
-          "gen": "sine:17179869184,2147483648,1800"
+          "gen": "sine:34359738368,4294967296,1800"
         },
         {
           "name": "system/state/domain-name",

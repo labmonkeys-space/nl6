@@ -341,11 +341,11 @@
       "path": "/api/v1/system/memory",
       "response": {
         "system_memory": {
-          "total_gb": 1024,
-          "used_gb": 512,
-          "free_gb": 320,
-          "buff_cache_gb": 192,
-          "available_gb": 480
+          "total_gb": 2048,
+          "used_gb": 1024,
+          "free_gb": 640,
+          "buff_cache_gb": 384,
+          "available_gb": 960
         },
         "gpu_memory": {
           "total_per_gpu_mib": 81920,

@@ -18,7 +18,7 @@ The metric vocabulary and the command output are modelled on DCGM.
 
 | Device | Profile | GPUs | VRAM/GPU | System RAM | `sysObjectID` |
 |--------|---------|------|----------|------------|---------------|
-| NVIDIA DGX-A100 | `nvidia_dgx_a100` | 8 | 80 GB | 1 TB | `1.3.6.1.4.1.5703.1.2.1` |
+| NVIDIA DGX-A100 | `nvidia_dgx_a100` | 8 | 80 GB | 2 TB | `1.3.6.1.4.1.5703.1.2.1` |
 | NVIDIA DGX-H100 | `nvidia_dgx_h100` | 8 | 80 GB | 2 TB | `1.3.6.1.4.1.5703.1.2.2` |
 | NVIDIA HGX-H200 | `nvidia_hgx_h200` | 8 | 141 GB | 2 TB | `1.3.6.1.4.1.5703.1.2.3` |
 
