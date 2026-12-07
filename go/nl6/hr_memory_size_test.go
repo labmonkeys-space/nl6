@@ -72,15 +72,16 @@ func TestHrMemorySizeClampsAtTheKBytesRange(t *testing.T) {
 
 // TestVendorMemoryTotalIsNotClamped: the clamp belongs to hrMemorySize.0 alone.
 // A vendor OID of type MetricMemTotal keeps serving the KB value whole, here
-// dell_poweredge_r750's iDRAC memory total, given 2 TiB.
+// fortinet_fortigate_600e's fgSysMemCapacity, given 2 TiB.
 func TestVendorMemoryTotalIsNotClamped(t *testing.T) {
-	const dellMemTotalOID = ".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1"
-	if GetMetricOIDs("dell_poweredge_r750.json")[dellMemTotalOID] != MetricMemTotal {
-		t.Fatalf("fixture: %s is not MetricMemTotal on dell_poweredge_r750", dellMemTotalOID)
+	const rf = "fortinet_fortigate_600e.json"
+	const memTotalOID = ".1.3.6.1.4.1.12356.101.4.1.5.0" // fgSysMemCapacity
+	if GetMetricOIDs(rf)[memTotalOID] != MetricMemTotal {
+		t.Fatalf("fixture: %s is not MetricMemTotal on %s", memTotalOID, rf)
 	}
-	s := bootedShippedDevice(t, "dell_poweredge_r750.json", time.Now().Add(-time.Hour), nil)
+	s := bootedShippedDevice(t, rf, time.Now().Add(-time.Hour), nil)
 	s.device.metricsCycler.memTotal = math.MaxInt32 + 1
-	if got := mustInt(t, "dell_poweredge_r750.json", s.findResponseAt(dellMemTotalOID, requestReading{})); got != math.MaxInt32+1 {
-		t.Errorf("iDRAC memory total = %d, want %d unclamped", got, int64(math.MaxInt32)+1)
+	if got := mustInt(t, rf, s.findResponseAt(memTotalOID, requestReading{})); got != math.MaxInt32+1 {
+		t.Errorf("fgSysMemCapacity = %d, want %d unclamped", got, int64(math.MaxInt32)+1)
 	}
 }

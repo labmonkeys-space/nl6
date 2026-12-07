@@ -65,7 +65,7 @@ func metricOIDOf(t *testing.T, rf string, want MetricOIDType) string {
 func TestGetOfMemoryUsedAndFreeIsOnePoint(t *testing.T) {
 	const rf = "cisco_ios.json"
 	srv := deviceForProfileWithMetrics(t, rf)
-	oids := []string{metricOIDOf(t, rf, MetricMemUsed), metricOIDOf(t, rf, MetricMemFree)}
+	oids := []string{metricOIDOf(t, rf, MetricPoolUsedBytes32), metricOIDOf(t, rf, MetricPoolFreeBytes32)}
 	req := getRequestAtVersionMulti(snmpVersion2c, oids)
 	assertOnePointPerRequest(t, srv.device.metricsCycler, func() []byte {
 		return srv.handleGetRequestVarbinds(oids, req)

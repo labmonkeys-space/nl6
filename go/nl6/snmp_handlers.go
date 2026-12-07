@@ -1211,6 +1211,26 @@ func (s *SNMPServer) getMetricValue(oid string, p int) string {
 	// hrMemorySize.0 is KBytes, Integer32 (nl6#1088).
 	case MetricHrMemorySize:
 		return kbytesClamped(s.device.metricsCycler.memTotal)
+	// Vendor memory objects in their MIB's unit.
+	case MetricPoolUsedBytes32:
+		used, _ := s.device.metricsCycler.PoolBytes32(p)
+		return strconv.FormatInt(used, 10)
+	case MetricPoolFreeBytes32:
+		_, free := s.device.metricsCycler.PoolBytes32(p)
+		return strconv.FormatInt(free, 10)
+	case MetricPoolTotalBytes32:
+		used, free := s.device.metricsCycler.PoolBytes32(p)
+		return strconv.FormatInt(used+free, 10)
+	case MetricMemTotalBytes64:
+		return strconv.FormatInt(s.device.metricsCycler.memTotal*1024, 10)
+	case MetricMemUsedBytes64:
+		return strconv.FormatInt(s.device.metricsCycler.memUsed[p]*1024, 10)
+	case MetricMemFreeBytes64:
+		return strconv.FormatInt(s.device.metricsCycler.memFreeKB(p)*1024, 10)
+	case MetricMemTotalMB:
+		return strconv.FormatInt(s.device.metricsCycler.memTotal/1024, 10)
+	case MetricMemFreeMB:
+		return strconv.FormatInt(s.device.metricsCycler.memFreeKB(p)/1024, 10)
 	// GPU metric types (NVIDIA DCGM)
 	case MetricGPUUtil:
 		return s.device.metricsCycler.GetGPUUtil(parseGPUIndexFromOID(oid), p)
