@@ -45,10 +45,10 @@ const benchDefaultProfile = "asr9k.json"
 
 // buildTUNFreeFleet constructs n devices the way CreateDevicesWithOptions
 // does, minus everything that needs a network device: the shared resource
-// profile, a metrics cycler with GPU, interface-counter and optical engines,
-// and the per-device identity strings.
+// profile, the per-device identity strings, and the value engines, built by
+// initDeviceCyclers as on both creation paths, so an engine added there counts
+// in KiB/device.
 func buildTUNFreeFleet(profile string, res *DeviceResources, n int) []*DeviceSimulator {
-	dp := GetDeviceProfile(profile)
 	slug := slugifyDeviceType(profile)
 	fleet := make([]*DeviceSimulator, 0, n)
 	for i := 0; i < n; i++ {
@@ -62,10 +62,7 @@ func buildTUNFreeFleet(profile string, res *DeviceResources, n int) []*DeviceSim
 			sysName:      fmt.Sprintf("%s-%05d", slug, i+1),
 			sysLocation:  "Bench, Nowhere",
 		}
-		d.metricsCycler = NewMetricsCycler(int64(i), dp, time.Now())
-		d.metricsCycler.InitGPUMetrics(int64(i), dp.GPU)
-		d.metricsCycler.InitIfCountersWithScenario(res, int64(i)^0x4843_0000, IfErrorClean)
-		d.metricsCycler.InitOpticalCycler(res, int64(i), opticalBandFor(OpticalClean))
+		initDeviceCyclers(d)
 		fleet = append(fleet, d)
 	}
 	return fleet
