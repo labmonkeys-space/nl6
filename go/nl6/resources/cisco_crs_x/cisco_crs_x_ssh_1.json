@@ -23,7 +23,7 @@
     },
     {
       "command": "show memory summary",
-      "response": "Physical Memory: 6144M total (2334M available)\n Application Memory: 3810M used, 2334M available, 38% used\n\nMemory utilization: 62%"
+      "response": "Physical Memory: 6144M total (2334M available)\n Application Memory: 3810M used, 2334M available, 62% used\n\nMemory utilization: 62%"
     },
     {
       "command": "show environment temperatures",

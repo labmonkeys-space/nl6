@@ -31,7 +31,7 @@
     },
     {
       "command": "show system hardware",
-      "response": "Hardware Information:\n\nChassis:\n  Model: PA-3220\n  Serial: PA3220-001\n  Description: Next-Generation Firewall\n\nProcessor:\n  Type: ARM Cortex-A72\n  Architecture: arm64\n  Cores: 4\n  Frequency: 1800 MHz\n  Temperature: 55°C\n  Utilization: 89% (CRITICAL)\n\nMemory:\n  Type: DDR4\n  Size: 4 GB\n  Frequency: 2400 MHz\n  Utilization: 92% (CRITICAL)\n  Available: 340 MB\n\nStorage:\n  Type: eMMC\n  Size: 32 GB\n  Used: 21.4 GB (67%)\n  Available: 10.6 GB\n\nPower Supply:\n  Type: External AC Adapter\n  Input: AC 100-240V\n  Output: DC 12V, 8.33A\n  Power: 100W\n  Status: OK\n  Load: 85% (85W)\n\nCooling:\n  Fan 1: 4200 RPM (84% of max 5000 RPM)\n  Status: WARNING - High speed due to temperature"
+      "response": "Hardware Information:\n\nChassis:\n  Model: PA-3220\n  Serial: PA3220-001\n  Description: Next-Generation Firewall\n\nProcessor:\n  Type: ARM Cortex-A72\n  Architecture: arm64\n  Cores: 4\n  Frequency: 1800 MHz\n  Temperature: 55°C\n  Utilization: 89% (CRITICAL)\n\nMemory:\n  Type: DDR4\n  Size: 16 GB\n  Frequency: 2400 MHz\n  Utilization: 92% (CRITICAL)\n  Available: 1311 MB\n\nStorage:\n  Type: eMMC\n  Size: 32 GB\n  Used: 21.4 GB (67%)\n  Available: 10.6 GB\n\nPower Supply:\n  Type: External AC Adapter\n  Input: AC 100-240V\n  Output: DC 12V, 8.33A\n  Power: 100W\n  Status: OK\n  Load: 85% (85W)\n\nCooling:\n  Fan 1: 4200 RPM (84% of max 5000 RPM)\n  Status: WARNING - High speed due to temperature"
     },
     {
       "command": "show system environmentals",
