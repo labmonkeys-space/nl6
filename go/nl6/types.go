@@ -128,6 +128,10 @@ type DeviceSimulator struct {
 	// values agree with the row a collector reads and stay within Integer32.
 	// Zero (a hand-built fixture) means 1024, the HOST-RESOURCES KBytes unit.
 	hrStorageUnits int64
+	// hrVirtualMemoryUnits is hrStorageAllocationUnits.3, the virtual memory
+	// row's own units, resolved the same way. The engine serves
+	// hrStorageSize.3 and hrStorageUsed.3 in them on a profile with swap.
+	hrVirtualMemoryUnits int64
 	// now is the clock the uptime is read against, once per request, for
 	// sysUpTime.0 and hrSystemUptime.0; nil means time.Now. A test seam for
 	// those two objects, set before the device is shared: the engines keep

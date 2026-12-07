@@ -43,19 +43,21 @@ var memoryMetricServes = map[MetricOIDType]memoryObjectReading{
 // fails TestVendorMemoryOIDsMatchTheirMIB, so a new memory type cannot be
 // skipped by accident.
 var notVendorMemoryMetrics = map[MetricOIDType]string{
-	MetricCPUPercent:    "CPU, not memory",
-	MetricTemperature:   "temperature, not memory",
-	MetricHrStorageSize: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrStorageUsed: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrMemorySize:  "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
-	MetricGPUUtil:       "GPU, not host memory",
-	MetricGPUMemUsed:    "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
-	MetricGPUMemTotal:   "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
-	MetricGPUTemp:       "GPU, not host memory",
-	MetricGPUPower:      "GPU, not host memory",
-	MetricGPUFanSpeed:   "GPU, not host memory",
-	MetricGPUClockSM:    "GPU, not host memory",
-	MetricGPUClockMem:   "GPU clock, not host memory",
+	MetricCPUPercent:          "CPU, not memory",
+	MetricTemperature:         "temperature, not memory",
+	MetricHrStorageSize:       "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrStorageUsed:       "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrMemorySize:        "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
+	MetricHrVirtualMemorySize: "HOST-RESOURCES-MIB, held by TestHpeVirtualMemoryIsRamPlusSwap",
+	MetricHrVirtualMemoryUsed: "HOST-RESOURCES-MIB, held by TestHpeVirtualMemoryIsRamPlusSwap",
+	MetricGPUUtil:             "GPU, not host memory",
+	MetricGPUMemUsed:          "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
+	MetricGPUMemTotal:         "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
+	MetricGPUTemp:             "GPU, not host memory",
+	MetricGPUPower:            "GPU, not host memory",
+	MetricGPUFanSpeed:         "GPU, not host memory",
+	MetricGPUClockSM:          "GPU, not host memory",
+	MetricGPUClockMem:         "GPU clock, not host memory",
 }
 
 var (

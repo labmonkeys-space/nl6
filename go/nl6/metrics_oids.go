@@ -36,6 +36,11 @@ const (
 	MetricHrStorageSize // Memory total (constant)
 	MetricHrStorageUsed // Memory used
 
+	// hrStorage row 3, virtual memory: RAM plus swap, in
+	// hrStorageAllocationUnits.3
+	MetricHrVirtualMemorySize // RAM plus swap total (constant)
+	MetricHrVirtualMemoryUsed // RAM plus swap used
+
 	// hrMemorySize.0, in KBytes clamped to Integer32 (nl6#1088)
 	MetricHrMemorySize // Memory total (constant)
 
@@ -204,11 +209,13 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- HPE iLO ---
 	"hpe_proliant_dl380.json": {
 		".1.3.6.1.4.1.232.11.2.3.1.1.3.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,    // cpqHoPhysicalMemorySize
-		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,     // cpqHoPhysicalMemoryFree
-		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize, // hrStorageSize (physical memory)
-		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed, // hrStorageUsed (physical memory)
-		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,   // cpqHeTemperatureCelsius
+		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,          // cpqHoPhysicalMemorySize
+		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,           // cpqHoPhysicalMemoryFree
+		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize,       // hrStorageSize (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed,       // hrStorageUsed (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.5.3":        MetricHrVirtualMemorySize, // hrStorageSize (virtual memory)
+		".1.3.6.1.2.1.25.2.3.1.6.3":        MetricHrVirtualMemoryUsed, // hrStorageUsed (virtual memory)
+		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,         // cpqHeTemperatureCelsius
 	},
 
 	// --- IBM Power ---
@@ -346,26 +353,35 @@ const (
 	hrStorageUsed1OID       = ".1.3.6.1.2.1.25.2.3.1.6.1"
 )
 
+// The hrStorage row 3 columns, the virtual memory row, the metric engine serves
+// on the profiles that carry swap.
+const (
+	hrStorageAllocUnits3OID = ".1.3.6.1.2.1.25.2.3.1.4.3"
+	hrStorageSize3OID       = ".1.3.6.1.2.1.25.2.3.1.5.3"
+	hrStorageUsed3OID       = ".1.3.6.1.2.1.25.2.3.1.6.3"
+)
+
 // hrMemorySizeOID is HOST-RESOURCES-MIB hrMemorySize.0, in KBytes (nl6#1088).
 const hrMemorySizeOID = ".1.3.6.1.2.1.25.2.2.0"
 
 // defaultHrStorageUnits is the HOST-RESOURCES KBytes unit, used when a profile
-// ships no hrStorageAllocationUnits.1. Every shipped profile that serves
-// hrStorageSize.1 ships one since nl6#1086, so this applies to custom profiles.
+// ships no hrStorageAllocationUnits for the row it serves. Every shipped
+// profile that serves an engine-owned hrStorage row ships its units, so this
+// applies to custom profiles.
 const defaultHrStorageUnits = 1024
 
-// hrStorageAllocationUnits reads hrStorageAllocationUnits.1 from the profile's
-// own resources: a positive integer, else defaultHrStorageUnits. A row that is
-// present but not a positive integer also falls back, silently: the column is
-// untyped, so no load rule refuses such a value, and the row a collector reads
-// is then wrong whatever the engine does. Resolved once per device, so the
-// engine and the row cannot drift. No units field on DeviceProfile,
-// deliberately: it would be a second source.
-func hrStorageAllocationUnits(res *DeviceResources) int64 {
+// hrStorageAllocationUnits reads the hrStorageAllocationUnits instance unitsOID
+// (row 1 or row 3) from the profile's own resources: a positive integer, else
+// defaultHrStorageUnits. A row that is present but not a positive integer also
+// falls back, silently: the column is untyped, so no load rule refuses such a
+// value, and the row a collector reads is then wrong whatever the engine does.
+// Resolved once per device, so the engine and the row cannot drift. No units
+// field on DeviceProfile, deliberately: it would be a second source.
+func hrStorageAllocationUnits(res *DeviceResources, unitsOID string) int64 {
 	if res == nil || res.oidIndex == nil {
 		return defaultHrStorageUnits
 	}
-	v, ok := res.oidIndex.Load(hrStorageAllocUnits1OID)
+	v, ok := res.oidIndex.Load(unitsOID)
 	if !ok {
 		return defaultHrStorageUnits
 	}

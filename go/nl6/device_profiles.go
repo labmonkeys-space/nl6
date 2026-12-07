@@ -24,6 +24,8 @@ type DeviceProfile struct {
 	MemBaseMin  int             // Minimum base memory utilization %
 	MemBaseMax  int             // Maximum base memory utilization %
 	MemVariance int             // Memory fluctuation range %
+	SwapKB      int64           // Swap space in KB, 0 = none
+	SwapUsedKB  int64           // Swap in use in KB (constant)
 	TempBaseMin int             // Minimum base temperature in Celsius
 	TempBaseMax int             // Maximum base temperature in Celsius
 	TempSpike   int             // Max amplitude of temperature spikes
@@ -188,6 +190,15 @@ func withMemTotal(p DeviceProfile, kb int64) DeviceProfile {
 	return p
 }
 
+// withSwap returns a copy of p with totalKB of swap space, usedKB of it in use.
+// The engine adds both to the memory size and use it serves as hrStorage row
+// 3, the virtual memory row, so only a profile that ships that row sets it.
+func withSwap(p DeviceProfile, totalKB, usedKB int64) DeviceProfile {
+	p.SwapKB = totalKB
+	p.SwapUsedKB = usedKB
+	return p
+}
+
 // deviceProfileMap maps resource file names to their device profiles.
 //
 // Each entry carries the physical memory of the exact model the profile names
@@ -290,7 +301,9 @@ var deviceProfileMap = map[string]DeviceProfile{
 	"dell_poweredge_r750.json": withMemTotal(profileServer, 128*GiB),
 	// ProLiant DL380 Gen10: CLI free -h 63Gi; "Maximum capacity 3.0 TB",
 	// https://assets.ext.hpe.com/is/content/hpedam/a00008180enus
-	"hpe_proliant_dl380.json": withMemTotal(profileServer, 64*GiB),
+	// Swap as the CLI prints it: free -h 2.0Gi total, 1.5Gi used; top
+	// 2048.0 MiB total, 1536.0 MiB used.
+	"hpe_proliant_dl380.json": withSwap(withMemTotal(profileServer, 64*GiB), 2*GiB, 3*GiB/2),
 	// Power S922: CLI prtconf 128 GB; "a maximum system memory of 4096 GB",
 	// https://www.redbooks.ibm.com/redpapers/pdfs/redp5497.pdf
 	"ibm_power_s922.json": withMemTotal(profileServer, 128*GiB),

@@ -238,7 +238,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // value shippedTagDigestBeforeHpeHrStorage. Reversed by
 // TestHpeHrStorageDeletionReproducesTheParentCorpus in
 // snmp_shipped_hpe_hrstorage_ledger_test.go.
-const shippedTagDigest = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
+// Re-pinned when hpe_proliant_dl380's static hrStorageSize.3 and
+// hrStorageUsed.3 rows were deleted for the engine to serve RAM plus swap,
+// pre-change value shippedTagDigestBeforeHpeVirtualMemory. Reversed by
+// TestHpeVirtualMemoryDeletionReproducesTheParentCorpus in
+// snmp_shipped_hpe_virtual_memory_ledger_test.go.
+const shippedTagDigest = "aaa529a1e7042d13b12c8d74f88bff3429fc59c9293db9685862bc678dcabeab"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

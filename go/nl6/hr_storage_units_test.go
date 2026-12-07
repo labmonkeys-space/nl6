@@ -155,8 +155,9 @@ func TestHrStorageAllocationUnitsFallsBackTo1024(t *testing.T) {
 		{"zero", guardIndexed([2]string{hrStorageAllocUnits1OID, "0"}), 1024},
 		{"prose", guardIndexed([2]string{hrStorageAllocUnits1OID, "1 KiB"}), 1024},
 		{"the row", guardIndexed([2]string{hrStorageAllocUnits1OID, "1048576"}), 1048576},
+		{"another row's units", guardIndexed([2]string{hrStorageAllocUnits3OID, "1048576"}), 1024},
 	} {
-		if got := hrStorageAllocationUnits(tc.res); got != tc.want {
+		if got := hrStorageAllocationUnits(tc.res, hrStorageAllocUnits1OID); got != tc.want {
 			t.Errorf("%s: units = %d, want %d", tc.name, got, tc.want)
 		}
 	}
