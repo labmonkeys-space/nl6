@@ -299,7 +299,7 @@ var deviceProfileMap = map[string]DeviceProfile{
 	// PowerEdge R750: CLI free -h 125Gi; 32 DIMM slots, up to 8x 256 GB LRDIMM
 	// per CPU, https://i.dell.com/sites/csdocuments/product_docs/en/poweredge-r750-technical-guide.pdf
 	"dell_poweredge_r750.json": withMemTotal(profileServer, 128*GiB),
-	// ProLiant DL380 Gen10: CLI free -h 63Gi; "Maximum capacity 3.0 TB",
+	// ProLiant DL380 Gen10: CLI free -h 64Gi; "Maximum capacity 3.0 TB",
 	// https://assets.ext.hpe.com/is/content/hpedam/a00008180enus
 	// Swap as the CLI prints it: free -h 2.0Gi total, 1.5Gi used; top
 	// 2048.0 MiB total, 1536.0 MiB used.

@@ -32,7 +32,7 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		"nvidia_hgx_h200.json":     2097152,   // 2 TiB in units of 1048576
 		"dell_poweredge_r750.json": 134217728, // 128 GiB in units of 1024, the CLI's free -h 125Gi as a power of two
 		"arista_7280r3.json":       67108864,  // 64 GiB in units of 1024, the 7280R3 data sheet's -M "expn mem" option
-		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 63Gi as a power of two
+		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 64Gi
 	}
 	checked := 0
 	for _, profile := range shippedProfileNames(t) {
