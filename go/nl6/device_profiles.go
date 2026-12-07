@@ -133,7 +133,10 @@ var profileOpticalTransport = DeviceProfile{
 // GPU server profiles
 var profileGPUServerA100 = DeviceProfile{
 	CPUBaseMin: 20, CPUBaseMax: 55, CPUSpike: 25,
-	MemTotalKB: 2 * 1024 * 1024 * 1024, // 2 TB system RAM (DGX A100 640GB)
+	// DGX A100 640GB, whose GPUs are the A100-SXM4-80GB this profile serves:
+	// "2 TB (Factory ship config)",
+	// https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html
+	MemTotalKB: 2 * 1024 * 1024 * 1024,
 	MemBaseMin: 40, MemBaseMax: 75, MemVariance: 12,
 	TempBaseMin: 32, TempBaseMax: 48, TempSpike: 6,
 	GPU: &GPUProfile{
@@ -147,7 +150,9 @@ var profileGPUServerA100 = DeviceProfile{
 
 var profileGPUServerH100 = DeviceProfile{
 	CPUBaseMin: 25, CPUBaseMax: 60, CPUSpike: 28,
-	MemTotalKB: 2 * 1024 * 1024 * 1024, // 2 TB system RAM
+	// DGX H100: "System memory (DIMM) | 2 TB using 32 x DIMMs",
+	// https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html
+	MemTotalKB: 2 * 1024 * 1024 * 1024,
 	MemBaseMin: 45, MemBaseMax: 80, MemVariance: 12,
 	TempBaseMin: 34, TempBaseMax: 50, TempSpike: 7,
 	GPU: &GPUProfile{
@@ -295,12 +300,9 @@ var deviceProfileMap = map[string]DeviceProfile{
 
 	// NVIDIA GPU Servers
 
-	// DGX A100 640GB, whose GPUs are the A100-SXM4-80GB this profile serves:
-	// "2 TB (Factory ship config)",
-	// https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html
+	// Memory size and its source: profileGPUServerA100.
 	"nvidia_dgx_a100.json": profileGPUServerA100,
-	// DGX H100: "System memory (DIMM) | 2 TB using 32 x DIMMs",
-	// https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html
+	// Memory size and its source: profileGPUServerH100.
 	"nvidia_dgx_h100.json": profileGPUServerH100,
 	// No public source opened, category default kept. HGX H200 is a baseboard;
 	// the host's memory is the server vendor's.
