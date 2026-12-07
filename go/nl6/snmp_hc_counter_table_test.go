@@ -238,7 +238,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // value shippedTagDigestBeforeHpeHrStorage. Reversed by
 // TestHpeHrStorageDeletionReproducesTheParentCorpus in
 // snmp_shipped_hpe_hrstorage_ledger_test.go.
-const shippedTagDigest = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
+// Re-pinned when seven vendor memory objects were typed at their MIB syntax:
+// juniper_mx10004's static jnxOperatingBuffer.9.2.0.0 moves INTEGER to
+// Gauge32, pre-change value shippedTagDigestBeforeVendorMemoryWire. Reversed
+// by TestVendorMemoryWireReproducesTheParentCorpus in
+// snmp_shipped_vendor_memory_wire_ledger_test.go.
+const shippedTagDigest = "4da743c8f24fca51f82a973dc70d2c980a18bc8baa4a71c568d45a51957f3658"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

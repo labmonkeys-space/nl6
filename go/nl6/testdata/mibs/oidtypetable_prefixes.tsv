@@ -48,10 +48,27 @@
 #   at jpn.nec.com answered 403):
 #     PICO-SMI               R17.0          085743a64554150140d26c2ffcae87aa19fa24d68ca5be3282fafd55bfec9fa2
 #
+# The seven vendor memory rows typed at their MIB syntax (picoHeapUtil and the
+# Juniper, Fortinet, Nokia and SonicWall objects) were extracted with the same
+# command and net-snmp 5.6.2.1 on 2026-12-07, with -M adding the PICO-SMI copy
+# above and these LibreNMS copies at aef00344a044c01b5f9556f52b44f5050bc036c7
+# (SHA-256):
+#     JUNIPER-MIB                           202402060000Z  7a410017b4274411c19963206b763fa358ae279540b96017d4d805c75a7995dc
+#     JUNIPER-SMI                           201912180000Z  be8d2a7ff1a022c40de146f0659fa689b17600f5bb16377387bf21a755e7a14e
+#     FORTINET-FORTIGATE-MIB                202504040000Z  9ff90fc12e91ed1b752dd0505a3718a4ac41d08a02585686231312d59f3b07c7
+#     FORTINET-CORE-MIB                     202402290000Z  a53bf4a2ae8e237e010d307ade11f69b4cf055f42f4e10f9b2fda1985db341e1
+#     TIMETRA-SYSTEM-MIB                    201701010000Z  fdc5afcd1546d9ee6fecb200c7ec9d02ea53a5e9ebc8619b76515c5a68a7b078
+#     TIMETRA-GLOBAL-MIB                    201701010000Z  a3a18503892c9bc6c77a1a4969ac43b9f20f76e6d1dd2d6bcf9d4228a7bd7169
+#     TIMETRA-TC-MIB                        201701010000Z  e970f2099fffec00d08b71eca070f11eba4edd8c84123846eaddb5f99314e45a
+#     TIMETRA-CHASSIS-MIB                   201707010000Z  891e287f4d379d65e498dcc476b8e6afa04c9f82856cb78f1b586a833bbb00b1
+#     TIMETRA-LOG-MIB                       202007140000Z  48e96158dd2d93e57bf54eb8fd4e5f74d8bfed2f641f96403ec85134434850e0
+#     SONICWALL-FIREWALL-IP-STATISTICS-MIB  201903010000Z  ba0d4d296815647db69116dafd79030010ad129606be3e316e2043db83fdf124
+#     SONICWALL-SMI                         201804090001Z  019ba24062385bd61bd29bccca697ef36b9a574faf54322d228a7ae757cd8e74
+#
 # Format: oid<TAB>mib-name<TAB>syntax
 # A row the extraction set cannot resolve carries '-' in both fields. Such
 # rows are COUNTED by the test, never silently skipped.
-# 95 rows, 83 resolved
+# 102 rows, 90 resolved
 .1.3.6.1.2.1.1.2	SNMPv2-MIB::sysObjectID	OBJECT IDENTIFIER
 .1.3.6.1.2.1.1.3	SNMPv2-MIB::sysUpTime	TimeTicks
 .1.3.6.1.2.1.47.1.1.1.1.3	ENTITY-MIB::entPhysicalVendorType	OBJECT IDENTIFIER
@@ -134,9 +151,16 @@
 .1.3.6.1.4.1.9.9.48.1.1.1.5	CISCO-MEMORY-POOL-MIB::ciscoMemoryPoolUsed	Gauge32
 .1.3.6.1.4.1.9.9.48.1.1.1.6	CISCO-MEMORY-POOL-MIB::ciscoMemoryPoolFree	Gauge32
 .1.3.6.1.4.1.119.2.3.84.2.6.1	PICO-SMI::picoHeapSize	Gauge32
+.1.3.6.1.4.1.119.2.3.84.2.6.2	PICO-SMI::picoHeapUtil	Gauge32
 .1.3.6.1.4.1.2620.1.6.7.4.3	CHECKPOINT-MIB::memTotalReal64	Counter64
 .1.3.6.1.4.1.2620.1.6.7.4.4	CHECKPOINT-MIB::memActiveReal64	Counter64
 .1.3.6.1.4.1.2620.1.6.7.4.5	CHECKPOINT-MIB::memFreeReal64	Counter64
+.1.3.6.1.4.1.2636.3.1.13.1.11	JUNIPER-MIB::jnxOperatingBuffer	Gauge32
+.1.3.6.1.4.1.12356.101.4.1.4	FORTINET-FORTIGATE-MIB::fgSysMemUsage	Gauge32 (0..100)
+.1.3.6.1.4.1.12356.101.4.1.5	FORTINET-FORTIGATE-MIB::fgSysMemCapacity	Gauge32
+.1.3.6.1.4.1.6527.3.1.2.1.1.9	TIMETRA-SYSTEM-MIB::sgiKbMemoryUsed	Unsigned32
+.1.3.6.1.4.1.6527.3.1.2.1.1.10	TIMETRA-SYSTEM-MIB::sgiKbMemoryAvailable	Unsigned32
+.1.3.6.1.4.1.8741.1.3.1.4	SONICWALL-FIREWALL-IP-STATISTICS-MIB::sonicCurrentRAMUtil	Gauge32
 .1.0.8802.1.1.2.1.3.2	-	-
 .1.0.8802.1.1.2.1.3.3	-	-
 .1.0.8802.1.1.2.1.3.4	-	-

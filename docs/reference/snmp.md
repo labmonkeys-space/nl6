@@ -672,15 +672,22 @@ Each vendor OID reports memory in the unit its MIB defines for the object:
 | Check Point `memTotalReal64`, `memActiveReal64`, `memFreeReal64` | bytes | Counter64 |
 | HPE `cpqHoPhysicalMemorySize` and `cpqHoPhysicalMemoryFree` | MB | INTEGER |
 | Huawei `hwEntityMemSizeMega` | MB | Integer32 |
-| Nokia `sgiKbMemoryUsed` and `sgiKbMemoryAvailable`, Extreme | KB | INTEGER |
+| Huawei `hwEntityMemUsage` | percent | Integer32 |
+| Nokia `sgiKbMemoryUsed` and `sgiKbMemoryAvailable` | KB | Gauge32 |
+| Juniper `jnxOperatingBuffer` | percent | Gauge32 |
+| Fortinet `fgSysMemUsage` | percent | Gauge32 |
+| Fortinet `fgSysMemCapacity` | KB | Gauge32 |
+| SonicWall `sonicCurrentRAMUtil` | percent | Gauge32 |
+| NEC `picoHeapSize` | bytes | Gauge32 |
+| NEC `picoHeapUtil` | percent | Gauge32 |
+| D-Link `agentDRAMutilizationTotalDRAM` | KB | INTEGER |
+| D-Link `agentDRAMutilization` | percent | INTEGER |
+| Extreme | KB | INTEGER |
 
 A Cisco pool is the device's memory capped at 2^32-1 bytes (one byte under 4 GiB), because the object is a 32-bit gauge.
 Used plus free in one request is that capped pool, split at the engine's ratio.
 NEC `picoHeapSize` is a 32-bit gauge too and is capped the same way, so `nec_ix3315` serves 4294967295 for its 4 GiB.
 The other vendor totals are not capped.
-The Nokia and Extreme objects go out as INTEGER.
-Their MIBs define Unsigned32 (Nokia) and DisplayString (Extreme).
-Serving the MIB types is a known follow-up.
 Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_memory_objects.tsv`, so a mapping cannot move without its reading moving too.
 A GET and a walk of a metric OID serve the same value: a static row on one is ignored by both.
 Per-category device profiles define the baseline ranges and spike amplitudes.

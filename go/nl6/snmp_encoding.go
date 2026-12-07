@@ -560,15 +560,24 @@ var oidTypeTable = []oidTypeEntry{
 	// and caps the value at 2^31-1 (nl6#515).
 	{".1.3.6.1.4.1.9.2.1.8", ASN1_GAUGE32}, // freeMem
 
-	// Vendor memory objects served in bytes. A byte count passes 2^31-1 on any
-	// device with 2 GiB or more, so the default INTEGER branch would put a
-	// value outside Integer32 on the wire. Typed at the MIB's own syntax.
-	{".1.3.6.1.4.1.9.9.48.1.1.1.5", ASN1_GAUGE32},   // ciscoMemoryPoolUsed
-	{".1.3.6.1.4.1.9.9.48.1.1.1.6", ASN1_GAUGE32},   // ciscoMemoryPoolFree
-	{".1.3.6.1.4.1.119.2.3.84.2.6.1", ASN1_GAUGE32}, // picoHeapSize
-	{".1.3.6.1.4.1.2620.1.6.7.4.3", ASN1_COUNTER64}, // memTotalReal64
-	{".1.3.6.1.4.1.2620.1.6.7.4.4", ASN1_COUNTER64}, // memActiveReal64
-	{".1.3.6.1.4.1.2620.1.6.7.4.5", ASN1_COUNTER64}, // memFreeReal64
+	// Vendor memory objects whose MIB syntax is not INTEGER. Without a row a
+	// numeric value takes the default INTEGER branch: the wrong type for a
+	// manager that checks it, and a byte count passes 2^31-1 on any device
+	// with 2 GiB or more. Typed at the MIB's own syntax (Gauge and Unsigned32
+	// share Gauge32's tag).
+	{".1.3.6.1.4.1.9.9.48.1.1.1.5", ASN1_GAUGE32},    // ciscoMemoryPoolUsed
+	{".1.3.6.1.4.1.9.9.48.1.1.1.6", ASN1_GAUGE32},    // ciscoMemoryPoolFree
+	{".1.3.6.1.4.1.119.2.3.84.2.6.1", ASN1_GAUGE32},  // picoHeapSize
+	{".1.3.6.1.4.1.119.2.3.84.2.6.2", ASN1_GAUGE32},  // picoHeapUtil
+	{".1.3.6.1.4.1.2620.1.6.7.4.3", ASN1_COUNTER64},  // memTotalReal64
+	{".1.3.6.1.4.1.2620.1.6.7.4.4", ASN1_COUNTER64},  // memActiveReal64
+	{".1.3.6.1.4.1.2620.1.6.7.4.5", ASN1_COUNTER64},  // memFreeReal64
+	{".1.3.6.1.4.1.2636.3.1.13.1.11", ASN1_GAUGE32},  // jnxOperatingBuffer
+	{".1.3.6.1.4.1.12356.101.4.1.4", ASN1_GAUGE32},   // fgSysMemUsage
+	{".1.3.6.1.4.1.12356.101.4.1.5", ASN1_GAUGE32},   // fgSysMemCapacity
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.9", ASN1_GAUGE32},  // sgiKbMemoryUsed
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.10", ASN1_GAUGE32}, // sgiKbMemoryAvailable
+	{".1.3.6.1.4.1.8741.1.3.1.4", ASN1_GAUGE32},      // sonicCurrentRAMUtil
 
 	// LLDP-MIB (IEEE 802.1AB) string-typed columns. The chassis-id is a
 	// binary OCTET STRING (macAddress subtype); the sys/port name and

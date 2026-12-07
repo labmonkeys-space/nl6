@@ -121,9 +121,22 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "vendor memory objects typed and re-indexed",
+		file:         "snmp_shipped_vendor_memory_wire_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       vendorMemoryWireParentRevision,
+		values:       nil,
+		valuesAbsentReason: "the typing changed no resource value, only oidTypeTable. The one static row " +
+			"on a newly typed column keeps its value, and its tag move is handled by typedColumns.",
+		names: nil,
+		namesAbsentReason: "the typing moved no OID name: the newly typed columns are numeric, so no " +
+			"value becomes an OID name, and no row was added or deleted.",
+		typedColumns: vendorMemoryTypedColumnPrefixes(),
+	},
+	{
 		name:         "hpe_proliant_dl380 static hrStorage row 1 deleted",
 		file:         "snmp_shipped_hpe_hrstorage_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: vendorMemoryWireParentRevision,
 		parent:       hpeHrStorageParentRevision,
 		values:       restoreHpeHrStorageRows,
 		names:        hpeHrStorageOIDNamesBefore,

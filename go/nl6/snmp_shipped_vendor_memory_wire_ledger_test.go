@@ -1,0 +1,96 @@
+/*
+ * Copyright 2026 Ronny Trommer <ronny@no42.org>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package main
+
+import "testing"
+
+// Seven vendor memory objects go out at their MIB syntax. Until this change
+// oidTypeTable had no row for them, so every numeric value took the default
+// INTEGER branch:
+//
+//	jnxOperatingBuffer    JUNIPER-MIB                           Gauge32
+//	fgSysMemUsage         FORTINET-FORTIGATE-MIB                Gauge32 (0..100)
+//	fgSysMemCapacity      FORTINET-FORTIGATE-MIB                Gauge32
+//	sgiKbMemoryUsed       TIMETRA-SYSTEM-MIB                    Unsigned32
+//	sgiKbMemoryAvailable  TIMETRA-SYSTEM-MIB                    Unsigned32
+//	sonicCurrentRAMUtil   SONICWALL-FIREWALL-IP-STATISTICS-MIB  Gauge
+//	picoHeapUtil          PICO-SMI                              Gauge
+//
+// Gauge and Unsigned32 share Gauge32's tag. The syntaxes are the ones recorded
+// in testdata/mibs/vendor_memory_objects.tsv, and
+// TestVendorMemoryObjectsGoOutAtTheirMIBSyntax checks every memory mapping
+// against them through the production serving path.
+//
+// The metric engine serves the mapped instances, so only ONE static corpus
+// row sits on a newly typed column: juniper_mx10004 jnxOperatingBuffer.9.2.0.0
+// in juniper_mx10004_snmp_chassis.json. Its tag moves INTEGER to Gauge32, so
+// shippedTagDigest is re-pinned. No value and no OID name moves, so
+// shippedOIDEncodingDigest stays.
+
+// vendorMemoryWireParentRevision is the revision this change was taken from,
+// and the one the golden digest below was taken at.
+const vendorMemoryWireParentRevision = "ba8b6aa0"
+
+// shippedTagDigestBeforeVendorMemoryWire is the value shippedTagDigest held at
+// the parent, NOT re-derived from the edited tree.
+const shippedTagDigestBeforeVendorMemoryWire = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
+
+// vendorMemoryTypedColumns are the columns this link types, with the tag each
+// one must go out as.
+var vendorMemoryTypedColumns = []oidTypeEntry{
+	{".1.3.6.1.4.1.2636.3.1.13.1.11", ASN1_GAUGE32},  // jnxOperatingBuffer
+	{".1.3.6.1.4.1.12356.101.4.1.4", ASN1_GAUGE32},   // fgSysMemUsage
+	{".1.3.6.1.4.1.12356.101.4.1.5", ASN1_GAUGE32},   // fgSysMemCapacity
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.9", ASN1_GAUGE32},  // sgiKbMemoryUsed
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.10", ASN1_GAUGE32}, // sgiKbMemoryAvailable
+	{".1.3.6.1.4.1.8741.1.3.1.4", ASN1_GAUGE32},      // sonicCurrentRAMUtil
+	{".1.3.6.1.4.1.119.2.3.84.2.6.2", ASN1_GAUGE32},  // picoHeapUtil
+}
+
+func vendorMemoryTypedColumnPrefixes() []string {
+	out := make([]string, len(vendorMemoryTypedColumns))
+	for i, c := range vendorMemoryTypedColumns {
+		out[i] = c.prefix
+	}
+	return out
+}
+
+// TestVendorMemoryTypedColumnsMatchTheTypeTable: the ledger's columns are the
+// production table's rows, with the same tag.
+func TestVendorMemoryTypedColumnsMatchTheTypeTable(t *testing.T) {
+	for _, c := range vendorMemoryTypedColumns {
+		if got := snmpTypeTag(c.prefix); got != c.tag {
+			t.Errorf("oidTypeTable types %s as 0x%02X, the ledger says 0x%02X", c.prefix, got, c.tag)
+		}
+	}
+}
+
+// TestVendorMemoryTypedStaticRowsGoOutAtTheirTag: every static corpus row on a
+// newly typed column encodes at the column's tag. There is exactly one.
+func TestVendorMemoryTypedStaticRowsGoOutAtTheirTag(t *testing.T) {
+	got := 0
+	for _, e := range shippedSNMPEntries(t) {
+		for _, c := range vendorMemoryTypedColumns {
+			if !inColumns(e.OID, []string{c.prefix}) {
+				continue
+			}
+			got++
+			if enc := encodeTypedValue(e.OID, e.Value); len(enc) < 2 || enc[0] != c.tag {
+				t.Errorf("%s %s = %q encodes as % X, want tag 0x%02X", e.Profile, e.OID, e.Value, enc, c.tag)
+			}
+		}
+	}
+	if got != 1 {
+		t.Errorf("found %d static rows on the newly typed columns, want 1 (juniper_mx10004 jnxOperatingBuffer.9.2.0.0)", got)
+	}
+}
+
+func TestVendorMemoryWireReproducesTheParentCorpus(t *testing.T) {
+	got := corpusTagDigestAt(t, corpusValuesAt(t, vendorMemoryWireParentRevision), vendorMemoryWireParentRevision)
+	if got != shippedTagDigestBeforeVendorMemoryWire {
+		t.Errorf("reversing the vendor memory typing gives tag digest %s, want %s", got, shippedTagDigestBeforeVendorMemoryWire)
+	}
+}
