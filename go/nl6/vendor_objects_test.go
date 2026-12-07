@@ -26,7 +26,7 @@ type objectReading struct {
 type vendorObject struct {
 	objectReading
 	syntax   string // the MIB SYNTAX as written, range included, or "-"
-	kind     string // scalar | column, or "-" when there is no object
+	kind     string // scalar | column | column0, or "-" when there is no object
 	instance string // the suffix after the object OID, e.g. "0" or "9.1.0.0", or "-"
 }
 
@@ -109,9 +109,10 @@ func loadVendorObjects(t *testing.T, file string, vocab vendorObjectVocabulary) 
 }
 
 // instanceProblem says what is wrong with where oid sits, or "" when it is
-// fine. kind is "scalar" or "column"; instance is the suffix after the object
-// OID. A scalar answers at .0 only. A column answers at a row index, and .0 is
-// no row, so a poller walking the table never finds the value.
+// fine. kind is "scalar", "column" or "column0"; instance is the suffix after
+// the object OID. A scalar answers at .0 only. A column answers at a row
+// index, and .0 is no row, so a poller walking the table never finds the
+// value. A column0 is a column whose INDEX range starts at 0, so .0 is a row.
 func instanceProblem(oid, kind, instance string) string {
 	switch {
 	case !strings.HasSuffix(oid, "."+instance):
@@ -193,5 +194,78 @@ func requireWireTagsMatchMIBSyntax(t *testing.T, mib map[string]vendorObject, se
 	}
 	if checked == 0 {
 		t.Fatal("no vendor OID maps to a metric of this kind, so this test checked nothing")
+	}
+}
+
+// unauditedVendorMetrics lists every metric type mapped in vendorOIDs
+// that no vendor MIB audit owns, with the reason. memoryMetricServes and
+// cpuTempMetricServes own the rest.
+var unauditedVendorMetrics = map[MetricOIDType]string{
+	MetricHrStorageSize: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrStorageUsed: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrMemorySize:  "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
+	MetricGPUUtil:       "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUMemUsed:    "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUMemTotal:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUTemp:       "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUPower:      "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUFanSpeed:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUClockSM:    "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUClockMem:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+}
+
+// TestEveryVendorMetricTypeHasOneAuditOwner: every metric type mapped in
+// vendorOIDs is owned by exactly one of memoryMetricServes, cpuTempMetricServes
+// or unauditedVendorMetrics. An unowned type would skip every MIB audit,
+// and a type with two owners would be held to two meanings.
+func TestEveryVendorMetricTypeHasOneAuditOwner(t *testing.T) {
+	used := map[MetricOIDType]string{}
+	for rf, oids := range vendorOIDs {
+		for oid, typ := range oids {
+			used[typ] = rf + " " + oid
+		}
+	}
+	if len(used) == 0 {
+		t.Fatal("vendorOIDs maps no metric type, so this test checked nothing")
+	}
+	for typ, example := range used {
+		var owners []string
+		if _, ok := memoryMetricServes[typ]; ok {
+			owners = append(owners, "memoryMetricServes")
+		}
+		if _, ok := cpuTempMetricServes[typ]; ok {
+			owners = append(owners, "cpuTempMetricServes")
+		}
+		if _, ok := unauditedVendorMetrics[typ]; ok {
+			owners = append(owners, "unauditedVendorMetrics")
+		}
+		if len(owners) != 1 {
+			t.Errorf("metric type %d (%s) has %d audit owners %v, want exactly one. Add it to "+
+				"memoryMetricServes, cpuTempMetricServes or unauditedVendorMetrics",
+				typ, example, len(owners), owners)
+		}
+	}
+}
+
+func TestInstanceProblem(t *testing.T) {
+	cases := []struct {
+		name, oid, kind, instance string
+		wantProblem               bool
+	}{
+		{"scalar at 0", ".1.2.3.0", "scalar", "0", false},
+		{"scalar at 1", ".1.2.3.1", "scalar", "1", true},
+		{"column at 0", ".1.2.3.0", "column", "0", true},
+		{"column at 1", ".1.2.3.1", "column", "1", false},
+		{"column0 at 0", ".1.2.3.0", "column0", "0", false},
+		{"suffix mismatch", ".1.2.3.5", "column", "1", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := instanceProblem(c.oid, c.kind, c.instance)
+			if (got != "") != c.wantProblem {
+				t.Errorf("instanceProblem(%q, %q, %q) = %q, want a problem: %v",
+					c.oid, c.kind, c.instance, got, c.wantProblem)
+			}
+		})
 	}
 }

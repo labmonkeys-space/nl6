@@ -29,26 +29,6 @@ var memoryMetricServes = map[MetricOIDType]objectReading{
 	MetricMemFreeMB:        {"free", "mbytes"},
 }
 
-// notVendorMemoryMetrics lists every metric type that is not a vendor memory
-// object, with the reason. A type in neither this map nor memoryMetricServes
-// fails TestVendorMemoryOIDsMatchTheirMIB, so a new memory type cannot be
-// skipped by accident.
-var notVendorMemoryMetrics = map[MetricOIDType]string{
-	MetricCPUPercent:    "CPU, not memory",
-	MetricTemperature:   "temperature, not memory",
-	MetricHrStorageSize: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrStorageUsed: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrMemorySize:  "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
-	MetricGPUUtil:       "GPU, not host memory",
-	MetricGPUMemUsed:    "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
-	MetricGPUMemTotal:   "GPU VRAM under nl6's invented NVIDIA arc, not host memory",
-	MetricGPUTemp:       "GPU, not host memory",
-	MetricGPUPower:      "GPU, not host memory",
-	MetricGPUFanSpeed:   "GPU, not host memory",
-	MetricGPUClockSM:    "GPU, not host memory",
-	MetricGPUClockMem:   "GPU clock, not host memory",
-}
-
 var memoryVocabulary = vendorObjectVocabulary{
 	units:    words("bytes", "kbytes", "mbytes", "percent", "hrunits"),
 	meanings: words("total", "used", "free", "used-pct", "none"),
@@ -73,10 +53,6 @@ func TestVendorMemoryOIDsMatchTheirMIB(t *testing.T) {
 		for oid, typ := range vendorOIDs[rf] {
 			serves, isMemory := memoryMetricServes[typ]
 			if !isMemory {
-				if _, classified := notVendorMemoryMetrics[typ]; !classified {
-					t.Errorf("%s maps %s to metric type %d, which is in neither memoryMetricServes nor "+
-						"notVendorMemoryMetrics. Classify it", rf, oid, typ)
-				}
 				continue
 			}
 			checked++
@@ -130,11 +106,12 @@ func TestVendorMemoryColumnsAnswerAtATableRow(t *testing.T) {
 	}
 }
 
-// TestHuaweiMemoryRowIsAModule: every Huawei memory OID sits on a
-// hwEntityStateEntry row whose entity the profile declares as a module(9) in
-// entPhysicalTable. hwEntityStateEntry is indexed by entPhysicalIndex, so a row
-// with no matching entity is a row no real device carries.
-func TestHuaweiMemoryRowIsAModule(t *testing.T) {
+// TestHuaweiStateRowIsAModule: every Huawei hwEntityStateEntry OID the
+// engine serves (CPU, memory, temperature) sits on a row whose entity the
+// profile declares as a module(9) in entPhysicalTable. hwEntityStateEntry is
+// indexed by entPhysicalIndex, so a row with no matching entity is a row no
+// real device carries.
+func TestHuaweiStateRowIsAModule(t *testing.T) {
 	const profile = "huawei_ne8000.json"
 	const stateEntry = ".1.3.6.1.4.1.2011.5.25.31.1.1.1.1."
 	const physicalClass = ".1.3.6.1.2.1.47.1.1.1.1.5."
@@ -150,8 +127,8 @@ func TestHuaweiMemoryRowIsAModule(t *testing.T) {
 		}
 	}
 	checked := 0
-	for oid, typ := range vendorOIDs[profile] {
-		if _, isMemory := memoryMetricServes[typ]; !isMemory || !strings.HasPrefix(oid, stateEntry) {
+	for oid := range vendorOIDs[profile] {
+		if !strings.HasPrefix(oid, stateEntry) {
 			continue
 		}
 		checked++
@@ -162,7 +139,7 @@ func TestHuaweiMemoryRowIsAModule(t *testing.T) {
 		}
 	}
 	if checked == 0 {
-		t.Fatalf("%s maps no hwEntityStateEntry memory OID, so this test checked nothing", profile)
+		t.Fatalf("%s maps no hwEntityStateEntry OID, so this test checked nothing", profile)
 	}
 }
 

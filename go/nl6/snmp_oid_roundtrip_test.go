@@ -462,7 +462,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeHpeHrStorage. Reversed by
 // TestHpeHrStorageRePinIsOnlyTheDeletion in
 // snmp_shipped_hpe_hrstorage_ledger_test.go.
-const shippedOIDEncodingDigest = "72ef836f98b7480cc27f8eee2318209047c47b8a9293b81f42f85ae52d150b15"
+// Re-pinned when every vendor CPU and temperature OID was mapped to its MIB:
+// the two deleted huawei_ne8000 rows took their names out of the corpus, and
+// the added hrDevice rows brought none in, pre-change value
+// shippedOIDEncodingDigestBeforeVendorCPUTemp. Reversed by
+// TestVendorCPUTempRePinIsOnlyTheEdit in
+// snmp_shipped_vendor_cpu_temp_ledger_test.go.
+const shippedOIDEncodingDigest = "a2693c99c6d683cbb3814a301c89cdf60a4c8140e48d4146d0b2032b8566d00e"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

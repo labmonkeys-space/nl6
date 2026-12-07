@@ -245,7 +245,13 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // snmp_shipped_vendor_memory_wire_ledger_test.go.
 // Re-pinned again in the same change for the eleven huawei_ne8000 MPU
 // entPhysical rows at index 5, the row its memory columns answer on.
-const shippedTagDigest = "fba250ff871fd3d641f3c72a27588c00b3bb60d8c82d4ba339df5d04fc3d9bc6"
+// Re-pinned when every vendor CPU and temperature OID was mapped to its MIB:
+// two huawei_ne8000 rows deleted and hrDeviceTable row 1 added on
+// palo_alto_pa3220 and ibm_power_s922, pre-change value
+// shippedTagDigestBeforeVendorCPUTemp. Reversed by
+// TestVendorCPUTempReproducesTheParentCorpus in
+// snmp_shipped_vendor_cpu_temp_ledger_test.go.
+const shippedTagDigest = "1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)
