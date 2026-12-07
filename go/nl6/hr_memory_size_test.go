@@ -16,10 +16,11 @@ import (
 // the value is the profile's MemTotalKB, clamped to the KBytes range
 // (Integer32, 0..2147483647). Before the change the three NVIDIA profiles
 // served a static row 1024 times smaller than their own physical memory.
-// h100 and h200 hold 2 TiB, which is 2147483648 KB, one over the range.
+// All three hold 2 TiB, which is 2147483648 KB, one over the range, so
+// TestHrMemorySizeClampsAtTheKBytesRange is what drives the unclamped side.
 func TestHrMemorySizeIsTheProfileMemoryInKBytes(t *testing.T) {
 	want := map[string]int64{
-		"nvidia_dgx_a100.json": 1073741824, // 1 TiB
+		"nvidia_dgx_a100.json": 2147483647, // 2 TiB, clamped (DGX A100 640GB)
 		"nvidia_dgx_h100.json": 2147483647, // 2 TiB, clamped
 		"nvidia_hgx_h200.json": 2147483647, // 2 TiB, clamped
 	}

@@ -6,6 +6,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -26,11 +27,12 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 	boot := time.Now().Add(-time.Hour)
 	wantSize := map[string]int64{
 		// hrStorageSize.1 as the row a collector reads describes it.
-		"nvidia_dgx_a100.json":     1073741824, // 1 TiB in units of 1024
-		"nvidia_dgx_h100.json":     2097152,    // 2 TiB in units of 1048576
-		"nvidia_hgx_h200.json":     2097152,    // 2 TiB in units of 1048576
-		"dell_poweredge_r750.json": 33554432,   // 32 GiB in units of 1024
-		"arista_7280r3.json":       16777216,   // 16 GiB in units of 1024 (a row since nl6#1086)
+		"nvidia_dgx_a100.json":     2097152,   // 2 TiB in units of 1048576, the DGX A100 640GB
+		"nvidia_dgx_h100.json":     2097152,   // 2 TiB in units of 1048576
+		"nvidia_hgx_h200.json":     2097152,   // 2 TiB in units of 1048576
+		"dell_poweredge_r750.json": 134217728, // 128 GiB in units of 1024, the CLI's free -h 125Gi as a power of two
+		"arista_7280r3.json":       67108864,  // 64 GiB in units of 1024, the 7280R3 data sheet's -M "expn mem" option
+		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 63Gi as a power of two
 	}
 	checked := 0
 	for _, profile := range shippedProfileNames(t) {
@@ -70,9 +72,8 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		// Both values follow other units too. With units of 1024, KB and units
 		// are the same number, so an OID mapped back to MetricMemTotal or
 		// MetricMemUsed would not show above on arista_7280r3,
-		// dell_poweredge_r750 or nvidia_dgx_a100. The NVIDIA profiles share one
-		// map, so h100 and h200 show it for a100. Arista and Dell have no such
-		// second profile.
+		// dell_poweredge_r750 or hpe_proliant_dl380, the profiles that ship
+		// units of 1024. None has a second profile sharing its map.
 		const mib = 1048576
 		s.device.hrStorageUnits = mib
 		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), dp.MemTotalKB*1024/mib; got != want {
@@ -84,6 +85,40 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 	}
 	if checked != len(wantSize) {
 		t.Errorf("checked %d profiles that serve hrStorage row 1 from the engine, want %d", checked, len(wantSize))
+	}
+}
+
+// hrStorageRamType is the hrStorageType value of a physical memory row.
+const hrStorageRamType = "1.3.6.1.2.1.25.2.1.2"
+
+// TestEveryShippedRamRowIsServedByTheEngine: a shipped profile whose
+// hrStorageTable row 1 is hrStorageRam serves that row's size and used from
+// the engine, so it reports the profile's memory and no second number. A row 1
+// left static answered with whatever the resource file held, which is how
+// hpe_proliant_dl380 served 125 GiB next to its 64 GiB.
+func TestEveryShippedRamRowIsServedByTheEngine(t *testing.T) {
+	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
+	ramRows := 0
+	for _, profile := range shippedProfileNames(t) {
+		res, err := sm.LoadSpecificResources(profile)
+		if err != nil {
+			t.Fatalf("LoadSpecificResources(%s): %v", profile, err)
+		}
+		v, ok := res.oidIndex.Load(".1.3.6.1.2.1.25.2.3.1.2.1") // hrStorageType.1
+		if !ok || strings.TrimPrefix(fmt.Sprint(v), ".") != hrStorageRamType {
+			continue
+		}
+		ramRows++
+		m := GetMetricOIDs(profile)
+		if m[hrStorageSize1OID] != MetricHrStorageSize {
+			t.Errorf("%s: hrStorageType.1 is hrStorageRam but hrStorageSize.1 is not served by the engine", profile)
+		}
+		if m[hrStorageUsed1OID] != MetricHrStorageUsed {
+			t.Errorf("%s: hrStorageType.1 is hrStorageRam but hrStorageUsed.1 is not served by the engine", profile)
+		}
+	}
+	if ramRows < 6 {
+		t.Errorf("found %d shipped profiles with an hrStorageRam row 1, want at least 6: the check is not looking where it should", ramRows)
 	}
 }
 

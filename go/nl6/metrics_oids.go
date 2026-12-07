@@ -156,7 +156,7 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	"nokia_7750_sr12.json": {
 		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.5.1": MetricCPUPercent,
 		".1.3.6.1.4.1.6527.3.1.2.1.1.9.0":     MetricMemUsed,     // sgiKbMemoryUsed
-		".1.3.6.1.4.1.6527.3.1.2.1.1.10.0":    MetricMemFree,     // sgiKbMemoryAvailable
+		".1.3.6.1.4.1.6527.3.1.2.1.1.10.0":    MetricMemFree,     // sgiKbMemoryAvailable, served as total minus used
 		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.7.1": MetricTemperature, // tmnxHwTemperature
 	},
 
@@ -204,9 +204,11 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- HPE iLO ---
 	"hpe_proliant_dl380.json": {
 		".1.3.6.1.4.1.232.11.2.3.1.1.3.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,  // cpqHoPhysicalMemorySize
-		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,   // cpqHoPhysicalMemoryFree
-		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature, // cpqHeTemperatureCelsius
+		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,    // cpqHoPhysicalMemorySize
+		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,     // cpqHoPhysicalMemoryFree
+		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize, // hrStorageSize (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed, // hrStorageUsed (physical memory)
+		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,   // cpqHeTemperatureCelsius
 	},
 
 	// --- IBM Power ---
@@ -218,7 +220,7 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- NEC ---
 	"nec_ix3315.json": {
 		".1.3.6.1.4.1.119.2.3.84.3.1.0":   MetricCPUPercent,
-		".1.3.6.1.4.1.119.2.3.84.2.6.1.0": MetricPoolTotalBytes32, // picoHeapSize
+		".1.3.6.1.4.1.119.2.3.84.2.6.1.0": MetricPoolTotalBytes32, // picoHeapSize, modelled as the box's memory capped at 2^32-1 bytes
 		".1.3.6.1.4.1.119.2.3.84.2.6.2.0": MetricMemUsedPct,       // picoHeapUtil
 		".1.3.6.1.4.1.119.2.3.84.3.5.0":   MetricTemperature,      // necTemperature
 	},

@@ -121,9 +121,26 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "hpe_proliant_dl380 static hrStorage row 1 deleted",
+		file:         "snmp_shipped_hpe_hrstorage_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       hpeHrStorageParentRevision,
+		values:       restoreHpeHrStorageRows,
+		names:        hpeHrStorageOIDNamesBefore,
+	},
+	{
+		name:         "nvidia_dgx_a100 hrStorageAllocationUnits.1 to 1 MiB",
+		file:         "snmp_shipped_dgx_a100_units_ledger_test.go",
+		restoresFrom: hpeHrStorageParentRevision,
+		parent:       dgxA100UnitsParentRevision,
+		values:       restoreDgxA100Units,
+		namesAbsentReason: "one INTEGER value changed (1024 to 1048576), which is not an OID, so no OID " +
+			"name entered or left the corpus and shippedOIDEncodingDigest did not move",
+	},
+	{
 		name:         "second copies of 111 ifHighSpeed rows deleted",
 		file:         "snmp_shipped_ifhighspeed_duplicates_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: dgxA100UnitsParentRevision,
 		parent:       ifHighSpeedDuplicatesParentRevision,
 		valuesAbsentReason: "each deleted row had a twin with the same OID and value in the same profile, " +
 			"and the value map holds one entry per (profile, OID), so it is the same map before and after",
