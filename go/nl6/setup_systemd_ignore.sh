@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025 Sharon Aicler <saichler@gmail.com>
+# Copyright 2026 Sharon Aicler <saichler@gmail.com>
 # Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 

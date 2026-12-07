@@ -258,10 +258,10 @@ Each device type has resource files under `resources/<device-type>/` containing 
 This repo is a fork of `saichler/l8opensim`. Header policy depends on whether a source file is **forked** (its path exists upstream, such as `go/gomod.sh`, `go/simulator/*.go` or the web console files under `go/simulator/web/`) or **new** (created in this fork):
 
 - **Forked files** keep upstream's full Apache 2.0 boilerplate header verbatim. Do not replace, trim, or modify it — Apache 2.0 §4(c) requires the original copyright notice be preserved when redistributing.
-- **Forked files that came without a header** (the upstream original has none) get the SPDX-short header with upstream's holder first, with the year upstream added the file, then the project's collective holder, `Copyright The nl6 Authors`, with no year. Such files are the web console's `go/nl6/web/app_api.js`, `app_ui.js`, `index.html` and `styles.css`, and nine shell scripts: `go/gomod.sh`, and `create.sh`, `setup_systemd_ignore.sh`, `start-sim.sh`, `start-simulator.sh`, `start.sh`, `start_all_devices.sh`, `stop-simulator.sh` and `stop_all_devices.sh` under `go/nl6/`. They carry:
+- **Forked files that came without a header** (the upstream original has none) get the SPDX-short header with upstream's holder first, with the year upstream added the file, then the project's collective holder, `Copyright The nl6 Authors`, with no year. Such files are the web console's `go/nl6/web/app_api.js`, `app_ui.js`, `index.html` and `styles.css`, and nine shell scripts: `go/gomod.sh`, and `create.sh`, `setup_systemd_ignore.sh`, `start-sim.sh`, `start-simulator.sh`, `start.sh`, `start_all_devices.sh`, `stop-simulator.sh` and `stop_all_devices.sh` under `go/nl6/`. `<YEAR>` is 2026 for `setup_systemd_ignore.sh` and `start.sh`, and 2025 for the others. They carry:
 
   ```
-  Copyright 2025 Sharon Aicler <saichler@gmail.com>
+  Copyright <YEAR> Sharon Aicler <saichler@gmail.com>
   Copyright The nl6 Authors
   SPDX-License-Identifier: Apache-2.0
   ```
