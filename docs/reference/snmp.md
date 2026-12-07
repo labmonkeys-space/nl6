@@ -676,6 +676,7 @@ Each vendor OID reports memory in the unit its MIB defines for the object:
 
 A Cisco pool is the device's memory capped at 2^32-1 bytes (one byte under 4 GiB), because the object is a 32-bit gauge.
 Used plus free in one request is that capped pool, split at the engine's ratio.
+NEC `picoHeapSize` is a 32-bit gauge too and is capped the same way, so `nec_ix3315` serves 4294967295 for its 4 GiB.
 The other vendor totals are not capped.
 The Nokia and Extreme objects go out as INTEGER.
 Their MIBs define Unsigned32 (Nokia) and DisplayString (Extreme).
