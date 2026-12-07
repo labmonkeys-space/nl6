@@ -24,7 +24,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // A header below this line does not count: it sits under code a reader sees first.
@@ -59,7 +59,20 @@ export function headerProblem(text) {
 }
 
 function main() {
-  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  // Untracked files count too, so a new file fails on the first local run, not
+  // first in CI. A tracked file deleted from disk is not there to check.
+  let listing;
+  try {
+    listing = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    // A source tarball has no .git. Skip, so the rest of `make test` still runs there.
+    console.log('check-headers: not a git work tree, skipped');
+    return;
+  }
+  const files = [...new Set(listing.split('\0').filter(Boolean))].filter((f) => existsSync(f));
   const failures = [];
   for (const f of files.filter(inScope)) {
     const problem = headerProblem(readFileSync(f, 'utf8'));
