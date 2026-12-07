@@ -18,9 +18,15 @@ buildGo127Module {
   # Only the Go module (./go) feeds the build — scoping the source here keeps
   # node_modules/.git/dist out of the store and avoids rebuilds on doc-only
   # changes. Root is the repo (three levels up from deploy/packages/nix).
+  # LICENSE, NOTICE and AUTHORS.md join it for share/doc/nl6.
   src = lib.fileset.toSource {
     root = ../../..;
-    fileset = ../../../go;
+    fileset = lib.fileset.unions [
+      ../../../go
+      ../../../LICENSE
+      ../../../NOTICE
+      ../../../AUTHORS.md
+    ];
   };
 
   # The Go module lives in ./go and the main package in ./go/nl6.
@@ -58,6 +64,11 @@ buildGo127Module {
     cp -r nl6/resources $out/share/nl6/resources
     cp -r nl6/web $out/share/nl6/web
     cp -r nl6/worldcities $out/share/nl6/worldcities
+
+    # Apache 2.0 section 4: the package carries the license and NOTICE, and
+    # NOTICE names AUTHORS.md.
+    mkdir -p $out/share/doc/nl6
+    cp ../LICENSE ../NOTICE ../AUTHORS.md $out/share/doc/nl6/
 
     wrapProgram $out/bin/nl6 \
       --prefix PATH : ${lib.makeBinPath [ iproute2 iptables procps ]}

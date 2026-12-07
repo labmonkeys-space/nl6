@@ -39,6 +39,9 @@ COPY go/nl6/worldcities/ /app/worldcities/
 # Apache 2.0 section 4: a redistribution carries the license and the NOTICE file.
 # AUTHORS.md names The nl6 Authors that NOTICE and every header refer to.
 COPY LICENSE NOTICE AUTHORS.md /usr/share/doc/nl6/
+# The same expression as nfpm.yaml and Nix meta.license: the image also ships
+# the CC BY 4.0 world-cities data.
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND CC-BY-4.0"
 
 EXPOSE 8080/tcp 161/udp
 
