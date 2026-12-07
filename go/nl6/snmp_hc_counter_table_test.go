@@ -251,7 +251,11 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // shippedTagDigestBeforeVendorCPUTemp. Reversed by
 // TestVendorCPUTempReproducesTheParentCorpus in
 // snmp_shipped_vendor_cpu_temp_ledger_test.go.
-const shippedTagDigest = "1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82"
+// Re-pinned again in the same change when eight vendor CPU and temperature
+// objects were typed at their MIB syntax: juniper_mx10004's static
+// jnxOperatingCPU.9.2.0.0 moves INTEGER to Gauge32. Value before this step:
+// 1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82.
+const shippedTagDigest = "c45e2d4fdba90d8c785af3d72a53306aa7366445d4060e4ca2da6a0bbb9efead"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

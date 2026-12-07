@@ -15,9 +15,10 @@ import (
 )
 
 // Every vendor CPU and temperature OID in vendorOIDs is now held to its MIB
-// (testdata/mibs/vendor_cpu_temp_objects.tsv, TestVendorCPUTempOIDsMatchTheirMIB).
-// The mapping changes are code, not corpus. Three profiles' static rows move
-// with them:
+// (testdata/mibs/vendor_cpu_temp_objects.tsv, TestVendorCPUTempOIDsMatchTheirMIB),
+// and goes out at the tag of that MIB's SYNTAX
+// (TestVendorCPUTempObjectsGoOutAtTheirMIBSyntax). The mapping changes are code,
+// not corpus. Three profiles' static rows move with them:
 //
 //	huawei_ne8000     two rows are DELETED. hwEntityStandbyStatus.0 ("67",
 //	                  huawei_ne8000_snmp_1.json) is a table column at .0, which
@@ -34,7 +35,9 @@ import (
 //	ibm_power_s922    the same row, Descr "Processor", as the AIX captures aix
 //	                  and aix_std answer.
 //
-// shippedTagDigest moves for the two deleted and six added rows.
+// shippedTagDigest moves for the two deleted and six added rows, and for the
+// one static row on a newly typed column (vendorCPUTempTypedColumns): the
+// juniper_mx10004 jnxOperatingCPU.9.2.0.0 row goes INTEGER to Gauge32.
 // shippedOIDEncodingDigest moves because both deleted names leave the corpus:
 // no other shipped resource or catalog names them
 // (TestVendorCPUTempNamesLeftTheCorpus). The six added rows enter no name: every
@@ -57,6 +60,58 @@ const (
 	shippedTagDigestBeforeVendorCPUTemp         = "fba250ff871fd3d641f3c72a27588c00b3bb60d8c82d4ba339df5d04fc3d9bc6"
 	shippedOIDEncodingDigestBeforeVendorCPUTemp = "72ef836f98b7480cc27f8eee2318209047c47b8a9293b81f42f85ae52d150b15"
 )
+
+// vendorCPUTempTypedColumns are the eight columns this change types Gauge32,
+// the tag of their MIB syntax (Gauge and Unsigned32 share it). Before it each
+// went out as INTEGER, the default branch.
+var vendorCPUTempTypedColumns = []oidTypeEntry{
+	{".1.3.6.1.4.1.9.9.109.1.1.1.1.5", ASN1_GAUGE32}, // cpmCPUTotal5min
+	{".1.3.6.1.4.1.9.9.13.1.3.1.3", ASN1_GAUGE32},    // ciscoEnvMonTemperatureStatusValue
+	{".1.3.6.1.4.1.2636.3.1.13.1.8", ASN1_GAUGE32},   // jnxOperatingCPU
+	{".1.3.6.1.4.1.12356.101.4.1.3", ASN1_GAUGE32},   // fgSysCpuUsage
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.1", ASN1_GAUGE32},  // sgiCpuUsage
+	{".1.3.6.1.4.1.2620.1.6.7.2.4", ASN1_GAUGE32},    // procUsage
+	{".1.3.6.1.4.1.8741.1.3.1.3", ASN1_GAUGE32},      // sonicCurrentCPUUtil
+	{".1.3.6.1.4.1.119.2.3.84.2.5.3", ASN1_GAUGE32},  // picoSchedRtUtl1Min
+}
+
+func vendorCPUTempTypedColumnPrefixes() []string {
+	out := make([]string, len(vendorCPUTempTypedColumns))
+	for i, c := range vendorCPUTempTypedColumns {
+		out[i] = c.prefix
+	}
+	return out
+}
+
+// TestVendorCPUTempTypedColumnsMatchTheTypeTable: the ledger's columns are the
+// production table's rows, with the same tag.
+func TestVendorCPUTempTypedColumnsMatchTheTypeTable(t *testing.T) {
+	for _, c := range vendorCPUTempTypedColumns {
+		if got := snmpTypeTag(c.prefix); got != c.tag {
+			t.Errorf("oidTypeTable types %s as 0x%02X, the ledger says 0x%02X", c.prefix, got, c.tag)
+		}
+	}
+}
+
+// TestVendorCPUTempTypedStaticRowsGoOutAtTheirTag: every static corpus row on a
+// newly typed column encodes at the column's tag. There is exactly one.
+func TestVendorCPUTempTypedStaticRowsGoOutAtTheirTag(t *testing.T) {
+	got := 0
+	for _, e := range shippedSNMPEntries(t) {
+		for _, c := range vendorCPUTempTypedColumns {
+			if !inColumns(e.OID, []string{c.prefix}) {
+				continue
+			}
+			got++
+			if enc := encodeTypedValue(e.OID, e.Value); len(enc) < 2 || enc[0] != c.tag {
+				t.Errorf("%s %s = %q encodes as % X, want tag 0x%02X", e.Profile, e.OID, e.Value, enc, c.tag)
+			}
+		}
+	}
+	if got != 1 {
+		t.Errorf("found %d static rows on the newly typed columns, want 1 (juniper_mx10004 jnxOperatingCPU.9.2.0.0)", got)
+	}
+}
 
 // vendorCPUTempDeletedEntries are the two huawei_ne8000 rows this change
 // removed, with their values at the parent.
@@ -81,7 +136,7 @@ func hrDeviceProcessorRow(descr string) []profileRowEdit {
 }
 
 // restoreVendorCPUTempRows reverses this change against a (profile, OID) ->
-// value map: it restores the two Huawei rows and deletes the two hrDevice rows.
+// value map: it restores the two Huawei rows and deletes the six hrDevice rows.
 // Fatal on any row not as recorded.
 func restoreVendorCPUTempRows(t *testing.T, cur map[[2]string]string) {
 	t.Helper()

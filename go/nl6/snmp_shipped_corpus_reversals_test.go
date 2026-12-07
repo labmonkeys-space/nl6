@@ -127,6 +127,7 @@ var newestFirstReversals = []corpusReversal{
 		parent:       vendorCPUTempParentRevision,
 		values:       restoreVendorCPUTempRows,
 		names:        vendorCPUTempOIDNamesBefore,
+		typedColumns: vendorCPUTempTypedColumnPrefixes(),
 	},
 	{
 		name:         "vendor metric objects typed and re-indexed",

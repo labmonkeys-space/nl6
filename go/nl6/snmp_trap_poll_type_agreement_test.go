@@ -206,15 +206,14 @@ const (
 	// nonetheless types, and which rule 6 therefore compares against the leaf's
 	// declared tag rather than leaving uncompared.
 	//
-	// IT IS ZERO, AND ZERO IS THE EXPECTED VALUE. oidTypeTable types standard
-	// mib-2 leaves; trap varbinds name vendor notification objects; the two sets
-	// do not intersect in the shipped corpus. The rule is a tripwire for a future
-	// catalog declaring a type on a leaf the table already types, so this
-	// constant RISING is not by itself a defect. It means such a varbind now
-	// exists and is being compared. What would be a defect is a disagreement,
-	// which is reported separately. A zero cannot fail on its own, so what makes
-	// this assertion able to fail at all is the control's rule-6 arm.
-	trapPollTypedUnservedVarbinds = 0
+	// IT IS ONE: the cisco_ios catalog's ciscoEnvMonTemperatureStatusValue
+	// varbind, declared gauge32, which oidTypeTable now types Gauge32 as the
+	// MIB does. The two agree. The rule is a tripwire for a catalog declaring a
+	// type on a leaf the table already types, so this constant RISING is not by
+	// itself a defect. It means such a varbind now exists and is being compared.
+	// What would be a defect is a disagreement, which is reported separately.
+	// A FALL to zero means the comparison stopped happening.
+	trapPollTypedUnservedVarbinds = 1
 
 	// trapCatalogProfiles is every shipped device type, and
 	// trapProfilesCarryingUniversal how many carry the universal catalog's

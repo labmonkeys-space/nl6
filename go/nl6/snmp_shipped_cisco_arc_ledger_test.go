@@ -893,9 +893,9 @@ func TestCiscoTemperatureStatusValueIsServedByTheCycler(t *testing.T) {
 				"Gauge32 leaf while a GET of the same OID returned a temperature",
 				profile, tempOID, nextVal)
 		}
-		if enc := encodeTypedValue(tempOID, nextVal); len(enc) == 0 || enc[0] != ASN1_INTEGER {
-			t.Errorf("%s: the walk's value for %s emits % x, want an INTEGER-shaped tag 0x%02X",
-				profile, tempOID, enc, ASN1_INTEGER)
+		if enc := encodeTypedValue(tempOID, nextVal); len(enc) == 0 || enc[0] != ASN1_GAUGE32 {
+			t.Errorf("%s: the walk's value for %s emits % x, want the Gauge32 tag 0x%02X",
+				profile, tempOID, enc, ASN1_GAUGE32)
 		}
 	}
 }

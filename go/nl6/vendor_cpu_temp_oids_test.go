@@ -116,3 +116,10 @@ func TestDellTemperatureServesTenthsOfADegree(t *testing.T) {
 			profile, oid, got, want, srv.device.metricsCycler.tempPoints[at.point])
 	}
 }
+
+// TestVendorCPUTempObjectsGoOutAtTheirMIBSyntax: every vendor OID served as a
+// CPU or temperature metric goes on the wire with the tag of the SYNTAX its
+// MIB declares.
+func TestVendorCPUTempObjectsGoOutAtTheirMIBSyntax(t *testing.T) {
+	requireWireTagsMatchMIBSyntax(t, loadVendorCPUTempObjects(t), cpuTempMetricServes)
+}

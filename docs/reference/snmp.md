@@ -703,14 +703,14 @@ Each vendor CPU and temperature OID reports in the unit its MIB defines for the 
 | Fortinet `fgSysCpuUsage` | percent | Gauge32 |
 | Huawei `hwEntityCpuUsage` (MPU row 5) | percent | Integer32 |
 | Huawei `hwEntityTemperature` (MPU row 5) | degrees Celsius | Integer32 |
-| Nokia `sgiCpuUsage` | percent | Gauge32 |
+| Nokia `sgiCpuUsage` | percent | Unsigned32 |
 | Nokia `tmnxHwTemperature` (chassis 1, slot 1) | degrees Celsius | Integer32 |
 | Check Point `procUsage` | percent | Gauge32 |
-| SonicWall `sonicCurrentCPUUtil` | percent | Gauge32 |
+| SonicWall `sonicCurrentCPUUtil` | percent | Gauge |
 | Dell `temperatureProbeReading` (CPU1 Temp) | tenths of a degree Celsius | INTEGER |
 | HPE `cpqHoCpuUtilFiveMin` | percent | INTEGER |
 | HPE `cpqHeTemperatureCelsius` | degrees Celsius | INTEGER |
-| NEC `picoSchedRtUtl1Min` | percent | Gauge32 |
+| NEC `picoSchedRtUtl1Min` | percent | Gauge |
 | NEC `picoCelsius` | degrees Celsius | INTEGER |
 | D-Link `agentCPUutilizationIn5sec` | percent | Integer32 |
 | D-Link `swTemperatureCurrent` (unit 1) | degrees Celsius | INTEGER |
@@ -718,6 +718,8 @@ Each vendor CPU and temperature OID reports in the unit its MIB defines for the 
 | Extreme VSP 4450 `rcVossSystemTemperatureTemperature` (sensor 1) | degrees Celsius | Gauge32 |
 
 Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_cpu_temp_objects.tsv`.
+The Type column is the SYNTAX the MIB declares, with a textual convention written as its base type.
+Gauge, Gauge32 and Unsigned32 share one tag on the wire, and each of those objects goes out with it instead of INTEGER.
 Dell reports tenths of a degree, so 41 degrees Celsius is served as 410.
 D-Link's MIB states no unit, and real DGS switches answer it in degrees Celsius.
 The PA-3220, FortiGate 600E, Check Point 15600, SonicWall NSa 6700, IBM S922 and Arista 7280R3 serve no temperature.
