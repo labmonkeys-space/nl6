@@ -21,10 +21,12 @@ type memoryObjectReading struct {
 }
 
 // vendorMemoryObject is one row of vendor_memory_objects.tsv: what the object
-// holds and the SYNTAX its MIB declares.
+// holds, the SYNTAX its MIB declares, and where its instance sits.
 type vendorMemoryObject struct {
 	memoryObjectReading
-	syntax string // the MIB SYNTAX as written, range included, or "-"
+	syntax   string // the MIB SYNTAX as written, range included, or "-"
+	kind     string // scalar | column, or "-" when there is no object
+	instance string // the suffix after the object OID, e.g. "0" or "9.1.0.0", or "-"
 }
 
 // memoryMetricServes is the meaning and unit each memory metric type serves.
@@ -90,10 +92,17 @@ func loadVendorMemoryObjects(t *testing.T) map[string]vendorMemoryObject {
 			continue
 		}
 		c := strings.Split(line, "\t")
-		if len(c) != 7 {
-			t.Fatalf("%s: malformed row %q (want 7 tab-separated columns)", path, line)
+		if len(c) != 9 {
+			t.Fatalf("%s: malformed row %q (want 9 tab-separated columns)", path, line)
 		}
-		oid, syntax, unit, meaning := c[0], c[3], c[4], c[5]
+		oid, name, syntax, unit, meaning, kind, instance := c[0], c[1], c[3], c[4], c[5], c[7], c[8]
+		if kind != "scalar" && kind != "column" && kind != "-" {
+			t.Fatalf("%s: %s has kind %q, not one of scalar|column|-", path, oid, kind)
+		}
+		if (kind == "-") != (name == "-") || (instance == "-") != (name == "-") {
+			t.Fatalf("%s: %s has name %q, kind %q and instance %q: all three are '-' or none is",
+				path, oid, name, kind, instance)
+		}
 		if !memoryMeanings[meaning] {
 			t.Fatalf("%s: %s has meaning %q, not one of total|used|free|used-pct|none", path, oid, meaning)
 		}
@@ -106,7 +115,7 @@ func loadVendorMemoryObjects(t *testing.T) map[string]vendorMemoryObject {
 		if _, dup := rows[oid]; dup {
 			t.Fatalf("%s: %s appears twice", path, oid)
 		}
-		rows[oid] = vendorMemoryObject{memoryObjectReading{meaning: meaning, unit: unit}, syntax}
+		rows[oid] = vendorMemoryObject{memoryObjectReading{meaning: meaning, unit: unit}, syntax, kind, instance}
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -158,6 +167,79 @@ func TestVendorMemoryOIDsMatchTheirMIB(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no vendor OID maps to a memory metric, so this test checked nothing")
+	}
+}
+
+// TestVendorMemoryColumnsAnswerAtATableRow: every vendor OID served as a
+// memory metric sits at an instance its object has. A scalar answers at .0
+// only. A column answers at a row index, and .0 is no row, so a poller walking
+// the table never finds the value.
+func TestVendorMemoryColumnsAnswerAtATableRow(t *testing.T) {
+	mib := loadVendorMemoryObjects(t)
+
+	checked := 0
+	for rf, oids := range vendorOIDs {
+		for oid, typ := range oids {
+			if _, isMemory := memoryMetricServes[typ]; !isMemory {
+				continue
+			}
+			obj, ok := mib[oid]
+			if !ok || obj.kind == "-" {
+				continue // TestVendorMemoryOIDsMatchTheirMIB names it
+			}
+			checked++
+			if !strings.HasSuffix(oid, "."+obj.instance) {
+				t.Errorf("%s %s: vendor_memory_objects.tsv says instance %s, which the OID does not end in",
+					rf, oid, obj.instance)
+				continue
+			}
+			switch {
+			case obj.kind == "scalar" && obj.instance != "0":
+				t.Errorf("%s %s is a scalar at instance %s; a scalar answers at .0 only", rf, oid, obj.instance)
+			case obj.kind == "column" && obj.instance == "0":
+				t.Errorf("%s %s is a table column served at .0, which is no row. Map it to the row a "+
+					"real device answers", rf, oid)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no vendor OID maps to a memory metric, so this test checked nothing")
+	}
+}
+
+// TestHuaweiMemoryRowIsAModule: every Huawei memory OID sits on a
+// hwEntityStateEntry row whose entity the profile declares as a module(9) in
+// entPhysicalTable. hwEntityStateEntry is indexed by entPhysicalIndex, so a row
+// with no matching entity is a row no real device carries.
+func TestHuaweiMemoryRowIsAModule(t *testing.T) {
+	const profile = "huawei_ne8000.json"
+	const stateEntry = ".1.3.6.1.4.1.2011.5.25.31.1.1.1.1."
+	const physicalClass = ".1.3.6.1.2.1.47.1.1.1.1.5."
+	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
+	res, err := sm.LoadSpecificResources(profile)
+	if err != nil {
+		t.Fatalf("LoadSpecificResources(%s): %v", profile, err)
+	}
+	classOf := map[string]string{}
+	for _, r := range res.SNMP {
+		if oid := normaliseResourceOID(r.OID); strings.HasPrefix(oid, physicalClass) {
+			classOf[strings.TrimPrefix(oid, physicalClass)] = r.Response
+		}
+	}
+	checked := 0
+	for oid, typ := range vendorOIDs[profile] {
+		if _, isMemory := memoryMetricServes[typ]; !isMemory || !strings.HasPrefix(oid, stateEntry) {
+			continue
+		}
+		checked++
+		column, instance, _ := strings.Cut(strings.TrimPrefix(oid, stateEntry), ".")
+		if got := classOf[instance]; got != "9" {
+			t.Errorf("%s %s (column %s): entPhysicalClass.%s is %q, want module(9)",
+				profile, oid, column, instance, got)
+		}
+	}
+	if checked == 0 {
+		t.Fatalf("%s maps no hwEntityStateEntry memory OID, so this test checked nothing", profile)
 	}
 }
 

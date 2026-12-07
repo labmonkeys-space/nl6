@@ -26,9 +26,24 @@ import "testing"
 //
 // The metric engine serves the mapped instances, so only ONE static corpus
 // row sits on a newly typed column: juniper_mx10004 jnxOperatingBuffer.9.2.0.0
-// in juniper_mx10004_snmp_chassis.json. Its tag moves INTEGER to Gauge32, so
-// shippedTagDigest is re-pinned. No value and no OID name moves, so
-// shippedOIDEncodingDigest stays.
+// in juniper_mx10004_snmp_chassis.json. Its tag moves INTEGER to Gauge32.
+//
+// Four vendor memory columns answer at a table row instead of .0, which is no
+// row of a table (TestVendorMemoryColumnsAnswerAtATableRow):
+//
+//	huawei_ne8000  hwEntityMemUsage, hwEntityMemSizeMega  .0 -> .5
+//	dlink_dgs3630  agentDRAMutilizationTotalDRAM,
+//	               agentDRAMutilization                   .0 -> .1
+//
+// hwEntityStateTable is indexed by entPhysicalIndex, and the huawei_ne8000
+// entPhysicalTable had no MPU, so this change adds one at index 5: eleven rows
+// in huawei_ne8000_snmp_13.json, the columns the line-card rows carry. They are
+// vendorMemoryWireAddedEntries. D-Link needs no row: the engine serves both
+// OIDs.
+//
+// shippedTagDigest is re-pinned for the typed row and the eleven added rows.
+// shippedOIDEncodingDigest stays: every added OID was already the name of a
+// row in another profile, and no value is an OID.
 
 // vendorMemoryWireParentRevision is the revision this change was taken from,
 // and the one the golden digest below was taken at.
@@ -56,6 +71,31 @@ func vendorMemoryTypedColumnPrefixes() []string {
 		out[i] = c.prefix
 	}
 	return out
+}
+
+// vendorMemoryWireAddedEntries are the huawei_ne8000 MPU rows this change
+// added, at entPhysicalIndex 5. Deleting them must give the parent's tag
+// digest, so a row the parent already shipped fails
+// TestVendorMemoryWireReproducesTheParentCorpus.
+var vendorMemoryWireAddedEntries = []profileRowEdit{
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.1.5", after: "5"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.2.5", after: "Main Processing Unit"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.4.5", after: "1"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.5.5", after: "9"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.7.5", after: "MPU"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.8.5", after: "V1.0"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.9.5", after: "1.0.0"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.10.5", after: "1.0.0"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.11.5", after: "SN-MPU-005"},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.12.5", after: "Huawei Technologies Co., Ltd."},
+	{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.13.5", after: "NE8000-X8-MPU"},
+}
+
+// restoreVendorMemoryWireRows reverses this change against a (profile, OID) ->
+// value map: it deletes the MPU rows. Fatal on any row not as added.
+func restoreVendorMemoryWireRows(t *testing.T, cur map[[2]string]string) {
+	t.Helper()
+	reverseProfileEdits(t, cur, "huawei_ne8000.json", "huawei_ne8000 MPU entPhysical row", vendorMemoryWireAddedEntries)
 }
 
 // TestVendorMemoryTypedColumnsMatchTheTypeTable: the ledger's columns are the
@@ -88,9 +128,11 @@ func TestVendorMemoryTypedStaticRowsGoOutAtTheirTag(t *testing.T) {
 	}
 }
 
+// TestVendorMemoryWireReproducesTheParentCorpus: reversing this change gives
+// the tag digest the parent shipped.
 func TestVendorMemoryWireReproducesTheParentCorpus(t *testing.T) {
 	got := corpusTagDigestAt(t, corpusValuesAt(t, vendorMemoryWireParentRevision), vendorMemoryWireParentRevision)
 	if got != shippedTagDigestBeforeVendorMemoryWire {
-		t.Errorf("reversing the vendor memory typing gives tag digest %s, want %s", got, shippedTagDigestBeforeVendorMemoryWire)
+		t.Errorf("reversing the vendor memory change gives tag digest %s, want %s", got, shippedTagDigestBeforeVendorMemoryWire)
 	}
 }

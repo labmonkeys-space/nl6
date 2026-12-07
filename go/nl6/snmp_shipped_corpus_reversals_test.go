@@ -125,12 +125,11 @@ var newestFirstReversals = []corpusReversal{
 		file:         "snmp_shipped_vendor_memory_wire_ledger_test.go",
 		restoresFrom: corpusHeadRevision,
 		parent:       vendorMemoryWireParentRevision,
-		values:       nil,
-		valuesAbsentReason: "the typing changed no resource value, only oidTypeTable. The one static row " +
-			"on a newly typed column keeps its value, and its tag move is handled by typedColumns.",
-		names: nil,
-		namesAbsentReason: "the typing moved no OID name: the newly typed columns are numeric, so no " +
-			"value becomes an OID name, and no row was added or deleted.",
+		values:       restoreVendorMemoryWireRows,
+		names:        nil,
+		namesAbsentReason: "no OID name moved: the eleven added huawei_ne8000 entPhysical rows at index 5 " +
+			"were already names of rows in other profiles, the newly typed columns are numeric so no value " +
+			"becomes an OID name, and no row was deleted. TestShippedOIDsUnchangedOnTheWire stayed green.",
 		typedColumns: vendorMemoryTypedColumnPrefixes(),
 	},
 	{

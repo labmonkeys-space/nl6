@@ -5,7 +5,7 @@
 # requires a row here, a meaning other than none, and the meaning and unit the
 # metric type serves. A mapping cannot move without its MIB reading moving too.
 #
-# Columns: oid<TAB>name<TAB>mib<TAB>syntax<TAB>unit<TAB>meaning<TAB>source
+# Columns: oid<TAB>name<TAB>mib<TAB>syntax<TAB>unit<TAB>meaning<TAB>source<TAB>kind<TAB>instance
 #   oid      instance OID exactly as vendorOIDs spells it
 #   name     the MIB object at that OID, '-' when no MIB object is defined there
 #   mib      the module read
@@ -19,6 +19,11 @@
 #            pinned to a commit. Check Point's MIB states no unit; the unit
 #            comes from Check Point's SNMP Best Practices Guide (sk98552),
 #            "Memory Counters" table, cited after the MIB.
+#   kind     scalar | column, '-' when there is no object. A scalar answers
+#            only at instance 0. A column answers at a row index of its table,
+#            so a mapped column takes the row a real device answers, never 0.
+#   instance the instance suffix after the object's OID (0, 1, 5, 9.1.0.0),
+#            '-' when there is no object. The oid column ends in it.
 #
 # Every name was cross-checked with net-snmp 5.6.2.1:
 #   snmptranslate -m ALL -M /usr/share/snmp/mibs:<dir of the files above> <oid>
@@ -39,41 +44,62 @@
 #                       not assigned.
 #   171.12.1.1.9.2/.4   agentDRAMutilizationTable's only child is its entry
 #                       (.1); the columns sit one arc lower, at .9.1.<col>.
-.1.3.6.1.4.1.9.9.48.1.1.1.5.1	ciscoMemoryPoolUsed	CISCO-MEMORY-POOL-MIB	Gauge32	bytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-MEMORY-POOL-MIB
-.1.3.6.1.4.1.9.9.48.1.1.1.6.1	ciscoMemoryPoolFree	CISCO-MEMORY-POOL-MIB	Gauge32	bytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-MEMORY-POOL-MIB
-.1.3.6.1.4.1.2636.3.1.13.1.11.9.1.0.0	jnxOperatingBuffer	JUNIPER-MIB	Gauge32	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB
-.1.3.6.1.4.1.25461.2.1.2.3.1.0	panSessionUtilization	PAN-COMMON-MIB	Integer32	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB
-.1.3.6.1.4.1.25461.2.1.2.3.2.0	panSessionMax	PAN-COMMON-MIB	Integer32	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB
-.1.3.6.1.4.1.12356.101.4.1.4.0	fgSysMemUsage	FORTINET-FORTIGATE-MIB	Gauge32 (0..100)	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB
-.1.3.6.1.4.1.12356.101.4.1.5.0	fgSysMemCapacity	FORTINET-FORTIGATE-MIB	Gauge32	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB
-.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0	hwEntityMemUsage	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB
-.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.8.0	hwEntityMemUsageThreshold	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB
-.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.10.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB
-.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.11.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB
-.1.3.6.1.4.1.2620.1.6.7.4.1.0	memTotalVirtual64	CHECKPOINT-MIB	Counter64	bytes	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf
-.1.3.6.1.4.1.2620.1.6.7.4.3.0	memTotalReal64	CHECKPOINT-MIB	Counter64	bytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf
-.1.3.6.1.4.1.2620.1.6.7.4.4.0	memActiveReal64	CHECKPOINT-MIB	Counter64	bytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf
-.1.3.6.1.4.1.8741.2.1.3.1.2.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB
-.1.3.6.1.4.1.8741.2.1.3.1.3.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB
-.1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1	temperatureProbeLocationName	IDRAC-MIB-SMIv2	String64	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dell/IDRAC-MIB-SMIv2
-.1.3.6.1.4.1.232.11.2.13.1.0	cpqHoPhysicalMemorySize	CPQHOST-MIB	INTEGER	mbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHOST-MIB
-.1.3.6.1.4.1.232.11.2.13.2.0	cpqHoPhysicalMemoryFree	CPQHOST-MIB	INTEGER	mbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHOST-MIB
-.1.3.6.1.4.1.2.6.220.2.1.2.1.4.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB
-.1.3.6.1.4.1.2.6.220.2.1.2.1.5.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB
-.1.3.6.1.4.1.2.6.220.2.1.2.1.6.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB
-.1.3.6.1.4.1.119.2.3.84.3.2.0	-	PICO-IPSEC-FLOW-MONITOR-MIB	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-IPSEC-FLOW-MONITOR-MIB.txt
-.1.3.6.1.4.1.119.2.3.84.3.3.0	-	PICO-SMI	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt
-.1.3.6.1.4.1.119.2.3.84.3.4.0	-	PICO-SMI	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt
-.1.3.6.1.4.1.1916.1.32.2.2.1.2.1	extremeMemoryMonitorSystemTotal	EXTREME-SOFTWARE-MONITOR-MIB	DisplayString (SIZE(0..8))	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/extreme/EXTREME-SOFTWARE-MONITOR-MIB
-.1.3.6.1.4.1.1916.1.32.2.2.1.3.1	extremeMemoryMonitorSystemFree	EXTREME-SOFTWARE-MONITOR-MIB	DisplayString (SIZE(0..8))	kbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/extreme/EXTREME-SOFTWARE-MONITOR-MIB
-.1.3.6.1.4.1.171.12.1.1.9.2.0	-	AGENT-GENERAL-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB
-.1.3.6.1.4.1.171.12.1.1.9.4.0	-	AGENT-GENERAL-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB
-.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.0	hwEntityMemSizeMega	HUAWEI-ENTITY-EXTENT-MIB	Integer32	mbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB
-.1.3.6.1.4.1.6527.3.1.2.1.1.9.0	sgiKbMemoryUsed	TIMETRA-SYSTEM-MIB	Unsigned32	kbytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB
-.1.3.6.1.4.1.6527.3.1.2.1.1.10.0	sgiKbMemoryAvailable	TIMETRA-SYSTEM-MIB	Unsigned32	kbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB
-.1.3.6.1.4.1.2620.1.6.7.4.5.0	memFreeReal64	CHECKPOINT-MIB	Counter64	bytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf
-.1.3.6.1.4.1.8741.1.3.1.4.0	sonicCurrentRAMUtil	SONICWALL-FIREWALL-IP-STATISTICS-MIB	Gauge	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SONICWALL-FIREWALL-IP-STATISTICS-MIB
-.1.3.6.1.4.1.119.2.3.84.2.6.1.0	picoHeapSize	PICO-SMI	Gauge	bytes	total	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt
-.1.3.6.1.4.1.119.2.3.84.2.6.2.0	picoHeapUtil	PICO-SMI	Gauge	percent	used-pct	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt
-.1.3.6.1.4.1.171.12.1.1.9.1.2.0	agentDRAMutilizationTotalDRAM	AGENT-GENERAL-MIB	INTEGER	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB
-.1.3.6.1.4.1.171.12.1.1.9.1.4.0	agentDRAMutilization	AGENT-GENERAL-MIB	INTEGER	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB
+#   2011...1.1.7.0/.19.0  hwEntityMemUsage and hwEntityMemSizeMega: a table
+#                       column served at the scalar instance .0, which is no
+#                       row. hwEntityStateEntry is indexed by entPhysicalIndex;
+#                       the profile serves them on its MPU row, .5. The real
+#                       capture vrp_ne8000-m8.snmprec (same LibreNMS commit)
+#                       serves hwEntityMemSizeMega on the board with the CPU,
+#                       entPhysicalClass module(9).
+#   171...9.1.2.0/.4.0  agentDRAMutilizationTotalDRAM and agentDRAMutilization:
+#                       a table column served at the scalar instance .0, which
+#                       is no row. Five real standalone captures answer
+#                       agentDRAMutilization at unit 1, and ...TotalDRAM shares
+#                       the table's INDEX, so it sits on the same row:
+#                       LibreNMS tests/snmpsim/<name>.snmprec at commit
+#                       aef00344a044c01b5f9556f52b44f5050bc036c7, for
+#                       dlink_dgs-3620-28sc, dlink_dgs-3420-28tc,
+#                       dlink_dgs-3000-28x, dlink_dgs-3120-24tc and
+#                       dlink_dgs-3627g.
+.1.3.6.1.4.1.9.9.48.1.1.1.5.1	ciscoMemoryPoolUsed	CISCO-MEMORY-POOL-MIB	Gauge32	bytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-MEMORY-POOL-MIB	column	1
+.1.3.6.1.4.1.9.9.48.1.1.1.6.1	ciscoMemoryPoolFree	CISCO-MEMORY-POOL-MIB	Gauge32	bytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-MEMORY-POOL-MIB	column	1
+.1.3.6.1.4.1.2636.3.1.13.1.11.9.1.0.0	jnxOperatingBuffer	JUNIPER-MIB	Gauge32	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB	column	9.1.0.0
+.1.3.6.1.4.1.25461.2.1.2.3.1.0	panSessionUtilization	PAN-COMMON-MIB	Integer32	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB	scalar	0
+.1.3.6.1.4.1.25461.2.1.2.3.2.0	panSessionMax	PAN-COMMON-MIB	Integer32	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB	scalar	0
+.1.3.6.1.4.1.12356.101.4.1.4.0	fgSysMemUsage	FORTINET-FORTIGATE-MIB	Gauge32 (0..100)	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB	scalar	0
+.1.3.6.1.4.1.12356.101.4.1.5.0	fgSysMemCapacity	FORTINET-FORTIGATE-MIB	Gauge32	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB	scalar	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0	hwEntityMemUsage	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.8.0	hwEntityMemUsageThreshold	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	0
+.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.10.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	-	-
+.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.11.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	-	-
+.1.3.6.1.4.1.2620.1.6.7.4.1.0	memTotalVirtual64	CHECKPOINT-MIB	Counter64	bytes	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf	scalar	0
+.1.3.6.1.4.1.2620.1.6.7.4.3.0	memTotalReal64	CHECKPOINT-MIB	Counter64	bytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf	scalar	0
+.1.3.6.1.4.1.2620.1.6.7.4.4.0	memActiveReal64	CHECKPOINT-MIB	Counter64	bytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf	scalar	0
+.1.3.6.1.4.1.8741.2.1.3.1.2.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB	-	-
+.1.3.6.1.4.1.8741.2.1.3.1.3.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB	-	-
+.1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1	temperatureProbeLocationName	IDRAC-MIB-SMIv2	String64	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dell/IDRAC-MIB-SMIv2	column	1.1
+.1.3.6.1.4.1.232.11.2.13.1.0	cpqHoPhysicalMemorySize	CPQHOST-MIB	INTEGER	mbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHOST-MIB	scalar	0
+.1.3.6.1.4.1.232.11.2.13.2.0	cpqHoPhysicalMemoryFree	CPQHOST-MIB	INTEGER	mbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHOST-MIB	scalar	0
+.1.3.6.1.4.1.2.6.220.2.1.2.1.4.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB	-	-
+.1.3.6.1.4.1.2.6.220.2.1.2.1.5.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB	-	-
+.1.3.6.1.4.1.2.6.220.2.1.2.1.6.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB	-	-
+.1.3.6.1.4.1.119.2.3.84.3.2.0	-	PICO-IPSEC-FLOW-MONITOR-MIB	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-IPSEC-FLOW-MONITOR-MIB.txt	-	-
+.1.3.6.1.4.1.119.2.3.84.3.3.0	-	PICO-SMI	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	-	-
+.1.3.6.1.4.1.119.2.3.84.3.4.0	-	PICO-SMI	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	-	-
+.1.3.6.1.4.1.1916.1.32.2.2.1.2.1	extremeMemoryMonitorSystemTotal	EXTREME-SOFTWARE-MONITOR-MIB	DisplayString (SIZE(0..8))	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/extreme/EXTREME-SOFTWARE-MONITOR-MIB	column	1
+.1.3.6.1.4.1.1916.1.32.2.2.1.3.1	extremeMemoryMonitorSystemFree	EXTREME-SOFTWARE-MONITOR-MIB	DisplayString (SIZE(0..8))	kbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/extreme/EXTREME-SOFTWARE-MONITOR-MIB	column	1
+.1.3.6.1.4.1.171.12.1.1.9.2.0	-	AGENT-GENERAL-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	-	-
+.1.3.6.1.4.1.171.12.1.1.9.4.0	-	AGENT-GENERAL-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	-	-
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.0	hwEntityMemSizeMega	HUAWEI-ENTITY-EXTENT-MIB	Integer32	mbytes	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	0
+.1.3.6.1.4.1.6527.3.1.2.1.1.9.0	sgiKbMemoryUsed	TIMETRA-SYSTEM-MIB	Unsigned32	kbytes	used	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	scalar	0
+.1.3.6.1.4.1.6527.3.1.2.1.1.10.0	sgiKbMemoryAvailable	TIMETRA-SYSTEM-MIB	Unsigned32	kbytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	scalar	0
+.1.3.6.1.4.1.2620.1.6.7.4.5.0	memFreeReal64	CHECKPOINT-MIB	Counter64	bytes	free	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB https://sc1.checkpoint.com/documents/PDF/CP_SNMP_BestPracticesGuide.pdf	scalar	0
+.1.3.6.1.4.1.8741.1.3.1.4.0	sonicCurrentRAMUtil	SONICWALL-FIREWALL-IP-STATISTICS-MIB	Gauge	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SONICWALL-FIREWALL-IP-STATISTICS-MIB	scalar	0
+.1.3.6.1.4.1.119.2.3.84.2.6.1.0	picoHeapSize	PICO-SMI	Gauge	bytes	total	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	scalar	0
+.1.3.6.1.4.1.119.2.3.84.2.6.2.0	picoHeapUtil	PICO-SMI	Gauge	percent	used-pct	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	scalar	0
+.1.3.6.1.4.1.171.12.1.1.9.1.2.0	agentDRAMutilizationTotalDRAM	AGENT-GENERAL-MIB	INTEGER	kbytes	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	column	0
+.1.3.6.1.4.1.171.12.1.1.9.1.4.0	agentDRAMutilization	AGENT-GENERAL-MIB	INTEGER	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	column	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.5	hwEntityMemUsage	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	5
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.5	hwEntityMemSizeMega	HUAWEI-ENTITY-EXTENT-MIB	Integer32	mbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	5
+.1.3.6.1.4.1.171.12.1.1.9.1.2.1	agentDRAMutilizationTotalDRAM	AGENT-GENERAL-MIB	INTEGER	kbytes	total	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	column	1
+.1.3.6.1.4.1.171.12.1.1.9.1.4.1	agentDRAMutilization	AGENT-GENERAL-MIB	INTEGER	percent	used-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	column	1

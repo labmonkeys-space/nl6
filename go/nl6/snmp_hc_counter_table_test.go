@@ -243,7 +243,9 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // Gauge32, pre-change value shippedTagDigestBeforeVendorMemoryWire. Reversed
 // by TestVendorMemoryWireReproducesTheParentCorpus in
 // snmp_shipped_vendor_memory_wire_ledger_test.go.
-const shippedTagDigest = "4da743c8f24fca51f82a973dc70d2c980a18bc8baa4a71c568d45a51957f3658"
+// Re-pinned again in the same change for the eleven huawei_ne8000 MPU
+// entPhysical rows at index 5, the row its memory columns answer on.
+const shippedTagDigest = "fba250ff871fd3d641f3c72a27588c00b3bb60d8c82d4ba339df5d04fc3d9bc6"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

@@ -689,6 +689,7 @@ Used plus free in one request is that capped pool, split at the engine's ratio.
 NEC `picoHeapSize` is a 32-bit gauge too and is capped the same way, so `nec_ix3315` serves 4294967295 for its 4 GiB.
 The other vendor totals are not capped.
 Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_memory_objects.tsv`, so a mapping cannot move without its reading moving too.
+Huawei's memory columns answer on the MPU row, entPhysicalIndex 5, and D-Link's at unit 1, so a walk of either table finds them.
 A GET and a walk of a metric OID serve the same value: a static row on one is ignored by both.
 Per-category device profiles define the baseline ranges and spike amplitudes.
 GPU servers add per-GPU metric cycling on top of this.

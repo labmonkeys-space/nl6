@@ -145,10 +145,12 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	},
 
 	// --- Huawei ---
+	// hwEntityStateTable is indexed by entPhysicalIndex. The memory columns
+	// answer on the MPU row (5) of the profile's entPhysicalTable.
 	"huawei_ne8000.json": {
 		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0":  MetricMemUsedPct,  // hwEntityMemUsage
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.0": MetricMemTotalMB,  // hwEntityMemSizeMega
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.5":  MetricMemUsedPct,  // hwEntityMemUsage
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.5": MetricMemTotalMB,  // hwEntityMemSizeMega
 		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.0": MetricTemperature, // hwEntityTemperature
 	},
 
@@ -234,10 +236,13 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	},
 
 	// --- D-Link ---
+	// Five real captures answer agentDRAMutilization at unit 1.
+	// agentDRAMutilizationTotalDRAM shares the table's INDEX, so it sits on the
+	// same row.
 	"dlink_dgs3630.json": {
 		".1.3.6.1.4.1.171.12.1.1.6.1.0":   MetricCPUPercent,
-		".1.3.6.1.4.1.171.12.1.1.9.1.2.0": MetricMemTotal,    // agentDRAMutilizationTotalDRAM
-		".1.3.6.1.4.1.171.12.1.1.9.1.4.0": MetricMemUsedPct,  // agentDRAMutilization
+		".1.3.6.1.4.1.171.12.1.1.9.1.2.1": MetricMemTotal,    // agentDRAMutilizationTotalDRAM, unit 1
+		".1.3.6.1.4.1.171.12.1.1.9.1.4.1": MetricMemUsedPct,  // agentDRAMutilization, unit 1
 		".1.3.6.1.4.1.171.12.11.1.1.6.1":  MetricTemperature, // dLinkTemperature
 	},
 }
