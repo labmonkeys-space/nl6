@@ -19,7 +19,7 @@
     },
     {
       "command": "free -h",
-      "response": "              total        used        free      shared  buff/cache   available\nMem:           63Gi        58Gi        2.1Gi       1.2Gi        3.2Gi        3.8Gi\nSwap:          2.0Gi       1.5Gi       512Mi\n\nWarning: Memory usage at 91%"
+      "response": "              total        used        free      shared  buff/cache   available\nMem:           64Gi        58Gi        2.1Gi       1.2Gi        3.2Gi        3.8Gi\nSwap:          2.0Gi       1.5Gi       512Mi\n\nWarning: Memory usage at 91%"
     },
     {
       "command": "df -h",
@@ -27,7 +27,7 @@
     },
     {
       "command": "top -bn1 | head -5",
-      "response": "top - 14:28:15 up 34 days,  6:15,  3 users,  load average: 0.78, 0.82, 0.85\nTasks: 298 total,   2 running, 246 sleeping,   0 stopped,   0 zombie\n%Cpu(s): 78.2 us,  2.1 sy,  0.0 ni, 19.3 id,  0.4 wa,  0.0 hi,  0.0 si,  0.0 st\nMiB Mem :  64512.3 total,   2156.8 free,  59234.7 used,   3120.8 buff/cache\nMiB Swap:   2048.0 total,    512.0 free,   1536.0 used.   3896.2 avail Mem"
+      "response": "top - 14:28:15 up 34 days,  6:15,  3 users,  load average: 0.78, 0.82, 0.85\nTasks: 298 total,   2 running, 246 sleeping,   0 stopped,   0 zombie\n%Cpu(s): 78.2 us,  2.1 sy,  0.0 ni, 19.3 id,  0.4 wa,  0.0 hi,  0.0 si,  0.0 st\nMiB Mem :  65536.0 total,   2156.8 free,  59234.7 used,   4144.5 buff/cache\nMiB Swap:   2048.0 total,    512.0 free,   1536.0 used.   3896.2 avail Mem"
     },
     {
       "command": "sensors",

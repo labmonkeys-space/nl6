@@ -23,7 +23,7 @@
     },
     {
       "command": "free -h",
-      "response": "               total        used        free      shared  buff/cache   available\nMem:           125Gi        44Gi        35Gi       512Mi        45Gi        80Gi\nSwap:          2.0Gi          0B       2.0Gi"
+      "response": "               total        used        free      shared  buff/cache   available\nMem:           128Gi        44Gi        39Gi       512Mi        45Gi        84Gi\nSwap:          2.0Gi          0B       2.0Gi"
     },
     {
       "command": "df -h",

@@ -742,8 +742,12 @@ func codeServedVendorArcHits() []arcHit {
 // three jnxOperating OIDs live.
 // The dual-RE change serves RE1's CPU, buffer and temperature as static
 // corpus rows, not from this map, so the count stays 271.
+//
+// The vendor memory OID audit (testdata/mibs/vendor_memory_objects.tsv) took
+// eight: two Palo Alto session objects, Dell's probe name, IBM's three, one
+// SonicWall and one NEC net of their replacements.
 const (
-	codeServedVendorArcOIDs     = 275 // +4: cisco_asr9902's vendorOIDs entry
+	codeServedVendorArcOIDs     = 267 // -8: the vendor memory OID audit
 	codeServedVendorArcProfiles = 24  // +1: cisco_asr9902
 )
 
@@ -816,18 +820,20 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 			sonic[h.oid] = struct{}{}
 		}
 	}
+	// The 8714 to 8741 fix re-homed four OIDs; the memory audit removed two (no MIB
+	// object at 8741.2.1.3.1.2/.3) and added sonicCurrentRAMUtil.
 	for _, oid := range []string{
-		".1.3.6.1.4.1.8741.2.1.3.1.1.0", ".1.3.6.1.4.1.8741.2.1.3.1.2.0",
-		".1.3.6.1.4.1.8741.2.1.3.1.3.0", ".1.3.6.1.4.1.8741.2.1.3.1.4.0",
+		".1.3.6.1.4.1.8741.2.1.3.1.1.0", ".1.3.6.1.4.1.8741.2.1.3.1.4.0",
+		".1.3.6.1.4.1.8741.1.3.1.4.0",
 	} {
 		if _, ok := sonic[oid]; !ok {
 			t.Errorf("vendorOIDs[sonicwall_nsa6700.json] no longer serves %s. nl6#588 re-homed "+
-				"these four off PEN 8714 (iNOC, Inc.) to SonicWALL's 8741 preserving every "+
+				"these off PEN 8714 (iNOC, Inc.) to SonicWALL's 8741 preserving every "+
 				"sub-identifier; they were not meant to disappear", oid)
 		}
 	}
-	if len(sonic) != 4 {
-		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 4", len(sonic))
+	if len(sonic) != 3 {
+		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 3", len(sonic))
 	}
 
 	withArc := map[string]struct{}{}

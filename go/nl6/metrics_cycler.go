@@ -161,12 +161,30 @@ func (c *MetricsCycler) GetMemUsed(p int) string {
 // GetMemFree returns total - used in KB at point p as a string, so it sums to
 // GetMemTotal with GetMemUsed at the same point.
 func (c *MetricsCycler) GetMemFree(p int) string {
-	used := c.memUsed[p]
-	free := c.memTotal - used
-	if free < 0 {
-		free = 0
-	}
-	return fmt.Sprintf("%d", free)
+	return fmt.Sprintf("%d", c.memFreeKB(p))
+}
+
+// memFreeKB is total - used in KB at point p, never negative.
+func (c *MetricsCycler) memFreeKB(p int) int64 {
+	return max(c.memTotal-c.memUsed[p], 0)
+}
+
+// PoolBytes32 splits a memory pool held in Gauge32 byte columns into used and
+// free bytes at point p. The pool is the device's memory, capped at the
+// Gauge32 maximum, so used + free is always the pool size. The split keeps the
+// engine's ratio, so the pool's utilization percent matches GetMemUsedPercent
+// within rounding.
+func (c *MetricsCycler) PoolBytes32(p int) (used, free int64) {
+	pool := poolSizeBytes32(c.memTotal)
+	used = int64(math.Round(float64(pool) * float64(c.memUsed[p]) / float64(c.memTotal)))
+	return used, pool - used
+}
+
+// poolSizeBytes32 is the size in bytes of a memory pool held in Gauge32 byte
+// columns on a device with memTotalKB of memory: the memory, capped at
+// 2^32-1 bytes (one byte under 4 GiB).
+func poolSizeBytes32(memTotalKB int64) int64 {
+	return min(memTotalKB*1024, math.MaxUint32)
 }
 
 // GetMemTotal returns the constant total memory in KB as a string.

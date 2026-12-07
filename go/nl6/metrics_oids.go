@@ -39,6 +39,23 @@ const (
 	// hrMemorySize.0, in KBytes clamped to Integer32 (nl6#1088)
 	MetricHrMemorySize // Memory total (constant)
 
+	// Vendor memory objects in their MIB's own unit. Each vendor OID carries
+	// the type its MIB object means, checked by TestVendorMemoryOIDsMatchTheirMIB
+	// against testdata/mibs/vendor_memory_objects.tsv.
+	//
+	// A byte pool in Gauge32 columns: the device's memory capped at 2^32-1
+	// bytes, split at the engine's ratio (MetricsCycler.PoolBytes32).
+	MetricPoolUsedBytes32  // Pool used (bytes)
+	MetricPoolFreeBytes32  // Pool free (bytes)
+	MetricPoolTotalBytes32 // Pool size (bytes, constant)
+	// Physical memory in Counter64 bytes, unclamped.
+	MetricMemTotalBytes64 // Memory total (bytes, constant)
+	MetricMemUsedBytes64  // Memory used (bytes)
+	MetricMemFreeBytes64  // Memory free (bytes)
+	// Physical memory in MB, rounded down.
+	MetricMemTotalMB // Memory total (MB, constant)
+	MetricMemFreeMB  // Memory free (MB)
+
 	// GPU-specific metric types (NVIDIA DCGM)
 	MetricGPUUtil     MetricOIDType = iota + 10 // GPU compute utilization %
 	MetricGPUMemUsed                            // GPU VRAM used (MB)
@@ -56,40 +73,40 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- Cisco devices ---
 	"cisco_ios.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature, // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
+		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
 	},
 	"cisco_catalyst_9500.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
 	},
 	"cisco_nexus_9500.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
 	},
 	// The ASR 9902 serves CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB and
 	// CISCO-ENVMON-MIB the same way the asr9k profile does.
 	"cisco_asr9902.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
 	},
 	"asr9k.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
 	},
 	"cisco_crs_x.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricMemUsed,
-		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricMemFree,
+		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
+		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
 	},
 
@@ -116,33 +133,31 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- Palo Alto ---
 	"palo_alto_pa3220.json": {
 		".1.3.6.1.4.1.25461.2.1.2.1.2.0": MetricCPUPercent,
-		".1.3.6.1.4.1.25461.2.1.2.3.1.0": MetricMemTotal,
-		".1.3.6.1.4.1.25461.2.1.2.3.2.0": MetricMemFree,
 		".1.3.6.1.4.1.25461.2.1.2.3.8.0": MetricTemperature, // panSysTemperature
 	},
 
 	// --- Fortinet ---
 	"fortinet_fortigate_600e.json": {
 		".1.3.6.1.4.1.12356.101.4.1.3.0": MetricCPUPercent,
-		".1.3.6.1.4.1.12356.101.4.1.4.0": MetricMemUsedPct,
-		".1.3.6.1.4.1.12356.101.4.1.5.0": MetricMemTotal,
+		".1.3.6.1.4.1.12356.101.4.1.4.0": MetricMemUsedPct,  // fgSysMemUsage
+		".1.3.6.1.4.1.12356.101.4.1.5.0": MetricMemTotal,    // fgSysMemCapacity
 		".1.3.6.1.4.1.12356.101.4.3.1.0": MetricTemperature, // fgHwSensorEntValue (temp)
 	},
 
 	// --- Huawei ---
 	"huawei_ne8000.json": {
 		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0":  MetricMemUsedPct,
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.8.0":  MetricMemTotal,
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0":  MetricMemUsedPct,  // hwEntityMemUsage
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.0": MetricMemTotalMB,  // hwEntityMemSizeMega
 		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.0": MetricTemperature, // hwEntityTemperature
 	},
 
 	// --- Nokia ---
 	"nokia_7750_sr12.json": {
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.5.1":  MetricCPUPercent,
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.10.1": MetricMemUsed,
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.11.1": MetricMemFree,
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.7.1":  MetricTemperature, // tmnxHwTemperature
+		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.6527.3.1.2.1.1.9.0":     MetricMemUsed,     // sgiKbMemoryUsed
+		".1.3.6.1.4.1.6527.3.1.2.1.1.10.0":    MetricMemFree,     // sgiKbMemoryAvailable, served as total minus used
+		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.7.1": MetricTemperature, // tmnxHwTemperature
 	},
 
 	// --- Arista (uses standard Host Resources MIB) ---
@@ -156,15 +171,15 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- Check Point ---
 	"check_point_15600.json": {
 		".1.3.6.1.4.1.2620.1.6.7.2.7.0":     MetricCPUPercent,
-		".1.3.6.1.4.1.2620.1.6.7.4.1.0":     MetricMemTotal,
-		".1.3.6.1.4.1.2620.1.6.7.4.3.0":     MetricMemUsed,
-		".1.3.6.1.4.1.2620.1.6.7.4.4.0":     MetricMemFree,
-		".1.3.6.1.4.1.2620.1.6.7.8.1.1.3.0": MetricTemperature, // temperatureSensorValue
+		".1.3.6.1.4.1.2620.1.6.7.4.3.0":     MetricMemTotalBytes64, // memTotalReal64
+		".1.3.6.1.4.1.2620.1.6.7.4.4.0":     MetricMemUsedBytes64,  // memActiveReal64
+		".1.3.6.1.4.1.2620.1.6.7.4.5.0":     MetricMemFreeBytes64,  // memFreeReal64
+		".1.3.6.1.4.1.2620.1.6.7.8.1.1.3.0": MetricTemperature,     // temperatureSensorValue
 	},
 
 	// --- SonicWall ---
 	//
-	// 8741 is SonicWALL, Inc.'s IANA PEN. These four OIDs were 8714 until
+	// 8741 is SonicWALL, Inc.'s IANA PEN. The 8741.2.1.3 OIDs were 8714 until
 	// nl6#588 — a DIGIT TRANSPOSITION, and 8714 is allocated to iNOC, Inc., an
 	// unrelated company. It was live: findResponse(".1.3.6.1.4.1.8714.2.1.3.1.1.0")
 	// answered a real CPU reading and all four were enumerated into every walk of
@@ -174,15 +189,13 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// is what stops it recurring.
 	"sonicwall_nsa6700.json": {
 		".1.3.6.1.4.1.8741.2.1.3.1.1.0": MetricCPUPercent,
-		".1.3.6.1.4.1.8741.2.1.3.1.2.0": MetricMemFree,
-		".1.3.6.1.4.1.8741.2.1.3.1.3.0": MetricMemTotal,
 		".1.3.6.1.4.1.8741.2.1.3.1.4.0": MetricTemperature, // sonicTemperature
+		".1.3.6.1.4.1.8741.1.3.1.4.0":   MetricMemUsedPct,  // sonicCurrentRAMUtil
 	},
 
 	// --- Dell iDRAC ---
 	"dell_poweredge_r750.json": {
 		".1.3.6.1.4.1.674.10892.5.4.200.10.1.12.1.1": MetricCPUPercent,
-		".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1":  MetricMemTotal,
 		".1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.1":  MetricTemperature,   // systemBoardInletTemp
 		".1.3.6.1.2.1.25.2.3.1.5.1":                  MetricHrStorageSize, // hrStorageSize (physical memory)
 		".1.3.6.1.2.1.25.2.3.1.6.1":                  MetricHrStorageUsed, // hrStorageUsed (physical memory)
@@ -191,43 +204,41 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// --- HPE iLO ---
 	"hpe_proliant_dl380.json": {
 		".1.3.6.1.4.1.232.11.2.3.1.1.3.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemUsed,
-		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFree,
-		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature, // cpqHeTemperatureCelsius
+		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,    // cpqHoPhysicalMemorySize
+		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,     // cpqHoPhysicalMemoryFree
+		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize, // hrStorageSize (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed, // hrStorageUsed (physical memory)
+		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,   // cpqHeTemperatureCelsius
 	},
 
 	// --- IBM Power ---
 	"ibm_power_s922.json": {
 		".1.3.6.1.4.1.2.6.220.2.1.1.1.5.0": MetricCPUPercent,
-		".1.3.6.1.4.1.2.6.220.2.1.2.1.4.0": MetricMemTotal,
-		".1.3.6.1.4.1.2.6.220.2.1.2.1.5.0": MetricMemUsed,
-		".1.3.6.1.4.1.2.6.220.2.1.2.1.6.0": MetricMemFree,
 		".1.3.6.1.4.1.2.6.220.2.1.3.1.4.0": MetricTemperature, // ibmSystemTemperature
 	},
 
 	// --- NEC ---
 	"nec_ix3315.json": {
-		".1.3.6.1.4.1.119.2.3.84.3.1.0": MetricCPUPercent,
-		".1.3.6.1.4.1.119.2.3.84.3.2.0": MetricMemTotal,
-		".1.3.6.1.4.1.119.2.3.84.3.3.0": MetricMemUsed,
-		".1.3.6.1.4.1.119.2.3.84.3.4.0": MetricMemFree,
-		".1.3.6.1.4.1.119.2.3.84.3.5.0": MetricTemperature, // necTemperature
+		".1.3.6.1.4.1.119.2.3.84.3.1.0":   MetricCPUPercent,
+		".1.3.6.1.4.1.119.2.3.84.2.6.1.0": MetricPoolTotalBytes32, // picoHeapSize, modelled as the box's memory capped at 2^32-1 bytes
+		".1.3.6.1.4.1.119.2.3.84.2.6.2.0": MetricMemUsedPct,       // picoHeapUtil
+		".1.3.6.1.4.1.119.2.3.84.3.5.0":   MetricTemperature,      // necTemperature
 	},
 
 	// --- Extreme ---
 	"extreme_vsp4450.json": {
 		".1.3.6.1.4.1.1916.1.32.1.4.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.1916.1.32.2.2.1.2.1": MetricMemTotal,
-		".1.3.6.1.4.1.1916.1.32.2.2.1.3.1": MetricMemFree,
+		".1.3.6.1.4.1.1916.1.32.2.2.1.2.1": MetricMemTotal,    // extremeMemoryMonitorSystemTotal
+		".1.3.6.1.4.1.1916.1.32.2.2.1.3.1": MetricMemFree,     // extremeMemoryMonitorSystemFree
 		".1.3.6.1.4.1.1916.1.1.1.8.0":      MetricTemperature, // extremeCurrentTemperature
 	},
 
 	// --- D-Link ---
 	"dlink_dgs3630.json": {
-		".1.3.6.1.4.1.171.12.1.1.6.1.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.171.12.1.1.9.2.0":  MetricMemTotal,
-		".1.3.6.1.4.1.171.12.1.1.9.4.0":  MetricMemUsedPct,
-		".1.3.6.1.4.1.171.12.11.1.1.6.1": MetricTemperature, // dLinkTemperature
+		".1.3.6.1.4.1.171.12.1.1.6.1.0":   MetricCPUPercent,
+		".1.3.6.1.4.1.171.12.1.1.9.1.2.0": MetricMemTotal,    // agentDRAMutilizationTotalDRAM
+		".1.3.6.1.4.1.171.12.1.1.9.1.4.0": MetricMemUsedPct,  // agentDRAMutilization
+		".1.3.6.1.4.1.171.12.11.1.1.6.1":  MetricTemperature, // dLinkTemperature
 	},
 }
 

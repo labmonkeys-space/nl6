@@ -3,7 +3,7 @@
   "ssh": [
     {
       "command": "show version",
-      "response": "NEC UNIVERGE IX Series\nIX3315 router, IX Series Software Version 10.7.22\nCopyright (c) NEC Corporation 2001-2023. All rights reserved.\n\nCompiled Oct 10 2023 09:15:32 by support\nSystem uptime is 145 days, 9 hours, 27 minutes\nSystem image file is \"IX3315-10.7.22.ldc\", booted via NOR-FLASH\n\nProcessor board ID IX3315-001\n64 GigabitEthernet/IEEE 802.3 interface(s)\n512 Mbytes of main memory\n128 Mbytes of boot memory\nConfiguration register is 0x2102"
+      "response": "NEC UNIVERGE IX Series\nIX3315 router, IX Series Software Version 10.7.22\nCopyright (c) NEC Corporation 2001-2023. All rights reserved.\n\nCompiled Oct 10 2023 09:15:32 by support\nSystem uptime is 145 days, 9 hours, 27 minutes\nSystem image file is \"IX3315-10.7.22.ldc\", booted via NOR-FLASH\n\nProcessor board ID IX3315-001\n64 GigabitEthernet/IEEE 802.3 interface(s)\n4096 Mbytes of main memory\n128 Mbytes of boot memory\nConfiguration register is 0x2102"
     },
     {
       "command": "show interface",
@@ -19,7 +19,7 @@
     },
     {
       "command": "show system",
-      "response": "System Information:\nHostname: TYO-CORE-01\nModel: IX3315\nSerial Number: IX3315-001\nSoftware Version: 10.7.22\nUptime: 145 days, 9 hours, 27 minutes\n\nHardware Information:\nCPU: ARM Cortex-A15 quad core 1.4GHz\nMemory: 512MB\nFlash: 512MB\nTemperature: 46°C\n\nInterface Status:\nTotal Interfaces: 48\nActive Interfaces: 12\nCPU Utilization: 52%\nMemory Utilization: 74%"
+      "response": "System Information:\nHostname: TYO-CORE-01\nModel: IX3315\nSerial Number: IX3315-001\nSoftware Version: 10.7.22\nUptime: 145 days, 9 hours, 27 minutes\n\nHardware Information:\nCPU: ARM Cortex-A15 quad core 1.4GHz\nMemory: 4096MB\nFlash: 512MB\nTemperature: 46°C\n\nInterface Status:\nTotal Interfaces: 48\nActive Interfaces: 12\nCPU Utilization: 52%\nMemory Utilization: 74%"
     }
   ]
 }

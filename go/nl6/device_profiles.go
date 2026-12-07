@@ -133,7 +133,7 @@ var profileOpticalTransport = DeviceProfile{
 // GPU server profiles
 var profileGPUServerA100 = DeviceProfile{
 	CPUBaseMin: 20, CPUBaseMax: 55, CPUSpike: 25,
-	MemTotalKB: 1024 * 1024 * 1024, // 1 TB system RAM
+	MemTotalKB: 2 * 1024 * 1024 * 1024, // 2 TB system RAM (DGX A100 640GB)
 	MemBaseMin: 40, MemBaseMax: 75, MemVariance: 12,
 	TempBaseMin: 32, TempBaseMax: 48, TempSpike: 6,
 	GPU: &GPUProfile{
@@ -173,49 +173,160 @@ var profileGPUServerH200 = DeviceProfile{
 	},
 }
 
+// GiB is one gibibyte in KB, the unit of MemTotalKB.
+const GiB int64 = 1024 * 1024
+
+// withMemTotal returns a copy of p with MemTotalKB set to kb. A profile uses it
+// to serve its own model's memory size on top of its category's baseline.
+func withMemTotal(p DeviceProfile, kb int64) DeviceProfile {
+	p.MemTotalKB = kb
+	return p
+}
+
 // deviceProfileMap maps resource file names to their device profiles.
+//
+// Each entry carries the physical memory of the exact model the profile names
+// (sysDescr, entPhysicalModelName), with the vendor page it was read from. On
+// a modular chassis that is the route processor or supervisor the profile
+// names. Where no opened source gives the size, the category default is kept
+// and the comment says so. Operator-supplied profiles are not in this map and keep
+// the edge-router default.
 var deviceProfileMap = map[string]DeviceProfile{
 	// Core Routers
-	"asr9k.json":           profileCoreRouter,
-	"cisco_asr9902.json":   profileCoreRouter,
-	"cisco_crs_x.json":     profileCoreRouter,
-	"huawei_ne8000.json":   profileCoreRouter,
+
+	// A9K-RSP880-TR: "16-GB Error-Correcting Code (ECC)-protected DRAM", Table 3,
+	// https://www.cisco.com/c/en/us/products/collateral/routers/asr-9000-series-aggregation-services-routers/datasheet-c78-733763.html
+	"asr9k.json": withMemTotal(profileCoreRouter, 16*GiB),
+	// A99-RP-F: "RP CPU memory | SDRAM DDR4 – 32GB", Table 2,
+	// https://www.cisco.com/c/en/us/products/collateral/routers/asr-9000-series-aggregation-services-routers/datasheet-c78-744663.html
+	"cisco_asr9902.json": withMemTotal(profileCoreRouter, 32*GiB),
+	// The shipped CLI names "CRS-X-RP", which is not a Cisco part, and the CRS-X
+	// requires the PRP: "For the Cisco CRS-X, the PRP is required instead of the
+	// RP", whose base memory is "Three 2GB DDR3 DIMMs, for a total of 6GB",
+	// Cisco CRS 16-Slot LCC Enhanced Router System Description, Route Processor,
+	// https://www.cisco.com/c/en/us/td/docs/routers/crs/ec/system/description/lccecsysdescbook/lccecsysdescrp.html
+	// The base CRS-16-PRP-6G: "6 GB or 12 GB of ECC protected DDR3 route
+	// memory (not upgradable)", PRP data sheet Table 1,
+	// https://www.cisco.com/c/en/us/products/collateral/routers/carrier-routing-system/data_sheet_c78-659773.html
+	"cisco_crs_x.json": withMemTotal(profileCoreRouter, 6*GiB),
+	// No opened source gives the size, category default kept. The profile
+	// names no MPU board, and no opened source shows an NE8000 X8 MPU at the
+	// shipped CLI's 32768 M bytes: the NetEngine 8000 X hardware guide
+	// (EDOC1100264768) did not open.
+	"huawei_ne8000.json": profileCoreRouter,
+	// No opened source gives the size, category default kept. The profile
+	// names no CPM, and no opened source shows a 7750 SR-12 CPM at the shipped
+	// CLI's 4194304 kB: the 7750 SR data sheets give no CPM memory size.
 	"nokia_7750_sr12.json": profileCoreRouter,
-	"juniper_mx960.json":   profileCoreRouter,
-	"juniper_mx10004.json": profileCoreRouter,
+	// No public source opened, category default kept. The profile names no
+	// routing engine, and MX960 REs differ in memory.
+	"juniper_mx960.json": profileCoreRouter,
+	// JNP10K-RE1: "JNP10K-RE1, 64 gigabytes of memory", MX10004 System Overview,
+	// https://networkingdocs.hpe.com/documentation/us/en/hardware/mx10004/topics/topic-map/mx10004-system-overview.html
+	"juniper_mx10004.json": withMemTotal(profileCoreRouter, 64*GiB),
 
 	// Edge Routers
-	"juniper_mx240.json": profileEdgeRouter,
-	"nec_ix3315.json":    profileEdgeRouter,
-	"cisco_ios.json":     profileEdgeRouter,
+
+	// RE-S-2000-4096 (named in the shipped CLI): "4096 MB", Table 1,
+	// https://networkingdocs.hpe.com/documentation/en_US/release-independent/junos/topics/reference/specifications/routing-engine-m-mx-t-series-specifications-by-model.html
+	"juniper_mx240.json": withMemTotal(profileEdgeRouter, 4*GiB),
+	// IX3315: "DRAM 4GB", https://jpn.nec.com/univerge/ix/Spec/hw-spec-ix3000.html
+	"nec_ix3315.json": withMemTotal(profileEdgeRouter, 4*GiB),
+	// WS-C2960X-24TS-L is LAN Base (Table 27): "DRAM 512 MB for LAN Base and
+	// 256 MB for LAN Lite", Table 12,
+	// https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-2960-x-series-switches/datasheet_c78-728232.html
+	"cisco_ios.json": withMemTotal(profileEdgeRouter, GiB/2),
 
 	// Data Center Switches
+
+	// N9K-SUP-A and N9K-SUP-A+: "16GB" DRAM, Table 3,
+	// https://www.cisco.com/c/en/us/products/collateral/switches/nexus-9000-series-switches/datasheet-c78-729404.html
+	// The profile names no supervisor; its CLI total (16401408 kB) is the
+	// 16 GB supervisor, which is the category default.
 	"cisco_nexus_9500.json": profileDCSwitch,
-	"arista_7280r3.json":    profileDCSwitch,
+	// DCS-7280CR3-32P4-M: the ordering table defines -M as "expn mem", and the
+	// 7280CR3-32P4 system memory row reads "8 GB (64 GB optional)",
+	// https://www.arista.com/assets/data/pdf/Datasheets/7280R3-Data-Sheet.pdf
+	"arista_7280r3.json": withMemTotal(profileDCSwitch, 64*GiB),
 
 	// Campus Switches
-	"cisco_catalyst_9500.json": profileCampusSwitch,
-	"extreme_vsp4450.json":     profileCampusSwitch,
-	"dlink_dgs3630.json":       profileCampusSwitch,
+
+	// C9500-48Y4C (UADP 3.0 column): "DRAM 16 GB", Table 16,
+	// https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-9500-series-switches/nb-06-cat9500-ser-data-sheet-cte-en.pdf
+	"cisco_catalyst_9500.json": withMemTotal(profileCampusSwitch, 16*GiB),
+	// VSP 4450GSX-PWR+: "Switch configured with 2GB of 800 DDR3 DRAM",
+	// Extreme Networks VSP 4000 data sheet, copy opened at
+	// https://media.distrelec.com/Web/Downloads/_t/ds/EN_VSP4000_eng_tds.pdf
+	"extreme_vsp4450.json": withMemTotal(profileCampusSwitch, 2*GiB),
+	// DGS-3630-52TC: "Оперативная память 1 ГБ", D-Link Russia,
+	// https://www.dlink.ru/ru/products/1/2165.html
+	"dlink_dgs3630.json": withMemTotal(profileCampusSwitch, GiB),
 
 	// Firewalls
-	"palo_alto_pa3220.json":        profileFirewall,
-	"fortinet_fortigate_600e.json": profileFirewall,
-	"sonicwall_nsa6700.json":       profileFirewall,
-	"check_point_15600.json":       profileFirewall,
 
-	// Servers / BMC
-	"dell_poweredge_r750.json": profileServer,
-	"hpe_proliant_dl380.json":  profileServer,
-	"ibm_power_s922.json":      profileServer,
+	// PA-3220: "PA-3200 series firewall appliance has 16 GB of physical memory",
+	// https://knowledgebase.paloaltonetworks.com/KCSArticleDetail?id=kA10g000000PLOvCAO
+	"palo_alto_pa3220.json": withMemTotal(profileFirewall, 16*GiB),
+	// No opened source gives the size, category default kept. The FortiGate
+	// 600E data sheet states no memory size.
+	"fortinet_fortigate_600e.json": profileFirewall,
+	// No opened source gives the size, category default kept. The Gen 7 NSa
+	// data sheet states no memory size.
+	"sonicwall_nsa6700.json": profileFirewall,
+	// 15600 base configuration: "16GB RAM" (16, 32 and 64 GB options),
+	// https://www.checkpoint.com/downloads/products/15600-security-gateway-datasheet.pdf
+	"check_point_15600.json": withMemTotal(profileFirewall, 16*GiB),
+
+	// Servers / BMC. Build-to-order: the configuration the shipped CLI states,
+	// as a power of two, inside the model's supported range.
+
+	// PowerEdge R750: CLI free -h 125Gi; 32 DIMM slots, up to 8x 256 GB LRDIMM
+	// per CPU, https://i.dell.com/sites/csdocuments/product_docs/en/poweredge-r750-technical-guide.pdf
+	"dell_poweredge_r750.json": withMemTotal(profileServer, 128*GiB),
+	// ProLiant DL380 Gen10: CLI free -h 63Gi; "Maximum capacity 3.0 TB",
+	// https://assets.ext.hpe.com/is/content/hpedam/a00008180enus
+	"hpe_proliant_dl380.json": withMemTotal(profileServer, 64*GiB),
+	// Power S922: CLI prtconf 128 GB; "a maximum system memory of 4096 GB",
+	// https://www.redbooks.ibm.com/redpapers/pdfs/redp5497.pdf
+	"ibm_power_s922.json": withMemTotal(profileServer, 128*GiB),
+	// Generic Linux host, no vendor model: the CLI's free -h 125Gi and top
+	// 128000 MiB, as 128 GiB.
+	"linux_server.json": withMemTotal(profileServer, 128*GiB),
 
 	// NVIDIA GPU Servers
+
+	// DGX A100 640GB, whose GPUs are the A100-SXM4-80GB this profile serves:
+	// "2 TB (Factory ship config)",
+	// https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html
 	"nvidia_dgx_a100.json": profileGPUServerA100,
+	// DGX H100: "System memory (DIMM) | 2 TB using 32 x DIMMs",
+	// https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html
 	"nvidia_dgx_h100.json": profileGPUServerH100,
+	// No public source opened, category default kept. HGX H200 is a baseboard;
+	// the host's memory is the server vendor's.
 	"nvidia_hgx_h200.json": profileGPUServerH200,
 
 	// Optical Transport
+
+	// No opened source gives the size, category default kept. The Waveserver 5
+	// data sheet states no control-processor memory.
 	"ciena_waveserver5.json": profileOpticalTransport,
+
+	// Storage Systems. Each keeps the edge-router profile it fell back to
+	// before it had an entry, apart from memory.
+
+	// No public source opened, category default kept. The profile names no
+	// product, only an S3-compatible gateway.
+	"aws_s3_storage.json": profileEdgeRouter,
+	// No opened source gives the size, category default kept. Pure publishes
+	// no controller memory for the FlashArray//X70 R3.
+	"pure_storage_flasharray.json": profileEdgeRouter,
+	// NetApp ONTAP 9.12.1, no controller model named: the CLI's "RAM: 512 GB".
+	"netapp_ontap.json": withMemTotal(profileEdgeRouter, 512*GiB),
+	// Unity 400: "Memory per SP | 24 GB | 48 GB | 64 GB | 128 GB" (300, 400,
+	// 500, 600). One SP is one host, so a poll sees one SP's 48 GB.
+	// https://www.dell.com/support/manuals/en-us/unity-family/unity_p_unity_platforms_hardware_information_specs/description?guid=guid-f09d5212-91e7-46dc-bfe8-79e65ff61836&lang=en-us
+	"dell_emc_unity.json": withMemTotal(profileEdgeRouter, 48*GiB),
 }
 
 // IsOpticalDeviceType reports whether a resource file names a coherent

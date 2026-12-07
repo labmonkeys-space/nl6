@@ -657,8 +657,31 @@ All of a device's metrics read the same point at the same instant.
 One SNMP request reads the point once, so every OID in a GET, GETNEXT or GETBULK comes from the same point, even across a minute boundary.
 Memory used plus memory free read in one request is the total on every profile that serves both.
 `hrStorageSize.1` and `hrStorageUsed.1` count the profile's own `hrStorageAllocationUnits.1`, read once when the device is created, or units of 1024 bytes when the profile ships no such row, so they agree with the row a collector reads and fit `Integer32` on every shipped profile.
-On the three NVIDIA profiles, the only ones that serve it, `hrMemorySize.0` is the same memory total in KB, capped at 2147483647, the top of its `KBytes` range, so the H100 and H200, which hold 2 TiB, report 1 KiB less than they have.
-The vendor OIDs that report memory stay in KB, as before, and are not capped.
+Every profile has one memory size, the physical memory of the model it names, and every memory object and CLI total of the profile reports it.
+The size and the data-sheet page it was read from are in `device_profiles.go`.
+A profile with no opened source keeps its category default, and the comment says so.
+An operator-supplied profile keeps the edge-router default.
+Each size is a power of two, except where the data sheet gives a sum: the Dell Unity 400 has 48 GiB per storage processor, and the CRS-X route processor has 6 GiB.
+On the three NVIDIA profiles, the only ones that serve it, `hrMemorySize.0` is the same memory total in KB, capped at 2147483647, the top of its `KBytes` range, so all three, which hold 2 TiB, report 1 KiB less than they have.
+`hrStorageAllocationUnits.1` is 1 MiB on those three, so `hrStorageSize.1` fits `Integer32`.
+Each vendor OID reports memory in the unit its MIB defines for the object:
+
+| Vendor object | Unit | Type |
+|---|---|---|
+| Cisco `ciscoMemoryPoolUsed` and `ciscoMemoryPoolFree` | bytes, capped at 2^32-1 bytes (one byte under 4 GiB) in total | Gauge32 |
+| Check Point `memTotalReal64`, `memActiveReal64`, `memFreeReal64` | bytes | Counter64 |
+| HPE `cpqHoPhysicalMemorySize` and `cpqHoPhysicalMemoryFree` | MB | INTEGER |
+| Huawei `hwEntityMemSizeMega` | MB | Integer32 |
+| Nokia `sgiKbMemoryUsed` and `sgiKbMemoryAvailable`, Extreme | KB | INTEGER |
+
+A Cisco pool is the device's memory capped at 2^32-1 bytes (one byte under 4 GiB), because the object is a 32-bit gauge.
+Used plus free in one request is that capped pool, split at the engine's ratio.
+NEC `picoHeapSize` is a 32-bit gauge too and is capped the same way, so `nec_ix3315` serves 4294967295 for its 4 GiB.
+The other vendor totals are not capped.
+The Nokia and Extreme objects go out as INTEGER.
+Their MIBs define Unsigned32 (Nokia) and DisplayString (Extreme).
+Serving the MIB types is a known follow-up.
+Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_memory_objects.tsv`, so a mapping cannot move without its reading moving too.
 A GET and a walk of a metric OID serve the same value: a static row on one is ignored by both.
 Per-category device profiles define the baseline ranges and spike amplitudes.
 GPU servers add per-GPU metric cycling on top of this.

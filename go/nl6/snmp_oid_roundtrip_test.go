@@ -456,7 +456,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // hrDeviceProcessor and hrDeviceCoprocessor, pre-change value
 // shippedOIDEncodingDigestBeforeHrRows. Reversed by TestHrRowsRePinIsOnlyTheEdit
 // in snmp_shipped_hrrows_ledger_test.go.
-const shippedOIDEncodingDigest = "efa0e6357821b8c8843d7904a7a4ea8ae9f53fa5889ef19742d1ee0351a3ebff"
+// Re-pinned when hpe_proliant_dl380's static hrStorageSize.1 and
+// hrStorageUsed.1 rows were deleted: no other shipped file names either OID,
+// so both names left the corpus, pre-change value
+// shippedOIDEncodingDigestBeforeHpeHrStorage. Reversed by
+// TestHpeHrStorageRePinIsOnlyTheDeletion in
+// snmp_shipped_hpe_hrstorage_ledger_test.go.
+const shippedOIDEncodingDigest = "72ef836f98b7480cc27f8eee2318209047c47b8a9293b81f42f85ae52d150b15"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

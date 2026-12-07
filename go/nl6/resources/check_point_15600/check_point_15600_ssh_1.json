@@ -3,7 +3,7 @@
   "ssh": [
     {
       "command": "cpstat os -f all",
-      "response": "Check Point 15600, Check Point Security Gateway\n\nProduct version Check Point R81.20\nOS build 14\nKernel version 3.10.0\nInstallation package name Check Point Security Gateway R81.20\nInstallation package path /opt/CPsuite-R81.20\n\nThis is a 64-bit machine\nDevice is currently offline\n\nCPU: 0% user, 0% system, 100% idle\nRAM: 0 KB total, 0 KB used, 0 KB free\nSwap: 0 KB total, 0 KB used, 0 KB free\n\nUptime: 0 minutes\nLast reboot reason: Power on"
+      "response": "Check Point 15600, Check Point Security Gateway\n\nProduct version Check Point R81.20\nOS build 14\nKernel version 3.10.0\nInstallation package name Check Point Security Gateway R81.20\nInstallation package path /opt/CPsuite-R81.20\n\nThis is a 64-bit machine\nDevice is currently offline\n\nCPU: 0% user, 0% system, 100% idle\nRAM: 16777216 KB total, 11010048 KB used, 5767168 KB free\nSwap: 0 KB total, 0 KB used, 0 KB free\n\nUptime: 0 minutes\nLast reboot reason: Power on"
     },
     {
       "command": "ifconfig -a",

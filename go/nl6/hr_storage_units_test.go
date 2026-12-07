@@ -6,6 +6,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -26,11 +27,12 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 	boot := time.Now().Add(-time.Hour)
 	wantSize := map[string]int64{
 		// hrStorageSize.1 as the row a collector reads describes it.
-		"nvidia_dgx_a100.json":     1073741824, // 1 TiB in units of 1024
-		"nvidia_dgx_h100.json":     2097152,    // 2 TiB in units of 1048576
-		"nvidia_hgx_h200.json":     2097152,    // 2 TiB in units of 1048576
-		"dell_poweredge_r750.json": 33554432,   // 32 GiB in units of 1024
-		"arista_7280r3.json":       16777216,   // 16 GiB in units of 1024 (a row since nl6#1086)
+		"nvidia_dgx_a100.json":     2097152,   // 2 TiB in units of 1048576, the DGX A100 640GB
+		"nvidia_dgx_h100.json":     2097152,   // 2 TiB in units of 1048576
+		"nvidia_hgx_h200.json":     2097152,   // 2 TiB in units of 1048576
+		"dell_poweredge_r750.json": 134217728, // 128 GiB in units of 1024, the CLI's free -h 125Gi as a power of two
+		"arista_7280r3.json":       67108864,  // 64 GiB in units of 1024, the 7280R3 data sheet's -M "expn mem" option
+		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 63Gi as a power of two
 	}
 	checked := 0
 	for _, profile := range shippedProfileNames(t) {
@@ -70,9 +72,8 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		// Both values follow other units too. With units of 1024, KB and units
 		// are the same number, so an OID mapped back to MetricMemTotal or
 		// MetricMemUsed would not show above on arista_7280r3,
-		// dell_poweredge_r750 or nvidia_dgx_a100. The NVIDIA profiles share one
-		// map, so h100 and h200 show it for a100. Arista and Dell have no such
-		// second profile.
+		// dell_poweredge_r750 or hpe_proliant_dl380, the profiles that ship
+		// units of 1024. None has a second profile sharing its map.
 		const mib = 1048576
 		s.device.hrStorageUnits = mib
 		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), dp.MemTotalKB*1024/mib; got != want {
@@ -87,25 +88,57 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 	}
 }
 
+// hrStorageRamType is the hrStorageType value of a physical memory row.
+const hrStorageRamType = "1.3.6.1.2.1.25.2.1.2"
+
+// TestEveryShippedRamRowIsServedByTheEngine: a shipped profile whose
+// hrStorageTable row 1 is hrStorageRam serves that row's size and used from
+// the engine, so it reports the profile's memory and no second number. A row 1
+// left static answered with whatever the resource file held, which is how
+// hpe_proliant_dl380 served 125 GiB next to its 64 GiB.
+func TestEveryShippedRamRowIsServedByTheEngine(t *testing.T) {
+	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
+	ramRows := 0
+	for _, profile := range shippedProfileNames(t) {
+		res, err := sm.LoadSpecificResources(profile)
+		if err != nil {
+			t.Fatalf("LoadSpecificResources(%s): %v", profile, err)
+		}
+		v, ok := res.oidIndex.Load(".1.3.6.1.2.1.25.2.3.1.2.1") // hrStorageType.1
+		if !ok || strings.TrimPrefix(fmt.Sprint(v), ".") != hrStorageRamType {
+			continue
+		}
+		ramRows++
+		m := GetMetricOIDs(profile)
+		if m[hrStorageSize1OID] != MetricHrStorageSize {
+			t.Errorf("%s: hrStorageType.1 is hrStorageRam but hrStorageSize.1 is not served by the engine", profile)
+		}
+		if m[hrStorageUsed1OID] != MetricHrStorageUsed {
+			t.Errorf("%s: hrStorageType.1 is hrStorageRam but hrStorageUsed.1 is not served by the engine", profile)
+		}
+	}
+	if ramRows < 6 {
+		t.Errorf("found %d shipped profiles with an hrStorageRam row 1, want at least 6: the check is not looking where it should", ramRows)
+	}
+}
+
 // TestVendorMemoryOIDsStayInKB: the conversion applies to hrStorageSize.1 and
 // hrStorageUsed.1 only. A vendor OID of type MetricMemTotal keeps serving
-// KB, here dell_poweredge_r750's iDRAC memory total. dell ships units of 1024,
-// where KB and units are the same number, so the device is given units of
-// 1 MiB: a conversion applied to the vendor OID would then show, and the
-// control proves the units took effect on hrStorageSize.1.
+// KB, here fortinet_fortigate_600e's fgSysMemCapacity. The device is given
+// units of 1 MiB, so a conversion applied to the vendor OID would show. No
+// shipped profile maps both a KB vendor total and hrStorage row 1, so the
+// units' own effect is TestHrStorageSizeAndUsedFitTheirUnits' to show.
 func TestVendorMemoryOIDsStayInKB(t *testing.T) {
-	const dellMemTotalOID = ".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1"
-	if GetMetricOIDs("dell_poweredge_r750.json")[dellMemTotalOID] != MetricMemTotal {
-		t.Fatalf("fixture: %s is not MetricMemTotal on dell_poweredge_r750", dellMemTotalOID)
+	const rf = "fortinet_fortigate_600e.json"
+	const memTotalOID = ".1.3.6.1.4.1.12356.101.4.1.5.0" // fgSysMemCapacity
+	if GetMetricOIDs(rf)[memTotalOID] != MetricMemTotal {
+		t.Fatalf("fixture: %s is not MetricMemTotal on %s", memTotalOID, rf)
 	}
-	s := bootedShippedDevice(t, "dell_poweredge_r750.json", time.Now().Add(-time.Hour), nil)
+	s := bootedShippedDevice(t, rf, time.Now().Add(-time.Hour), nil)
 	s.device.hrStorageUnits = 1048576
-	kb := GetDeviceProfile("dell_poweredge_r750.json").MemTotalKB
-	if got := mustInt(t, "dell_poweredge_r750.json", s.findResponseAt(dellMemTotalOID, requestReading{point: 0})); got != kb {
-		t.Errorf("iDRAC memory total = %d, want %d KB whatever hrStorageAllocationUnits.1 says", got, kb)
-	}
-	if got := mustInt(t, "dell_poweredge_r750.json", s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})); got != kb/1024 {
-		t.Errorf("control: hrStorageSize.1 = %d with units of 1 MiB, want %d", got, kb/1024)
+	kb := GetDeviceProfile(rf).MemTotalKB
+	if got := mustInt(t, rf, s.findResponseAt(memTotalOID, requestReading{point: 0})); got != kb {
+		t.Errorf("fgSysMemCapacity = %d, want %d KB whatever hrStorageAllocationUnits.1 says", got, kb)
 	}
 }
 

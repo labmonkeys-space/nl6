@@ -560,6 +560,16 @@ var oidTypeTable = []oidTypeEntry{
 	// and caps the value at 2^31-1 (nl6#515).
 	{".1.3.6.1.4.1.9.2.1.8", ASN1_GAUGE32}, // freeMem
 
+	// Vendor memory objects served in bytes. A byte count passes 2^31-1 on any
+	// device with 2 GiB or more, so the default INTEGER branch would put a
+	// value outside Integer32 on the wire. Typed at the MIB's own syntax.
+	{".1.3.6.1.4.1.9.9.48.1.1.1.5", ASN1_GAUGE32},   // ciscoMemoryPoolUsed
+	{".1.3.6.1.4.1.9.9.48.1.1.1.6", ASN1_GAUGE32},   // ciscoMemoryPoolFree
+	{".1.3.6.1.4.1.119.2.3.84.2.6.1", ASN1_GAUGE32}, // picoHeapSize
+	{".1.3.6.1.4.1.2620.1.6.7.4.3", ASN1_COUNTER64}, // memTotalReal64
+	{".1.3.6.1.4.1.2620.1.6.7.4.4", ASN1_COUNTER64}, // memActiveReal64
+	{".1.3.6.1.4.1.2620.1.6.7.4.5", ASN1_COUNTER64}, // memFreeReal64
+
 	// LLDP-MIB (IEEE 802.1AB) string-typed columns. The chassis-id is a
 	// binary OCTET STRING (macAddress subtype); the sys/port name and
 	// description leaves are SnmpAdminString. Subtype columns (.3.1, .3.7.1.2,

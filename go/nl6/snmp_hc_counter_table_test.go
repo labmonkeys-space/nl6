@@ -233,7 +233,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // deleted) and hrDeviceType is typed OBJECT IDENTIFIER, pre-change value
 // shippedTagDigestBeforeHrRows. Reversed by TestHrRowsReproduceTheParentCorpus
 // in snmp_shipped_hrrows_ledger_test.go.
-const shippedTagDigest = "a85414a9a5c67bddf9a1a9b925eb1f18f5fd5fe17b49e1b646f3040944c6111d"
+// Re-pinned when hpe_proliant_dl380's static hrStorageSize.1 and
+// hrStorageUsed.1 rows were deleted for the engine to serve them, pre-change
+// value shippedTagDigestBeforeHpeHrStorage. Reversed by
+// TestHpeHrStorageDeletionReproducesTheParentCorpus in
+// snmp_shipped_hpe_hrstorage_ledger_test.go.
+const shippedTagDigest = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)
