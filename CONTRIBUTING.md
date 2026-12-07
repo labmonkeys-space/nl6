@@ -63,6 +63,11 @@ Mark nodes with the classes `nl6`, `stack`, `device` and `person`.
 Give an edge an id starting `send_` for what nl6 sends, or `ask_` for what a tool asks of it.
 The header of [`src/css/mermaid.css`](src/css/mermaid.css) defines each one.
 
+The docs site loads nothing from another host, so `make docs-build` fails when a
+page or a stylesheet loads an image, a font, a script or a stylesheet from one,
+a badge for example. Put the file in `static/` or `src/` instead. Links to other
+sites are fine.
+
 ## Commit
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):

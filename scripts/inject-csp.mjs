@@ -28,7 +28,7 @@
  *     fixed from this repo.
  *   - The policy only governs what the parser reaches AFTER the meta element,
  *     so it is inserted immediately after `<meta charset>`. That puts it
- *     before the font stylesheet and before every script.
+ *     before every stylesheet and every script.
  *
  * script-src carries hashes rather than 'unsafe-inline': Docusaurus emits two
  * executable inline scripts (the colour-mode initialiser on every page and the
@@ -52,12 +52,6 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 const LOG_PREFIX = 'inject-csp';
-
-// The one external origin the site loads from: the landing page pulls Inter
-// and JetBrains Mono from Google Fonts (stylesheet from googleapis, the font
-// files it references from gstatic).
-const GOOGLE_FONTS_CSS = 'https://fonts.googleapis.com';
-const GOOGLE_FONTS_FILES = 'https://fonts.gstatic.com';
 
 // An end tag is `</` + name + anything up to `>`: the HTML parser accepts
 // `</script >` and also `</script foo="bar">`, discarding the attributes
@@ -119,8 +113,10 @@ function buildPolicy(scriptHashes) {
     "frame-src 'none'",
     "form-action 'self'",
     `script-src 'self' ${scriptHashes.join(' ')}`,
-    `style-src 'self' 'unsafe-inline' ${GOOGLE_FONTS_CSS}`,
-    `font-src 'self' data: ${GOOGLE_FONTS_FILES}`,
+    "style-src 'self' 'unsafe-inline'",
+    // The fonts are files served from the site itself (src/fonts), none small
+    // enough for Docusaurus to inline: scripts/check-csp.test.mjs checks that.
+    "font-src 'self'",
     // data: for the SVG icons Infima references from CSS backgrounds.
     "img-src 'self' data:",
     "connect-src 'self'",
