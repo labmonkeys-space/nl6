@@ -228,11 +228,18 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	},
 
 	// --- Extreme ---
+	// VOSS implements RAPID-CITY-MIB under the Avaya/Nortel PEN 2272, not the
+	// ExtremeXOS MIBs under 1916. Older VOSS releases on the VSP 4450 answer
+	// sysObjectID 2272.206 (capture voss_4450gsx-pwr). VOSS 8.x and later answer
+	// under 1916.2 (voss_xa1440 at 8.2, voss_7520 at 9.0.4). The profile models
+	// 8.10.1.0, so its identity stays under 1916.2 and only these object names
+	// sit under 2272. voss_7520 and voss_xa1440 answer rcKhiSlotPerfTable at
+	// slot 1. voss_4900 answers the temperature sensor naming (sensor 1, "CPU").
 	"extreme_vsp4450.json": {
-		".1.3.6.1.4.1.1916.1.32.1.4.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.1916.1.32.2.2.1.2.1": MetricMemTotal,    // extremeMemoryMonitorSystemTotal
-		".1.3.6.1.4.1.1916.1.32.2.2.1.3.1": MetricMemFree,     // extremeMemoryMonitorSystemFree
-		".1.3.6.1.4.1.1916.1.1.1.8.0":      MetricTemperature, // extremeCurrentTemperature
+		".1.3.6.1.4.1.2272.1.85.10.1.1.3.1":   MetricCPUPercent,  // rcKhiSlotCpu5MinAve, slot 1
+		".1.3.6.1.4.1.2272.1.85.10.1.1.6.1":   MetricMemUsed,     // rcKhiSlotMemUsed, KB
+		".1.3.6.1.4.1.2272.1.85.10.1.1.7.1":   MetricMemFree,     // rcKhiSlotMemFree, KB
+		".1.3.6.1.4.1.2272.1.101.1.1.2.1.3.1": MetricTemperature, // rcVossSystemTemperatureTemperature, sensor 1
 	},
 
 	// --- D-Link ---

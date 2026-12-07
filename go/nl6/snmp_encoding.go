@@ -579,6 +579,10 @@ var oidTypeTable = []oidTypeEntry{
 	{".1.3.6.1.4.1.6527.3.1.2.1.1.10", ASN1_GAUGE32}, // sgiKbMemoryAvailable
 	{".1.3.6.1.4.1.8741.1.3.1.4", ASN1_GAUGE32},      // sonicCurrentRAMUtil
 
+	// RAPID-CITY-MIB declares the VOSS temperature Gauge32. Its CPU and memory
+	// columns are INTEGER and Integer32, the default branch.
+	{".1.3.6.1.4.1.2272.1.101.1.1.2.1.3", ASN1_GAUGE32}, // rcVossSystemTemperatureTemperature
+
 	// LLDP-MIB (IEEE 802.1AB) string-typed columns. The chassis-id is a
 	// binary OCTET STRING (macAddress subtype); the sys/port name and
 	// description leaves are SnmpAdminString. Subtype columns (.3.1, .3.7.1.2,

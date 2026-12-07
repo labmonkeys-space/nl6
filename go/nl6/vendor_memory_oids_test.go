@@ -246,22 +246,12 @@ func TestHuaweiMemoryRowIsAModule(t *testing.T) {
 // syntaxTags maps the base word of a MIB SYNTAX to the tag a value of that
 // syntax goes on the wire with.
 var syntaxTags = map[string]byte{
-	"INTEGER":       ASN1_INTEGER,
-	"Integer32":     ASN1_INTEGER,
-	"Unsigned32":    ASN1_GAUGE32,
-	"Gauge32":       ASN1_GAUGE32,
-	"Gauge":         ASN1_GAUGE32,
-	"Counter64":     ASN1_COUNTER64,
-	"DisplayString": ASN1_OCTET_STRING,
-}
-
-// pendingRemap names the vendor memory mappings that do not go out at their
-// MIB syntax yet. The Extreme pair is DisplayString in its MIB but served as a
-// number; the follow-up remaps extreme_vsp4450 to RAPID-CITY and deletes this
-// set. It must name nothing else.
-var pendingRemap = map[string]bool{
-	".1.3.6.1.4.1.1916.1.32.2.2.1.2.1": true, // extremeMemoryMonitorSystemTotal
-	".1.3.6.1.4.1.1916.1.32.2.2.1.3.1": true, // extremeMemoryMonitorSystemFree
+	"INTEGER":    ASN1_INTEGER,
+	"Integer32":  ASN1_INTEGER,
+	"Unsigned32": ASN1_GAUGE32,
+	"Gauge32":    ASN1_GAUGE32,
+	"Gauge":      ASN1_GAUGE32,
+	"Counter64":  ASN1_COUNTER64,
 }
 
 // TestVendorMemoryObjectsGoOutAtTheirMIBSyntax: every vendor OID served as a
@@ -278,7 +268,6 @@ func TestVendorMemoryObjectsGoOutAtTheirMIBSyntax(t *testing.T) {
 	sort.Strings(profiles)
 
 	checked := 0
-	remapSeen := map[string]bool{}
 	for _, rf := range profiles {
 		var srv *SNMPServer
 		for oid, typ := range vendorOIDs[rf] {
@@ -288,10 +277,6 @@ func TestVendorMemoryObjectsGoOutAtTheirMIBSyntax(t *testing.T) {
 			obj, ok := mib[oid]
 			if !ok {
 				continue // TestVendorMemoryOIDsMatchTheirMIB names it
-			}
-			if pendingRemap[oid] {
-				remapSeen[oid] = true
-				continue
 			}
 			// Strip a trailing range, "(0..100)" or "(SIZE(0..8))".
 			word, _, _ := strings.Cut(obj.syntax, " ")
@@ -315,10 +300,5 @@ func TestVendorMemoryObjectsGoOutAtTheirMIBSyntax(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no vendor OID maps to a memory metric, so this test checked nothing")
-	}
-	for oid := range pendingRemap {
-		if !remapSeen[oid] {
-			t.Errorf("pendingRemap names %s, which no profile maps to a memory metric any more. Delete it", oid)
-		}
 	}
 }

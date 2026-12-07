@@ -65,6 +65,11 @@
 #     SONICWALL-FIREWALL-IP-STATISTICS-MIB  201903010000Z  ba0d4d296815647db69116dafd79030010ad129606be3e316e2043db83fdf124
 #     SONICWALL-SMI                         201804090001Z  019ba24062385bd61bd29bccca697ef36b9a574faf54322d228a7ae757cd8e74
 #
+# The rcVossSystemTemperatureTemperature row was extracted with the same
+# command and net-snmp 5.6.2.1 on 2026-12-07, with -M adding the LibreNMS copy
+# at aef00344a044c01b5f9556f52b44f5050bc036c7 (mibs/nortel/RAPID-CITY, SHA-256):
+#     RAPID-CITY                            201804200000Z  e8371497fce80e11e2b8d886fd75dd893637b08436f9e873030899509785eb07
+#
 # Format: oid<TAB>mib-name<TAB>syntax
 # A row the extraction set cannot resolve carries '-' in both fields. Such
 # rows are COUNTED by the test, never silently skipped.
@@ -161,6 +166,7 @@
 .1.3.6.1.4.1.6527.3.1.2.1.1.9	TIMETRA-SYSTEM-MIB::sgiKbMemoryUsed	Unsigned32
 .1.3.6.1.4.1.6527.3.1.2.1.1.10	TIMETRA-SYSTEM-MIB::sgiKbMemoryAvailable	Unsigned32
 .1.3.6.1.4.1.8741.1.3.1.4	SONICWALL-FIREWALL-IP-STATISTICS-MIB::sonicCurrentRAMUtil	Gauge32
+.1.3.6.1.4.1.2272.1.101.1.1.2.1.3	RAPID-CITY::rcVossSystemTemperatureTemperature	Gauge32
 .1.0.8802.1.1.2.1.3.2	-	-
 .1.0.8802.1.1.2.1.3.3	-	-
 .1.0.8802.1.1.2.1.3.4	-	-

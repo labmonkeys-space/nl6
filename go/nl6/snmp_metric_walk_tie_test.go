@@ -60,13 +60,16 @@ func walkValue(s *SNMPServer, root, oid string) (string, int) {
 // must not win the walk. Keeping such rows out of the shipped profiles does not
 // close the class on its own: an operator's edited copy of a shipped profile can
 // carry one, so the walk lets the metric value win the tie, as it does for
-// sysUpTime.0. Both walk routes are covered: extremeCurrentTemperature.0 is
+// sysUpTime.0. Both walk routes are covered: rcKhiSlotCpu5MinAve.1 is
 // extreme_vsp4450's first metric OID, so the fast path would return the
-// precomputed static successor; hrProcessorLoad.1 on nvidia_dgx_h100 goes
-// through the slow path, where the static candidate is listed first.
+// precomputed static successor. The fast-path root is the whole enterprises
+// arc, because 2272 has no static row: the walk then steps from the static row
+// 1916.1.1.1.4.0 onto the metric OID through that successor.
+// hrProcessorLoad.1 on nvidia_dgx_h100 goes through the slow path, where the
+// static candidate is listed first.
 func TestWalkServesTheMetricValueOverAStaticRow(t *testing.T) {
 	for _, tc := range []struct{ name, profile, root, oid string }{
-		{"fast path", "extreme_vsp4450.json", ".1.3.6.1.4.1.1916", ".1.3.6.1.4.1.1916.1.1.1.8.0"},
+		{"fast path", "extreme_vsp4450.json", ".1.3.6.1.4.1", ".1.3.6.1.4.1.2272.1.85.10.1.1.3.1"},
 		{"slow path", "nvidia_dgx_h100.json", ".1.3.6.1.2.1.25", ".1.3.6.1.2.1.25.3.3.1.2.1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
