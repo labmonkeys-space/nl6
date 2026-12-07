@@ -1,3 +1,6 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 BINARY       := nl6
 BUILD_DIR    := go/nl6
 GO_DIR       := go
@@ -69,7 +72,7 @@ WEB_DIR := go/nl6/web
 
 UNAME_S := $(shell uname -s)
 
-.PHONY: all build reconcile yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis check-capture-leak run test test-race test-web test-fleet check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
+.PHONY: all build reconcile yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis check-capture-leak run test test-race test-web test-fleet check-headers check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
         check-go check-docker check-buildx check-linux check-node check-node-runtime \
         docs-install docs-serve docs-build docs-typecheck docs-test docs-check-orphans docs-check-csp docs-audit-overrides docs-audit-overrides-test docs-clean \
         check-release-integrity check-release-integrity-test \
@@ -376,7 +379,7 @@ check-guard-file:
 	echo "check-guard-file: nl6#577 guard present with all four checks"
 
 ## test: Run the web JS unit tests and the fleet.sh import test (all platforms) + Go tests (nl6 package requires Linux)
-test: check-go check-guard-file test-web test-fleet
+test: check-go check-guard-file check-headers test-web test-fleet
 ifneq ($(UNAME_S),Linux)
 	@echo "Note: 'make test' runs Go tests on Linux only (CI parity). The suite"
 	@echo "      itself passes on $(UNAME_S) — run 'cd $(GO_DIR) && go test ./...'"
@@ -606,6 +609,13 @@ test-interop-netconf-junos-callhome: check-go
 test-fleet: check-node-runtime
 	@for tool in sh curl jq; do command -v $$tool >/dev/null 2>&1 || { echo "Error: $$tool not found (test-fleet runs scripts/fleet.sh, which needs sh, curl and jq)"; exit 1; }; done
 	$(NODE) scripts/fleet.test.mjs
+
+## check-headers: Fail on a source file without an allowed copyright and license header
+## Runs everywhere, like check-guard-file, because `make test` skips the Go suite off Linux.
+## The allowed forms are in the "Source file headers" section of CLAUDE.md.
+check-headers: check-node-runtime
+	$(NODE) scripts/check-headers.test.mjs
+	$(NODE) scripts/check-headers.mjs
 
 ## test-web: Run the framework-free web unit tests (pure JS, runs on any platform)
 test-web: check-node-runtime

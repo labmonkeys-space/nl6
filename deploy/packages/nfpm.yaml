@@ -1,4 +1,4 @@
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # nfpm config — builds both .deb (Debian/Ubuntu) and .rpm (CentOS/Rocky/Alma)
@@ -87,6 +87,10 @@ contents:
   # `copyright-without-copyright-notice`.
   - src: ./deploy/packages/debian/copyright
     dst: /usr/share/doc/nl6/copyright
+
+  # Apache 2.0 section 4(d): a redistribution carries the NOTICE file.
+  - src: ./NOTICE
+    dst: /usr/share/doc/nl6/NOTICE
 
 scripts:
   postinstall: ./deploy/packages/scripts/postinstall.sh

@@ -1,7 +1,7 @@
 //go:build !linux
 
 /*
- * Copyright 2025 Ronny Trommer <ronny@no42.org>
+ * Copyright The nl6 Authors
  * SPDX-License-Identifier: Apache-2.0
  */
 

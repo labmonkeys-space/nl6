@@ -135,4 +135,5 @@ Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for detai
 
 ## Heritage
 
-Originally forked from [`saichler/l8opensim`](https://github.com/saichler/l8opensim); see commit history for upstream attribution.
+nl6 was created by Ronny Trommer and began as a fork of [`saichler/l8opensim`](https://github.com/saichler/l8opensim) by Sharon Aicler.
+[NOTICE](NOTICE) records the origin, and [AUTHORS.md](AUTHORS.md) lists the maintainers and who The nl6 Authors are.

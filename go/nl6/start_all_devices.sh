@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright 2025 Sharon Aicler <saichler@gmail.com>
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
 
 # nl6 — network device simulator - System Optimization and Device Startup Script
 # This script optimizes system settings for high-load SNMP operations before starting devices

@@ -1,3 +1,6 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 # NetCalyx collector for `make test-interop-yangpush` (see compose.yml and config.yaml).
 #
 # NetCalyx publishes no container image, so this installs the v0.4.0 release

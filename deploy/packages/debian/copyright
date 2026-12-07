@@ -3,7 +3,8 @@ Upstream-Name: nl6
 Source: https://github.com/labmonkeys-space/nl6
 
 Files: *
-Copyright: 2026 Ronny Trommer <ronny@no42.org>
+Copyright: 2025 Sharon Aicler <saichler@gmail.com>
+ The nl6 Authors
 License: Apache-2.0
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.

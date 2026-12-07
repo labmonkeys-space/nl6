@@ -1,4 +1,8 @@
 #!/bin/bash
+# Copyright 2026 Sharon Aicler <saichler@gmail.com>
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
 #
 # Setup systemd-networkd to ignore sim* interfaces
 # This prevents systemd-networkd from consuming excessive CPU/memory

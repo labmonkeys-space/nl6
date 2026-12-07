@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # nl6 fleet inventory tool — export and import device inventories
