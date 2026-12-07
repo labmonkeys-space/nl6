@@ -120,7 +120,7 @@ Values on typed leaves carry a second requirement, described under [Typed values
 
 Where the rejection surfaces matters:
 
-- Resource files are also loaded on REST device creation, so a bad file is a failed API call in the middle of a run, not only a refusal at startup. It answers **HTTP 400**. The body names the file's base name; for a fault attributable to one entry it also names the OID and the value. A parse failure, a `null` document, an empty directory, an optical-inventory mismatch and a rejected file name have no single entry to name, so they carry neither.
+- Resource files are also loaded on REST device creation, so a bad file is a failed API call in the middle of a run, not only a refusal at startup. It answers **HTTP 400**. The body names the file's base name; for a fault attributable to one entry it also names the OID, with the value when the value is at fault, and for a key listed twice in two parts it names both files. A parse failure, a `null` document, an empty directory, an optical-inventory mismatch and a rejected file name have no single entry to name, so they carry neither.
 - The 400 body never contains a directory path, neither in the file name nor inside an interpolated cause such as a failed read. Control characters and bidi formatting runes in it are stripped and its length capped. The full path is written to the **server log** instead, so it is not lost. That guarantee covers the classified rejections above only. Faults the loader does not classify, such as a file it cannot open or a directory it cannot list, still answer 500 with the raw error, and some of those embed the full path.
 - In a device-type directory each JSON part is validated separately, so the error names the part that is wrong rather than the directory.
 - A rejection is never downgraded to a log line. At startup an invalid default resource file is fatal: the simulator exits rather than serving a substituted profile. In round-robin device creation an invalid device type fails the whole call rather than being skipped, because skipping it silently changes the mix of device types you asked for. So does any other failure to load one, such as an unreadable file. That is not evidence the device type is not shipped.
@@ -132,7 +132,7 @@ Where the rejection surfaces matters:
 
 ### Behaviour change
 
-Seven file or request shapes that previously loaded are now refused.
+Eight file or request shapes that previously loaded are now refused.
 They are fatal at startup and a `400` at REST.
 If you have hand-written resource files or scripts, check for these before upgrading:
 
@@ -145,21 +145,23 @@ If you have hand-written resource files or scripts, check for these before upgra
 | A `round_robin` request with a `category` matching nothing | Loaded every device type instead | `400` |
 | A value that does not encode at its leaf's declared type (a non-numeric `Counter32`, an unparseable `IpAddress`, a `Counter64` with a sign, a numeric value with surrounding whitespace or units) | Served as an OCTET STRING, and a collector typing the OID per its MIB dropped the metric on every poll | Invalid content |
 | An `snmp` key the encoder does not serve as written: an arc with a sign or whitespace, an empty or non-digit arc, an arc past `4294967295`, a single arc, or an illegal first pair | Named on the wire by the degenerate OID `06 00`, or, for a signed arc, by another key's OID, so a GETBULK named one OID twice and a walk skipped one | Invalid content |
+| One `snmp` key listed twice in a profile, in one file or in two parts of a directory, even with the same value | Loaded; a device served one of the two values, and editing an unrelated entry could switch which one | Invalid content |
 
-Four rules are enforced on `snmp` entries at load, one on the key and three on the value, and they cover resource files only.
+Five rules are enforced on `snmp` entries at load, two on the key and three on the value, and they cover resource files only.
 [SNMP data validation](snmp-data-validation.md) lists the rules, what they do not cover, and the vendor arc audit in one place.
 The typed-class rule is the most likely of them to break a hand-written file: nl6's own shipped set carried 45 violations of it, and it is fatal at startup and a `400` over REST.
 The `optical` part of an optical transport type has its own load-time check, which fails the load when the OCH inventory is missing, malformed, or disagrees with the type's channel count.
-See [SNMP reference → Resource values are validated at load](../explanation/snmp-data-fidelity.md#resource-values-are-validated-at-load) for the canonical description of all four, including what each covers and what stays uncovered.
+See [SNMP reference → Resource values are validated at load](../explanation/snmp-data-fidelity.md#resource-values-are-validated-at-load) for the canonical description of all five, including what each covers and what stays uncovered.
 
 | Rule | What it refuses |
 |---|---|
 | OID key | a key the encoder does not put on the wire as written, such as `1.3.6.1.2.1.1.5.+5` |
+| Repeated key | a key the profile already lists, in the same file or in another part. `1.3.6.1.2.1.1.4.0`, `.1.3.6.1.2.1.1.4.0` and `1.3.6.1.2.1.1.04.0` are one key |
 | Sentinel | a response exactly equal to `noSuchObject` or `endOfMibView` |
 | OID-typed value | a value on an `OBJECT IDENTIFIER` leaf that the encoder cannot represent |
 | Typed class | a value on a `Counter32`, `Gauge32`, `TimeTicks`, `Counter64` or `IpAddress` leaf that does not encode at that type |
 
-Every rule is decided by calling the SNMP encoder and looking at what it emits, so the loader cannot drift from the wire.
+Every rule but the repeated key is decided by calling the SNMP encoder and looking at what it emits, so the loader cannot drift from the wire.
 
 ### Typed values
 

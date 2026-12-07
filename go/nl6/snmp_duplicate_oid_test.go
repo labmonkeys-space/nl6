@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,7 +16,8 @@ import (
 	"time"
 )
 
-// A resource profile can carry one OID in two entries (nl6#1090): the same
+// A resource profile could carry one OID in two entries (nl6#1090), and the
+// loaders now refuse one that does. The ways to name an OID twice: the same
 // string twice, the same OID with and without its leading dot, or an arc
 // written with a leading zero (.18.03 next to .18.3). Before the fix the walk
 // index could map such an OID to itself, so a GETNEXT answered the OID it was
@@ -207,11 +207,15 @@ func TestDuplicateOIDNeverStallsAWalk(t *testing.T) {
 	}
 }
 
-// TestDuplicateOIDFromResourceFilesInEitherOrder is the same property through
-// a real loader, with the duplicate in the part read first and in the part
-// read last, which is how the issue reproduced it.
-func TestDuplicateOIDFromResourceFilesInEitherOrder(t *testing.T) {
+// TestDuplicateOIDKeyIsRefusedAtLoad loads a profile that names one OID twice
+// through all four loaders and requires the invalid-content refusal, with the
+// key and every file that carries it in the public message. The second entry
+// sits in the part read first, in the part read last and in the same file, in
+// each spelling, and with the same value as well as another: which copy would
+// be served does not follow the files, and an equal copy is still a mistake.
+func TestDuplicateOIDKeyIsRefusedAtLoad(t *testing.T) {
 	const slug = "zzdupoid"
+	first, last, single := slug+"_snmp_000.json", slug+"_snmp_zzz.json", slug+".json"
 	rowJSON := func(rows []SNMPResource) string {
 		parts := make([]string, len(rows))
 		for i, r := range rows {
@@ -219,39 +223,68 @@ func TestDuplicateOIDFromResourceFilesInEitherOrder(t *testing.T) {
 		}
 		return `{"snmp":[` + strings.Join(parts, ",") + `]}`
 	}
-	for _, pos := range dupPositions {
-		for _, sp := range dupSpellings {
-			for _, dupFile := range []string{slug + "_snmp_000.json", slug + "_snmp_zzz.json"} {
-				t.Run(pos.name+"/"+sp.name+"/"+dupFile, func(t *testing.T) {
-					t.Chdir(t.TempDir())
-					dir := filepath.Join("resources", slug)
-					if err := os.MkdirAll(dir, 0o755); err != nil {
-						t.Fatal(err)
-					}
-					baseFile := slug + "_snmp_000.json"
-					if dupFile == baseFile {
-						baseFile = slug + "_snmp_zzz.json"
-					}
-					planted := []SNMPResource{{OID: sp.spell(pos.twin), Response: "planted"}}
-					for file, rows := range map[string][]SNMPResource{baseFile: dupBaseRows(), dupFile: planted} {
-						if err := os.WriteFile(filepath.Join(dir, file), []byte(rowJSON(rows)), 0o644); err != nil {
-							t.Fatal(err)
-						}
-					}
-					sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
-					res, err := sm.LoadSpecificResources(slug + ".json")
-					if err != nil {
-						t.Fatalf("LoadSpecificResources: %v", err)
-					}
-					if len(res.SNMP) != len(dupBaseRows())+1 {
-						t.Fatalf("loaded %d entries, want %d", len(res.SNMP), len(dupBaseRows())+1)
-					}
-					assertWalkIndexAdvances(t, res)
-					s := dupServer(res)
-					assertWalkEnds(t, s)
-					assertGetAndWalkAgree(t, s, pos.twin)
-				})
+	// load writes files under resources/ and runs one loader over them.
+	load := func(t *testing.T, loader string, files map[string][]SNMPResource) (*DeviceResources, error) {
+		t.Helper()
+		sm := classifyFixture(t)
+		for name, rows := range files {
+			path := filepath.Join("resources", slug, name)
+			if name == single {
+				path = filepath.Join("resources", name)
 			}
+			writeResourceFile(t, path, rowJSON(rows))
+		}
+		if loader == "LoadResources" {
+			err := sm.LoadResources(filepath.Join("resources", single))
+			return sm.deviceResources, err
+		}
+		return sm.LoadSpecificResources(single)
+	}
+	layouts := []struct {
+		name  string
+		files func(planted SNMPResource) map[string][]SNMPResource
+		named []string
+	}{
+		{"part-read-first", func(p SNMPResource) map[string][]SNMPResource {
+			return map[string][]SNMPResource{first: {p}, last: dupBaseRows()}
+		}, []string{first, last}},
+		{"part-read-last", func(p SNMPResource) map[string][]SNMPResource {
+			return map[string][]SNMPResource{first: dupBaseRows(), last: {p}}
+		}, []string{first, last}},
+		{"same-part", func(p SNMPResource) map[string][]SNMPResource {
+			return map[string][]SNMPResource{first: append(dupBaseRows(), p)}
+		}, []string{first}},
+		{"single-file", func(p SNMPResource) map[string][]SNMPResource {
+			return map[string][]SNMPResource{single: append(dupBaseRows(), p)}
+		}, []string{single}},
+	}
+	for _, loader := range []string{"LoadResources", "LoadSpecificResources"} {
+		for _, layout := range layouts {
+			for _, sp := range dupSpellings {
+				for _, value := range []string{"run-2", "planted"} {
+					t.Run(loader+"/"+layout.name+"/"+sp.name+"/"+value, func(t *testing.T) {
+						_, err := load(t, loader, layout.files(SNMPResource{OID: sp.spell(dupRunName2), Response: value}))
+						msg := assertInvalid(t, err).PublicMessage()
+						assertNoPathDisclosure(t, msg)
+						for _, want := range append([]string{dupRunName2, "twice"}, layout.named...) {
+							if !strings.Contains(msg, want) {
+								t.Errorf("public message %q does not name %q", msg, want)
+							}
+						}
+					})
+				}
+			}
+			// Positive control: the same files, with an OID of its own in
+			// place of the duplicate, load in full.
+			t.Run(loader+"/"+layout.name+"/no-duplicate", func(t *testing.T) {
+				res, err := load(t, loader, layout.files(SNMPResource{OID: dupRunName3 + "0", Response: "run-30"}))
+				if err != nil {
+					t.Fatalf("refused a profile with no duplicate: %v", err)
+				}
+				if got, want := len(res.SNMP), len(dupBaseRows())+1; got != want {
+					t.Errorf("loaded %d entries, want %d", got, want)
+				}
+			})
 		}
 	}
 }

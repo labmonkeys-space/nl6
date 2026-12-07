@@ -58,15 +58,12 @@ import (
 //     shipped byte, so no digest and no census can see it.
 //
 //  3. THE POLL SIDE MUST BE THE PRODUCTION POLL SIDE, not "some resource entry
-//     with this OID". Two ways that can be false, and both ship today:
+//     with this OID". Two ways that can be false:
 //
-//     - DUPLICATE ENTRIES. 111 (profile, OID) pairs are served twice — 64 in
-//     cisco_nexus_9500, 32 in juniper_mx960, 5 in each nvidia_* — all
-//     ifHighSpeed rows, all currently carrying identical values, so nothing
-//     diverges yet. buildResourceIndexes does oidIndex.Store in sorted order,
-//     so production is LAST-wins, and after a NON-STABLE sort.Slice which of
-//     several equal keys wins is unspecified. A joined OID with more than one
-//     entry is therefore REPORTED, never silently resolved.
+//     - DUPLICATE ENTRIES. The loaders refuse a profile that lists one OID
+//     twice (snmpKeySources), so none ships. This guard reads the files
+//     without the loaders, so it still REPORTS a joined OID with more than
+//     one entry and never silently resolves it.
 //     - SHADOWED OIDS. findResponse answers ahead of oidIndex from
 //     sysName.0/sysLocation.0 (which buildResourceIndexes skips outright),
 //     getMetricValue, IfCounterCycler.GetDynamic, the interface-state
@@ -504,8 +501,8 @@ func trapPollFindings(joins []trapPollJoin) []trapPollFinding {
 		case j.shadowedBy != "":
 			out = append(out, trapPollFinding{join: j, kind: findingShadowedOID, detail: j.shadowedBy})
 			continue
-		// Then ambiguity: production is last-wins after a non-stable sort, so
-		// there is no single poll value to compare against.
+		// Then ambiguity: the loaders refuse two entries for one OID, so there
+		// is no single poll value to compare against.
 		case len(j.polledValues) > 1:
 			out = append(out, trapPollFinding{join: j, kind: findingDuplicateEntry,
 				detail: fmt.Sprintf("%d entries: %q in %s", len(j.polledValues),
@@ -1126,9 +1123,9 @@ func trapPollControlPlants() []struct{ dir, trapsJSON, snmpJSON string } {
 			traps(controlOIDUnencodable, "integer", "up"),
 			snmp(entry(controlOIDUnencodable, "7"))},
 
-		// ARM 4. TWO resource entries for one OID. Production is last-wins
-		// after a non-stable sort, so there is no single poll value; the guard
-		// must say so rather than pick.
+		// ARM 4. TWO resource entries for one OID. The loaders refuse the
+		// profile, so there is no single poll value; the guard must say so
+		// rather than pick.
 		{"zzduplicateoid",
 			traps(controlOIDDuplicate, "octet-string", "placeholder"),
 			snmp(entry(controlOIDDuplicate, "1"), entry(controlOIDDuplicate, "a description"))},
@@ -1252,10 +1249,8 @@ func assertTrapPollDetectionWorks(t *testing.T) {
 				"it contradicts what a GET would answer. The shipped count of typed unserved varbinds " +
 				"is ZERO, so this arm is the ONLY thing that can make rule 6 fail at all"},
 		{"zzduplicateoid.json", "." + controlOIDDuplicate, findingDuplicateEntry,
-			"two resource entries name one OID. buildResourceIndexes stores in sorted order so " +
-				"production is last-wins, and after a non-stable sort.Slice which equal key wins is " +
-				"unspecified — so there is no single poll value to compare and the guard must say so " +
-				"rather than pick one"},
+			"two resource entries name one OID. The loaders refuse such a profile, so there is no " +
+				"single poll value to compare and the guard must say so rather than pick one"},
 	}
 	for _, w := range want {
 		f, ok := got[[2]string{w.profile, w.oid}]
@@ -1529,11 +1524,7 @@ func TestTrapAndPollAgreeOnType(t *testing.T) {
 		case findingDuplicateEntry:
 			t.Errorf("%s serves %s from MORE THAN ONE resource entry, so there is no single polled "+
 				"value to compare the trap's declared type against: %s.\n"+
-				"buildResourceIndexes calls oidIndex.Store in sorted order, so production is "+
-				"LAST-wins — and the sort is a non-stable sort.Slice, so which of several equal keys "+
-				"wins is unspecified. 111 (profile, OID) pairs are duplicated today (64 in "+
-				"cisco_nexus_9500, 32 in juniper_mx960, 5 in each nvidia_*), all ifHighSpeed rows "+
-				"carrying identical values, so none of them diverges yet. Delete the duplicate.",
+				"The loaders refuse such a profile (snmpKeySources). Delete the duplicate.",
 				f.join.profile, f.join.oid, f.detail)
 
 		case findingShadowedOID:
