@@ -19,7 +19,7 @@
     },
     {
       "command": "show memory",
-      "response": "Head    Total(b)     Used(b)     Free(b)\nProcessor   262144000  45678900  216465100"
+      "response": "Head    Total(b)     Used(b)     Free(b)\nProcessor   536870912  93522000  443348912"
     },
     {
       "command": "show cpu",

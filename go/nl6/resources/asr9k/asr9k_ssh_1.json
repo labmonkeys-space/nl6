@@ -3,7 +3,7 @@
   "ssh": [
     {
       "command": "show version",
-      "response": "Cisco IOS XR Software, Version 7.5.2\nCopyright (c) 2013-2023 by Cisco Systems, Inc.\n\ncisco ASR9K Series (Intel i7) processor with 32GB memory\nASR9K-Core-01 uptime is 156 days, 7 hours, 23 minutes"
+      "response": "Cisco IOS XR Software, Version 7.5.2\nCopyright (c) 2013-2023 by Cisco Systems, Inc.\n\ncisco ASR9K Series (Intel i7) processor with 16GB memory\nASR9K-Core-01 uptime is 156 days, 7 hours, 23 minutes"
     },
     {
       "command": "show interfaces brief",

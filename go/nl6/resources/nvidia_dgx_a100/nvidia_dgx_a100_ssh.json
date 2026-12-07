@@ -46,7 +46,7 @@
     },
     {
       "command": "free -h",
-      "response": "               total        used        free      shared  buff/cache   available\nMem:           1.0Ti       512Gi       320Gi       2.1Gi       192Gi       480Gi\nSwap:           16Gi          0B        16Gi"
+      "response": "               total        used        free      shared  buff/cache   available\nMem:           2.0Ti       1.0Ti       640Gi       2.1Gi       384Gi       960Gi\nSwap:           16Gi          0B        16Gi"
     },
     {
       "command": "lscpu",

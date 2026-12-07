@@ -27,7 +27,7 @@
     },
     {
       "command": "show memory statistics",
-      "response": "Head    Total(b)     Used(b)     Free(b)   Lowest(b)  Largest(b)\nProcessor  2148552704   967448768  1181103936   967448768  1181103936\n           2148552704   967448768  1181103936   967448768  1181103936\n\nMemory utilization: 45%"
+      "response": "Head    Total(b)     Used(b)     Free(b)   Lowest(b)  Largest(b)\nProcessor  4294967295  1932735283  2362232012  1932735283  2362232012\n           4294967295  1932735283  2362232012  1932735283  2362232012\n\nMemory utilization: 45%"
     },
     {
       "command": "show interfaces summary",
@@ -55,7 +55,7 @@
     },
     {
       "command": "show platform hardware memory brief",
-      "response": "Memory Information:\n\nSupervisor Memory:\n  Type: DDR4\n  Size: 16 GB\n  Frequency: 2400 MHz\n  Utilization: 45%\n  Status: OK\n\nLine Card Memory:\n  Type: DDR3\n  Size: 4 GB\n  Frequency: 1600 MHz\n  Utilization: 28%\n  Status: OK\n\nTotal System Memory: 20 GB\nOverall Utilization: 45%"
+      "response": "Memory Information:\n\nSupervisor Memory:\n  Type: DDR4\n  Size: 16 GB\n  Frequency: 2400 MHz\n  Utilization: 45%\n  Status: OK\n\nTotal System Memory: 16 GB\nOverall Utilization: 45%"
     },
     {
       "command": "show cdp neighbors",

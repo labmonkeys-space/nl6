@@ -23,7 +23,7 @@
     },
     {
       "command": "free -h",
-      "response": "               total        used        free      shared  buff/cache   available\nMem:           125Gi        42Gi        35Gi       1.2Gi        48Gi        81Gi\nSwap:          8.0Gi          0B       8.0Gi"
+      "response": "               total        used        free      shared  buff/cache   available\nMem:           128Gi        42Gi        35Gi       1.2Gi        51Gi        81Gi\nSwap:          8.0Gi          0B       8.0Gi"
     },
     {
       "command": "df -h",
@@ -55,7 +55,7 @@
     },
     {
       "command": "top -bn1 | head -20",
-      "response": "top - 14:32:15 up 45 days,  3:22,  2 users,  load average: 0.45, 0.38, 0.35\nTasks: 234 total,   1 running, 233 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  8.3 us,  2.1 sy,  0.0 ni, 89.2 id,  0.3 wa,  0.0 hi,  0.1 si,  0.0 st\nMiB Mem : 128000.0 total,  35840.0 free,  43008.0 used,  49152.0 buff/cache\nMiB Swap:   8192.0 total,   8192.0 free,      0.0 used.  82944.0 avail Mem\n\n    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n   3456 mysql     20   0 2345678 1023456  45678 S  12.3   8.3 523:45.12 mysqld\n   4567 postgres  20   0 1234567 456789  23456 S   8.1   3.2 345:12.34 postgres\n   2346 www-data  20   0  156789  67890  12345 S   4.2   0.5  89:12.56 nginx\n   5678 promethe+ 20   0  234567 145678  23456 S   3.1   1.2 125:34.78 prometheus\n   6789 root      20   0   45678  12345   4567 S   2.3   0.1  23:45.67 python3\n   7890 app       20   0  123456  56789   8901 S   1.8   0.4  67:89.01 java\n      1 root      20   0  169640  13456   8901 S   0.0   0.1   2:34.56 systemd\n   1001 root      20   0   15232   8456   6789 S   0.0   0.1   0:45.67 sshd"
+      "response": "top - 14:32:15 up 45 days,  3:22,  2 users,  load average: 0.45, 0.38, 0.35\nTasks: 234 total,   1 running, 233 sleeping,   0 stopped,   0 zombie\n%Cpu(s):  8.3 us,  2.1 sy,  0.0 ni, 89.2 id,  0.3 wa,  0.0 hi,  0.1 si,  0.0 st\nMiB Mem : 131072.0 total,  35840.0 free,  43008.0 used,  52224.0 buff/cache\nMiB Swap:   8192.0 total,   8192.0 free,      0.0 used.  82944.0 avail Mem\n\n    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n   3456 mysql     20   0 2345678 1023456  45678 S  12.3   8.3 523:45.12 mysqld\n   4567 postgres  20   0 1234567 456789  23456 S   8.1   3.2 345:12.34 postgres\n   2346 www-data  20   0  156789  67890  12345 S   4.2   0.5  89:12.56 nginx\n   5678 promethe+ 20   0  234567 145678  23456 S   3.1   1.2 125:34.78 prometheus\n   6789 root      20   0   45678  12345   4567 S   2.3   0.1  23:45.67 python3\n   7890 app       20   0  123456  56789   8901 S   1.8   0.4  67:89.01 java\n      1 root      20   0  169640  13456   8901 S   0.0   0.1   2:34.56 systemd\n   1001 root      20   0   15232   8456   6789 S   0.0   0.1   0:45.67 sshd"
     },
     {
       "command": "systemctl list-units --type=service --state=running",
@@ -107,7 +107,7 @@
     },
     {
       "command": "cat /proc/meminfo | head -20",
-      "response": "MemTotal:       131072000 kB\nMemFree:        36700160 kB\nMemAvailable:   84934656 kB\nBuffers:         5242880 kB\nCached:         40845888 kB\nSwapCached:            0 kB\nActive:         52428800 kB\nInactive:       28311552 kB\nActive(anon):   34603008 kB\nInactive(anon):  2097152 kB\nActive(file):   17825792 kB\nInactive(file): 26214400 kB\nUnevictable:     1048576 kB\nMlocked:               0 kB\nSwapTotal:       8388608 kB\nSwapFree:        8388608 kB\nDirty:             12288 kB\nWriteback:             0 kB\nAnonPages:      33554432 kB\nMapped:          4194304 kB"
+      "response": "MemTotal:       134217728 kB\nMemFree:        36700160 kB\nMemAvailable:   84934656 kB\nBuffers:         5242880 kB\nCached:         40845888 kB\nSwapCached:            0 kB\nActive:         52428800 kB\nInactive:       28311552 kB\nActive(anon):   34603008 kB\nInactive(anon):  2097152 kB\nActive(file):   17825792 kB\nInactive(file): 26214400 kB\nUnevictable:     1048576 kB\nMlocked:               0 kB\nSwapTotal:       8388608 kB\nSwapFree:        8388608 kB\nDirty:             12288 kB\nWriteback:             0 kB\nAnonPages:      33554432 kB\nMapped:          4194304 kB"
     },
     {
       "command": "cat /proc/cpuinfo | grep -E 'processor|model name|cpu MHz' | head -12",

@@ -3,7 +3,7 @@
   "ssh": [
     {
       "command": "display version",
-      "response": "Huawei Versatile Routing Platform Software\nVRP (R) software, Version 8.20.10 (NE8000 V800R021C10SPC300)\nCopyright (C) 2012-2021 Huawei Technologies Co., Ltd.\nHUAWEI NE8000-X16 uptime is 203 days, 11 hours, 18 minutes\n\nNE8000-X16(Master) 1 : uptime is 203 days, 11 hours, 16 minutes\n        StartupTime 2024/12/17   03:15:42\nMemory    Size    : 32768 M bytes\nFlash     Size    : 4096 M bytes\nNVRAM     Size    : 1024 K bytes"
+      "response": "Huawei Versatile Routing Platform Software\nVRP (R) software, Version 8.20.10 (NE8000 V800R021C10SPC300)\nCopyright (C) 2012-2021 Huawei Technologies Co., Ltd.\nHUAWEI NE8000-X16 uptime is 203 days, 11 hours, 18 minutes\n\nNE8000-X16(Master) 1 : uptime is 203 days, 11 hours, 16 minutes\n        StartupTime 2024/12/17   03:15:42\nMemory    Size    : 16384 M bytes\nFlash     Size    : 4096 M bytes\nNVRAM     Size    : 1024 K bytes"
     },
     {
       "command": "display interface brief",
