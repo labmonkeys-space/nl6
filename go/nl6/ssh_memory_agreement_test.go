@@ -8,9 +8,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -651,6 +653,62 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: want a message containing %q, got %v", c.name, c.want, msgs)
+		}
+	}
+}
+
+// shippedSNMPValue returns the shipped response of oid in one profile.
+func shippedSNMPValue(t *testing.T, profileDir, oid string) string {
+	t.Helper()
+	parts, _ := filepath.Glob("resources/" + profileDir + "/*snmp*.json")
+	for _, part := range parts {
+		raw, err := os.ReadFile(part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p struct {
+			SNMP []struct {
+				OID      string `json:"oid"`
+				Response any    `json:"response"`
+			} `json:"snmp"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			t.Fatalf("%s: %v", part, err)
+		}
+		for _, e := range p.SNMP {
+			if e.OID == oid {
+				return fmt.Sprint(e.Response)
+			}
+		}
+	}
+	t.Fatalf("%s ships no %s", profileDir, oid)
+	return ""
+}
+
+func TestCatalyst9500CLINamesItsOwnHardware(t *testing.T) {
+	const entPhysicalModelName1 = "1.3.6.1.2.1.47.1.1.1.1.13.1"
+	model := shippedSNMPValue(t, "cisco_catalyst_9500", entPhysicalModelName1)
+	seen := map[string]bool{"show module": false, "show inventory": false}
+	for _, r := range shippedSSHResources(t)["cisco_catalyst_9500.json"] {
+		if _, named := seen[r.Command]; named {
+			seen[r.Command] = true
+			if !strings.Contains(r.Response, model) {
+				t.Errorf("%s does not name the SNMP model %s", r.Command, model)
+			}
+		}
+		// A CDP neighbor is another device, so its platform is not ours.
+		if strings.HasPrefix(r.Command, "show cdp") {
+			continue
+		}
+		for _, foreign := range []string{"Line Card", "C9300"} {
+			if strings.Contains(r.Response, foreign) {
+				t.Errorf("%s names %q, which is not Catalyst 9500 hardware", r.Command, foreign)
+			}
+		}
+	}
+	for _, command := range slices.Sorted(maps.Keys(seen)) {
+		if !seen[command] {
+			t.Errorf("cisco_catalyst_9500 ships no %s, so the model check reads nothing", command)
 		}
 	}
 }

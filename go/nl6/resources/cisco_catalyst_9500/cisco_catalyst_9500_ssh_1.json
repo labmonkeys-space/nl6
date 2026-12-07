@@ -35,11 +35,11 @@
     },
     {
       "command": "show module",
-      "response": "Mod Ports Card Type                              Model              Serial No.\n--- ----- -------------------------------------- ------------------ -----------\n1    48   48-Port 10/100/1000BASE-T Module       C9300-48T          TMB2345L67H\n2     4   Supervisor Module                      C9300-SUP-1        TMB2345L67S\n\n Mod MAC addresses                       Hw    Fw           Sw           Status\n --- ---------------------------------- ------ ------------ ------------ -------\n  1  1cdf.0f12.3456 to 1cdf.0f12.347f   1.0   16.12.04     16.12.04     Ok\n  2  1cdf.0f12.3480 to 1cdf.0f12.3483   2.1   16.12.04     16.12.04     Ok\n\n Mod  Sub-Module                  Model           Serial       Hw     Status\n ---- --------------------------- --------------- ------------ ------ -------\n  2/1 Supervisor Engine            C9300-SUP-1    TMB234567S   1.0    Ok"
+      "response": "Switch  Ports    Model                Serial No.   MAC address     Hw Ver.       Sw Ver. \n------  -----   ---------             -----------  --------------  -------       --------\n 1       48     C9500-48Y4C           CAT9500-001  1cdf.0f12.3456  V01           16.12.04"
     },
     {
       "command": "show inventory",
-      "response": "NAME: \"Chassis\", DESCR: \"Cisco Catalyst 9500-48Y4C Chassis\"\nPID: C9500-48Y4C       , VID: V01  , SN: CAT9500-001\n\nNAME: \"Slot 1\", DESCR: \"48-Port 10/100/1000BASE-T Module\"\nPID: C9300-48T         , VID: V02  , SN: TMB2345L67H\n\nNAME: \"Supervisor Module 1\", DESCR: \"Supervisor Engine\"\nPID: C9300-SUP-1       , VID: V01  , SN: TMB2345L67S\n\nNAME: \"Power Supply Module 1\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GT\n\nNAME: \"Power Supply Module 2\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GU\n\nNAME: \"Fan Tray 1\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012345\n\nNAME: \"Fan Tray 2\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012346"
+      "response": "NAME: \"Chassis\", DESCR: \"Cisco Catalyst 9500-48Y4C Chassis\"\nPID: C9500-48Y4C       , VID: V01  , SN: CAT9500-001\n\nNAME: \"Power Supply Module 1\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GT\n\nNAME: \"Power Supply Module 2\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GU\n\nNAME: \"Fan Tray 1\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012345\n\nNAME: \"Fan Tray 2\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012346"
     },
     {
       "command": "show power",
@@ -51,7 +51,7 @@
     },
     {
       "command": "show platform hardware cpu brief",
-      "response": "CPU Information:\n\nSupervisor CPU:\n  Type: Intel Xeon E5-2690\n  Architecture: x86_64\n  Cores: 8\n  Frequency: 2900 MHz\n  Temperature: 55.3°C\n  Utilization: 25%\n  Status: OK\n\nLine Card CPU:\n  Type: ARM Cortex-A15\n  Architecture: arm64\n  Cores: 4\n  Frequency: 1400 MHz\n  Temperature: 38.7°C\n  Utilization: 8%\n  Status: OK"
+      "response": "CPU Information:\n\nSupervisor CPU:\n  Type: Intel Xeon E5-2690\n  Architecture: x86_64\n  Cores: 8\n  Frequency: 2900 MHz\n  Temperature: 55.3°C\n  Utilization: 25%\n  Status: OK"
     },
     {
       "command": "show platform hardware memory brief",
