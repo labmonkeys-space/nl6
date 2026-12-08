@@ -468,7 +468,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeVendorCPUTemp. Reversed by
 // TestVendorCPUTempRePinIsOnlyTheEdit in
 // snmp_shipped_vendor_cpu_temp_ledger_test.go.
-const shippedOIDEncodingDigest = "a2693c99c6d683cbb3814a301c89cdf60a4c8140e48d4146d0b2032b8566d00e"
+// Re-pinned when vendor static rows were moved to objects the platform
+// answers: extreme_vsp4450's three ExtremeXOS names left the corpus and
+// rcChasSerialNumber.0 and rcSysVersion.0 entered it, pre-change value
+// shippedOIDEncodingDigestBeforeVendorStaticRows. Reversed by
+// TestVendorStaticRowsRePinIsOnlyTheEdit in
+// snmp_shipped_vendor_static_rows_ledger_test.go.
+const shippedOIDEncodingDigest = "33aae009f74794ea56ea21496f304df19d1fb8be2f85e70e187cf18b19ef5be8"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

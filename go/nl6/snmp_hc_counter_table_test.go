@@ -255,7 +255,13 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // objects were typed at their MIB syntax: juniper_mx10004's static
 // jnxOperatingCPU.9.2.0.0 moves INTEGER to Gauge32. Value before this step:
 // 1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82.
-const shippedTagDigest = "c45e2d4fdba90d8c785af3d72a53306aa7366445d4060e4ca2da6a0bbb9efead"
+// Re-pinned when vendor static rows were moved to objects the platform
+// answers: extreme_vsp4450 drops three ExtremeXOS rows and gains
+// rcChasSerialNumber.0 and rcSysVersion.0, pre-change value
+// shippedTagDigestBeforeVendorStaticRows. Reversed by
+// TestVendorStaticRowsReproduceTheParentCorpus in
+// snmp_shipped_vendor_static_rows_ledger_test.go.
+const shippedTagDigest = "551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

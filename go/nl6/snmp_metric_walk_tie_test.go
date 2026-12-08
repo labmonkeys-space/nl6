@@ -63,8 +63,8 @@ func walkValue(s *SNMPServer, root, oid string) (string, int) {
 // sysUpTime.0. Both walk routes are covered: rcKhiSlotCpu5MinAve.1 is
 // extreme_vsp4450's first metric OID, so the fast path would return the
 // precomputed static successor. The fast-path root is the whole enterprises
-// arc, because 2272 has no static row: the walk then steps from the static row
-// 1916.1.1.1.4.0 onto the metric OID through that successor.
+// arc: the walk steps from the static row rcChasSerialNumber.0
+// (2272.1.4.2.0) onto the metric OID through that successor.
 // hrProcessorLoad.1 on nvidia_dgx_h100 goes through the slow path, where the
 // static candidate is listed first.
 func TestWalkServesTheMetricValueOverAStaticRow(t *testing.T) {

@@ -318,8 +318,12 @@ func underAnyEnterpriseArc(dottedOID string) bool {
 // The vendor CPU and temperature audit deleted two huawei_ne8000 rows,
 // hwEntityStandbyStatus.0 and hwEntityVoltageHighThreshold.1, which no real MPU
 // row answers: names 325 to 323. No value moved.
+//
+// extreme_vsp4450 dropped its three ExtremeXOS rows under 1916.1, which no
+// VOSS device answers, and gained rcChasSerialNumber.0 and rcSysVersion.0
+// under 2272: names 323 to 322. No value moved.
 const (
-	ownVendorArcNamesShipped  = 323
+	ownVendorArcNamesShipped  = 322
 	ownVendorArcValuesShipped = 58 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821)
 )
 

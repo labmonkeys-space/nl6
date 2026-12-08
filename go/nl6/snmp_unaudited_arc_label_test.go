@@ -115,6 +115,8 @@ var auditedArcPENs = map[string]auditedArc{
 		"nl6#602, 13 of 15 distinct OIDs wrong, and the source of the wrong-platform-inside-the-right-vendor subclass"},
 	"5703": {"TestEveryNvidiaGPUOIDIsAnsweredAtTheNewArc",
 		"NVIDIA is accounted for by a STRONGER statement than an audit, which is why it is here rather than in the labelled set: NVIDIA publishes no SNMP GPU MIB at all, so nl6#576/#587 recorded in the two _comments of each nvidia_* profile that every object below the PEN is nl6's own invention and unresolvable against any published module. There is nothing to audit it against, so an UNAUDITED-ARC label would understate what is known"},
+	"2272": {"TestVSP4450AnswersVOSSIdentityNotEXOS",
+		"RAPID-CITY-MIB, served by extreme_vsp4450 only, as its VOSS second arc. The two static rows, rcChasSerialNumber.0 and rcSysVersion.0, were read against the MIB (DisplayString, SIZE 0..16 and 0..80) and the OIDs and syntax match the LibreNMS VOSS captures (voss_xa1440). The values are modelled to agree with the profile's own SSH output"},
 }
 
 // arcExclusion is one (profile, PEN) pair that is neither audited nor labelled,
@@ -157,7 +159,7 @@ var excludedArcPairs = map[[2]string]arcExclusion{
 const (
 	unauditedArcLabelledPairs = 14
 	unauditedArcLabelledParts = 25 // +6 in nl6#821: the entPhysicalVendorType part of six labelled profiles became scan-visible
-	auditedArcPairsShipped    = 15 // juniper_mx10004 joined the audited Juniper arc; cisco_asr9902 the audited Cisco arc
+	auditedArcPairsShipped    = 16 // juniper_mx10004 joined the audited Juniper arc; cisco_asr9902 the audited Cisco arc; extreme_vsp4450 the audited RAPID-CITY arc
 	excludedArcPairsShipped   = 1  // aws_s3_storage
 )
 
