@@ -40,6 +40,34 @@ import (
 //	                 show environment lists), contained in the chassis, is
 //	                 ADDED. The ENVMON fan and supply descriptions "Fan 1" and
 //	                 "Power Supply 1" are DELETED from nexus and crs_x.
+//	nokia_7750_sr12  tmnxHwTable's INDEX is { tmnxChassisIndex, tmnxHwIndex },
+//	                 so the one-part tmnxHwSerialNumber.1 = "47" named no row.
+//	                 It is DELETED, and tmnxHwSerialNumber.1.134217729, the
+//	                 row the engine's tmnxHwTemperature reads, is ADDED with
+//	                 the chassis serial the profile's show output and
+//	                 6527.3.1.2.1.1.5.1 carry. Real TiMOS answers serials at
+//	                 two-part instances (timos.snmprec).
+//	check_point_15600
+//	                 2620.1.6.7.8.1.0 is tempertureSensorTable.0, a table node
+//	                 and no instance. It is DELETED. No engine reading sits in
+//	                 that table, so the profile now serves none of it.
+//	hpe_proliant_dl380
+//	                 cpqHeTemperatureTable is indexed by chassis and sensor,
+//	                 and the engine reads cpqHeTemperatureCelsius.0.1, as real
+//	                 iLO answers at chassis 0. The chassis-1 rows are DELETED:
+//	                 cpqHeTemperatureLocale.1.3 = 51 lies outside the locale
+//	                 enum (1..13), and cpqHeTemperatureCelsius.1.3 = 78 was a
+//	                 frozen second reading. cpqHeTemperatureLocale.0.1 =
+//	                 ambient(11) is ADDED beside the engine's reading, the
+//	                 value hpe-ilo_4.snmprec answers at that row.
+//	dell_poweredge_r750
+//	                 temperatureProbeType.1.1 = AmbientESM(3) and
+//	                 temperatureProbeLocationName.1.1 = "CPU1 Temp" are ADDED
+//	                 beside the engine's temperatureProbeReading.1.1, as
+//	                 drac_r650 answers row 1.1.
+//
+// A corpus-wide walk of these four tables found no other static row at a
+// wrong number of index parts, so no further row is deleted.
 //
 // shippedTagDigest and shippedOIDEncodingDigest are re-pinned for the whole
 // change. Each removed or added OID name is listed below, and the name view
@@ -91,6 +119,22 @@ var vendorStaticRowsEdits = map[string][]profileRowEdit{
 		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.12.2", after: "Cisco Systems, Inc."},
 		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.13.2", after: ""},
 	),
+	"nokia_7750_sr12.json": {
+		{op: editDel, oid: ".1.3.6.1.4.1.6527.3.1.2.2.1.8.1.5.1", before: "47"},
+		{op: editAdd, oid: ".1.3.6.1.4.1.6527.3.1.2.2.1.8.1.5.1.134217729", after: "NK-7750-001"}, // tmnxHwSerialNumber
+	},
+	"check_point_15600.json": {
+		{op: editDel, oid: ".1.3.6.1.4.1.2620.1.6.7.8.1.0", before: "0"}, // tempertureSensorTable.0
+	},
+	"hpe_proliant_dl380.json": {
+		{op: editDel, oid: ".1.3.6.1.4.1.232.6.2.6.8.1.3.1.3", before: "51"},
+		{op: editDel, oid: ".1.3.6.1.4.1.232.6.2.6.8.1.4.1.3", before: "78"},
+		{op: editAdd, oid: ".1.3.6.1.4.1.232.6.2.6.8.1.3.0.1", after: "11"}, // cpqHeTemperatureLocale ambient
+	},
+	"dell_poweredge_r750.json": {
+		{op: editAdd, oid: ".1.3.6.1.4.1.674.10892.5.4.700.20.1.7.1.1", after: "3"},         // temperatureProbeType AmbientESM
+		{op: editAdd, oid: ".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1", after: "CPU1 Temp"}, // temperatureProbeLocationName
+	},
 }
 
 // entSensorCelsiusRow is the static part of a CISCO-ENTITY-SENSOR-MIB
@@ -108,7 +152,7 @@ func entSensorCelsiusRow(s string) []profileRowEdit {
 // vendorStaticRowsBeforeValueDigestAtParent is a SHA-256 over the sorted
 // "profile\toid\tbefore" lines of every deleted and rewritten row, computed
 // from the git read above, never from the table.
-const vendorStaticRowsBeforeValueDigestAtParent = "2b049f9d35ee4fd556d22dc894e3d9b31b048347ed8a6ceb22741658498c1763"
+const vendorStaticRowsBeforeValueDigestAtParent = "14cb79944067472de477c4e02995b004db0b79df04e497696a6e38b14194c41d"
 
 // restoreVendorStaticRows reverses this change against a (profile, OID) ->
 // value map. Fatal on any row not as recorded.
@@ -126,6 +170,10 @@ var (
 		"1.3.6.1.4.1.1916.1.1.1.1.0",
 		"1.3.6.1.4.1.1916.1.1.1.2.0",
 		"1.3.6.1.4.1.1916.1.1.1.4.0",
+		"1.3.6.1.4.1.232.6.2.6.8.1.3.1.3",
+		"1.3.6.1.4.1.232.6.2.6.8.1.4.1.3",
+		"1.3.6.1.4.1.2620.1.6.7.8.1.0",
+		"1.3.6.1.4.1.6527.3.1.2.2.1.8.1.5.1",
 	}
 	vendorStaticRowsAddedOIDNames = []string{
 		"1.3.6.1.4.1.2272.1.1.7.0",
@@ -145,6 +193,11 @@ var (
 		"1.3.6.1.2.1.47.1.1.1.1.3.2",
 		"1.3.6.1.2.1.47.1.1.1.1.6.2",
 		"1.3.6.1.4.1.9.12.3.1.8.29",
+		// The four rows moved to or added at their MIB index.
+		"1.3.6.1.4.1.232.6.2.6.8.1.3.0.1",
+		"1.3.6.1.4.1.6527.3.1.2.2.1.8.1.5.1.134217729",
+		"1.3.6.1.4.1.674.10892.5.4.700.20.1.7.1.1",
+		"1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1",
 	}
 )
 

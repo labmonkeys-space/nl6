@@ -266,7 +266,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // entSensor rows, cisco_nexus_9500 gains its sensor's entPhysical row, and
 // cisco_crs_x and cisco_nexus_9500 drop two ENVMON rows. Value before this
 // step: 551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9.
-const shippedTagDigest = "05127144197d25739f5738e8d45c34d5da0cbe7af412a96616d830e610007bfd"
+// Re-pinned again in the same change when Nokia, Check Point, HPE and Dell
+// static rows moved to their MIB index: four rows at no instance or a
+// non-engine instance were deleted and four added at the engine's sensor row.
+// Value before this step:
+// 05127144197d25739f5738e8d45c34d5da0cbe7af412a96616d830e610007bfd.
+const shippedTagDigest = "c2d7ca1a376ee072b53d1948132f820d937bc455052d1605ca225e0dfa0e6bd4"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

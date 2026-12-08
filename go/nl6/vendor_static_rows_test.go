@@ -6,6 +6,8 @@
 package main
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -185,6 +187,107 @@ func TestCatalyst9500ServesBothENVMONTemperatureColumns(t *testing.T) {
 		v := srv.findResponseAt(oid, at)
 		if enc := encodeTypedValue(oid, v); len(enc) < 2 || enc[0] != tag {
 			t.Errorf("%s = %q encodes as % X, want tag 0x%02X", oid, v, enc, tag)
+		}
+	}
+}
+
+// TestVendorTableRowsSitAtTheirMIBIndex: a varbind name in a table is an
+// instance, the entry OID, a column and exactly as many sub-identifiers as the
+// entry's INDEX clause. The arity of each table below is read from its MIB at
+// the LibreNMS revision the TSVs cite. The check is corpus-wide, because
+// legality is a property of the OID, not of the profile that ships it.
+//
+// Each of these profiles models one sensor of the table, and the engine serves
+// its reading. A static row describes that sensor, so it sits at the engine's
+// instance. A static row at another instance would be half a row whose reading
+// nobody serves, or a frozen second reading.
+func TestVendorTableRowsSitAtTheirMIBIndex(t *testing.T) {
+	tables := []struct {
+		name  string
+		table string // the table OID; its entry is table.1
+		arity int    // sub-identifiers in the entry's INDEX clause
+	}{
+		// INDEX { tmnxChassisIndex, tmnxHwIndex }
+		{"TIMETRA-CHASSIS-MIB tmnxHwTable", ".1.3.6.1.4.1.6527.3.1.2.2.1.8", 2},
+		// INDEX { tempertureSensorIndex }, Integer32 (0..100), so 0 is a row.
+		{"CHECKPOINT-MIB tempertureSensorTable", ".1.3.6.1.4.1.2620.1.6.7.8.1", 1},
+		// INDEX { cpqHeTemperatureChassis, cpqHeTemperatureIndex }
+		{"CPQHLTH-MIB cpqHeTemperatureTable", ".1.3.6.1.4.1.232.6.2.6.8", 2},
+		// INDEX { temperatureProbechassisIndex, temperatureProbeIndex }
+		{"IDRAC-MIB-SMIv2 temperatureProbeTable", ".1.3.6.1.4.1.674.10892.5.4.700.20", 2},
+	}
+
+	// instance returns the index part of oid under entry, or ok false when
+	// oid is no instance of the entry: not under it, a bare column, or a
+	// column with the wrong number of index parts.
+	instance := func(oid, entry string, arity int) (string, bool) {
+		rest, under := strings.CutPrefix(oid, entry+".")
+		if !under {
+			return "", false
+		}
+		_, idx, _ := strings.Cut(rest, ".")
+		if idx == "" || len(strings.Split(idx, ".")) != arity {
+			return "", false
+		}
+		return idx, true
+	}
+
+	for _, tb := range tables {
+		entry := tb.table + ".1"
+		// The instances the engine reads, per profile.
+		engine := map[string]map[string]bool{}
+		for profile, oids := range vendorOIDs {
+			for oid := range oids {
+				if idx, ok := instance(oid, entry, tb.arity); ok {
+					if engine[profile] == nil {
+						engine[profile] = map[string]bool{}
+					}
+					engine[profile][idx] = true
+				}
+			}
+		}
+		for _, e := range shippedSNMPEntries(t) {
+			if !strings.HasPrefix(e.OID, tb.table+".") {
+				continue
+			}
+			idx, ok := instance(e.OID, entry, tb.arity)
+			if !ok {
+				t.Errorf("%s ships %s = %q, which is no instance of %s (its INDEX has %d sub-identifiers)",
+					e.Profile, e.OID, e.Value, tb.name, tb.arity)
+				continue
+			}
+			if engine[e.Profile] != nil && !engine[e.Profile][idx] {
+				t.Errorf("%s ships %s = %q at instance %s of %s, but the engine reads the sensor at instances %v",
+					e.Profile, e.OID, e.Value, idx, tb.name, slices.Sorted(maps.Keys(engine[e.Profile])))
+			}
+		}
+	}
+
+	// The rows that complete the engine's sensor row. tag is the type a
+	// collector expects from the MIB.
+	want := []struct {
+		profile, oid, value string
+		tag                 byte
+	}{
+		// tmnxHwSerialNumber, SnmpAdminString: the chassis serial that
+		// the profile's show system information output and
+		// 6527.3.1.2.1.1.5.1 carry.
+		{"nokia_7750_sr12.json", ".1.3.6.1.4.1.6527.3.1.2.2.1.8.1.5.1.134217729", "NK-7750-001", ASN1_OCTET_STRING},
+		// cpqHeTemperatureLocale ambient(11), as on real iLO at chassis 0.
+		{"hpe_proliant_dl380.json", ".1.3.6.1.4.1.232.6.2.6.8.1.3.0.1", "11", ASN1_INTEGER},
+		// temperatureProbeType temperatureProbeTypeIsAmbientESM(3) and
+		// temperatureProbeLocationName, as drac_r650 answers row 1.1.
+		{"dell_poweredge_r750.json", ".1.3.6.1.4.1.674.10892.5.4.700.20.1.7.1.1", "3", ASN1_INTEGER},
+		{"dell_poweredge_r750.json", ".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1", "CPU1 Temp", ASN1_OCTET_STRING},
+	}
+	for _, w := range want {
+		got, ok := shippedProfileRows(t, w.profile)[w.oid]
+		if !ok || got != w.value {
+			t.Errorf("%s %s = %q (shipped %v), want %q", w.profile, w.oid, got, ok, w.value)
+			continue
+		}
+		if enc := encodeTypedValue(w.oid, got); len(enc) < 2 || enc[0] != w.tag {
+			t.Errorf("%s %s = %q encodes as % X, want tag 0x%02X", w.profile, w.oid, got, enc, w.tag)
 		}
 	}
 }
