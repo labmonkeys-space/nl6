@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -103,6 +104,9 @@ func loadVendorMemoryObjects(t *testing.T) map[string]vendorMemoryObject {
 			t.Fatalf("%s: %s has name %q, kind %q and instance %q: all three are '-' or none is",
 				path, oid, name, kind, instance)
 		}
+		if instance != "-" && !strings.HasSuffix(oid, "."+instance) {
+			t.Fatalf("%s: %s says instance %s, which the OID does not end in", path, oid, instance)
+		}
 		if !memoryMeanings[meaning] {
 			t.Fatalf("%s: %s has meaning %q, not one of total|used|free|used-pct|none", path, oid, meaning)
 		}
@@ -188,11 +192,6 @@ func TestVendorMemoryColumnsAnswerAtATableRow(t *testing.T) {
 				continue // TestVendorMemoryOIDsMatchTheirMIB names it
 			}
 			checked++
-			if !strings.HasSuffix(oid, "."+obj.instance) {
-				t.Errorf("%s %s: vendor_memory_objects.tsv says instance %s, which the OID does not end in",
-					rf, oid, obj.instance)
-				continue
-			}
 			switch {
 			case obj.kind == "scalar" && obj.instance != "0":
 				t.Errorf("%s %s is a scalar at instance %s; a scalar answers at .0 only", rf, oid, obj.instance)
@@ -293,7 +292,12 @@ func TestVendorMemoryObjectsGoOutAtTheirMIBSyntax(t *testing.T) {
 			enc := encodeTypedValue(oid, value)
 			if len(enc) == 0 || enc[0] != want {
 				t.Errorf("%s %s (%s) = %q goes on the wire as % X, want tag 0x%02X (%s)",
-					rf, oid, obj.syntax, value, enc, want, snmpTypeName(want))
+					rf, oid, obj.syntax, value, enc, want, word)
+			}
+			if want == ASN1_INTEGER {
+				if _, err := strconv.ParseInt(value, 10, 32); err != nil {
+					t.Errorf("%s %s (%s) = %q does not fit Integer32: %v", rf, oid, obj.syntax, value, err)
+				}
 			}
 			checked++
 		}

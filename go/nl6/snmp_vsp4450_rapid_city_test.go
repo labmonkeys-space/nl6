@@ -49,4 +49,14 @@ func TestVSP4450ServesRAPIDCITYMetrics(t *testing.T) {
 		t.Errorf("rcKhiSlotMemUsed %d + rcKhiSlotMemFree %d = %d, want the engine's total %d KB",
 			values[used], values[free], values[used]+values[free], total)
 	}
+	for _, retired := range []string{
+		".1.3.6.1.4.1.1916.1.32.1.4.1.5.1", // EXOS CPU
+		".1.3.6.1.4.1.1916.1.32.2.2.1.2.1", // extremeMemoryMonitorSystemTotal
+		".1.3.6.1.4.1.1916.1.32.2.2.1.3.1", // extremeMemoryMonitorSystemFree
+		".1.3.6.1.4.1.1916.1.1.1.8.0",      // extremeCurrentTemperature
+	} {
+		if got := s.findResponse(retired); got != valueNoSuchObject {
+			t.Errorf("GET retired EXOS OID %s = %q, want %q", retired, got, valueNoSuchObject)
+		}
+	}
 }

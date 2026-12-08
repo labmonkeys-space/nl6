@@ -218,11 +218,14 @@ func foreignArcViolations(hits []arcHit, allowed map[string]ownVendorPEN) []arcV
 		if !ok {
 			pen = penUnparseable
 		}
-		if own, registered := allowed[h.profile]; registered && own.pen == pen {
+		own, registered := allowed[h.profile]
+		if registered && own.pen == pen {
 			continue
 		}
-		if second, ok := secondVendorArcs[h.profile]; ok && h.where == "name" && second.pen == pen {
-			continue
+		if registered {
+			if second, ok := secondVendorArcs[h.profile]; ok && h.where == "name" && second.pen == pen {
+				continue
+			}
 		}
 		out = append(out, arcViolation{hit: h, pen: pen, allowed: allowed[h.profile].pen})
 	}
@@ -465,7 +468,7 @@ func TestArcPENOfMatchesOnASubIdentifierBoundary(t *testing.T) {
 // the (profile, OID) pair, so a control that plants a foreign arc and detects it
 // inside ONE profile proves nothing about a scan that has been narrowed.
 //
-// Three plants, each covering a distinct way the guard can fail:
+// Six plants, each covering a distinct way the guard can fail:
 //
 //  1. a foreign OID NAME — Juniper's 2636 inside cisco_ios (own PEN 9)
 //  2. a foreign OID-TYPED VALUE — NVIDIA's 5703 as linux_server's sysObjectID.0,
@@ -476,6 +479,9 @@ func TestArcPENOfMatchesOnASubIdentifierBoundary(t *testing.T) {
 //  3. THE PEN-2 PREFIX TRAP — Huawei's 2011 inside ibm_power_s922, whose own PEN
 //     is 2. A guard matching "1.3.6.1.4.1.2" by string prefix admits this
 //     silently.
+//  4. reserved PEN 0 as an entPhysicalVendorType value inside dell_poweredge_r750
+//  5. a PEN-2272 VALUE inside extreme_vsp4450 (secondVendorArcs is name-only)
+//  6. a PEN-2272 NAME inside dlink_dgs3630 (secondVendorArcs is per-profile)
 func crossProfileForeignArcFixture() []struct{ dir, file, body string } {
 	return []struct{ dir, file, body string }{
 		{"cisco_ios", "zzplanted_foreign_name_snmp.json",
@@ -494,8 +500,8 @@ func crossProfileForeignArcFixture() []struct{ dir, file, body string } {
 }
 
 // assertForeignArcDetectionWorks is the control every assertion in this file's
-// corpus guard runs first. It plants the four rows above into a temp copy of
-// resources/ and requires the SAME scan and the SAME rule to report all three.
+// corpus guard runs first. It plants the six rows above into a temp copy of
+// resources/ and requires the SAME scan and the SAME rule to report all six.
 func assertForeignArcDetectionWorks(t *testing.T) {
 	t.Helper()
 
@@ -514,7 +520,7 @@ func assertForeignArcDetectionWorks(t *testing.T) {
 	// SCOPED TO THE PLANTED PROFILES, deliberately. An exact total over the whole
 	// corpus would make this control fail whenever a REAL violation exists
 	// elsewhere — which is precisely when the guard is doing its job and the
-	// control still has to be trustworthy. Within the four planted profiles the
+	// control still has to be trustworthy. Within the six planted profiles the
 	// count IS exact, so a rule that reported every entry rather than the foreign
 	// ones still fails here.
 	want := map[string]struct{ pen, where string }{

@@ -120,6 +120,7 @@ Whether the objects under that number mean what the vendor says, which only a hu
 ### Every profile serves its own vendor's PEN and no other
 
 A corpus guard walks every shipped profile and requires each enterprise OID it serves to sit under the one IANA private enterprise number its device type belongs to.
+The single exception is `extreme_vsp4450`, which runs VOSS and may serve RAPID-CITY-MIB object names under PEN 2272 (Avaya/Nortel heritage) while its identity values (`sysObjectID.0`, `entPhysicalVendorType`) stay under Extreme's PEN 1916.
 
 - It reads both positions an enterprise OID can appear in: an OID name, and an OID-typed value such as `sysObjectID.0` or `entPhysicalVendorType`. `sysObjectID.0` is the field a collector reads for vendor detection, so a name-only scan would miss the most important case.
 - It covers the dynamic metric OIDs served from Go code, and the compiled-in fallback a device gets when its named resource file is missing. That fallback answers the RFC 5612 documentation PEN instead of claiming to be Cisco hardware.
