@@ -55,7 +55,7 @@ Each interface has a port entity at index 1000 + ifIndex, and `entAliasMappingTa
 
 | Device | Ports | Description |
 |--------|-------|-------------|
-| Cisco Catalyst 9500 | 48 | Enterprise core switch, Catalyst 9500-48Y4C. Serves NETCONF over SSH when `-netconf-enable` is set, see the [limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/cisco_catalyst_9500_limitations.md) and the [NETCONF reference](netconf.md). |
+| Cisco Catalyst 9500 | 52 | Enterprise core switch, fixed Catalyst C9500-48Y4C with 48 × 25G ports (`TwentyFiveGigE1/0/1` to `1/0/48`, ifIndex 1 to 48) and 4 × 100G uplinks (`HundredGigE1/0/49` to `1/0/52`, ifIndex 49 to 52). `ifSpeed` is 4294967295 on every port and `ifHighSpeed` carries 25000 or 100000. Serves NETCONF over SSH when `-netconf-enable` is set, see the [limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/cisco_catalyst_9500_limitations.md) and the [NETCONF reference](netconf.md). |
 | Extreme VSP4450 | 48 | Campus switch |
 | D-Link DGS-3630 | 52 | L3 managed switch |
 | Cisco IOS | 4 | Access switch, Catalyst 2960-X (WS-C2960X-24TS-L) |

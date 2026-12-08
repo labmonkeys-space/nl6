@@ -62,7 +62,7 @@ nl6 follows the IOS XE draft dialect.
 <establish-subscription xmlns="urn:ietf:params:xml:ns:yang:ietf-event-notifications"
                         xmlns:yp="urn:ietf:params:xml:ns:yang:ietf-yang-push">
   <stream>yp:yang-push</stream>
-  <yp:xpath-filter>/interfaces-ios-xe-oper:interfaces/interface[name='GigabitEthernet1/0/24']/oper-status</yp:xpath-filter>
+  <yp:xpath-filter>/interfaces-ios-xe-oper:interfaces/interface[name='TwentyFiveGigE1/0/24']/oper-status</yp:xpath-filter>
   <yp:dampening-period>0</yp:dampening-period>
 </establish-subscription>
 ```
