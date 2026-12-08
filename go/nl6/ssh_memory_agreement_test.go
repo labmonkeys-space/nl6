@@ -8,9 +8,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -668,6 +670,96 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: want a message containing %q, got %v", c.name, c.want, msgs)
+		}
+	}
+}
+
+// meminfoFileLRURow reads the four /proc/meminfo rows the file LRU rule needs,
+// in kB.
+var meminfoFileLRURow = regexp.MustCompile(`^(Buffers|Cached|Active\(file\)|Inactive\(file\)):\s+(\d+) kB$`)
+
+// meminfoFileLRUProblem checks one /proc/meminfo response, in kB, against the
+// kernel's file LRU rule. It returns "" when the response is fine, a message
+// naming the missing rows when one is absent, and a message with the figures
+// when the rule breaks.
+//
+// The kernel rule is Active(file) + Inactive(file) <= Buffers + Cached - Shmem.
+// Buffers pages sit on the file LRU too. Shmem sits inside Cached but on the
+// anon LRU. The shipped text is cut by head -20 before the Shmem row, so
+// Buffers + Cached is the tightest bound the text shows. The check leaves
+// Shmem out.
+func meminfoFileLRUProblem(response string) string {
+	rows := map[string]int64{}
+	for _, line := range strings.Split(response, "\n") {
+		if m := meminfoFileLRURow.FindStringSubmatch(line); m != nil {
+			rows[m[1]], _ = strconv.ParseInt(m[2], 10, 64)
+		}
+	}
+	var missing []string
+	for _, name := range []string{"Buffers", "Cached", "Active(file)", "Inactive(file)"} {
+		if _, ok := rows[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return "no " + strings.Join(missing, ", ") + " row"
+	}
+	fileLRU := rows["Active(file)"] + rows["Inactive(file)"]
+	pageCache := rows["Buffers"] + rows["Cached"]
+	if fileLRU > pageCache {
+		return fmt.Sprintf("Active(file) + Inactive(file) is %d kB, above Buffers + Cached at %d kB", fileLRU, pageCache)
+	}
+	return ""
+}
+
+func TestMeminfoFileLRUFitsInThePageCache(t *testing.T) {
+	all := shippedSSHResources(t)
+	checked := 0
+	for _, profile := range slices.Sorted(maps.Keys(all)) {
+		for _, r := range all[profile] {
+			if !strings.Contains(r.Command, "/proc/meminfo") {
+				continue
+			}
+			checked++
+			if msg := meminfoFileLRUProblem(r.Response); msg != "" {
+				t.Errorf("%s %s: %s", profile, r.Command, msg)
+			}
+		}
+	}
+	// A rename of the command must not turn this check into a no-op.
+	if checked == 0 {
+		t.Error("no shipped /proc/meminfo output found")
+	}
+}
+
+func TestMeminfoFileLRURefusesOverflow(t *testing.T) {
+	meminfo := func(buffers, cached, activeFile, inactiveFile string) string {
+		return "MemTotal:       65536000 kB\n" +
+			"Buffers:  " + buffers + " kB\n" +
+			"Cached:  " + cached + " kB\n" +
+			"Active(file):  " + activeFile + " kB\n" +
+			"Inactive(file):  " + inactiveFile + " kB\n"
+	}
+	cases := []struct {
+		name     string
+		response string
+		want     string // a substring of the expected message; empty for none
+	}{
+		{"file LRU well inside the page cache", meminfo("100", "1000", "300", "400"), ""},
+		{"file LRU above Buffers plus Cached", meminfo("100", "1000", "700", "401"), "1101"},
+		{"file LRU equal to Buffers plus Cached", meminfo("100", "1000", "700", "400"), ""},
+		// Above Cached alone, within Buffers plus Cached: Buffers counts.
+		{"file LRU above Cached but within Buffers plus Cached", meminfo("100", "1000", "700", "350"), ""},
+		{"no Active(file) row", "Buffers: 100 kB\nCached: 1000 kB\nInactive(file): 1 kB\n", "Active(file)"},
+		{"no Cached row", "Buffers: 100 kB\nActive(file): 1 kB\nInactive(file): 1 kB\n", "Cached"},
+	}
+	for _, c := range cases {
+		got := meminfoFileLRUProblem(c.response)
+		if c.want == "" && got != "" {
+			t.Errorf("%s: want no message, got %q", c.name, got)
+		}
+		if c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: want a message containing %q, got %q", c.name, c.want, got)
 		}
 	}
 }
