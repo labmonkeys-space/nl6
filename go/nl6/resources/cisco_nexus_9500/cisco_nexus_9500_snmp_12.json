@@ -29,6 +29,10 @@
       "response": "64"
     },
     {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.7.2",
+      "response": "Module 1 CPU Die"
+    },
+    {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.7.1001",
       "response": "Ethernet1/1"
     },

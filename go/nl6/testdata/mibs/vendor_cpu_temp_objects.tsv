@@ -11,8 +11,22 @@
 # are STATUS deprecated in their MIBs. Their successors are cpmCPUTotal5minRev
 # (Gauge32 (0..100)) and ciscoEnvMonTemperatureStatusValueRev1 (Integer32). The
 # mapping keeps the deprecated objects because a real Catalyst 9500 still answers
-# them (LibreNMS capture iosxe_c9500h-svl answers
-# ciscoEnvMonTemperatureStatusValue). Serving the successors is a follow-up.
+# them.
+#
+# Cisco temperature, per platform:
+#   IOS-XE   cisco_catalyst_9500 serves ciscoEnvMonTemperatureStatusValueRev1
+#            next to the deprecated object, at the same row with the same
+#            reading. The capture iosxe_c9500h-svl answers both.
+#   NX-OS    cisco_nexus_9500, asr9k, cisco_asr9902 and cisco_crs_x do not
+#   IOS XR   implement CISCO-ENVMON-MIB. They serve entSensorValue
+#            (CISCO-ENTITY-SENSOR-MIB) at a temperature sensor's
+#            entPhysicalIndex, with the static type celsius(8), scale units(9),
+#            precision 0 and status ok(1) beside it. Sources: Cisco's MIB support lists,
+#            https://github.com/cisco/cisco-mibs/tree/main/supportlists, and
+#            the captures nxos_n9k-c93180yc-fx3 and iosxr_asr9001, which
+#            answer entSensorTable and no 9.9.13 object.
+#   IOS      cisco_ios keeps the deprecated object only. Its sysDescr is
+#            classic IOS on a 2960-X, and the evidence for Rev1 is IOS-XE only.
 #
 # Columns: oid<TAB>name<TAB>mib<TAB>syntax<TAB>unit<TAB>meaning<TAB>source<TAB>kind<TAB>instance
 #   oid      instance OID exactly as vendorOIDs spells it
@@ -114,6 +128,9 @@
 #                       swTemperatureCurrent at unit 1.
 .1.3.6.1.4.1.9.9.109.1.1.1.1.5.1	cpmCPUTotal5min	CISCO-PROCESS-MIB	Gauge32 (1..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-PROCESS-MIB	column	1
 .1.3.6.1.4.1.9.9.13.1.3.1.3.1	ciscoEnvMonTemperatureStatusValue	CISCO-ENVMON-MIB	Gauge32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENVMON-MIB	column	1
+.1.3.6.1.4.1.9.9.13.1.3.1.7.1	ciscoEnvMonTemperatureStatusValueRev1	CISCO-ENVMON-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENVMON-MIB	column	1
+.1.3.6.1.4.1.9.9.91.1.1.1.1.4.2	entSensorValue	CISCO-ENTITY-SENSOR-MIB	INTEGER (-1000000000..1000000000)	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENTITY-SENSOR-MIB	column	2
+.1.3.6.1.4.1.9.9.91.1.1.1.1.4.10	entSensorValue	CISCO-ENTITY-SENSOR-MIB	INTEGER (-1000000000..1000000000)	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENTITY-SENSOR-MIB	column	10
 .1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0	jnxOperatingCPU	JUNIPER-MIB	Gauge32	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB	column	9.1.0.0
 .1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0	jnxOperatingTemp	JUNIPER-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB	column	9.1.0.0
 .1.3.6.1.4.1.25461.2.1.2.1.2.0	panSysHwVersion	PAN-COMMON-MIB	DisplayString	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB	scalar	0

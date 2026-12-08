@@ -121,9 +121,17 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "vendor static rows at objects the platform answers",
+		file:         "snmp_shipped_vendor_static_rows_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       vendorStaticRowsParentRevision,
+		values:       restoreVendorStaticRows,
+		names:        vendorStaticRowsOIDNamesBefore,
+	},
+	{
 		name:         "vendor CPU and temperature objects mapped to their MIB",
 		file:         "snmp_shipped_vendor_cpu_temp_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: vendorStaticRowsParentRevision,
 		parent:       vendorCPUTempParentRevision,
 		values:       restoreVendorCPUTempRows,
 		names:        vendorCPUTempOIDNamesBefore,

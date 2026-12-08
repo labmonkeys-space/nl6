@@ -696,7 +696,9 @@ Each vendor CPU and temperature OID reports in the unit its MIB defines for the 
 | Vendor object | Unit | Type |
 |---|---|---|
 | Cisco `cpmCPUTotal5min` | percent | Gauge32 |
-| Cisco `ciscoEnvMonTemperatureStatusValue` | degrees Celsius | Gauge32 |
+| Cisco `ciscoEnvMonTemperatureStatusValue` (Catalyst 9500, IOS) | degrees Celsius | Gauge32 |
+| Cisco `ciscoEnvMonTemperatureStatusValueRev1` (Catalyst 9500, same row and reading) | degrees Celsius | Integer32 |
+| Cisco `entSensorValue` (Nexus 9500 sensor 2, ASR 9000 and CRS-X module 2, ASR 9902 module 10) | degrees Celsius | Integer32 |
 | Juniper `jnxOperatingCPU` | percent | Gauge32 |
 | Juniper `jnxOperatingTemp` | degrees Celsius | Integer32 |
 | `hrProcessorLoad.1` (Arista 7280R3, PA-3220, IBM S922, NVIDIA) | percent | Integer32 |

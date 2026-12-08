@@ -468,7 +468,23 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeVendorCPUTemp. Reversed by
 // TestVendorCPUTempRePinIsOnlyTheEdit in
 // snmp_shipped_vendor_cpu_temp_ledger_test.go.
-const shippedOIDEncodingDigest = "a2693c99c6d683cbb3814a301c89cdf60a4c8140e48d4146d0b2032b8566d00e"
+// Re-pinned when vendor static rows were moved to objects the platform
+// answers: extreme_vsp4450's three ExtremeXOS names left the corpus and
+// rcChasSerialNumber.0 and rcSysVersion.0 entered it, pre-change value
+// shippedOIDEncodingDigestBeforeVendorStaticRows. Reversed by
+// TestVendorStaticRowsRePinIsOnlyTheEdit in
+// snmp_shipped_vendor_static_rows_ledger_test.go.
+// Re-pinned again in the same change when Cisco temperature moved to the MIB
+// each platform implements: the entSensor columns at indexes 2 and 10, the
+// Nexus sensor row's entPhysicalVendorType.2, entPhysicalParentRelPos.2 and
+// vendor type value entered the corpus. No name left it: cisco_ios still
+// serves the two ENVMON descriptions. Value before this step:
+// 33aae009f74794ea56ea21496f304df19d1fb8be2f85e70e187cf18b19ef5be8.
+// Re-pinned again in the same change when Nokia, Check Point, HPE and Dell
+// static rows moved to their MIB index: the four deleted names left the corpus
+// and the four added names entered it. Value before this step:
+// 061d6b20405edd61bab5e2039d4c8b85c896aa765598c2db3a0721020e5a53d8.
+const shippedOIDEncodingDigest = "2e25214c8bf1d7c6ad4bec7e6db10dfea3a07c1c19e561648cad46ba1e3fc9d3"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

@@ -255,7 +255,23 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // objects were typed at their MIB syntax: juniper_mx10004's static
 // jnxOperatingCPU.9.2.0.0 moves INTEGER to Gauge32. Value before this step:
 // 1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82.
-const shippedTagDigest = "c45e2d4fdba90d8c785af3d72a53306aa7366445d4060e4ca2da6a0bbb9efead"
+// Re-pinned when vendor static rows were moved to objects the platform
+// answers: extreme_vsp4450 drops three ExtremeXOS rows and gains
+// rcChasSerialNumber.0 and rcSysVersion.0, pre-change value
+// shippedTagDigestBeforeVendorStaticRows. Reversed by
+// TestVendorStaticRowsReproduceTheParentCorpus in
+// snmp_shipped_vendor_static_rows_ledger_test.go.
+// Re-pinned again in the same change when Cisco temperature moved to the MIB
+// each platform implements: four NX-OS and IOS XR profiles gain static
+// entSensor rows, cisco_nexus_9500 gains its sensor's entPhysical row, and
+// cisco_crs_x and cisco_nexus_9500 drop two ENVMON rows. Value before this
+// step: 551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9.
+// Re-pinned again in the same change when Nokia, Check Point, HPE and Dell
+// static rows moved to their MIB index: four rows at no instance or a
+// non-engine instance were deleted and four added at the engine's sensor row.
+// Value before this step:
+// 05127144197d25739f5738e8d45c34d5da0cbe7af412a96616d830e610007bfd.
+const shippedTagDigest = "c2d7ca1a376ee072b53d1948132f820d937bc455052d1605ca225e0dfa0e6bd4"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)
