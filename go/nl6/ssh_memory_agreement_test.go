@@ -674,9 +674,9 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 	}
 }
 
-// meminfoFileLRURow reads the four /proc/meminfo rows the file LRU rule needs,
-// in kB.
-var meminfoFileLRURow = regexp.MustCompile(`^(Buffers|Cached|Active\(file\)|Inactive\(file\)):\s+(\d+) kB$`)
+// meminfoFileLRURow reads the /proc/meminfo rows the file LRU rule uses,
+// in kB. Shmem is optional because head -20 cuts before it.
+var meminfoFileLRURow = regexp.MustCompile(`^(Buffers|Cached|Active\(file\)|Inactive\(file\)|Shmem):\s+(\d+) kB$`)
 
 // meminfoFileLRUProblem checks one /proc/meminfo response, in kB, against the
 // kernel's file LRU rule. It returns "" when the response is fine, a message
@@ -685,9 +685,8 @@ var meminfoFileLRURow = regexp.MustCompile(`^(Buffers|Cached|Active\(file\)|Inac
 //
 // The kernel rule is Active(file) + Inactive(file) <= Buffers + Cached - Shmem.
 // Buffers pages sit on the file LRU too. Shmem sits inside Cached but on the
-// anon LRU. The shipped text is cut by head -20 before the Shmem row, so
-// Buffers + Cached is the tightest bound the text shows. The check leaves
-// Shmem out.
+// anon LRU. When Shmem is absent (as with head -20), Buffers + Cached is the
+// tightest bound the text shows; when Shmem is present, it is subtracted.
 func meminfoFileLRUProblem(response string) string {
 	rows := map[string]int64{}
 	for _, line := range strings.Split(response, "\n") {
@@ -705,8 +704,12 @@ func meminfoFileLRUProblem(response string) string {
 		return "no " + strings.Join(missing, ", ") + " row"
 	}
 	fileLRU := rows["Active(file)"] + rows["Inactive(file)"]
-	pageCache := rows["Buffers"] + rows["Cached"]
+	shmem, hasShmem := rows["Shmem"]
+	pageCache := rows["Buffers"] + rows["Cached"] - shmem
 	if fileLRU > pageCache {
+		if hasShmem {
+			return fmt.Sprintf("Active(file) + Inactive(file) is %d kB, above Buffers + Cached - Shmem at %d kB", fileLRU, pageCache)
+		}
 		return fmt.Sprintf("Active(file) + Inactive(file) is %d kB, above Buffers + Cached at %d kB", fileLRU, pageCache)
 	}
 	return ""
@@ -750,6 +753,8 @@ func TestMeminfoFileLRURefusesOverflow(t *testing.T) {
 		{"file LRU equal to Buffers plus Cached", meminfo("100", "1000", "700", "400"), ""},
 		// Above Cached alone, within Buffers plus Cached: Buffers counts.
 		{"file LRU above Cached but within Buffers plus Cached", meminfo("100", "1000", "700", "350"), ""},
+		{"file LRU above Buffers plus Cached minus Shmem", meminfo("100", "1000", "700", "350") + "Shmem: 100 kB\n", "1000"},
+		{"file LRU equal to Buffers plus Cached minus Shmem", meminfo("100", "1000", "700", "300") + "Shmem: 100 kB\n", ""},
 		{"no Active(file) row", "Buffers: 100 kB\nCached: 1000 kB\nInactive(file): 1 kB\n", "Active(file)"},
 		{"no Cached row", "Buffers: 100 kB\nActive(file): 1 kB\nInactive(file): 1 kB\n", "Cached"},
 	}

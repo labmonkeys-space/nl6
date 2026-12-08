@@ -17,11 +17,13 @@ import (
 )
 
 var (
-	inventoryPID  = regexp.MustCompile(`PID: (\S+)`)
-	inventorySN   = regexp.MustCompile(`SN: (\S+)`)
-	powerSerial   = regexp.MustCompile(`Serial Number: (\S+)`)
-	powerLoad     = regexp.MustCompile(`Load: (\d+)% \((\d+)W of (\d+)W\)`)
-	envCapacityRe = regexp.MustCompile(`(\d+) W\b`)
+	inventoryPID     = regexp.MustCompile(`PID: (\S+)`)
+	inventorySN      = regexp.MustCompile(`SN: (\S+)`)
+	powerDetailHdr   = regexp.MustCompile(`(?m)^(PS\d+):\s+(\S+)`)
+	powerInputWatts  = regexp.MustCompile(`Input:\s+(\d+)W\b`)
+	powerSerial      = regexp.MustCompile(`Serial Number: (\S+)`)
+	powerLoad        = regexp.MustCompile(`Load: (\d+)% \((\d+)W of (\d+)W\)`)
+	envCapacityRe    = regexp.MustCompile(`(\d+) W\b`)
 )
 
 // tableRows returns the fields of each data row of a fixed-width CLI table.
@@ -88,22 +90,39 @@ func c9500PowerProblems(inventory, power, environment string) []string {
 	if len(invParts) == 0 {
 		add("show inventory lists no power supply entry")
 	}
+	if len(invSerials) != len(invParts) {
+		add("show inventory lists %d power supply serials for %d supplies", len(invSerials), len(invParts))
+	}
 
-	// show power: the status table's model column.
+	// show power: the status table's bay and model columns, plus the detailed
+	// section's bay/model headers, serials and Input wattage.
 	_, powerRows := tableRows(power, "PS ")
 	if len(powerRows) == 0 {
 		add("show power has no power supply status rows")
 	}
-	var powerParts []string
+	var powerBays, powerParts []string
 	for _, row := range powerRows {
 		if len(row) < 2 {
 			add("show power status row %q has no model", strings.Join(row, " "))
 			continue
 		}
+		powerBays = append(powerBays, row[0])
 		powerParts = append(powerParts, row[1])
 		if !c9500Part(row[1]) {
 			add("show power names model %s, which is not a Catalyst 9500 part", row[1])
 		}
+	}
+	var detailBays, detailParts []string
+	for _, m := range powerDetailHdr.FindAllStringSubmatch(power, -1) {
+		detailBays = append(detailBays, m[1])
+		detailParts = append(detailParts, m[2])
+		if !c9500Part(m[2]) {
+			add("show power detail names model %s, which is not a Catalyst 9500 part", m[2])
+		}
+	}
+	if !slices.Equal(powerBays, detailBays) || !slices.Equal(powerParts, detailParts) {
+		add("show power detail headers differ from status table: status %v/%v, detail %v/%v",
+			powerBays, powerParts, detailBays, detailParts)
 	}
 	var powerSerials []string
 	for _, m := range powerSerial.FindAllStringSubmatch(power, -1) {
@@ -123,20 +142,26 @@ func c9500PowerProblems(inventory, power, environment string) []string {
 	if len(envRows) == 0 {
 		add("show environment all has no power supply rows")
 	}
-	var envParts []string
-	envCapacity := 0
+	var envBays, envParts []string
+	envCapacities := make([]int, 0, len(envRows))
 	for _, row := range envRows {
 		if len(row) < 2 {
 			add("show environment all power row %q has no model", strings.Join(row, " "))
 			continue
 		}
+		envBays = append(envBays, row[0])
 		envParts = append(envParts, row[1])
 		if !c9500Part(row[1]) {
 			add("show environment all names model %s, which is not a Catalyst 9500 part", row[1])
 		}
+		capWatts := 0
 		if m := envCapacityRe.FindStringSubmatch(strings.Join(row, " ")); m != nil {
-			envCapacity, _ = strconv.Atoi(m[1])
+			capWatts, _ = strconv.Atoi(m[1])
 		}
+		if capWatts <= 0 {
+			add("show environment all power row %s states no positive capacity", row[0])
+		}
+		envCapacities = append(envCapacities, capWatts)
 	}
 
 	// The three commands describe the same power supplies. Sorted lists keep
@@ -148,27 +173,44 @@ func c9500PowerProblems(inventory, power, environment string) []string {
 		add("power supply parts differ: show inventory %v, show power %v, show environment all %v",
 			invSorted, powerSorted, envSorted)
 	}
+	if !slices.Equal(powerBays, envBays) {
+		add("power supply bays differ: show power %v, show environment all %v", powerBays, envBays)
+	}
 
-	// show power loads stay within the capacity and match their percentage.
+	// show power Input wattage and loads match each supply's capacity and percentage.
+	inputs := powerInputWatts.FindAllStringSubmatch(power, -1)
+	if len(inputs) != len(powerParts) {
+		add("show power states %d Input wattage lines for %d supplies", len(inputs), len(powerParts))
+	}
+	for i, m := range inputs {
+		watts, _ := strconv.Atoi(m[1])
+		if i < len(envCapacities) && envCapacities[i] > 0 && watts != envCapacities[i] {
+			add("show power Input %dW for supply %d differs from %dW in show environment all",
+				watts, i, envCapacities[i])
+		}
+	}
 	loads := powerLoad.FindAllStringSubmatch(power, -1)
 	if len(loads) == 0 {
 		add("show power states no load figure")
+	} else if len(loads) != len(powerParts) {
+		add("show power states %d load figures for %d supplies", len(loads), len(powerParts))
 	}
-	if envCapacity == 0 {
-		add("show environment all states no power supply capacity")
-	}
-	for _, m := range loads {
+	for i, m := range loads {
 		pct, _ := strconv.Atoi(m[1])
 		watts, _ := strconv.Atoi(m[2])
 		of, _ := strconv.Atoi(m[3])
-		// Without a capacity the message above already says so.
-		if envCapacity > 0 && of > envCapacity {
-			add("show power load %s states %dW capacity, above the %dW of show environment all", m[0], of, envCapacity)
+		if of <= 0 {
+			add("show power load %s states non-positive capacity %dW", m[0], of)
+			continue
+		}
+		if i < len(envCapacities) && envCapacities[i] > 0 && of != envCapacities[i] {
+			add("show power load %s states %dW capacity, differing from the %dW of show environment all",
+				m[0], of, envCapacities[i])
 		}
 		if watts > of {
 			add("show power load %s exceeds its capacity", m[0])
 		}
-		if of > 0 && int(math.Round(float64(watts)*100/float64(of))) != pct {
+		if int(math.Round(float64(watts)*100/float64(of))) != pct {
 			add("show power load %s: %dW of %dW is not %d%%", m[0], watts, of, pct)
 		}
 	}
@@ -235,7 +277,32 @@ func TestCatalyst9500PowerProblemsRefuseBadSupplies(t *testing.T) {
 			strings.Replace(power, "DCB2134L5GU", "DCB2134L5GX", 1), environment, "serials differ"},
 		{"load above capacity", inventory,
 			strings.Replace(power, "Load: 36% (234W of 650W)", "Load: 100% (700W of 700W)", 1),
-			environment, "above the 650W"},
+			environment, "differing from the 650W"},
+		{"foreign model in show power detail", inventory,
+			strings.Replace(power, "PS0: C9K-PWR-650WAC-R", "PS0: "+foreign, 1),
+			environment, "show power detail names model " + foreign},
+		{"wrong Input wattage in show power detail", inventory,
+			strings.Replace(power, "Input: 650W AC", "Input: 1100W AC", 1),
+			environment, "show power Input 1100W"},
+		{"first environment row has wrong capacity while second is right", inventory, power,
+			strings.Replace(environment, "PS0     C9K-PWR-650WAC-R      AC    650 W", "PS0     C9K-PWR-650WAC-R      AC    2800 W", 1),
+			"differing from the 2800W"},
+		{"first environment row has no capacity while second is right", inventory, power,
+			strings.Replace(environment, "PS0     C9K-PWR-650WAC-R      AC    650 W", "PS0     C9K-PWR-650WAC-R      AC    n/a  ", 1),
+			"power row PS0 states no positive capacity"},
+		{"zero-capacity load figure", inventory,
+			strings.Replace(power, "Load: 36% (234W of 650W)", "Load: 99% (0W of 0W)", 1),
+			environment, "non-positive capacity"},
+		{"bay names differ between show power and show environment", inventory,
+			strings.Replace(power, "PS0  C9K-PWR-650WAC-R", "1    C9K-PWR-650WAC-R", 1),
+			environment, "power supply bays differ"},
+		{"missing serial on both inventory and show power",
+			strings.Replace(inventory, ", SN: DCB2134L5GU", "", 1),
+			strings.Replace(power, "  Serial Number: DCB2134L5GU\n", "", 1),
+			environment, "serials for 2 supplies"},
+		{"missing load line on one supply", inventory,
+			strings.Replace(power, "  Load: 32% (208W of 650W)", "", 1),
+			environment, "1 load figures for 2 supplies"},
 		{"percentage does not match the watts", inventory,
 			strings.Replace(power, "Load: 36% (234W of 650W)", "Load: 40% (234W of 650W)", 1),
 			environment, "is not 40%"},
