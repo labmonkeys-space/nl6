@@ -35,17 +35,27 @@
 # self-date is unchanged, so the rows below and the two rows nl6#576 added come
 # from the same registry snapshot.
 #
-# Regenerate, WHOLE FILE, from any machine with network access. Every row below —
-# its organisation, its contact domain and its source line number — comes out of
-# this and nothing is hand-typed:
+# PEN 2272 alone comes from a LATER fetch, made when extreme_vsp4450 began
+# serving RAPID-CITY-MIB under it. Its line number is into that file, whose
+# SHA-256 differs from the snapshot above:
+#   Fetched: 2026-12-07
+#   Registry self-dated: (last updated 2026-12-04)
+#   SHA-256: 17b23d9ea4e16f80726a04d243da0b0e86f4e68be0d3db277db85b68c1a2c155
+#
+# Regenerate from any machine with network access.
+# Every row below comes out of this, and nothing is hand-typed.
+# That covers its organisation, its contact domain and its source line number:
 #
 #   curl -sS -o /tmp/iana-pen.txt \
 #     https://www.iana.org/assignments/enterprise-numbers/enterprise-numbers
-#   shasum -a 256 /tmp/iana-pen.txt   # must match the SHA-256 above
+#   shasum -a 256 /tmp/iana-pen.txt   # every row except 2272 must come from a
+#                                     # file matching the first SHA-256 above;
+#                                     # row 2272 from one matching the 2026-12-07
+#                                     # SHA-256 (the registry has moved since)
 #   sed -n '3p' /tmp/iana-pen.txt     # the registry self-date
 #
-#   for pen in 0 2 9 119 171 232 674 789 1139 1271 1916 2011 2620 2636 5703 \
-#              6527 8714 8741 9999 12356 25461 30065 32473 40482 53246; do
+#   for pen in 0 2 9 119 171 232 674 789 1139 1271 1916 2011 2272 2620 2636 \
+#              5703 6527 8714 8741 9999 12356 25461 30065 32473 40482 53246; do
 #     awk -v pen="$pen" '
 #       $0 == pen && $0 !~ /^[ \t]/ {
 #         printf "# Line %d of the source file:\n", NR
@@ -106,6 +116,11 @@
 #               it — but not a vendor type either, and counted rather than
 #               ignored (assertEntPhysicalVendorTypeIsNotCrossVendor).
 #
+# One role is no profile's OWN vendor but is served anyway:
+#   rapidcity — PEN 2272, under which VOSS serves RAPID-CITY-MIB. It is
+#               extreme_vsp4450's second arc, NAME position only
+#               (secondVendorArcs in snmp_own_vendor_pen_test.go).
+#
 # Line numbers are into the fetched source file.
 #
 # Line 16 of the source file:
@@ -132,6 +147,8 @@
 1916	Extreme Networks	extremenetworks.com	extreme
 # Line 8060 of the source file:
 2011	HUAWEI Technology Co.,Ltd	writeme.com	huawei
+# Line 9104 of the source file (the 2026-12-07 fetch):
+2272	Rapid City Communication	nortelnetworks.com	rapidcity
 # Line 10496 of the source file:
 2620	Check Point Software Technologies Ltd	CheckPoint.com	checkpoint
 # Line 10560 of the source file:

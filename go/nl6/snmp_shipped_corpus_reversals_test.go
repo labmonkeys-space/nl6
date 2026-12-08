@@ -121,9 +121,21 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "vendor metric objects typed and re-indexed",
+		file:         "snmp_shipped_vendor_memory_wire_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       vendorMemoryWireParentRevision,
+		values:       restoreVendorMemoryWireRows,
+		names:        nil,
+		namesAbsentReason: "no OID name moved: the eleven added huawei_ne8000 entPhysical rows at index 5 " +
+			"were already names of rows in other profiles, the newly typed columns are numeric so no value " +
+			"becomes an OID name, and no row was deleted. TestShippedOIDsUnchangedOnTheWire stayed green.",
+		typedColumns: vendorMetricTypedColumnPrefixes(),
+	},
+	{
 		name:         "hpe_proliant_dl380 static hrStorage row 1 deleted",
 		file:         "snmp_shipped_hpe_hrstorage_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: vendorMemoryWireParentRevision,
 		parent:       hpeHrStorageParentRevision,
 		values:       restoreHpeHrStorageRows,
 		names:        hpeHrStorageOIDNamesBefore,
