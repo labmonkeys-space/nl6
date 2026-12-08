@@ -502,11 +502,13 @@ func checkMemoryBreakdowns(profile string, resources []SSHResource) []string {
 				free, _ := strconv.ParseFloat(m[2], 64)
 				used, _ := strconv.ParseFloat(m[3], 64)
 				cache, _ := strconv.ParseFloat(m[4], 64)
-				if d := free + used + cache - total; d > 0.1 || d < -0.1 {
+				if d := free + used + cache - total; d > 0.1+1e-6 || d < -(0.1+1e-6) {
 					msgs = append(msgs, fmt.Sprintf("%s %s: free+used+buff/cache is %.1f MiB, total says %.1f", profile, r.Command, free+used+cache, total))
 				}
 				// top prints one decimal in MiB.
 				readings = append(readings, cacheReading{"top", cache * 1024, 0.1 * 1024})
+			} else if topMiB.MatchString(line) {
+				msgs = append(msgs, fmt.Sprintf("%s %s: top Mem row has no breakdown: %s", profile, r.Command, line))
 			}
 			if m := freeCacheRow.FindStringSubmatch(line); m != nil {
 				unitKB := freeUnit[m[2]] / bytesPerKB
@@ -537,8 +539,13 @@ func checkMemoryBreakdowns(profile string, resources []SSHResource) []string {
 					buff, _ := strconv.ParseInt(m[1], 10, 64)
 					cache, _ := strconv.ParseInt(m[2], 10, 64)
 					readings = append(readings, cacheReading{"vmstat", float64(buff + cache), 0})
+				} else {
+					msgs = append(msgs, fmt.Sprintf("%s %s: vmstat header has no data row: %s", profile, r.Command, line))
 				}
 			}
+		}
+		if afterVmstatHeader {
+			msgs = append(msgs, fmt.Sprintf("%s %s: vmstat header has no data row", profile, r.Command))
 		}
 		if hasMeminfo {
 			readings = append(readings, cacheReading{"/proc/meminfo Buffers+Cached+SReclaimable", float64(meminfoKB), 0})
@@ -590,7 +597,7 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 	cases := []struct {
 		name      string
 		resources []SSHResource
-		want      string // a substring of the one expected message; empty for none
+		want      string // a substring of an expected message; empty for none
 	}{
 		{"all readings agree", ssh("svmon -G", svmon+svmonPin+svmonInUse, "top", top, "free -h", free,
 			"meminfo", meminfo, "vmstat 1 3", vmstat), ""},
@@ -638,6 +645,16 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 			strings.Replace(meminfo, "65536", "66536", 1)), "top buff/cache is 262144 kB, /proc/meminfo"},
 		{"free -h Mem row without a breakdown", ssh("free -h", "Mem:          1.0Gi       256Mi"),
 			"no buff/cache column"},
+		{"top Mem row without a breakdown", ssh("top", "MiB Mem :   1024.0 total,    512.0 free"),
+			"top Mem row has no breakdown"},
+		{"top row within exact 0.1 MiB at 65536 MiB", ssh("top", "MiB Mem :  65536.0 total,  32768.0 free,  16384.0 used,  16384.1 buff/cache"),
+			""},
+		{"vmstat header with malformed data row", ssh("vmstat 1 3",
+			" r  b   swpd   free   buff  cache\nnot-a-vmstat-row"),
+			"vmstat header has no data row"},
+		{"vmstat header at end of response", ssh("vmstat 1 3",
+			" r  b   swpd   free   buff  cache"),
+			"vmstat header has no data row"},
 	}
 	for _, c := range cases {
 		msgs := checkMemoryBreakdowns("x.json", c.resources)

@@ -106,8 +106,9 @@ func TestAristaModelStringIsOneSpelling(t *testing.T) {
 				got := m[1]
 				seen++
 				if !aristaModelTokenOK(got, wantSuffix) {
-					t.Errorf("%s names the model %q, want it to end in %q for MemTotalKB %d",
-						part, got, wantSuffix, deviceProfileMap["arista_7280r3.json"].MemTotalKB)
+					t.Errorf("%s names the model %q, want %q or %q for MemTotalKB %d",
+						part, got, "DCS-7280CR3-32P4"+wantSuffix, "7280CR3-32P4"+wantSuffix,
+						deviceProfileMap["arista_7280r3.json"].MemTotalKB)
 				}
 			}
 		}
