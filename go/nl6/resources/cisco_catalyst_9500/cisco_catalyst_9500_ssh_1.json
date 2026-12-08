@@ -7,15 +7,15 @@
     },
     {
       "command": "show interfaces status",
-      "response": "Port      Name               Status       Vlan       Duplex  Speed Type\nGi1/0/1                      connected    1            full   1000 1000BaseTX\nGi1/0/2                      connected    1            full   1000 1000BaseTX\nGi1/0/3                      notconnect   1              auto   auto 1000BaseTX"
+      "response": "Port      Name               Status       Vlan       Duplex  Speed Type\nTwe1/0/1                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/2                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/3                     notconnect   1              auto   auto SFP-25GBase-SR"
     },
     {
       "command": "show ip route",
-      "response": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\nGateway of last resort is 192.168.1.1 to network 0.0.0.0\nS*   0.0.0.0/0 [1/0] via 192.168.1.1\nC    192.168.1.0/24 is directly connected, GigabitEthernet1/0/47"
+      "response": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\nGateway of last resort is 192.168.1.1 to network 0.0.0.0\nS*   0.0.0.0/0 [1/0] via 192.168.1.1\nC    192.168.1.0/24 is directly connected, TwentyFiveGigE1/0/47"
     },
     {
       "command": "show running-config",
-      "response": "version 16.12\nhostname Core-Switch-01\ninterface GigabitEthernet1/0/47\n no switchport\n ip address 192.168.1.10 255.255.255.0\n no shutdown\nip default-gateway 192.168.1.1"
+      "response": "version 16.12\nhostname Core-Switch-01\ninterface TwentyFiveGigE1/0/47\n no switchport\n ip address 192.168.1.10 255.255.255.0\n no shutdown\nip default-gateway 192.168.1.1"
     },
     {
       "command": "show environment all",
@@ -31,11 +31,11 @@
     },
     {
       "command": "show interfaces summary",
-      "response": "*: interface is up\n   IHQ: pkts in input hold queue     IQD: pkts dropped from input queue\n   OHQ: pkts in output hold queue    OQD: pkts dropped from output queue\n   RXBS: rx rate (bits/sec)          RXPS: rx rate (pkts/sec)\n   TXBS: tx rate (bits/sec)          TXPS: tx rate (pkts/sec)\n   TRTL: throttle count\n\nInterface                   IHQ       IQD       OHQ       OQD      RXBS      RXPS      TXBS      TXPS     TRTL\n\n* GigabitEthernet1/0/1        0         0         0         0     12000      15      8000      10         0\n* GigabitEthernet1/0/2        0         0         0         0      5000       8      3000       5         0\n  GigabitEthernet1/0/3        0         0         0         0         0       0         0       0         0\n\nTotal interfaces: 48 (46 up, 2 down)"
+      "response": "*: interface is up\n   IHQ: pkts in input hold queue     IQD: pkts dropped from input queue\n   OHQ: pkts in output hold queue    OQD: pkts dropped from output queue\n   RXBS: rx rate (bits/sec)          RXPS: rx rate (pkts/sec)\n   TXBS: tx rate (bits/sec)          TXPS: tx rate (pkts/sec)\n   TRTL: throttle count\n\nInterface                   IHQ       IQD       OHQ       OQD      RXBS      RXPS      TXBS      TXPS     TRTL\n\n* TwentyFiveGigE1/0/1         0         0         0         0     12000      15      8000      10         0\n* TwentyFiveGigE1/0/2         0         0         0         0      5000       8      3000       5         0\n  TwentyFiveGigE1/0/3         0         0         0         0         0       0         0       0         0\n\nTotal interfaces: 52 (50 up, 2 down)"
     },
     {
       "command": "show module",
-      "response": "Switch  Ports    Model                Serial No.   MAC address     Hw Ver.       Sw Ver. \n------  -----   ---------             -----------  --------------  -------       --------\n 1       48     C9500-48Y4C           CAT9500-001  1cdf.0f12.3456  V01           16.12.04"
+      "response": "Switch  Ports    Model                Serial No.   MAC address     Hw Ver.       Sw Ver. \n------  -----   ---------             -----------  --------------  -------       --------\n 1       52     C9500-48Y4C           CAT9500-001  1cdf.0f12.3456  V01           16.12.04"
     },
     {
       "command": "show inventory",
@@ -51,23 +51,23 @@
     },
     {
       "command": "show platform hardware cpu brief",
-      "response": "CPU Information:\n\nSupervisor CPU:\n  Type: Intel Xeon E5-2690\n  Architecture: x86_64\n  Cores: 8\n  Frequency: 2900 MHz\n  Temperature: 55.3°C\n  Utilization: 25%\n  Status: OK"
+      "response": "CPU Information:\n\nSwitch 1 CPU:\n  Type: Intel Xeon E5-2690\n  Architecture: x86_64\n  Cores: 8\n  Frequency: 2900 MHz\n  Temperature: 55.3°C\n  Utilization: 25%\n  Status: OK"
     },
     {
       "command": "show platform hardware memory brief",
-      "response": "Memory Information:\n\nSupervisor Memory:\n  Type: DDR4\n  Size: 16 GB\n  Frequency: 2400 MHz\n  Utilization: 45%\n  Status: OK\n\nTotal System Memory: 16 GB\nOverall Utilization: 45%"
+      "response": "Memory Information:\n\nSwitch 1 Memory:\n  Type: DDR4\n  Size: 16 GB\n  Frequency: 2400 MHz\n  Utilization: 45%\n  Status: OK\n\nTotal System Memory: 16 GB\nOverall Utilization: 45%"
     },
     {
       "command": "show cdp neighbors",
-      "response": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone\n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nDist-SW-01       Gi1/0/1           142        S I         C9300-48P Gi1/0/48\nAccess-SW-02     Gi1/0/2           158        S I         C2960X-48 Gi0/24\nCore-RTR-01      Gi1/0/24          165        R           ASR1001-X Gi0/0/0\nBackup-SW-01     Gi1/0/25          135        S I         C9500-48Y Gi1/0/25\n\nTotal cdp entries displayed: 4"
+      "response": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone\n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nDist-SW-01       Twe1/0/1          142        S I         C9300-48P Gi1/0/48\nAccess-SW-02     Twe1/0/2          158        S I         C2960X-48 Gi0/24\nCore-RTR-01      Twe1/0/24         165        R           ASR1001-X Gi0/0/0\nBackup-SW-01     Twe1/0/25         135        S I         C9500-48Y Twe1/0/25\n\nTotal cdp entries displayed: 4"
     },
     {
       "command": "show cdp neighbors detail",
-      "response": "-------------------------\nDevice ID: Dist-SW-01\nEntry address(es):\n  IP address: 10.1.10.2\nPlatform: cisco WS-C9300-48P,  Capabilities: Switch IGMP\nInterface: GigabitEthernet1/0/1,  Port ID (outgoing port): GigabitEthernet1/0/48\nHoldtime : 142 sec\n\nVersion :\nCisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.12.03\n\n-------------------------\nDevice ID: Access-SW-02\nEntry address(es):\n  IP address: 10.1.20.5\nPlatform: cisco WS-C2960X-48FPS-L,  Capabilities: Switch IGMP\nInterface: GigabitEthernet1/0/2,  Port ID (outgoing port): GigabitEthernet0/24\nHoldtime : 158 sec\n\nVersion :\nCisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3\n\n-------------------------\nDevice ID: Core-RTR-01\nEntry address(es):\n  IP address: 10.0.1.1\nPlatform: Cisco ASR1001-X,  Capabilities: Router\nInterface: GigabitEthernet1/0/24,  Port ID (outgoing port): GigabitEthernet0/0/0\nHoldtime : 165 sec\n\nVersion :\nCisco IOS XE Software, Version 17.03.04\n\n-------------------------\nDevice ID: Backup-SW-01\nEntry address(es):\n  IP address: 10.1.1.20\nPlatform: cisco C9500-48Y4C,  Capabilities: Switch IGMP\nInterface: GigabitEthernet1/0/25,  Port ID (outgoing port): GigabitEthernet1/0/25\nHoldtime : 135 sec\n\nVersion :\nCisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.12.04"
+      "response": "-------------------------\nDevice ID: Dist-SW-01\nEntry address(es):\n  IP address: 10.1.10.2\nPlatform: cisco WS-C9300-48P,  Capabilities: Switch IGMP\nInterface: TwentyFiveGigE1/0/1,  Port ID (outgoing port): GigabitEthernet1/0/48\nHoldtime : 142 sec\n\nVersion :\nCisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.12.03\n\n-------------------------\nDevice ID: Access-SW-02\nEntry address(es):\n  IP address: 10.1.20.5\nPlatform: cisco WS-C2960X-48FPS-L,  Capabilities: Switch IGMP\nInterface: TwentyFiveGigE1/0/2,  Port ID (outgoing port): GigabitEthernet0/24\nHoldtime : 158 sec\n\nVersion :\nCisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3\n\n-------------------------\nDevice ID: Core-RTR-01\nEntry address(es):\n  IP address: 10.0.1.1\nPlatform: Cisco ASR1001-X,  Capabilities: Router\nInterface: TwentyFiveGigE1/0/24,  Port ID (outgoing port): GigabitEthernet0/0/0\nHoldtime : 165 sec\n\nVersion :\nCisco IOS XE Software, Version 17.03.04\n\n-------------------------\nDevice ID: Backup-SW-01\nEntry address(es):\n  IP address: 10.1.1.20\nPlatform: cisco C9500-48Y4C,  Capabilities: Switch IGMP\nInterface: TwentyFiveGigE1/0/25,  Port ID (outgoing port): TwentyFiveGigE1/0/25\nHoldtime : 135 sec\n\nVersion :\nCisco IOS Software, Catalyst L3 Switch Software (CAT9K_IOSXE), Version 16.12.04"
     },
     {
       "command": "show lldp neighbors",
-      "response": "Capability codes:\n    (R) Router, (B) Bridge, (T) Telephone, (C) DOCSIS Cable Device\n    (W) WLAN Access Point, (P) Repeater, (S) Station, (O) Other\n\nDevice ID           Local Intf     Hold-time  Capability      Port ID\nDist-SW-01          Gi1/0/1        120        B               GigabitEthernet1/0/48\nAccess-SW-02        Gi1/0/2        120        B               GigabitEthernet0/24\nCore-RTR-01         Gi1/0/24       120        R               GigabitEthernet0/0/0\nBackup-SW-01        Gi1/0/25       120        B               GigabitEthernet1/0/25\n\nTotal entries displayed: 4"
+      "response": "Capability codes:\n    (R) Router, (B) Bridge, (T) Telephone, (C) DOCSIS Cable Device\n    (W) WLAN Access Point, (P) Repeater, (S) Station, (O) Other\n\nDevice ID           Local Intf     Hold-time  Capability      Port ID\nDist-SW-01          Twe1/0/1       120        B               GigabitEthernet1/0/48\nAccess-SW-02        Twe1/0/2       120        B               GigabitEthernet0/24\nCore-RTR-01         Twe1/0/24      120        R               GigabitEthernet0/0/0\nBackup-SW-01        Twe1/0/25      120        B               TwentyFiveGigE1/0/25\n\nTotal entries displayed: 4"
     }
   ]
 }

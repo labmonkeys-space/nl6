@@ -7,9 +7,11 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The cisco_catalyst_9500 profile is a fixed C9500-48Y4C: 48 x 25G SFP28 ports
@@ -197,5 +199,165 @@ func TestCatalyst9500IsAFixed48Y4C(t *testing.T) {
 	}
 	if port1 := advance(1); float64(port1) > max25GOctets {
 		t.Errorf("ifHCInOctets.1 advanced %d octets in 60 s, more than a 25G port can (%.0f)", port1, max25GOctets)
+	}
+}
+
+func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
+	responses := map[string]string{}
+	examined := 0
+	for _, r := range shippedSSHResources(t)[c9500Profile] {
+		examined++
+		responses[r.Command] = r.Response
+	}
+	if examined == 0 || len(responses) != examined {
+		t.Fatalf("%d C9500 SSH resources, %d distinct commands: want some, all distinct", examined, len(responses))
+	}
+	for _, cmd := range []string{
+		"show interfaces status", "show interfaces summary", "show ip route", "show running-config",
+		"show module", "show cdp neighbors", "show cdp neighbors detail", "show lldp neighbors",
+		"show ip vrf", "show ip vrf detail",
+		"show platform hardware cpu brief", "show platform hardware memory brief",
+	} {
+		if _, ok := responses[cmd]; !ok {
+			t.Errorf("no C9500 SSH response for %q", cmd)
+		}
+	}
+
+	// portIndex joins the CLI to the SNMP port set: it maps every served
+	// long and short port name to its ifIndex.
+	portIndex := map[string]int{}
+	for i := 1; i <= c9500PortCount; i++ {
+		portIndex[c9500PortName(i)], portIndex[c9500ShortPortName(i)] = i, i
+	}
+	// resolve returns the ifIndex a CLI port name refers to, or 0 after
+	// reporting a name SNMP does not serve. A subinterface such as
+	// Twe1/0/1.100 resolves through its parent port.
+	resolve := func(cmd, name string) int {
+		t.Helper()
+		parent, _, _ := strings.Cut(name, ".")
+		i := portIndex[parent]
+		if i == 0 {
+			t.Errorf("%q names %q, which is no C9500 port", cmd, name)
+		}
+		return i
+	}
+
+	// A neighbor's own port keeps its name, so a Gi port may appear in the
+	// remote columns of the CDP and LLDP tables, and nowhere else. Every
+	// 25G or 100G name, in any output, is a port SNMP serves.
+	oldPort := regexp.MustCompile(`\b(Gi|GigabitEthernet)1/0/\d+`)
+	newPort := regexp.MustCompile(`\b(TwentyFiveGigE|HundredGigE|Twe|Hu)\d+/\d+/\d+(\.\d+)?`)
+	newPortRefs := 0
+	neighborCommands := map[string]bool{
+		"show cdp neighbors": true, "show cdp neighbors detail": true, "show lldp neighbors": true,
+	}
+	for cmd, resp := range responses {
+		if strings.Contains(resp, "Supervisor") {
+			t.Errorf("%q still says Supervisor", cmd)
+		}
+		for _, name := range newPort.FindAllString(resp, -1) {
+			newPortRefs++
+			resolve(cmd, name)
+		}
+		if neighborCommands[cmd] {
+			continue
+		}
+		if m := oldPort.FindString(resp); m != "" {
+			t.Errorf("%q still names the old port %q", cmd, m)
+		}
+	}
+	if want := 27; newPortRefs != want {
+		t.Errorf("the C9500 SSH output names a 25G or 100G port %d times, want %d", newPortRefs, want)
+	}
+
+	// In the neighbor tables the local column must be a new name. Only the
+	// remote side may carry GigabitEthernet, and Backup-SW-01 is a C9500.
+	for _, cmd := range []string{"show cdp neighbors", "show lldp neighbors"} {
+		rows := 0
+		for _, line := range strings.Split(responses[cmd], "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 || !strings.HasSuffix(f[0], "-01") && !strings.HasSuffix(f[0], "-02") {
+				continue
+			}
+			rows++
+			resolve(cmd, f[1])
+			if f[0] == "Backup-SW-01" {
+				if got := f[len(f)-1]; got != "Twe1/0/25" && got != c9500PortName(25) {
+					t.Errorf("%q Backup-SW-01 remote port = %q, want a C9500 port 25", cmd, got)
+				}
+			}
+		}
+		if rows != 4 {
+			t.Errorf("%q has %d neighbor rows, want 4", cmd, rows)
+		}
+	}
+	localPorts := regexp.MustCompile(`Interface: (\S+),`).FindAllStringSubmatch(responses["show cdp neighbors detail"], -1)
+	if len(localPorts) != 4 {
+		t.Errorf("show cdp neighbors detail has %d local Interface lines, want 4", len(localPorts))
+	}
+	for _, m := range localPorts {
+		resolve("show cdp neighbors detail", m[1])
+	}
+	if got := strings.Count(responses["show cdp neighbors detail"], "Device ID:"); got != 4 {
+		t.Errorf("show cdp neighbors detail has %d devices, want 4", got)
+	}
+	if !strings.Contains(responses["show cdp neighbors detail"], "Port ID (outgoing port): "+c9500PortName(25)) {
+		t.Errorf("Backup-SW-01 outgoing port is not %s", c9500PortName(25))
+	}
+
+	// show interfaces status: three listed ports. Each row's type and speed
+	// follow its port's class, and only a port that is not connected may
+	// show its speed as auto.
+	statusRows := 0
+	for _, line := range strings.Split(responses["show interfaces status"], "\n")[1:] {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		statusRows++
+		status, speed, typ := f[len(f)-5], f[len(f)-2], f[len(f)-1]
+		wantSpeed, wantType := "25G", "SFP-25GBase-SR"
+		if resolve("show interfaces status", f[0]) >= c9500FirstUplink {
+			wantSpeed, wantType = "100G", "QSFP-100G-SR4"
+		}
+		if typ != wantType {
+			t.Errorf("show interfaces status row %q has type %q, want %q", f[0], typ, wantType)
+		}
+		if speed != wantSpeed && (status == "connected" || speed != "auto") {
+			t.Errorf("show interfaces status row %q (%s) has speed %q, want %s", f[0], status, speed, wantSpeed)
+		}
+	}
+	if statusRows != 3 {
+		t.Errorf("show interfaces status lists %d ports, want 3", statusRows)
+	}
+
+	moduleLines := strings.Split(responses["show module"], "\n")
+	if len(moduleLines) < 3 {
+		t.Fatalf("show module has %d lines, want a header, a rule and a switch row", len(moduleLines))
+	}
+	if mod := strings.Fields(moduleLines[2]); len(mod) < 2 || mod[1] != strconv.Itoa(c9500PortCount) {
+		t.Errorf("show module says %v ports, want %d", mod, c9500PortCount)
+	}
+	if !strings.Contains(responses["show interfaces summary"], fmt.Sprintf("Total interfaces: %d ", c9500PortCount)) {
+		t.Errorf("show interfaces summary does not total %d interfaces", c9500PortCount)
+	}
+	for _, cmd := range []string{"show platform hardware cpu brief", "show platform hardware memory brief"} {
+		if !strings.Contains(responses[cmd], "Switch 1 ") {
+			t.Errorf("%q does not label Switch 1", cmd)
+		}
+	}
+	if !strings.Contains(responses["show ip route"], "connected, "+c9500PortName(47)) ||
+		!strings.Contains(responses["show running-config"], "interface "+c9500PortName(47)+"\n") {
+		t.Errorf("route and running-config do not name %s", c9500PortName(47))
+	}
+
+	// Derived surfaces read ifDescr, so a booted device names port 1 the same way.
+	srv := deviceForProfileWithMetrics(t, c9500Profile)
+	if got := devIfDescr(srv.device, 1); got != c9500PortName(1) {
+		t.Errorf("LLDP local port name for ifIndex 1 = %q, want %q", got, c9500PortName(1))
+	}
+	ic := srv.device.metricsCycler.ifCounters.Load()
+	if got := buildIosxeRow(srv.device, ic, 1, time.Now()).Name; got != c9500PortName(1) {
+		t.Errorf("NETCONF interface name for ifIndex 1 = %q, want %q", got, c9500PortName(1))
 	}
 }
