@@ -17,13 +17,13 @@ import (
 )
 
 var (
-	inventoryPID     = regexp.MustCompile(`PID: (\S+)`)
-	inventorySN      = regexp.MustCompile(`SN: (\S+)`)
-	powerDetailHdr   = regexp.MustCompile(`(?m)^(PS\d+):\s+(\S+)`)
-	powerInputWatts  = regexp.MustCompile(`Input:\s+(\d+)W\b`)
-	powerSerial      = regexp.MustCompile(`Serial Number: (\S+)`)
-	powerLoad        = regexp.MustCompile(`Load: (\d+)% \((\d+)W of (\d+)W\)`)
-	envCapacityRe    = regexp.MustCompile(`(\d+) W\b`)
+	inventoryPID    = regexp.MustCompile(`PID: (\S+)`)
+	inventorySN     = regexp.MustCompile(`SN: (\S+)`)
+	powerDetailHdr  = regexp.MustCompile(`(?m)^(PS\d+):\s+(\S+)`)
+	powerInputWatts = regexp.MustCompile(`Input:\s+(\d+)W\b`)
+	powerSerial     = regexp.MustCompile(`Serial Number: (\S+)`)
+	powerLoad       = regexp.MustCompile(`Load: (\d+)% \((\d+)W of (\d+)W\)`)
+	envCapacityRe   = regexp.MustCompile(`(\d+) W\b`)
 )
 
 // tableRows returns the fields of each data row of a fixed-width CLI table.
