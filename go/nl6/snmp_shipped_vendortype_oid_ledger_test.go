@@ -115,7 +115,16 @@ var vendorTypeStubReplacedByRealRow = map[string]string{
 // not the stub's old values. Non-OID values are refused by load rule 2
 // and by TestEntPhysicalVendorTypeIsAnOID.
 func TestNoShippedVendorTypeStub(t *testing.T) {
-	for p, edits := range vendorTypeOIDEdits() {
+	allEdits := vendorTypeOIDEdits()
+	for p, reason := range vendorTypeStubReplacedByRealRow {
+		if _, ok := allEdits[p]; !ok {
+			t.Errorf("vendorTypeStubReplacedByRealRow names %s, which is not in vendorTypeOIDEdits()", p)
+		}
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("vendorTypeStubReplacedByRealRow[%s] has an empty reason", p)
+		}
+	}
+	for p, edits := range allEdits {
 		_, replaced := vendorTypeStubReplacedByRealRow[p]
 		srv := deviceForProfileWithMetrics(t, p)
 		for _, e := range edits {

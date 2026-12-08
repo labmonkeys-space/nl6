@@ -12,7 +12,7 @@ It depends on where its OID lives.
 |------|--------|------------|
 | Standard MIB-2 leaves the type table types | Encoded at the declared type, as well-formed BER, by three load rules | Nothing further is needed: the MIB is public and the objects are standard |
 | Interface counters and state, and every metric nl6 computes | Computed by the interface engine, the same value on SNMP, gNMI and sFlow at the same instant | Traffic shapes other than the sine wave |
-| Vendor enterprise subtrees, 5 audited arcs | Under the right vendor's number; values read against the vendor's MIB | Access modes |
+| Vendor enterprise subtrees, 6 audited arcs | Under the right vendor's number; values read against the vendor's MIB | Access modes |
 | Vendor enterprise subtrees, 14 labelled arcs | Under the right vendor's number | Whether the objects below it exist, mean what their values suggest, or are readable. Treat them as plausible-looking test data, not as a model of the device |
 
 The automatic rules prove only that nl6 will not emit a mistyped BER value.
@@ -148,7 +148,7 @@ What the guard does not cover:
 
 ### Vendor arc audits and miss rates
 
-Five arcs have been audited by reading the vendor's MIB.
+Six arcs have been audited by reading the vendor's MIB.
 Each audit is quoted as a miss rate: distinct OIDs found wrong or unresolvable, out of distinct OIDs read.
 
 | Vendor | PEN | Wrong |
@@ -158,9 +158,10 @@ Each audit is quoted as a miss rate: distinct OIDs found wrong or unresolvable, 
 | Arista | 30065 | 6 of 6 |
 | Ciena | 1271 | 0 of 1 |
 | Juniper | 2636 | 13 of 15 |
+| Extreme VOSS / Rapid City | 2272 | 0 of 2 |
 
 The pattern is the finding.
-Four of the five arcs were mostly or entirely wrong.
+Four of the first five arcs were mostly or entirely wrong.
 The Ciena result keeps that from becoming a general claim: the corpus is split between data somebody read a MIB for and data nobody did.
 
 The errors fall into a few shapes, and an unaudited arc can contain any of them:

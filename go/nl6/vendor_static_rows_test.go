@@ -12,15 +12,25 @@ import (
 	"testing"
 )
 
+// shippedRowsByProfile returns every profile's static SNMP rows, profile -> OID -> value.
+func shippedRowsByProfile(t *testing.T, entries []shippedSNMPEntry) map[string]map[string]string {
+	t.Helper()
+	byProfile := map[string]map[string]string{}
+	for _, e := range entries {
+		rows := byProfile[e.Profile]
+		if rows == nil {
+			rows = map[string]string{}
+			byProfile[e.Profile] = rows
+		}
+		rows[e.OID] = e.Value
+	}
+	return byProfile
+}
+
 // shippedProfileRows returns one profile's static SNMP rows, OID -> value.
 func shippedProfileRows(t *testing.T, profile string) map[string]string {
 	t.Helper()
-	rows := map[string]string{}
-	for _, e := range shippedSNMPEntries(t) {
-		if e.Profile == profile {
-			rows[e.OID] = e.Value
-		}
-	}
+	rows := shippedRowsByProfile(t, shippedSNMPEntries(t))[profile]
 	if len(rows) == 0 {
 		t.Fatalf("%s ships no SNMP rows", profile)
 	}
@@ -97,6 +107,7 @@ func TestCiscoXRAndNXOSTemperatureComesFromEntitySensor(t *testing.T) {
 		"cisco_crs_x.json":      {"2", "9", "1", ""},  // "Line Card 0" in the chassis
 		"cisco_nexus_9500.json": {"2", "8", "1", "Module 1 CPU Die"},
 	}
+	byProfile := shippedRowsByProfile(t, shippedSNMPEntries(t))
 	for profile, want := range sensors {
 		s := want.index
 		t.Run(profile, func(t *testing.T) {
@@ -109,7 +120,10 @@ func TestCiscoXRAndNXOSTemperatureComesFromEntitySensor(t *testing.T) {
 				}
 			}
 
-			rows := shippedProfileRows(t, profile)
+			rows := byProfile[profile]
+			if len(rows) == 0 {
+				t.Fatalf("%s ships no SNMP rows", profile)
+			}
 			// celsius(8), units(9), precision 0, ok(1): the reading is whole degrees.
 			for col, want := range map[string]string{"1": "8", "2": "9", "3": "0", "5": "1"} {
 				if got, ok := rows[entSensorEntry+col+"."+s]; !ok || got != want {
@@ -232,6 +246,39 @@ func TestVendorTableRowsSitAtTheirMIBIndex(t *testing.T) {
 		return idx, true
 	}
 
+	t.Run("instance_arity_controls", func(t *testing.T) {
+		const (
+			tmnxTable = ".1.3.6.1.4.1.6527.3.1.2.2.1.8"
+			tmnxEntry = tmnxTable + ".1"
+			cpTable   = ".1.3.6.1.4.1.2620.1.6.7.8.1"
+			cpEntry   = cpTable + ".1"
+		)
+		cases := []struct {
+			name, oid, entry string
+			arity            int
+			wantIdx          string
+			wantOK           bool
+		}{
+			{"bare table node", cpTable, cpEntry, 1, "", false},
+			{"table node with .0", cpTable + ".0", cpEntry, 1, "", false},
+			{"bare column", tmnxEntry + ".5", tmnxEntry, 2, "", false},
+			{"under-indexed arity 2", tmnxEntry + ".5.1", tmnxEntry, 2, "", false},
+			{"over-indexed arity 2", tmnxEntry + ".5.1.134217729.0", tmnxEntry, 2, "", false},
+			{"valid arity 2", tmnxEntry + ".5.1.134217729", tmnxEntry, 2, "1.134217729", true},
+			{"valid arity 1 at 0", cpEntry + ".3.0", cpEntry, 1, "0", true},
+			{"valid arity 1 at 1", cpEntry + ".3.1", cpEntry, 1, "1", true},
+		}
+		for _, tc := range cases {
+			gotIdx, gotOK := instance(tc.oid, tc.entry, tc.arity)
+			if gotOK != tc.wantOK || gotIdx != tc.wantIdx {
+				t.Errorf("%s: instance(%q, %q, %d) = (%q, %v), want (%q, %v)",
+					tc.name, tc.oid, tc.entry, tc.arity, gotIdx, gotOK, tc.wantIdx, tc.wantOK)
+			}
+		}
+	})
+
+	entries := shippedSNMPEntries(t)
+	byProfile := shippedRowsByProfile(t, entries)
 	for _, tb := range tables {
 		entry := tb.table + ".1"
 		// The instances the engine reads, per profile.
@@ -246,8 +293,8 @@ func TestVendorTableRowsSitAtTheirMIBIndex(t *testing.T) {
 				}
 			}
 		}
-		for _, e := range shippedSNMPEntries(t) {
-			if !strings.HasPrefix(e.OID, tb.table+".") {
+		for _, e := range entries {
+			if e.OID != tb.table && !strings.HasPrefix(e.OID, tb.table+".") {
 				continue
 			}
 			idx, ok := instance(e.OID, entry, tb.arity)
@@ -281,7 +328,7 @@ func TestVendorTableRowsSitAtTheirMIBIndex(t *testing.T) {
 		{"dell_poweredge_r750.json", ".1.3.6.1.4.1.674.10892.5.4.700.20.1.8.1.1", "CPU1 Temp", ASN1_OCTET_STRING},
 	}
 	for _, w := range want {
-		got, ok := shippedProfileRows(t, w.profile)[w.oid]
+		got, ok := byProfile[w.profile][w.oid]
 		if !ok || got != w.value {
 			t.Errorf("%s %s = %q (shipped %v), want %q", w.profile, w.oid, got, ok, w.value)
 			continue
