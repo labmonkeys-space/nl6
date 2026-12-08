@@ -20,8 +20,11 @@ import (
 // row: RAM plus swap, by the net-snmp Linux convention.
 const hrStorageVirtualMemoryType = "1.3.6.1.2.1.25.2.1.3"
 
+// hrStorageTypePrefix is the hrStorageType column prefix.
+const hrStorageTypePrefix = ".1.3.6.1.2.1.25.2.3.1.2."
+
 // hrStorageType3OID is the hrStorageType column of row 3.
-const hrStorageType3OID = ".1.3.6.1.2.1.25.2.3.1.2.3"
+const hrStorageType3OID = hrStorageTypePrefix + "3"
 
 // TestHpeVirtualMemoryIsRamPlusSwap: hpe_proliant_dl380 serves hrStorage row 3
 // as its 64 GiB of RAM plus its 2 GiB of swap, in the row's own units of 1024.
@@ -104,9 +107,28 @@ func TestVirtualMemoryRowIsServedIffTheProfileHasSwap(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadSpecificResources(%s): %v", profile, err)
 		}
-		v, _ := res.oidIndex.Load(hrStorageType3OID)
-		virtual := strings.TrimPrefix(fmt.Sprint(v), ".") == hrStorageVirtualMemoryType
-		swap := GetDeviceProfile(profile).SwapKB > 0
+		virtual := false
+		res.oidIndex.Range(func(k, v any) bool {
+			oid := fmt.Sprint(k)
+			if !strings.HasPrefix(oid, hrStorageTypePrefix) {
+				return true
+			}
+			if strings.TrimPrefix(fmt.Sprint(v), ".") != hrStorageVirtualMemoryType {
+				return true
+			}
+			if oid == hrStorageType3OID {
+				virtual = true
+			} else {
+				t.Errorf("%s: ships hrStorageVirtualMemory at %s, not row 3 (%s)", profile, oid, hrStorageType3OID)
+			}
+			return true
+		})
+		dp := GetDeviceProfile(profile)
+		if dp.SwapKB < 0 || dp.SwapUsedKB < 0 || dp.SwapUsedKB > dp.SwapKB {
+			t.Errorf("%s: invalid swap profile SwapKB=%d SwapUsedKB=%d, want 0 <= SwapUsedKB <= SwapKB",
+				profile, dp.SwapKB, dp.SwapUsedKB)
+		}
+		swap := dp.SwapKB > 0
 		m := GetMetricOIDs(profile)
 		size := m[hrStorageSize3OID] == MetricHrVirtualMemorySize
 		used := m[hrStorageUsed3OID] == MetricHrVirtualMemoryUsed
@@ -191,6 +213,10 @@ func TestVirtualMemoryUnitsComeFromRowThree(t *testing.T) {
 	size := device.metricsCycler.memTotal + device.metricsCycler.swapKB
 	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, requestReading{point: 0})), size*1024/mib; got != want {
 		t.Errorf("hrStorageSize.3 = %d, want %d KB in row 3's units of %d = %d", got, size, mib, want)
+	}
+	used := device.metricsCycler.memUsed[0] + device.metricsCycler.swapUsedKB
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, requestReading{point: 0})), used*1024/mib; got != want {
+		t.Errorf("hrStorageUsed.3 = %d, want %d KB in row 3's units of %d = %d", got, used, mib, want)
 	}
 	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), device.metricsCycler.memTotal; got != want {
 		t.Errorf("hrStorageSize.1 = %d, want %d in row 1's units of 1024", got, want)
