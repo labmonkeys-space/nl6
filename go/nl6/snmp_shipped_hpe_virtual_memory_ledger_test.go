@@ -32,20 +32,20 @@ import (
 // TestHpeVirtualMemoryNamesLeftTheCorpus measures it.
 //
 // The old values were read out of git at the parent with
-// `git show ba8b6aa:go/nl6/resources/hpe_proliant_dl380/hpe_proliant_dl380_snmp_6.json`,
+// `git show 8e338cd:go/nl6/resources/hpe_proliant_dl380/hpe_proliant_dl380_snmp_6.json`,
 // and TestHpeVirtualMemoryLedgerValuesMatchTheParentRevision pins the table
 // against a digest of that read.
 
 // hpeVirtualMemoryParentRevision is the revision this change was taken from,
 // and the one its two golden digests below were taken at.
-const hpeVirtualMemoryParentRevision = "ba8b6aa"
+const hpeVirtualMemoryParentRevision = "8e338cd"
 
 // The two "before" digests are the values shippedTagDigest and
 // shippedOIDEncodingDigest held at the parent, NOT re-derived from the edited
 // tree.
 const (
-	shippedTagDigestBeforeHpeVirtualMemory         = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
-	shippedOIDEncodingDigestBeforeHpeVirtualMemory = "72ef836f98b7480cc27f8eee2318209047c47b8a9293b81f42f85ae52d150b15"
+	shippedTagDigestBeforeHpeVirtualMemory         = "c2d7ca1a376ee072b53d1948132f820d937bc455052d1605ca225e0dfa0e6bd4"
+	shippedOIDEncodingDigestBeforeHpeVirtualMemory = "2e25214c8bf1d7c6ad4bec7e6db10dfea3a07c1c19e561648cad46ba1e3fc9d3"
 )
 
 // hpeVirtualMemoryDeletedEntries are the two rows this change removed, read

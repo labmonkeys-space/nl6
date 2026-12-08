@@ -1203,6 +1203,8 @@ func (s *SNMPServer) getMetricValue(oid string, p int) string {
 		return s.device.metricsCycler.GetMemUsedPercent(p)
 	case MetricTemperature:
 		return s.device.metricsCycler.GetTemperature(p)
+	case MetricTemperatureTenths:
+		return strconv.Itoa(s.device.metricsCycler.tempPoints[p] * 10)
 	// hrStorage row 1 counts hrStorageAllocationUnits.1, not KB (nl6#1056).
 	case MetricHrStorageSize:
 		return kbInStorageUnits(s.device.metricsCycler.memTotal, s.device.hrStorageUnits)
