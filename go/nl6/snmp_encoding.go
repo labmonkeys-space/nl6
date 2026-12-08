@@ -583,6 +583,17 @@ var oidTypeTable = []oidTypeEntry{
 	// columns are INTEGER and Integer32, the default branch.
 	{".1.3.6.1.4.1.2272.1.101.1.1.2.1.3", ASN1_GAUGE32}, // rcVossSystemTemperatureTemperature
 
+	// Vendor CPU and temperature objects whose MIB syntax is not INTEGER.
+	// Typed at the MIB's own syntax (Gauge and Unsigned32 share Gauge32's tag).
+	{".1.3.6.1.4.1.9.9.109.1.1.1.1.5", ASN1_GAUGE32}, // cpmCPUTotal5min
+	{".1.3.6.1.4.1.9.9.13.1.3.1.3", ASN1_GAUGE32},    // ciscoEnvMonTemperatureStatusValue
+	{".1.3.6.1.4.1.2636.3.1.13.1.8", ASN1_GAUGE32},   // jnxOperatingCPU
+	{".1.3.6.1.4.1.12356.101.4.1.3", ASN1_GAUGE32},   // fgSysCpuUsage
+	{".1.3.6.1.4.1.6527.3.1.2.1.1.1", ASN1_GAUGE32},  // sgiCpuUsage
+	{".1.3.6.1.4.1.2620.1.6.7.2.4", ASN1_GAUGE32},    // procUsage
+	{".1.3.6.1.4.1.8741.1.3.1.3", ASN1_GAUGE32},      // sonicCurrentCPUUtil
+	{".1.3.6.1.4.1.119.2.3.84.2.5.3", ASN1_GAUGE32},  // picoSchedRtUtl1Min
+
 	// LLDP-MIB (IEEE 802.1AB) string-typed columns. The chassis-id is a
 	// binary OCTET STRING (macAddress subtype); the sys/port name and
 	// description leaves are SnmpAdminString. Subtype columns (.3.1, .3.7.1.2,

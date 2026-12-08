@@ -314,8 +314,12 @@ func underAnyEnterpriseArc(dottedOID string) bool {
 // temperature row (2011). The engine still serves the Huawei temperature OID.
 // The Extreme one left with the RAPID-CITY remap and is no longer served. The
 // shipped corpus no longer names either: names 327 to 325. No value moved.
+//
+// The vendor CPU and temperature audit deleted two huawei_ne8000 rows,
+// hwEntityStandbyStatus.0 and hwEntityVoltageHighThreshold.1, which no real MPU
+// row answers: names 325 to 323. No value moved.
 const (
-	ownVendorArcNamesShipped  = 325
+	ownVendorArcNamesShipped  = 323
 	ownVendorArcValuesShipped = 58 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821)
 )
 
@@ -802,9 +806,15 @@ func codeServedVendorArcHits() []arcHit {
 // The vendor memory OID audit (testdata/mibs/vendor_memory_objects.tsv) took
 // eight: two Palo Alto session objects, Dell's probe name, IBM's three, one
 // SonicWall and one NEC net of their replacements.
+//
+// The vendor CPU and temperature audit (testdata/mibs/vendor_cpu_temp_objects.tsv)
+// took eight more: Palo Alto's two and IBM's two (CPU moved to the standard
+// hrProcessorLoad.1, temperature removed), and the Fortinet, Check Point and
+// SonicWall temperatures and the Dell CPU (removed). Palo Alto and IBM now serve
+// standard MIBs only, like arista_7280r3, so two profiles leave the count.
 const (
-	codeServedVendorArcOIDs     = 267 // -8: the vendor memory OID audit
-	codeServedVendorArcProfiles = 24  // +1: cisco_asr9902
+	codeServedVendorArcOIDs     = 259 // -8: the vendor CPU and temperature audit
+	codeServedVendorArcProfiles = 22  // -2: palo_alto_pa3220 and ibm_power_s922 are all standard-MIB
 )
 
 // TestEveryCodeServedVendorOIDIsItsOwnVendorArc is P2: the same rule as the
@@ -889,20 +899,20 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 			sonic[h.oid] = struct{}{}
 		}
 	}
-	// The 8714 to 8741 fix re-homed four OIDs; the memory audit removed two (no MIB
-	// object at 8741.2.1.3.1.2/.3) and added sonicCurrentRAMUtil.
+	// The 8714 to 8741 fix re-homed four OIDs. None had a MIB object, since
+	// snwlCommonModule defines only snwlSys: the memory audit removed two and
+	// added sonicCurrentRAMUtil, the CPU and temperature audit removed the other
+	// two and added sonicCurrentCPUUtil. Every OID stays under 8741.
 	for _, oid := range []string{
-		".1.3.6.1.4.1.8741.2.1.3.1.1.0", ".1.3.6.1.4.1.8741.2.1.3.1.4.0",
-		".1.3.6.1.4.1.8741.1.3.1.4.0",
+		".1.3.6.1.4.1.8741.1.3.1.3.0", ".1.3.6.1.4.1.8741.1.3.1.4.0",
 	} {
 		if _, ok := sonic[oid]; !ok {
-			t.Errorf("vendorOIDs[sonicwall_nsa6700.json] no longer serves %s. nl6#588 re-homed "+
-				"these off PEN 8714 (iNOC, Inc.) to SonicWALL's 8741 preserving every "+
-				"sub-identifier; they were not meant to disappear", oid)
+			t.Errorf("vendorOIDs[sonicwall_nsa6700.json] no longer serves %s; its CPU and memory "+
+				"come from SONICWALL-FIREWALL-IP-STATISTICS-MIB under SonicWALL's 8741", oid)
 		}
 	}
-	if len(sonic) != 3 {
-		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 3", len(sonic))
+	if len(sonic) != 2 {
+		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 2", len(sonic))
 	}
 
 	withArc := map[string]struct{}{}
@@ -910,8 +920,8 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 		withArc[h.profile] = struct{}{}
 	}
 	if len(withArc) != codeServedVendorArcProfiles {
-		t.Errorf("%d of vendorOIDs' %d profiles serve an enterprise arc, want %d. One profile "+
-			"(arista_7280r3) is deliberately all standard-MIB; a second one going quiet would mean "+
+		t.Errorf("%d of vendorOIDs' %d profiles serve an enterprise arc, want %d. Three profiles "+
+			"(arista_7280r3, palo_alto_pa3220, ibm_power_s922) are deliberately all standard-MIB; a fourth one going quiet would mean "+
 			"a vendor's metrics stopped being served", len(withArc), len(vendorOIDs),
 			codeServedVendorArcProfiles)
 	}
