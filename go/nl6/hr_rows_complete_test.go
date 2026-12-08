@@ -211,7 +211,7 @@ func TestShippedHostResourcesRowsAreComplete(t *testing.T) {
 	// arista_7280r3 1, dell_poweredge_r750 1, hpe_proliant_dl380 2 and the
 	// three NVIDIA profiles 2 each; 10 devices on each NVIDIA profile and one
 	// on Arista, palo_alto_pa3220 and ibm_power_s922; hrProcessorLoad.1 on
-	// those five profiles. The vendor CPU and temperature audit moved Palo Alto
+	// those six profiles. The vendor CPU and temperature audit moved Palo Alto
 	// and IBM to hrProcessorLoad.1 and added their device row: +2 and +2.
 	if want := (hrRowCounts{storage: 10, device: 33, processor: 6}); total != want {
 		t.Errorf("checked %+v rows across the shipped profiles, want %+v", total, want)
