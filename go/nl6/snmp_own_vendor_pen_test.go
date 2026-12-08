@@ -322,9 +322,15 @@ func underAnyEnterpriseArc(dottedOID string) bool {
 // extreme_vsp4450 dropped its three ExtremeXOS rows under 1916.1, which no
 // VOSS device answers, and gained rcChasSerialNumber.0 and rcSysVersion.0
 // under 2272: names 323 to 322. No value moved.
+//
+// asr9k, cisco_asr9902, cisco_crs_x and cisco_nexus_9500 gained the four static
+// entSensor columns of their temperature sensor row (+16), and cisco_crs_x and
+// cisco_nexus_9500 dropped their two ENVMON descriptions, which IOS XR and NX-OS
+// do not implement (-4): names 322 to 334. The Nexus sensor row's
+// entPhysicalVendorType is under Cisco's arc: values 58 to 59.
 const (
-	ownVendorArcNamesShipped  = 322
-	ownVendorArcValuesShipped = 58 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821)
+	ownVendorArcNamesShipped  = 334
+	ownVendorArcValuesShipped = 59 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821); +1: the Nexus temperature sensor's vendor type
 )
 
 // TestOwnVendorPENMapIsCuratedAndComplete pins the map itself before anything
@@ -816,8 +822,12 @@ func codeServedVendorArcHits() []arcHit {
 // hrProcessorLoad.1, temperature removed), and the Fortinet, Check Point and
 // SonicWall temperatures and the Dell CPU (removed). Palo Alto and IBM now serve
 // standard MIBs only, like arista_7280r3, so two profiles leave the count.
+//
+// The Cisco temperature change remapped four profiles' ENVMON OID to
+// entSensorValue, one for one, and added ciscoEnvMonTemperatureStatusValueRev1
+// to cisco_catalyst_9500: 259 to 260.
 const (
-	codeServedVendorArcOIDs     = 259 // -8: the vendor CPU and temperature audit
+	codeServedVendorArcOIDs     = 260 // -8: the vendor CPU and temperature audit; +1: the C9500's Rev1
 	codeServedVendorArcProfiles = 22  // -2: palo_alto_pa3220 and ibm_power_s922 are all standard-MIB
 )
 

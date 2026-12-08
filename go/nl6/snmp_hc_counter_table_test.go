@@ -261,7 +261,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // shippedTagDigestBeforeVendorStaticRows. Reversed by
 // TestVendorStaticRowsReproduceTheParentCorpus in
 // snmp_shipped_vendor_static_rows_ledger_test.go.
-const shippedTagDigest = "551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9"
+// Re-pinned again in the same change when Cisco temperature moved to the MIB
+// each platform implements: four NX-OS and IOS XR profiles gain static
+// entSensor rows, cisco_nexus_9500 gains its sensor's entPhysical row, and
+// cisco_crs_x and cisco_nexus_9500 drop two ENVMON rows. Value before this
+// step: 551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9.
+const shippedTagDigest = "05127144197d25739f5738e8d45c34d5da0cbe7af412a96616d830e610007bfd"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

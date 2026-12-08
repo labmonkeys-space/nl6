@@ -87,32 +87,33 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.13.1.3.1.7.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValueRev1
 	},
 	"cisco_nexus_9500.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	// The ASR 9902 serves CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB and
-	// CISCO-ENVMON-MIB the same way the asr9k profile does.
+	// CISCO-ENTITY-SENSOR-MIB the same way the asr9k profile does.
 	"cisco_asr9902.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.10": MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	"asr9k.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	"cisco_crs_x.json": {
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 
 	// --- Juniper devices ---

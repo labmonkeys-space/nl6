@@ -724,8 +724,9 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 	// is the one spelling of absence this asserts.
 	//
 	// The eighth deleted entry, ciscoEnvMonTemperatureStatusValue.1, is NOT here
-	// and cannot be: the metrics cycler answers that OID on all five Cisco
-	// profiles, which is why it was deleted rather than corrected.
+	// and cannot be: the metrics cycler answers that OID on the Cisco profiles
+	// that implement CISCO-ENVMON-MIB, which is why it was deleted rather than
+	// corrected.
 	// TestCiscoTemperatureStatusValueIsServedByTheCycler is its half of the pin.
 	//
 	// Worth carrying in the reading, since a pinned reading is what this file is
@@ -733,9 +734,9 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 	// its DESCRIPTION names ciscoEnvMonTemperatureStatusValueRev1
 	// (ciscoEnvMonTemperatureStatusEntry 7, Integer32, which also accommodates
 	// negative temperatures) as the object to read instead. That does not change
-	// the deletion — nl6 serves the deprecated column dynamically and no profile
-	// serves Rev1 at all — but a collector written against the current MIB polls
-	// .13.1.3.1.7.x, which nl6 answers with noSuchObject.
+	// the deletion. nl6 serves the deprecated column dynamically, and
+	// cisco_catalyst_9500 now serves Rev1 beside it at the same row
+	// (TestCatalyst9500ServesBothENVMONTemperatureColumns).
 	for _, tc := range []struct{ oid, object, why string }{
 		{".1.3.6.1.4.1.9.9.13.1.4.1.2.1",
 			"ciscoEnvMonFanStatusDescr", "a supervisor part number is not a fan"},
@@ -756,9 +757,12 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 		}
 	}
 
-	// ciscoEnvMonFanStatusDescr.1 survives on the other three Cisco profiles rather
+	// ciscoEnvMonFanStatusDescr.1 survived on the other three Cisco profiles rather
 	// than being deleted with cisco_catalyst_9500's copy, because there the value
-	// was a supervisor part number and here it is a description of a fan. Both
+	// was a supervisor part number and here it is a description of a fan. Only
+	// cisco_ios still serves it: cisco_crs_x and cisco_nexus_9500 run IOS XR and
+	// NX-OS, which do not implement CISCO-ENVMON-MIB, and dropped both rows
+	// (TestCiscoXRAndNXOSTemperatureComesFromEntitySensor). Both
 	// objects are DisplayString (SIZE (0..32)) and both are checked for the TAG,
 	// not only the string: a bare "1" satisfies "looks like a description" and
 	// still goes out as an INTEGER, which is how the first cut of this audit left
@@ -767,12 +771,8 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 	// The replacements are generic and positional on purpose. Inventing a part
 	// number would be nl6#569's defect in the other direction.
 	for _, tc := range []struct{ profile, oid, object, want string }{
-		{"cisco_crs_x.json", ".1.3.6.1.4.1.9.9.13.1.4.1.2.1", "ciscoEnvMonFanStatusDescr", "Fan 1"},
 		{"cisco_ios.json", ".1.3.6.1.4.1.9.9.13.1.4.1.2.1", "ciscoEnvMonFanStatusDescr", "Fan 1"},
-		{"cisco_nexus_9500.json", ".1.3.6.1.4.1.9.9.13.1.4.1.2.1", "ciscoEnvMonFanStatusDescr", "Fan 1"},
-		{"cisco_crs_x.json", ".1.3.6.1.4.1.9.9.13.1.5.1.2.1", "ciscoEnvMonSupplyStatusDescr", "Power Supply 1"},
 		{"cisco_ios.json", ".1.3.6.1.4.1.9.9.13.1.5.1.2.1", "ciscoEnvMonSupplyStatusDescr", "Power Supply 1"},
-		{"cisco_nexus_9500.json", ".1.3.6.1.4.1.9.9.13.1.5.1.2.1", "ciscoEnvMonSupplyStatusDescr", "Power Supply 1"},
 	} {
 		got := deviceForProfile(t, tc.profile).findResponse(tc.oid)
 		if got != tc.want {
@@ -828,7 +828,7 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 //
 // THE ROWS WERE NOT DEAD, AND THE WALK IS WHAT THIS CHANGE MOVED. The claim they
 // were "unreachable" was drawn from the GET path alone: metrics_oids.go maps the
-// OID to MetricTemperature for all five Cisco profiles and findResponse consults
+// OID to MetricTemperature for the Cisco profiles and findResponse consults
 // getMetricValue BEFORE the static oidIndex, so a GET was already answered by the
 // cycler. A WALK is a different path. findNextOIDWithServed assembles candidates
 // and takes the lexicographically smallest with a STRICT less-than, so when the
@@ -853,15 +853,14 @@ func TestCiscoEnvMonAndMemoryPoolMatchTheMIB(t *testing.T) {
 // TestNvidiaArcWalkIsStrictlyIncreasing is the shape this borrows.
 //
 // If the cycler ever stops owning this OID, the profiles need static rows back,
-// with a value that is a temperature.
+// with a value that is a temperature. The profiles are the two that implement
+// CISCO-ENVMON-MIB. The NX-OS and IOS XR profiles serve temperature from
+// CISCO-ENTITY-SENSOR-MIB instead (TestCiscoXRAndNXOSTemperatureComesFromEntitySensor).
 func TestCiscoTemperatureStatusValueIsServedByTheCycler(t *testing.T) {
 	const descrOID = ".1.3.6.1.4.1.9.9.13.1.3.1.2.1"
 	const tempOID = ".1.3.6.1.4.1.9.9.13.1.3.1.3.1"
 
-	for _, profile := range []string{
-		"asr9k.json", "cisco_catalyst_9500.json", "cisco_crs_x.json",
-		"cisco_ios.json", "cisco_nexus_9500.json",
-	} {
+	for _, profile := range []string{"cisco_catalyst_9500.json", "cisco_ios.json"} {
 		if _, mapped := GetMetricOIDs(profile)[tempOID]; !mapped {
 			t.Errorf("%s no longer maps %s to a metric; the two deleted static rows were deleted "+
 				"BECAUSE the cycler owns this OID, so they have to come back", profile, tempOID)

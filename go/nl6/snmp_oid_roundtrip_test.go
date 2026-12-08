@@ -474,7 +474,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeVendorStaticRows. Reversed by
 // TestVendorStaticRowsRePinIsOnlyTheEdit in
 // snmp_shipped_vendor_static_rows_ledger_test.go.
-const shippedOIDEncodingDigest = "33aae009f74794ea56ea21496f304df19d1fb8be2f85e70e187cf18b19ef5be8"
+// Re-pinned again in the same change when Cisco temperature moved to the MIB
+// each platform implements: the entSensor columns at indexes 2 and 10, the
+// Nexus sensor row's entPhysicalVendorType.2, entPhysicalParentRelPos.2 and
+// vendor type value entered the corpus. No name left it: cisco_ios still
+// serves the two ENVMON descriptions. Value before this step:
+// 33aae009f74794ea56ea21496f304df19d1fb8be2f85e70e187cf18b19ef5be8.
+const shippedOIDEncodingDigest = "061d6b20405edd61bab5e2039d4c8b85c896aa765598c2db3a0721020e5a53d8"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

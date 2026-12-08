@@ -28,6 +28,18 @@ import (
 //	                 rcChasSerialNumber.0 (the serial the EXOS row carried)
 //	                 and rcSysVersion.0 (the release and build date the SSH
 //	                 output shows, in the VOSS string form) are ADDED.
+//	asr9k, cisco_asr9902, cisco_crs_x, cisco_nexus_9500
+//	                 NX-OS and IOS XR do not implement CISCO-ENVMON-MIB, so the
+//	                 engine's temperature moves to entSensorValue at a sensor's
+//	                 entPhysicalIndex. entSensorType celsius(8), entSensorScale
+//	                 units(9), entSensorPrecision 0 and entSensorStatus ok(1)
+//	                 are ADDED at that index: 2 (asr9k "RSP Slot 0", crs_x
+//	                 "Line Card 0", nexus) or 10 (asr9902 "0/RP0").
+//	cisco_nexus_9500 had no entPhysical row to carry them, so the class-8
+//	                 sensor row 2, "Module 1 CPU Die" (the first sensor its
+//	                 show environment lists), contained in the chassis, is
+//	                 ADDED. The ENVMON fan and supply descriptions "Fan 1" and
+//	                 "Power Supply 1" are DELETED from nexus and crs_x.
 //
 // shippedTagDigest and shippedOIDEncodingDigest are re-pinned for the whole
 // change. Each removed or added OID name is listed below, and the name view
@@ -60,12 +72,43 @@ var vendorStaticRowsEdits = map[string][]profileRowEdit{
 		{op: editAdd, oid: ".1.3.6.1.4.1.2272.1.4.2.0", after: "EX-VSP4450-001"},                                           // rcChasSerialNumber
 		{op: editAdd, oid: ".1.3.6.1.4.1.2272.1.1.7.0", after: "8.10.1.0_B011 (GA) build on Thu Oct 20 12:00:00 EDT 2022"}, // rcSysVersion
 	},
+	"asr9k.json":         entSensorCelsiusRow("2"),
+	"cisco_asr9902.json": entSensorCelsiusRow("10"),
+	"cisco_crs_x.json": append(entSensorCelsiusRow("2"),
+		profileRowEdit{op: editDel, oid: ".1.3.6.1.4.1.9.9.13.1.4.1.2.1", before: "Fan 1"},          // ciscoEnvMonFanStatusDescr
+		profileRowEdit{op: editDel, oid: ".1.3.6.1.4.1.9.9.13.1.5.1.2.1", before: "Power Supply 1"}, // ciscoEnvMonSupplyStatusDescr
+	),
+	"cisco_nexus_9500.json": append(entSensorCelsiusRow("2"),
+		profileRowEdit{op: editDel, oid: ".1.3.6.1.4.1.9.9.13.1.4.1.2.1", before: "Fan 1"},
+		profileRowEdit{op: editDel, oid: ".1.3.6.1.4.1.9.9.13.1.5.1.2.1", before: "Power Supply 1"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.2.2", after: "Module 1 CPU Die temperature sensor"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.3.2", after: "1.3.6.1.4.1.9.12.3.1.8.29"}, // the vendor type nxos_n9k-c93180yc-fx3 answers for its module sensors
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.4.2", after: "1"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.5.2", after: "8"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.6.2", after: "1"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.7.2", after: "Module 1 CPU Die"},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.9.2", after: ""},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.12.2", after: "Cisco Systems, Inc."},
+		profileRowEdit{op: editAdd, oid: ".1.3.6.1.2.1.47.1.1.1.1.13.2", after: ""},
+	),
+}
+
+// entSensorCelsiusRow is the static part of a CISCO-ENTITY-SENSOR-MIB
+// temperature row at entPhysicalIndex s: whole degrees Celsius, status ok. The
+// engine serves entSensorValue beside it.
+func entSensorCelsiusRow(s string) []profileRowEdit {
+	return []profileRowEdit{
+		{op: editAdd, oid: ".1.3.6.1.4.1.9.9.91.1.1.1.1.1." + s, after: "8"}, // entSensorType celsius
+		{op: editAdd, oid: ".1.3.6.1.4.1.9.9.91.1.1.1.1.2." + s, after: "9"}, // entSensorScale units
+		{op: editAdd, oid: ".1.3.6.1.4.1.9.9.91.1.1.1.1.3." + s, after: "0"}, // entSensorPrecision
+		{op: editAdd, oid: ".1.3.6.1.4.1.9.9.91.1.1.1.1.5." + s, after: "1"}, // entSensorStatus ok
+	}
 }
 
 // vendorStaticRowsBeforeValueDigestAtParent is a SHA-256 over the sorted
 // "profile\toid\tbefore" lines of every deleted and rewritten row, computed
 // from the git read above, never from the table.
-const vendorStaticRowsBeforeValueDigestAtParent = "d43a53ea5c5ef7b5954e0afdaf5fab571c4f58a1ae2f4faadbe8e7c3be92a449"
+const vendorStaticRowsBeforeValueDigestAtParent = "2b049f9d35ee4fd556d22dc894e3d9b31b048347ed8a6ceb22741658498c1763"
 
 // restoreVendorStaticRows reverses this change against a (profile, OID) ->
 // value map. Fatal on any row not as recorded.
@@ -87,6 +130,21 @@ var (
 	vendorStaticRowsAddedOIDNames = []string{
 		"1.3.6.1.4.1.2272.1.1.7.0",
 		"1.3.6.1.4.1.2272.1.4.2.0",
+		// The entSensor columns at the sensor indexes 2 and 10, which no
+		// profile served before.
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.1.10",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.1.2",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.2.10",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.2.2",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.3.10",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.3.2",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.5.10",
+		"1.3.6.1.4.1.9.9.91.1.1.1.1.5.2",
+		// The Nexus sensor row: no profile served entPhysicalVendorType.2 or
+		// entPhysicalParentRelPos.2 before, nor the vendor type value.
+		"1.3.6.1.2.1.47.1.1.1.1.3.2",
+		"1.3.6.1.2.1.47.1.1.1.1.6.2",
+		"1.3.6.1.4.1.9.12.3.1.8.29",
 	}
 )
 
