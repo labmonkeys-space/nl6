@@ -266,7 +266,7 @@ func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
 			t.Errorf("%q still names the old port %q", cmd, m)
 		}
 	}
-	if want := 27; newPortRefs != want {
+	if want := 28; newPortRefs != want {
 		t.Errorf("the C9500 SSH output names a 25G or 100G port %d times, want %d", newPortRefs, want)
 	}
 
@@ -305,10 +305,10 @@ func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
 		t.Errorf("Backup-SW-01 outgoing port is not %s", c9500PortName(25))
 	}
 
-	// show interfaces status: three listed ports. Each row's type and speed
-	// follow its port's class, and only a port that is not connected may
-	// show its speed as auto.
-	statusRows := 0
+	// show interfaces status: four listed ports (three 25G access ports and
+	// one 100G uplink). Each row's type and speed follow its port's class, and
+	// only a port that is not connected may show its speed as auto.
+	statusRows, uplinkStatusRows := 0, 0
 	for _, line := range strings.Split(responses["show interfaces status"], "\n")[1:] {
 		f := strings.Fields(line)
 		if len(f) == 0 {
@@ -318,6 +318,7 @@ func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
 		status, speed, typ := f[len(f)-5], f[len(f)-2], f[len(f)-1]
 		wantSpeed, wantType := "25G", "SFP-25GBase-SR"
 		if resolve("show interfaces status", f[0]) >= c9500FirstUplink {
+			uplinkStatusRows++
 			wantSpeed, wantType = "100G", "QSFP-100G-SR4"
 		}
 		if typ != wantType {
@@ -327,8 +328,9 @@ func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
 			t.Errorf("show interfaces status row %q (%s) has speed %q, want %s", f[0], status, speed, wantSpeed)
 		}
 	}
-	if statusRows != 3 {
-		t.Errorf("show interfaces status lists %d ports, want 3", statusRows)
+	if statusRows != 4 || uplinkStatusRows == 0 {
+		t.Errorf("show interfaces status lists %d ports (%d 100G uplinks), want 4 with at least one 100G uplink",
+			statusRows, uplinkStatusRows)
 	}
 
 	moduleLines := strings.Split(responses["show module"], "\n")
@@ -351,13 +353,27 @@ func TestCatalyst9500CLIAndDerivedSurfacesNameTheNewPorts(t *testing.T) {
 		t.Errorf("route and running-config do not name %s", c9500PortName(47))
 	}
 
-	// Derived surfaces read ifDescr, so a booted device names port 1 the same way.
+	// Derived surfaces read ifDescr and ifHighSpeed, so a booted device names
+	// both a 25G port and a 100G uplink with their real speeds.
 	srv := deviceForProfileWithMetrics(t, c9500Profile)
-	if got := devIfDescr(srv.device, 1); got != c9500PortName(1) {
-		t.Errorf("LLDP local port name for ifIndex 1 = %q, want %q", got, c9500PortName(1))
-	}
 	ic := srv.device.metricsCycler.ifCounters.Load()
-	if got := buildIosxeRow(srv.device, ic, 1, time.Now()).Name; got != c9500PortName(1) {
-		t.Errorf("NETCONF interface name for ifIndex 1 = %q, want %q", got, c9500PortName(1))
+	for _, tc := range []struct {
+		ifIndex   int
+		wantSpeed uint64
+	}{
+		{1, 25_000_000_000},
+		{c9500FirstUplink, 100_000_000_000},
+	} {
+		wantName := c9500PortName(tc.ifIndex)
+		if got := devIfDescr(srv.device, tc.ifIndex); got != wantName {
+			t.Errorf("LLDP local port name for ifIndex %d = %q, want %q", tc.ifIndex, got, wantName)
+		}
+		row := buildIosxeRow(srv.device, ic, tc.ifIndex, time.Now())
+		if row.Name != wantName {
+			t.Errorf("NETCONF interface name for ifIndex %d = %q, want %q", tc.ifIndex, row.Name, wantName)
+		}
+		if row.Speed != tc.wantSpeed {
+			t.Errorf("NETCONF interface speed for ifIndex %d = %d, want %d", tc.ifIndex, row.Speed, tc.wantSpeed)
+		}
 	}
 }

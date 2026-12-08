@@ -7,7 +7,7 @@
     },
     {
       "command": "show interfaces status",
-      "response": "Port      Name               Status       Vlan       Duplex  Speed Type\nTwe1/0/1                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/2                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/3                     notconnect   1              auto   auto SFP-25GBase-SR"
+      "response": "Port      Name               Status       Vlan       Duplex  Speed Type\nTwe1/0/1                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/2                     connected    1            full    25G SFP-25GBase-SR\nTwe1/0/3                     notconnect   1              auto   auto SFP-25GBase-SR\nHu1/0/49                     connected    1            full   100G QSFP-100G-SR4"
     },
     {
       "command": "show ip route",

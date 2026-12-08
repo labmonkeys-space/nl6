@@ -604,8 +604,8 @@ func TestCatalyst9500FixedPortsAddNoOIDName(t *testing.T) {
 			}
 		}
 	}
-	// 116 added rows, plus the 4 entAliasMappingIdentifier values, which are
-	// OIDs.
+	// 116 added rows, plus the 4 entPhysicalVendorType values (0.0), which
+	// oidTypeTable types as OBJECT IDENTIFIER.
 	if checked != 116+4 {
 		t.Errorf("checked %d names, want %d", checked, 116+4)
 	}

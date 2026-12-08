@@ -109,6 +109,7 @@ Statistics changes alone never push.
 Right after the reply, each subscription receives the current value of its selection.
 The first interface (lowest ifIndex) arrives as `push-update`.
 Every other interface arrives as `push-change-update`.
+The two XML blocks below are verbatim Catalyst 9300 wire captures illustrating the framing.
 
 ### push-update
 
