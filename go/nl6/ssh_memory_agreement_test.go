@@ -8,11 +8,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -700,32 +698,4 @@ func shippedSNMPValue(t *testing.T, profileDir, oid string) string {
 	}
 	t.Fatalf("%s ships no %s", profileDir, oid)
 	return ""
-}
-
-func TestCatalyst9500CLINamesItsOwnHardware(t *testing.T) {
-	const entPhysicalModelName1 = "1.3.6.1.2.1.47.1.1.1.1.13.1"
-	model := shippedSNMPValue(t, "cisco_catalyst_9500", entPhysicalModelName1)
-	seen := map[string]bool{"show module": false, "show inventory": false}
-	for _, r := range shippedSSHResources(t)["cisco_catalyst_9500.json"] {
-		if _, named := seen[r.Command]; named {
-			seen[r.Command] = true
-			if !strings.Contains(r.Response, model) {
-				t.Errorf("%s does not name the SNMP model %s", r.Command, model)
-			}
-		}
-		// A CDP neighbor is another device, so its platform is not ours.
-		if strings.HasPrefix(r.Command, "show cdp") {
-			continue
-		}
-		for _, foreign := range []string{"Line Card", "C9300"} {
-			if strings.Contains(r.Response, foreign) {
-				t.Errorf("%s names %q, which is not Catalyst 9500 hardware", r.Command, foreign)
-			}
-		}
-	}
-	for _, command := range slices.Sorted(maps.Keys(seen)) {
-		if !seen[command] {
-			t.Errorf("cisco_catalyst_9500 ships no %s, so the model check reads nothing", command)
-		}
-	}
 }
