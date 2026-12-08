@@ -71,7 +71,7 @@ var defaultRouteCLI = map[string]defaultRouteRow{
 	"arista_7280r3.json": routeRow("show ip route", `0\.0\.0\.0/0 \S+ via (\S+),`).
 		connected("Ethernet1/1", "Ethernet1/1", "192.168.201.0/24", "192.168.201.1", 3),
 	"cisco_catalyst_9500.json": routeRow("show ip route", `0\.0\.0\.0/0 \S+ via (\S+)`).
-		connected("GigabitEthernet1/0/47", "GigabitEthernet1/0/47", "192.168.1.0/24", "192.168.1.10", 3),
+		connected("TwentyFiveGigE1/0/47", "GigabitEthernet1/0/47", "192.168.1.0/24", "192.168.1.10", 3),
 	"cisco_crs_x.json": routeRow("show route ipv4", `0\.0\.0\.0/0 \S+ via (\S+),`).
 		connected("HundredGigE0/1/0/0", "HundredGigE0/1/0/0", "192.168.30.0/24", "192.168.30.1", 3),
 	"cisco_ios.json": routeRow("show ip route", `Gateway of last resort is (\S+)`).

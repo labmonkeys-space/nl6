@@ -121,9 +121,19 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "cisco_catalyst_9500 served as a fixed C9500-48Y4C",
+		file:         "snmp_shipped_c9500_fixed_ports_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       c9500FixedPortsParentRevision,
+		values:       restoreC9500FixedPorts,
+		namesAbsentReason: "the renamed and re-speeded values are OCTET STRINGs and integers, not OIDs, and " +
+			"every added row's OID and OID-typed value was already shipped by another row, so no OID name " +
+			"entered or left the corpus and shippedOIDEncodingDigest did not move",
+	},
+	{
 		name:         "hpe_proliant_dl380 static hrStorage row 1 deleted",
 		file:         "snmp_shipped_hpe_hrstorage_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: c9500FixedPortsParentRevision,
 		parent:       hpeHrStorageParentRevision,
 		values:       restoreHpeHrStorageRows,
 		names:        hpeHrStorageOIDNamesBefore,

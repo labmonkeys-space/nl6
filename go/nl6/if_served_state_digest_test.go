@@ -89,7 +89,12 @@ import (
 // lo0.0: they add ifIndex 77-80, all admin=1 oper=1. With those 4 rows
 // filtered out the digest is exactly the previous value,
 // 86cd2bc98bf90337555bd4481e0259779479d8186abea61489f97ccbe21f5e24 (measured).
-const shippedServedStateDigest = "527827b12b408b9b8ed14d8489a3ade93b24d3714da9a505de0a4fdd3883c47f"
+//
+// Re-pinned when cisco_catalyst_9500 became a fixed C9500-48Y4C: it adds
+// ifIndex 49-52, all admin=1 oper=1. The renamed ports serve the same state.
+// With those 4 rows filtered out the digest is exactly the previous value,
+// 527827b12b408b9b8ed14d8489a3ade93b24d3714da9a505de0a4fdd3883c47f (measured).
+const shippedServedStateDigest = "79c3968594ee33a38f3a63f65a437741a78340df249fa6a28b0540b3b1624a78"
 
 // shippedServedStateDigestBeforeDerivation is the value this digest held on the
 // parent revision, captured BEFORE nl6#694's derivation was written — which is

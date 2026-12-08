@@ -93,7 +93,7 @@ func netconfTestSub(xpath string) string {
 	return string(iosxeSubReq("yp:yang-push", xpath, iosxeTestDamp0))
 }
 
-const netconfTestOperXPath = iosxeTestIfaceNm + "[name='GigabitEthernet1/0/1']/oper-status"
+const netconfTestOperXPath = iosxeTestIfaceNm + "[name='TwentyFiveGigE1/0/1']/oper-status"
 
 func TestNetconfHelloAdvertisesCat9300Capabilities(t *testing.T) {
 	raw, err := os.ReadFile("testdata/netconf/cat9300-hello-caps.txt")

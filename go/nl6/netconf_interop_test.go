@@ -38,7 +38,7 @@ import (
 // defaults.
 
 const (
-	netconfInteropNl6If = "GigabitEthernet1/0/24"
+	netconfInteropNl6If = "TwentyFiveGigE1/0/24"
 	netconfInteropNl6Ix = 24
 	netconfInteropRefIf = "GigabitEthernet2"
 
@@ -186,7 +186,7 @@ var (
 	ncnCounter    = regexp.MustCompile(`(<(?:in|out)-[a-z-]+>)\d+(</(?:in|out)-[a-z-]+>)`)
 	ncnIfIndex    = regexp.MustCompile(`(<if-index>)\d+(</if-index>)`)
 	ncnPhysAddr   = regexp.MustCompile(`(<phys-address>)[0-9a-f]{2}(?::[0-9a-f]{2}){5}(</phys-address>)`)
-	ncnIfNames    = strings.NewReplacer(netconfInteropNl6If, "IFNAME", "GigabitEthernet1%2F0%2F24", "IFNAME", netconfInteropRefIf, "IFNAME")
+	ncnIfNames    = strings.NewReplacer(netconfInteropNl6If, "IFNAME", "TwentyFiveGigE1%2F0%2F24", "IFNAME", netconfInteropRefIf, "IFNAME")
 	ncnKeylessNm  = regexp.MustCompile(`(<name>|<target>/interfaces/interface=)[^<]*(</name>|</target>)`)
 	ncnKeylessVal = regexp.MustCompile(`(<(?:admin-status|oper-status|interface-type|speed)>)[^<]*(</(?:admin-status|oper-status|interface-type|speed)>)`)
 )

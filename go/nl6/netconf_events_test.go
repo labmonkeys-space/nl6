@@ -183,7 +183,7 @@ func ncAdmin(st *InterfaceState, ifIndex int, admin uint8) {
 	ncBroadcast(st, st.ApplyAdminStatus(ifIndex, admin))
 }
 
-// ncSentinel subscribes to GigabitEthernet1/0/6 oper-status. Flapping it and
+// ncSentinel subscribes to TwentyFiveGigE1/0/6 oper-status. Flapping it and
 // reading its push proves nothing else was queued in between, because the
 // listener handles events in order.
 type ncSentinel struct {
@@ -194,7 +194,7 @@ type ncSentinel struct {
 }
 
 func newNcSentinel(c *iosxeTestClient, st *InterfaceState) *ncSentinel {
-	return &ncSentinel{c: c, st: st, id: c.sub(ncXPath("GigabitEthernet1/0/6", "oper-status"))}
+	return &ncSentinel{c: c, st: st, id: c.sub(ncXPath("TwentyFiveGigE1/0/6", "oper-status"))}
 }
 
 func (s *ncSentinel) expectNext() {
@@ -213,7 +213,7 @@ func (s *ncSentinel) expectNext() {
 func TestNetconfLinkDownPushesLowerLayerDown(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
-	const ifn = "GigabitEthernet1/0/24"
+	const ifn = "TwentyFiveGigE1/0/24"
 	oper := c.sub(ncXPath(ifn, "oper-status"))
 	admin := c.sub(ncXPath(ifn, "admin-status"))
 	row := c.sub(ncXPath(ifn, ""))
@@ -226,7 +226,7 @@ func TestNetconfLinkDownPushesLowerLayerDown(t *testing.T) {
 	}
 	for _, w := range want {
 		n := c.next()
-		if n.kind != "push-change-update" || n.target != "/interfaces/interface=GigabitEthernet1%2F0%2F24" {
+		if n.kind != "push-change-update" || n.target != "/interfaces/interface=TwentyFiveGigE1%2F0%2F24" {
 			t.Fatalf("push shape: %s", n.raw)
 		}
 		if n.sub != w.sub || n.admin != w.admin || n.oper != w.oper {
@@ -239,8 +239,8 @@ func TestNetconfShutdownOnUpLinkPushesNoPass(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	oper := c.sub(ncXPath("GigabitEthernet1/0/5", "oper-status"))
-	admin := c.sub(ncXPath("GigabitEthernet1/0/5", "admin-status"))
+	oper := c.sub(ncXPath("TwentyFiveGigE1/0/5", "oper-status"))
+	admin := c.sub(ncXPath("TwentyFiveGigE1/0/5", "admin-status"))
 
 	ncAdmin(st, 5, AdminDown)
 	if n := c.next(); n.sub != admin || n.admin != "if-state-down" {
@@ -260,8 +260,8 @@ func TestNetconfInterleavedShutdownsPushOncePerInterface(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	oper5 := c.sub(ncXPath("GigabitEthernet1/0/5", "oper-status"))
-	oper7 := c.sub(ncXPath("GigabitEthernet1/0/7", "oper-status"))
+	oper5 := c.sub(ncXPath("TwentyFiveGigE1/0/5", "oper-status"))
+	oper7 := c.sub(ncXPath("TwentyFiveGigE1/0/7", "oper-status"))
 
 	x := st.ApplyAdminStatus(5, AdminDown)
 	y := st.ApplyAdminStatus(7, AdminDown)
@@ -288,7 +288,7 @@ func TestNetconfInterleavedAdminChangesOnOneInterfaceEndCurrent(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	c.sub(ncXPath("GigabitEthernet1/0/5", "oper-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/5", "oper-status"))
 
 	down := st.ApplyAdminStatus(5, AdminDown)
 	up := st.ApplyAdminStatus(5, AdminUp)
@@ -311,7 +311,7 @@ func TestNetconfNoShutdownSequence(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	c.sub(ncXPath("GigabitEthernet1/0/5", "oper-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/5", "oper-status"))
 
 	ncAdmin(st, 5, AdminDown)
 	if n := c.next(); n.oper != "if-oper-state-no-pass" {
@@ -330,9 +330,9 @@ func TestNetconfShutdownOnLinkDownIsSilent(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-	c.sub(ncXPath("GigabitEthernet1/0/24", "admin-status"))
-	c.sub(ncXPath("GigabitEthernet1/0/24", ""))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", "admin-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", ""))
 
 	ncLink(st, 24, OperDown)
 	c.drain(3)
@@ -354,9 +354,9 @@ func TestNetconfShutdownOnPeerHeldPortIsSilent(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-	c.sub(ncXPath("GigabitEthernet1/0/24", "admin-status"))
-	c.sub(ncXPath("GigabitEthernet1/0/24", ""))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", "admin-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", ""))
 
 	ncBroadcast(st, st.SetPeerDown(24, true))
 	c.drain(3)
@@ -372,7 +372,7 @@ func TestNetconfShutdownOnPeerHeldPortIsSilent(t *testing.T) {
 func TestNetconfReverseSubscriptionOrder(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
-	const ifn = "GigabitEthernet1/0/7"
+	const ifn = "TwentyFiveGigE1/0/7"
 	ids := []uint32{
 		c.sub(ncXPath(ifn, "")),
 		c.sub(ncXPath(ifn, "admin-status")),
@@ -393,26 +393,26 @@ func TestNetconfSyncOnStartFirstIsPushUpdate(t *testing.T) {
 	c := startIOSXETestClient(t, dev)
 	id := c.subscribe(iosxeTestIfaceNm + "/oper-status")
 	first := c.next()
-	if first.kind != "push-update" || first.name != "GigabitEthernet1/0/1" || first.sub != id ||
+	if first.kind != "push-update" || first.name != "TwentyFiveGigE1/0/1" || first.sub != id ||
 		first.oper != "if-oper-state-ready" {
 		t.Fatalf("first push: %s", first.raw)
 	}
-	for i := 2; i <= 48; i++ {
+	for i := 2; i <= c9500PortCount; i++ {
 		n := c.next()
-		want := "/interfaces/interface=GigabitEthernet1%2F0%2F" + strconv.Itoa(i)
+		want := "/interfaces/interface=" + strings.ReplaceAll(c9500PortName(i), "/", "%2F")
 		if n.kind != "push-change-update" || n.target != want {
 			t.Fatalf("push %d: got %s %s, want push-change-update %s", i, n.kind, n.target, want)
 		}
 	}
 
 	// A keyed subscription on a later interface gets push-change-update too.
-	c.subscribe(ncXPath("GigabitEthernet1/0/24", ""))
+	c.subscribe(ncXPath("TwentyFiveGigE1/0/24", ""))
 	if n := c.next(); n.kind != "push-change-update" || n.admin != "if-state-up" {
 		t.Fatalf("keyed sync: %s", n.raw)
 	}
 	// The first interface keeps push-update when keyed.
-	c.subscribe(ncXPath("GigabitEthernet1/0/1", "admin-status"))
-	if n := c.next(); n.kind != "push-update" || n.name != "GigabitEthernet1/0/1" || n.admin != "if-state-up" {
+	c.subscribe(ncXPath("TwentyFiveGigE1/0/1", "admin-status"))
+	if n := c.next(); n.kind != "push-update" || n.name != "TwentyFiveGigE1/0/1" || n.admin != "if-state-up" {
 		t.Fatalf("keyed sync on the first interface: %s", n.raw)
 	}
 }
@@ -435,7 +435,7 @@ func TestNetconfSyncOnStartUnknownInterfaceEmpty(t *testing.T) {
 func TestNetconfSlowReaderDropsOldestAndCounts(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
-	c.sub(ncXPath("GigabitEthernet1/0/24", ""))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", ""))
 	ev := c.sess.ev
 	dropped0 := atomic.LoadUint64(ev.dropped)
 	handled := func() uint64 { return uint64(ev.out.len()) + atomic.LoadUint64(ev.dropped) - dropped0 }
@@ -501,7 +501,7 @@ func TestNetconfClientDisconnectRemovesListener(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	baseline := runtime.NumGoroutine()
 	c := startIOSXETestClient(t, dev)
-	c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
 	if n := ncListenerCount(st); n != 1 {
 		t.Fatalf("listeners while subscribed: %d, want 1", n)
 	}
@@ -539,9 +539,9 @@ func TestNetconfOtherConsumersUnchanged(t *testing.T) {
 	without := cycle()
 
 	c := startIOSXETestClient(t, dev)
-	c.sub(ncXPath("GigabitEthernet1/0/24", ""))
+	c.sub(ncXPath("TwentyFiveGigE1/0/24", ""))
 	c.subscribe(iosxeTestIfaceNm + "/oper-status")
-	c.drain(48)
+	c.drain(c9500PortCount)
 	with := cycle()
 
 	if fmt.Sprint(with) != fmt.Sprint(without) {
@@ -556,7 +556,7 @@ func TestNetconfNoShutdownGroupedPerSubscription(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	const ifn = "GigabitEthernet1/0/5"
+	const ifn = "TwentyFiveGigE1/0/5"
 	row := c.sub(ncXPath(ifn, ""))
 	oper := c.sub(ncXPath(ifn, "oper-status"))
 	admin := c.sub(ncXPath(ifn, "admin-status"))
@@ -589,7 +589,7 @@ func TestNetconfDeletedSubscriptionGetsNothing(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	c := startIOSXETestClient(t, dev)
 	sentinel := newNcSentinel(c, st)
-	id := c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
+	id := c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
 	ev := c.sess.ev
 	waitFor := func(what string, cond func() bool) {
 		t.Helper()
@@ -642,21 +642,22 @@ func TestNetconfSyncBeforeChangePushes(t *testing.T) {
 	c := startIOSXETestClient(t, dev)
 	id := c.subscribe(iosxeTestIfaceNm + "/oper-status")
 	// The first sync push proves the subscription is published. The other
-	// 47 are still being written when the change happens.
+	// 51 are still being written when the change happens.
 	if n := c.next(); n.kind != "push-update" {
 		t.Fatalf("first sync push: %s", n.raw)
 	}
 	ncLink(st, 48, OperDown)
 	// The change is queued while the sync still holds the pipe.
 	waitNetconf(t, "change push queued", c.sess.ev.writing.Load)
-	for i := 2; i <= 48; i++ {
+	for i := 2; i <= c9500PortCount; i++ {
 		n := c.next()
-		want := "/interfaces/interface=GigabitEthernet1%2F0%2F" + strconv.Itoa(i)
+		want := "/interfaces/interface=" + strings.ReplaceAll(c9500PortName(i), "/", "%2F")
 		if n.target != want || n.sub != id {
 			t.Fatalf("message %d is not the sync push for %s: %s", i, want, n.raw)
 		}
 	}
-	if n := c.next(); n.target != "/interfaces/interface=GigabitEthernet1%2F0%2F48" || n.oper != "if-oper-state-lower-layer-down" {
+	want := "/interfaces/interface=" + strings.ReplaceAll(c9500PortName(48), "/", "%2F")
+	if n := c.next(); n.target != want || n.oper != "if-oper-state-lower-layer-down" {
 		t.Fatalf("change push after the sync: %s", n.raw)
 	}
 }
@@ -670,8 +671,8 @@ func TestNetconfQueuedAdminEventUsesLinkAtMutation(t *testing.T) {
 		dev, st := newNetconfTestDevice(t)
 		c := startIOSXETestClient(t, dev)
 		sentinel := newNcSentinel(c, st)
-		oper := c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-		admin := c.sub(ncXPath("GigabitEthernet1/0/24", "admin-status"))
+		oper := c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+		admin := c.sub(ncXPath("TwentyFiveGigE1/0/24", "admin-status"))
 
 		evts := st.ApplyAdminStatus(24, AdminDown)
 		if res, _ := st.SetLinkState(24, OperDown); res != LinkMovedMasked {
@@ -692,8 +693,8 @@ func TestNetconfQueuedAdminEventUsesLinkAtMutation(t *testing.T) {
 		dev, st := newNetconfTestDevice(t)
 		c := startIOSXETestClient(t, dev)
 		sentinel := newNcSentinel(c, st)
-		c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-		c.sub(ncXPath("GigabitEthernet1/0/24", "admin-status"))
+		c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+		c.sub(ncXPath("TwentyFiveGigE1/0/24", "admin-status"))
 		ncLink(st, 24, OperDown)
 		c.drain(2)
 
@@ -743,7 +744,7 @@ func ncWaitServeEnd(t *testing.T, c *iosxeTestClient) {
 func TestNetconfWriteErrorClosesSession(t *testing.T) {
 	t.Run("sync", func(t *testing.T) {
 		dev, st := newNetconfTestDevice(t)
-		rw := &ncDeadClientRW{failOn: "GigabitEthernet1%2F0%2F5</target>"}
+		rw := &ncDeadClientRW{failOn: "TwentyFiveGigE1%2F0%2F5</target>"}
 		c := startIOSXETestClientRW(t, dev, func(conn net.Conn) io.ReadWriter { rw.Conn = conn; return rw })
 		c.subscribe(iosxeTestIfaceNm + "/oper-status")
 		c.drain(4)
@@ -760,7 +761,7 @@ func TestNetconfWriteErrorClosesSession(t *testing.T) {
 		dev, st := newNetconfTestDevice(t)
 		rw := &ncDeadClientRW{}
 		c := startIOSXETestClientRW(t, dev, func(conn net.Conn) io.ReadWriter { rw.Conn = conn; return rw })
-		c.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
+		c.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
 		rw.failAll.Store(true)
 		ncLink(st, 24, OperDown)
 		ncWaitServeEnd(t, c)

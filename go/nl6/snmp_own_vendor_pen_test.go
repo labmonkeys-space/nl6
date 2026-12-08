@@ -643,12 +643,12 @@ func TestEveryProfileServesOnlyItsOwnVendorArc(t *testing.T) {
 
 // entPhysicalVendorTypeZeroDotZero is the number of shipped entPhysicalVendorType
 // responses answering zeroDotZero (0.0). RFC 4133 prescribes that value when no
-// vendor type is known. The port rows of cisco_catalyst_9500 (48),
-// cisco_nexus_9500 (64), juniper_mx960 (80) and palo_alto_pa3220 (16) served
-// 1.3.6.1.4.1.0.0 instead, an OID under the IANA-reserved PEN 0 that resolves to
-// nothing. Pinned so the count is a known quantity: a real vendor type replacing
-// one of these lowers it.
-const entPhysicalVendorTypeZeroDotZero = 208
+// vendor type is known. They are the port rows of cisco_catalyst_9500 (52),
+// cisco_nexus_9500 (64), juniper_mx960 (80) and palo_alto_pa3220 (16). These
+// rows used to serve 1.3.6.1.4.1.0.0, an OID under the IANA-reserved PEN 0 that
+// resolves to nothing. Pinned so the count is a known quantity: a real vendor
+// type replacing one of these lowers it.
+const entPhysicalVendorTypeZeroDotZero = 212
 
 // assertEntPhysicalVendorTypeIsNotCrossVendor checks, by inspection, that no
 // entPhysicalVendorType value is another vendor's arc.

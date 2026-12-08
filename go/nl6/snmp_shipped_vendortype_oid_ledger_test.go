@@ -129,8 +129,9 @@ func TestEntPhysicalVendorTypeIsAnOID(t *testing.T) {
 			t.Errorf("%s %s = %q encodes as % X, want an OBJECT IDENTIFIER", e.Profile, e.OID, e.Value, enc)
 		}
 	}
-	if n != 236 {
-		t.Errorf("%d entPhysicalVendorType rows, want 236", n)
+	// 240 since cisco_catalyst_9500's four HundredGigE port rows were added.
+	if n != 240 {
+		t.Errorf("%d entPhysicalVendorType rows, want 240", n)
 	}
 }
 

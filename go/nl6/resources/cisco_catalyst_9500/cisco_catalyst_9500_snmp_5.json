@@ -185,6 +185,22 @@
       "response": ""
     },
     {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.12.1049",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.12.1050",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.12.1051",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.12.1052",
+      "response": ""
+    },
+    {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.13.1",
       "response": "C9500-48Y4C"
     },
@@ -381,68 +397,84 @@
       "response": ""
     },
     {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.13.1049",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.13.1050",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.13.1051",
+      "response": ""
+    },
+    {
+      "oid": "1.3.6.1.2.1.47.1.1.1.1.13.1052",
+      "response": ""
+    },
+    {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1001",
-      "response": "GigabitEthernet1/0/1"
+      "response": "TwentyFiveGigE1/0/1"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1002",
-      "response": "GigabitEthernet1/0/2"
+      "response": "TwentyFiveGigE1/0/2"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1003",
-      "response": "GigabitEthernet1/0/3"
+      "response": "TwentyFiveGigE1/0/3"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1004",
-      "response": "GigabitEthernet1/0/4"
+      "response": "TwentyFiveGigE1/0/4"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1005",
-      "response": "GigabitEthernet1/0/5"
+      "response": "TwentyFiveGigE1/0/5"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1006",
-      "response": "GigabitEthernet1/0/6"
+      "response": "TwentyFiveGigE1/0/6"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1007",
-      "response": "GigabitEthernet1/0/7"
+      "response": "TwentyFiveGigE1/0/7"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1008",
-      "response": "GigabitEthernet1/0/8"
+      "response": "TwentyFiveGigE1/0/8"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1009",
-      "response": "GigabitEthernet1/0/9"
+      "response": "TwentyFiveGigE1/0/9"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1010",
-      "response": "GigabitEthernet1/0/10"
+      "response": "TwentyFiveGigE1/0/10"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1011",
-      "response": "GigabitEthernet1/0/11"
+      "response": "TwentyFiveGigE1/0/11"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1012",
-      "response": "GigabitEthernet1/0/12"
+      "response": "TwentyFiveGigE1/0/12"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1013",
-      "response": "GigabitEthernet1/0/13"
+      "response": "TwentyFiveGigE1/0/13"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1014",
-      "response": "GigabitEthernet1/0/14"
+      "response": "TwentyFiveGigE1/0/14"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1015",
-      "response": "GigabitEthernet1/0/15"
+      "response": "TwentyFiveGigE1/0/15"
     },
     {
       "oid": "1.3.6.1.2.1.47.1.1.1.1.14.1016",
-      "response": "GigabitEthernet1/0/16"
+      "response": "TwentyFiveGigE1/0/16"
     }
   ],
   "ssh": null
