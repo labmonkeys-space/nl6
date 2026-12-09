@@ -10,14 +10,14 @@ The user-facing reference is `docs/reference/interface-state.md`.
 
 ## Contents
 
-| Section | Issue | One-line rule |
-| --- | --- | --- |
-| [Oper status is derived](#oper-status-is-derived-never-stored) | nl6#694 | `deriveOper(admin, link, peerDown)` is the only place RFC 2863's rule is written |
-| [Mutators and events](#mutators-and-events) | nl6#694 | Events, `lastChange` and Tier C fire on the derived transition only |
-| [Link propagation](#link-propagation-across-the-topology-graph) | nl6#1023, nl6#1029 | The far end holds a `peerDown` cause bit; what propagates is `Transmits`, never the bit |
-| [Subinterfaces](#subinterfaces-follow-their-parent) | nl6#842, nl6#843 | A child reads `lowerLayerDown(7)` while its parent is not up |
-| [Scenario seed](#-if-scenario-is-a-seed) | nl6#692 | The scenario seeds once at init; there is no read-time override |
-| [REST auto-revert](#rest-auto-revert) | nl6#1137 | `duration` reverts the slot, keyed per leaf, capped at 24h and 100 pending keys per device; the slot is reserved before the mutation, under `sm.mu` with a device identity check, so a delete cannot orphan it |
+| Section | One-line rule |
+| --- | --- |
+| [Oper status is derived](#oper-status-is-derived-never-stored) | `deriveOper(admin, link, peerDown)` is the only place RFC 2863's rule is written |
+| [Mutators and events](#mutators-and-events) | Events, `lastChange` and Tier C fire on the derived transition only |
+| [Link propagation](#link-propagation-across-the-topology-graph) | The far end holds a `peerDown` cause bit; what propagates is `Transmits`, never the bit |
+| [Subinterfaces](#subinterfaces-follow-their-parent) | A child reads `lowerLayerDown(7)` while its parent is not up |
+| [Scenario seed](#-if-scenario-is-a-seed) | The scenario seeds once at init; there is no read-time override |
+| [REST auto-revert](#rest-auto-revert) | `duration` reverts the slot, keyed per leaf, capped at 24h and 100 pending keys per device; the slot is reserved before the mutation, under `sm.mu` with a device identity check, so a delete cannot orphan it |
 
 ## Oper status is derived, never stored
 
@@ -34,9 +34,9 @@ Each ifIndex has a packed `atomic.Uint64` slot.
 
 | Bits | Field | Note |
 | --- | --- | --- |
-| 3 | link | The bits that held oper before nl6#694 |
+| 3 | link | The bits that held oper before it was derived |
 | 2 | admin | IF-MIB uses values 1..3, so 2 bits suffice |
-| 1 | `peerDown` | Split off the admin field by nl6#1023 |
+| 1 | `peerDown` | Split off the admin field for far-end link propagation |
 | 58 | `lastChange` | Monotonic ns since the boot instant (`sinceBootNs`), untouched by both splits |
 
 **Served columns:** `ifAdminStatus.<N>` (`.7`), `ifOperStatus.<N>` (`.8`) and `ifLastChange.<N>` (`.9`) are claimed by the cycler.
@@ -44,7 +44,7 @@ Each ifIndex has a packed `atomic.Uint64` slot.
 Cross-protocol consistency in Tier B: SNMP, gNMI Get and gNMI Subscribe ON_CHANGE all see the same value at the same instant.
 
 **Why no fourth field for oper:** it would cost about 8 years of `lastChange` range and create a second source of truth for a pure function of the other two.
-nl6#1023 split the admin field for `peerDown` for the same reason.
+The admin field was split for `peerDown` for the same reason.
 
 ## Mutators and events
 
@@ -117,7 +117,7 @@ Masked flaps are deliberately not logged: at `aggressive` on a shut fleet that i
 
 **`POST .../oper-status` is breaking:** it sets the link and answers 202 with `{link, oper_status, admin_status, masked, masked_by, peer_down}`.
 Under admin-down its effect is masked, not refused, because a 409 would make the contract depend on another leaf.
-`masked_by` (nl6#1025) names the cause, present only while `masked` is true: `admin`, `peer` or `parent`, the first clause of `deriveChildOper` that fired, in that function's order. The REST layer adds no rule of its own; a consumer reads the field instead of re-deriving the cause from `peer_down` and `admin_status`.
+`masked_by` names the cause, present only while `masked` is true: `admin`, `peer` or `parent`, the first clause of `deriveChildOper` that fired, in that function's order. The REST layer adds no rule of its own; a consumer reads the field instead of re-deriving the cause from `peer_down` and `admin_status`.
 
 **Counter roll-up (`if_counter_rollup.go`):** a child with one lower layer serves a hashed share of its parent's served delta.
 An aggregate with two or more `ifStackTable` lower layers (from `readStackLayers`) serves the sum of its members', composed inside the same bracket.
@@ -177,7 +177,7 @@ A device recreated at the freed IP is protected by both: it holds a port only th
 The skip is the one that keeps a relinked port's hold, so the lock does not make it redundant.
 The optical alarm evaluator follows the same rule: a delete deregisters the deleted device's engine (`DeregisterEngine`), never every entry at its IP.
 
-**Silent seed at publication (nl6#1029):** with **`-topology-config`**, a port seeded down holds its partner from the moment the later of the two devices is published.
+**Silent seed at publication:** with **`-topology-config`**, a port seeded down holds its partner from the moment the later of the two devices is published.
 `SeedPeerDown` sets the bit and the counter hold with no event and no `lastChange` stamp, on both ends.
 That includes the existing partner's port, which was up only because its neighbour did not exist yet.
 Every other path stays visible.
@@ -187,7 +187,7 @@ Every other path stays visible.
 - A missing device, or an `ifIndex` its device does not have, holds nothing and takes nothing.
 - A seed never clears a bit in practice. A port carries one link (`AddLinks` rejects a second), a fresh engine holds no bit, and a pruned partner was released visibly by `PruneDevice` first. The symmetric write stays because the same-value no-op is what makes a resync idempotent.
 - A device type with no engine transmits.
-- `Transmits` reads the port's own admin and link only, so a subinterface end does not propagate its parent's outage. Decided in nl6#1028 and documented: link physical ports, units follow through their parent (LLDP runs on the physical port; a parent fault reaches the far side through the physical link). A subinterface end logs one warning per end at resync (`warnSubinterfaceEnd`).
+- `Transmits` reads the port's own admin and link only, so a subinterface end does not propagate its parent's outage. Decided and documented: link physical ports, units follow through their parent (LLDP runs on the physical port; a parent fault reaches the far side through the physical link). A subinterface end logs one warning per end at resync (`warnSubinterfaceEnd`).
 - `StateChange.PeerDown` lets the IOS XE NETCONF dialect treat a held port as carrier-less (`iosxeSuppress`).
 - The REST body reports `peer_down`. On an `oper-status` POST, `masked` is true while the bit holds an up link down, and `masked_by` is `peer` unless admin is also down (then `admin`: the engine returns on admin first).
 - `downEnd` in the graph names only ends down by their own admin or link.
@@ -241,13 +241,13 @@ Interfaces outside a family never take the lock.
 ## `-if-scenario` is a seed
 
 **Rule:** **`-if-scenario`** is applied once per device at init.
-There is no read-time override (nl6#692).
+There is no read-time override.
 
 `scenarioSeed` (`if_state.go`) overlays the scenario on the JSON `.7`/`.8` rows inside `InitIfCountersWithScenario`'s seed loop, through `Seed`.
 Not through the mutators: they stamp `lastChange` and broadcast, so a fleet would report a transition per interface at boot and fire Tier C link telemetry for state that never changed.
 The flag is validated at startup (`IfStateConfig.validate`), fatal after `-help` and `-version`.
 
-**Scenario 1 seeds admin only and preserves the link (nl6#694).**
+**Scenario 1 seeds admin only and preserves the link.**
 Writing the link down too would model 30,000 severed cables rather than 30,000 shut ports, so unshutting a port would leave it dead.
 It had to write oper as well while a cascade existed.
 
@@ -256,17 +256,17 @@ The default fleet's wire output is unchanged except at the 18 `cisco_nexus_9500`
 The derivation serves those `2`.
 The rows are not edited: read as a link seed, `ifOperStatus = 1` on a shut port means the cable is good.
 
-**The defect (nl6#692):** `findResponse` asked the cycler before `getIfStateOverride`.
+**The defect:** `findResponse` asked the cycler before `getIfStateOverride`.
 The cycler has served `.7`/`.8`/`.9` from the engine since v0.8.0, so the override was dead on every engine-backed device and was never wired into GETNEXT or GETBULK.
 The flag had done nothing for 22 releases while `cli-flags.md` documented four working scenarios.
 The issue reported the inverse of the defect; the probe is what caught it.
 
 **Measurement:** `TestShippedServedStateDigest` and `TestServedStateDigestMovedOnlyAtTheNexusRows` (`if_served_state_digest_test.go`).
-nl6#694 had to build them because `shippedTagDigest` and `shippedOIDEncodingDigest` read resource files, not served values.
-Neither could witness a change to `.7`/`.8`/`.9`, so nl6#693's "byte-identical" acceptance line named a measurement nothing implemented.
+The derivation change had to build them because `shippedTagDigest` and `shippedOIDEncodingDigest` read resource files, not served values.
+Neither could witness a change to `.7`/`.8`/`.9`, so the scenario-seed fix's "byte-identical" acceptance line named a measurement nothing implemented.
 
 **Do not reintroduce:** a read-time override.
-It shadows a SET and a REST POST, which is what nl6#692 was filed for, and re-splits GET from the walk.
+It shadows a SET and a REST POST, which is what the issue reported, and re-splits GET from the walk.
 
 ## REST auto-revert
 
@@ -279,18 +279,18 @@ It shadows a SET and a REST POST, which is what nl6#692 was filed for, and re-sp
 | Behaviour | Detail |
 | --- | --- |
 | Snapshot | The handler snapshots the pre-mutation slot value at POST time; for `oper-status` that is `Snapshot().Link`, never the derived oper |
-| Timer key | `SimulatorManager.revertTimers`, one inner map per device IP keyed by `(ip, ifIndex, isOper)`; a later duration POST on the same leaf cancels the first, takes its slot and inherits its `revertTo`, so a chain restores the value from before it began (nl6#1160); only the POST that starts a chain snapshots |
+| Timer key | `SimulatorManager.revertTimers`, one inner map per device IP keyed by `(ip, ifIndex, isOper)`; a later duration POST on the same leaf cancels the first, takes its slot and inherits its `revertTo`, so a chain restores the value from before it began; only the POST that starts a chain snapshots |
 | Serialisation | `DeviceSimulator.ifRevertMu`, held by a duration POST from reservation to arming its timer, and by the revert goroutine around its `done` CAS and mutation (the CAS inside the lock, or a fired timer restores after the POST that superseded it); lock order `ifRevertMu`, then `sm.mu`, then `revertMu`; plain POSTs take no lock |
 | Cancellation | `device.Stop()` cancels per-device timers, `manager.Shutdown()` cancels all |
 | Duration cap | 24h (`maxRevertAfter`); over cap returns 400 |
 | Pending cap | 100 pending keys per device, both leaves counted (`maxRevertTimersPerDevice`, the length of the device's inner map, under `revertMu`); a new key over the cap returns 429 with no `Retry-After`; a supersede is never refused |
 | Rate limit | On-demand HTTP fires bypass the flap scheduler's `-if-flap-global-cap`, matching the trap and syslog convention for test-harness use |
 
-**The chain rule is NOT the fidelity and profiling rule (nl6#1160).** Both of those (`fidelity_api.go`, `profiling.go`) keep the restore target only on a same-direction supersede and end the chain on an untimed toggle. The interface leaves do neither: every timed supersede inherits, in any direction, and a plain POST leaves the chain alone. Two reasons. These leaves have three values, so "same direction" has no meaning: the issue's own case, `DOWN` then `TESTING`, must return to the state before both, which a direction rule would treat as a new chain restoring `DOWN`. And a plain POST does not cancel a pending revert here (it never did), so letting it end the chain would leave a timer restoring a value nobody chose. The cost is the fidelity "peek" case: `DOWN` for 1h then `UP` for 2min restores the pre-chain value after 2min, and nothing stays pending to finish the hour.
+**The chain rule is NOT the fidelity and profiling rule.** Both of those (`fidelity_api.go`, `profiling.go`) keep the restore target only on a same-direction supersede and end the chain on an untimed toggle. The interface leaves do neither: every timed supersede inherits, in any direction, and a plain POST leaves the chain alone. Two reasons. These leaves have three values, so "same direction" has no meaning: the issue's own case, `DOWN` then `TESTING`, must return to the state before both, which a direction rule would treat as a new chain restoring `DOWN`. And a plain POST does not cancel a pending revert here (it never did), so letting it end the chain would leave a timer restoring a value nobody chose. The cost is the fidelity "peek" case: `DOWN` for 1h then `UP` for 2min restores the pre-chain value after 2min, and nothing stays pending to finish the hour.
 
-**Why the lock is per device, and what it costs (nl6#1160).** `ifRevertMu` spans `publishStateChanges`, so the trap, syslog, gNMI and NETCONF fan-out and the far-end resync run under it, in the POST and in a fired revert. Timed POSTs and reverts on different interfaces of one device therefore queue behind the slowest broadcast; before, a slow notify hook stalled one goroutine. A per-`(ifIndex, leaf)` lock would avoid that, but it needs a map with its own lifetime and cleanup, while a field on `DeviceSimulator` dies with the device and gives a recreated device a fresh lock. The wait stays per device: listener fan-out (gNMI ON_CHANGE, NETCONF) is a non-blocking oldest-drop send, syslog TCP and TLS writes carry a deadline, and traps and UDP syslog are single datagram writes. No path takes `ifRevertMu` while holding `sm.mu`, `revertMu` or `device.mu`, and `device.Stop()` never takes it. Holding the lock through arming the timer, rather than only through the mutation, is for one deferred unlock, not for correctness.
+**Why the lock is per device, and what it costs.** `ifRevertMu` spans `publishStateChanges`, so the trap, syslog, gNMI and NETCONF fan-out and the far-end resync run under it, in the POST and in a fired revert. Timed POSTs and reverts on different interfaces of one device therefore queue behind the slowest broadcast; before, a slow notify hook stalled one goroutine. A per-`(ifIndex, leaf)` lock would avoid that, but it needs a map with its own lifetime and cleanup, while a field on `DeviceSimulator` dies with the device and gives a recreated device a fresh lock. The wait stays per device: listener fan-out (gNMI ON_CHANGE, NETCONF) is a non-blocking oldest-drop send, syslog TCP and TLS writes carry a deadline, and traps and UDP syslog are single datagram writes. No path takes `ifRevertMu` while holding `sm.mu`, `revertMu` or `device.mu`, and `device.Stop()` never takes it. Holding the lock through arming the timer, rather than only through the mutation, is for one deferred unlock, not for correctness.
 
-**Reserve before you mutate (nl6#1137):** `mutateInterfaceState` reserves the slot with `reserveAutoRevert` after validation and before the snapshot and the mutation, and starts the goroutine with `runAutoRevert` after it.
+**Reserve before you mutate:** `mutateInterfaceState` reserves the slot with `reserveAutoRevert` after validation and before the snapshot and the mutation, and starts the goroutine with `runAutoRevert` after it.
 The cap used to be checked after the mutation had been broadcast.
 A 429 then left the interface moved, the trap, syslog, gNMI update and far-end transition sent, and no revert registered.
 Reserving first also cancels a superseded timer before it can fire between the new POST's mutation and its registration.
@@ -301,7 +301,7 @@ The lock is never held across a mutation, a broadcast or a wait on `finished`, s
 The goroutine counter (`revertTimerCounts`) is a separate number: it is the drain barrier of `awaitAutoRevertsForDevice` for goroutines whose entry a supersede replaced.
 A panic that unwinds `mutateInterfaceState` between the reservation and `runAutoRevert` is caught by a deferred `abandonAutoRevert`, which frees the slot, drops the counter and closes `finished`. No test reaches that call site: no seam makes the state engine panic, so `TestAbandonAutoRevert_FreesTheReservation` drives the helper directly, and a guard that never calls it passes every test.
 
-**Check the device and reserve under `sm.mu` (nl6#1153):** the handler looks the device up, validates, and only then reserves.
+**Check the device and reserve under `sm.mu`:** the handler looks the device up, validates, and only then reserves.
 A delete in between ran its sweep (`device.Stop()` → `cancelAutoRevertsForDevice`) before the entry existed.
 The entry then outlived the device, held a slot of any device recreated at the IP for up to 24h, and fired on the dead state engine under an IP that now belongs to another device.
 Worse, when the recreated device already held a revert on the same key, the stale reservation counted as a supersede and cancelled that live revert.

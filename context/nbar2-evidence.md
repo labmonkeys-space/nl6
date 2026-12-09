@@ -1,4 +1,4 @@
-# NBAR2 export: how the claims were verified (nl6#672 to nl6#683)
+# NBAR2 export: how the claims were verified
 
 Moved here from `docs/reference/flow-export.md`, which keeps the operator-facing facts and points here.
 This is the long-form record: which check has detection power, what the captures showed, and which mistakes are easy to reintroduce.
@@ -10,8 +10,8 @@ It is not Cisco-faithful.
 The design spec for the feature carried an evidence rule: the encoder may claim fidelity to Cisco's layout only on the strength of a Cisco document or a capture from a real router.
 A contradicting capture makes the encoder follow or the claim downgrade.
 The IOS-XE 26.01.02 capture of 2026-09-21 contradicted the encoder on six points.
-One point was a correctness defect and the encoder followed (nl6#679).
-For the other five the claim was downgraded (nl6#680).
+One point was a correctness defect and the encoder followed.
+For the other five the claim was downgraded.
 The feature exists so collectors can be tested against layer-7 records at scale.
 Every open decoder tried reads nl6's records correctly.
 Following the router on the remaining five would be several wire changes plus a generation change to transaction-end aging, for a fidelity no consumer has asked for.
@@ -78,7 +78,7 @@ The capture, the router's configuration and the files that regenerate it are in 
 
 ### What the capture contradicted
 
-1. **HTTP host (IE 12235) carries a constant prefix. Resolved in v0.30.0 (nl6#679).** Every router record starts the field with `03 00 00 50 34 02` and then the hostname. A record with no host carries exactly the six bytes. nl6 emitted the bare hostname before nl6#679, so a decoder written to Cisco's layout misread the value. nl6 now emits the prefix from the single constant `avcHostPrefix`. The wire change moved `plan-b-nbar2.tsv`. The interop gate asserts the prefix on every record the collector decodes. Pinned by `TestCiscoAVCCapture_HTTPHostCarriesConstantPrefix`, which compares the capture against the production constant.
+1. **HTTP host (IE 12235) carries a constant prefix. Resolved in v0.30.0.** Every router record starts the field with `03 00 00 50 34 02` and then the hostname. A record with no host carries exactly the six bytes. nl6 emitted the bare hostname before the prefix fix, so a decoder written to Cisco's layout misread the value. nl6 now emits the prefix from the single constant `avcHostPrefix`. The wire change moved `plan-b-nbar2.tsv`. The interop gate asserts the prefix on every record the collector decodes. Pinned by `TestCiscoAVCCapture_HTTPHostCarriesConstantPrefix`, which compares the capture against the production constant.
 2. **The record is a connection record with a different field order.** IOS-XE refuses to bind a monitor that collects URI statistics without `match connection id`. That is PEN 9 IE 12242, 4 bytes, zero on ICMP. It refuses that without `cache timeout event transaction-end`. The router's template 258 has 17 fields. Match fields come first. The two variable-length fields sit before the counters. URI statistics come before the host. nl6's record is the 54-byte unidirectional prefix followed by applicationId, host and URI statistics, with no connection id. This is the one item that would change what a collector computes, because it is a generation model and not an encoding. Pinned by `TestCiscoAVCCapture_DataTemplateFieldOrder`.
 3. **Host and URI appear on ingress records only.** The router puts them on the ingress-direction record of an HTTP request. The reverse-direction record carries the six-byte host prefix and an empty URI field. nl6 puts host and URI on every AVC record. Pinned by `TestCiscoAVCCapture_LayerSevenValuesAreIngressHTTPOnly`.
 4. **URI statistics record the first path segment only.** `/api/v1` arrives as `/api` and `/static/app.js` as `/static`. nl6's shipped catalogs carry multi-segment URIs such as `/api/v1/items`. Pinned by `TestCiscoAVCCapture_URIStatisticsLayout`.
@@ -89,7 +89,7 @@ The capture, the router's configuration and the files that regenerate it are in 
 
 Every device not using NBAR2 emits byte-identical output to the Plan A merge.
 `testdata/flow-digests/pre-nbar2.tsv` pins it over every shipped type and protocol.
-The NBAR2 stream is pinned by `testdata/flow-digests/plan-b-nbar2.tsv`, taken at the Plan B merge and regenerated once for nl6#679.
+The NBAR2 stream is pinned by `testdata/flow-digests/plan-b-nbar2.tsv`, taken at the Plan B merge and regenerated once for the HTTP host prefix.
 Regenerate either only for an intended wire change and say so in the commit.
 
 ## Size budget
