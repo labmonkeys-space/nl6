@@ -99,7 +99,7 @@
     },
     {
       "command": "vmstat 1 3",
-      "response": "procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n 1  0      0 36700160 5242880 45088768    0    0   123   456 1234 2345  8  2 90  0  0\n 0  0      0 36702208 5242880 45088768    0    0     0   128 1567 2891  7  2 91  0  0\n 1  0      0 36699136 5242880 45089792    0    0     0   256 1423 2678  8  2 90  0  0"
+      "response": "procs -----------memory---------- ---swap-- -----io---- -system-- ------cpu-----\n r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st\n 1  0      0 36700160 5242880 48234496    0    0   123   456 1234 2345  8  2 90  0  0\n 0  0      0 36702208 5242880 48234496    0    0     0   128 1567 2891  7  2 91  0  0\n 1  0      0 36699136 5242880 48235520    0    0     0   256 1423 2678  8  2 90  0  0"
     },
     {
       "command": "sar -u 1 3",
@@ -107,7 +107,7 @@
     },
     {
       "command": "cat /proc/meminfo | head -20",
-      "response": "MemTotal:       134217728 kB\nMemFree:        36700160 kB\nMemAvailable:   84934656 kB\nBuffers:         5242880 kB\nCached:         40845888 kB\nSwapCached:            0 kB\nActive:         52428800 kB\nInactive:       28311552 kB\nActive(anon):   34603008 kB\nInactive(anon):  2097152 kB\nActive(file):   17825792 kB\nInactive(file): 26214400 kB\nUnevictable:     1048576 kB\nMlocked:               0 kB\nSwapTotal:       8388608 kB\nSwapFree:        8388608 kB\nDirty:             12288 kB\nWriteback:             0 kB\nAnonPages:      33554432 kB\nMapped:          4194304 kB"
+      "response": "MemTotal:       134217728 kB\nMemFree:        36700160 kB\nMemAvailable:   84934656 kB\nBuffers:         5242880 kB\nCached:         48234496 kB\nSwapCached:            0 kB\nActive:         52428800 kB\nInactive:       35700160 kB\nActive(anon):   34603008 kB\nInactive(anon):  2097152 kB\nActive(file):   17825792 kB\nInactive(file): 33603008 kB\nUnevictable:     1048576 kB\nMlocked:               0 kB\nSwapTotal:       8388608 kB\nSwapFree:        8388608 kB\nDirty:             12288 kB\nWriteback:             0 kB\nAnonPages:      33554432 kB\nMapped:          4194304 kB"
     },
     {
       "command": "cat /proc/cpuinfo | grep -E 'processor|model name|cpu MHz' | head -12",

@@ -19,7 +19,7 @@
     },
     {
       "command": "svmon -G",
-      "response": "               size       inuse        free         pin     virtual\nmemory   33554432  14428160    19126272     2915328    14428160\npg space     4096       256        3840\n\n               work        pers        clnt       other\npin             2156         5         124        562\nin use         13456       234         178        222\n\nMemory usage: 43%"
+      "response": "               size       inuse        free         pin     virtual\nmemory   33554432  14428160    19126272     2915328    14428160\npg space     4096       256        3840\n\n               work        pers        clnt       other\npin         2207744        5120      126976      575488\nin use     13778944      239616      182272      227328\n\nMemory usage: 43%"
     },
     {
       "command": "lsattr -El sys0 -a realmem",

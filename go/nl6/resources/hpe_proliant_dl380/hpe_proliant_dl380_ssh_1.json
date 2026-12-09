@@ -19,7 +19,7 @@
     },
     {
       "command": "free -h",
-      "response": "              total        used        free      shared  buff/cache   available\nMem:           64Gi        58Gi        2.1Gi       1.2Gi        3.2Gi        3.8Gi\nSwap:          2.0Gi       1.5Gi       512Mi\n\nWarning: Memory usage at 91%"
+      "response": "              total        used        free      shared  buff/cache   available\nMem:           64Gi        58Gi        2.1Gi       1.2Gi        4.0Gi        3.8Gi\nSwap:          2.0Gi       1.5Gi       512Mi\n\nWarning: Memory usage at 91%"
     },
     {
       "command": "df -h",
