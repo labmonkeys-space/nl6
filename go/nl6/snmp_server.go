@@ -447,7 +447,7 @@ func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, ve
 	budget *counter64SkipBudget) ([]string, []string) {
 	respOIDs := make([]string, len(oids))
 	respVals := make([]string, len(oids))
-	at := s.readRequest() // one reading for every binding (nl6#975, nl6#1087)
+	at := s.takeReading() // one reading for every binding
 	for i, requested := range oids {
 		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
 	}

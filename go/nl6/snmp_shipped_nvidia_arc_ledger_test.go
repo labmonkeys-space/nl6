@@ -1295,7 +1295,7 @@ func TestNvidiaArcWalkIsStrictlyIncreasing(t *testing.T) {
 			newArc, oldArc, steps := 0, 0, 0
 			cur := ""
 			for steps < maxSteps {
-				next, _ := srv.findNextOIDWithServed(cur, served, srv.readRequest())
+				next, _ := srv.findNextOIDWithServed(cur, served, srv.takeReading())
 				if next == "" {
 					break
 				}

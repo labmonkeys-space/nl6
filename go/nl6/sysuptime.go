@@ -68,7 +68,7 @@ func uptimeTicks(boot, now time.Time) uint32 {
 
 // uptimeNow is the sysUpTime.0 reading now, in TimeTicks, and false on a
 // device with no boot instant, which answers from its resources like any
-// static OID. readRequest reads it once per request.
+// static OID. takeReading reads it once per request.
 func (d *DeviceSimulator) uptimeNow() (uint32, bool) {
 	if d == nil || d.bootTime.IsZero() {
 		return 0, false
