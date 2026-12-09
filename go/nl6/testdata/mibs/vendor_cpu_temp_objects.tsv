@@ -1,0 +1,170 @@
+# The MIB definition of every vendor OID that vendorOIDs (metrics_oids.go) maps
+# to a CPU or temperature metric, read from the vendor's published MIB.
+#
+# TestVendorCPUTempOIDsMatchTheirMIB reads this file. For every CPU and
+# temperature mapping it requires a row here, a meaning other than none, and the
+# meaning and unit the metric type serves. A mapping cannot move without its MIB
+# reading moving too. The NVIDIA GPU metrics are out of scope: their objects are
+# nl6's own invention under NVIDIA's PEN, and no MIB defines them.
+#
+# Deprecated Cisco objects: cpmCPUTotal5min and ciscoEnvMonTemperatureStatusValue
+# are STATUS deprecated in their MIBs. Their successors are cpmCPUTotal5minRev
+# (Gauge32 (0..100)) and ciscoEnvMonTemperatureStatusValueRev1 (Integer32). The
+# mapping keeps the deprecated objects because a real Catalyst 9500 still answers
+# them.
+#
+# Cisco temperature, per platform:
+#   IOS-XE   cisco_catalyst_9500 serves ciscoEnvMonTemperatureStatusValueRev1
+#            next to the deprecated object, at the same row with the same
+#            reading. The capture iosxe_c9500h-svl answers both.
+#   NX-OS    cisco_nexus_9500, asr9k, cisco_asr9902 and cisco_crs_x do not
+#   IOS XR   implement CISCO-ENVMON-MIB. They serve entSensorValue
+#            (CISCO-ENTITY-SENSOR-MIB) at a temperature sensor's
+#            entPhysicalIndex, with the static type celsius(8), scale units(9),
+#            precision 0 and status ok(1) beside it. Sources: Cisco's MIB support lists,
+#            https://github.com/cisco/cisco-mibs/tree/main/supportlists, and
+#            the captures nxos_n9k-c93180yc-fx3 and iosxr_asr9001, which
+#            answer entSensorTable and no 9.9.13 object.
+#   IOS      cisco_ios keeps the deprecated object only. Its sysDescr is
+#            classic IOS on a 2960-X, and the evidence for Rev1 is IOS-XE only.
+#
+# Columns: oid<TAB>name<TAB>mib<TAB>syntax<TAB>unit<TAB>meaning<TAB>source<TAB>kind<TAB>instance
+#   oid      instance OID exactly as vendorOIDs spells it
+#   name     the MIB object at that OID, '-' when no MIB object is defined there
+#   mib      the module read
+#   syntax   the object's SYNTAX, '-' when there is no object. A textual
+#            convention is written as the base syntax it resolves to:
+#            temperatureProbeReading is Signed32BitRange, which IDRAC-MIB-SMIv2
+#            defines as an integer with range (-2147483647..2147483647).
+#   unit     percent | celsius | deci-celsius, '-' when the object is not a CPU
+#            load or a temperature in a unit its MIB fixes
+#   meaning  cpu-pct | temperature | none. none: the mapping was removed or
+#            remapped (see the notes below)
+#   source   URL of the exact file read. The LibreNMS and Poil/MIBs URLs are
+#            pinned to a commit. EQUIPMENT-MIB states no unit for
+#            swTemperatureCurrent; Celsius comes from the captures
+#            dlink_dgs-3000-28x, dlink_dgs-3120-24tc, dlink_dgs-3420-28tc and
+#            dlink_dgs-3620-28sc (24 to 27 at unit 1) and from LibreNMS
+#            includes/definitions/discovery/dlink.yaml temperature discovery,
+#            both at the same LibreNMS commit.
+#   kind     scalar | column | column0, '-' when there is no object. A scalar
+#            answers only at instance 0. A column answers at a row index of its
+#            table, so a mapped column takes the row a real device answers,
+#            never 0. column0 is a column whose INDEX range starts at 0, so .0
+#            is a row: only cpqHoCpuUtilFiveMin, INDEX cpqHoCpuUtilUnitIndex
+#            INTEGER (0..65535).
+#   instance the instance suffix after the object's OID (0, 1, 5, 9.1.0.0),
+#            '-' when there is no object. The oid column ends in it.
+#
+# Every name was cross-checked with net-snmp 5.6.2.1:
+#   snmptranslate -m ALL -M /usr/share/snmp/mibs:<dir of the files above> <oid>
+# Read on 2026-12-07.
+#
+# extreme_vsp4450's two rows were mapped by the RAPID-CITY-MIB change before
+# this audit and are recorded here so every CPU and temperature mapping has one.
+#
+# Captures cited are LibreNMS tests/snmpsim/<name>.snmprec at commit
+# aef00344a044c01b5f9556f52b44f5050bc036c7.
+#
+# Remap or remove. A mapping is remapped only to an object whose MIB fixes both
+# its meaning and its unit, at an instance a real capture answers. It is removed
+# when the object's meaning comes from companion rows the profile does not ship
+# (ENTITY-SENSOR-MIB, the Fortinet and Check Point sensor tables), or when no
+# MIB the device implements defines one.
+#
+# Rows with meaning none record why a mapping was removed or remapped:
+#   25461.2.1.2.1.2.0   panSysHwVersion: the hardware version string, not CPU.
+#                       Remapped to hrProcessorLoad.1, which panos_5220 and
+#                       panos answer with hrDeviceDescr.1 "Management
+#                       Processor" and "Slot-1 Management Processor".
+#   25461.2.1.2.3.8.0   panSessionSslProxyUtilization: SSL proxy session use,
+#                       not a temperature. Removed: real PAN-OS reports
+#                       temperature only through ENTITY-SENSOR-MIB, which the
+#                       profile does not carry.
+#   12356.101.4.3.1.0   fgHwSensorCount: the number of sensors. Removed: the
+#                       temperature is fgHwSensorEntValue, a DisplayString whose
+#                       meaning comes from fgHwSensorEntName rows the profile
+#                       does not carry.
+#   2011...1.1.5.0/.11.0  hwEntityCpuUsage and hwEntityTemperature: a table
+#                       column served at the scalar instance .0, which is no
+#                       row. Remapped to the MPU row, .5, as the memory columns.
+#   6527...1.1.1.1.5.1/.7.1  hang under the scalar sgiCpuUsage (sysGenInfo.1),
+#                       so they are not valid OIDs. CPU is remapped to
+#                       sgiCpuUsage.0, which timos_7750 answers as a Gauge32.
+#                       Temperature is remapped to tmnxHwTemperature at chassis
+#                       1, hwIndex 134217729 ("Slot 1"), which timos_7750 and
+#                       timos answer as 45.
+#   2.1.99.1.1.1.4.100006  entPhySensorValue: its meaning is set by the row's
+#                       entPhySensorType, Scale and Precision, which the
+#                       profile does not ship. Real EOS answers its CPU sensor
+#                       at index 100006001 in tenths of a degree. Removed.
+#   2620.1.6.7.2.7.0    procNum: the number of processors, not their load.
+#                       Remapped to procUsage.0.
+#   2620.1.6.7.8.1.1.3.0  tempertureSensorValue: a DisplayString whose meaning
+#                       comes from tempertureSensorName rows, at the column's
+#                       .0, which is no row (gaia_15600 answers it at .3.1.0 as
+#                       "62.88"). Removed.
+#   8741.2.1.3.1.x      snwlCommonModule (8741.2.1) defines only snwlSys (.1).
+#                       CPU is remapped to sonicCurrentCPUUtil.0, which
+#                       sonicwall_sonicos7 answers as a Gauge32. No SonicWall
+#                       MIB read defines a temperature, so it is removed.
+#   674...200.10.1.12.1.1  systemStateVoltageStatusCombined: a status enum, not
+#                       CPU. IDRAC-MIB-SMIv2 defines no CPU utilisation, so it
+#                       is removed. The temperature at 700.20.1.6.1.1 is kept
+#                       and now serves tenths of a degree: drac_r650 (740) and
+#                       drac_r640 (550) answer it on row 1.1, "CPU1 Temp".
+#   2.6.220.x           ibmProd 220. No published IBM MIB defines this arc. The
+#                       profile's sysDescr says AIX 7.2, and aix and aix_std
+#                       answer hrProcessorLoad.1 with hrDeviceDescr.1
+#                       "Processor", so CPU is remapped there. Temperature is
+#                       removed.
+#   119.2.3.84.3.1.0    under pipSecMIBObjects, a node of
+#                       PICO-IPSEC-FLOW-MONITOR-MIB: no object. Remapped to
+#                       picoSchedRtUtl1Min.0 (the 1-minute load: the engine
+#                       moves once a minute).
+#   119.2.3.84.3.5.0    not assigned. Remapped to picoCelsius.0.
+#   171.12.11.1.1.6.1   swEquipmentCapacity, a BITS scalar, at an instance it
+#                       does not have: not a temperature. Remapped to
+#                       swTemperatureCurrent at unit 1.
+.1.3.6.1.4.1.9.9.109.1.1.1.1.5.1	cpmCPUTotal5min	CISCO-PROCESS-MIB	Gauge32 (1..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-PROCESS-MIB	column	1
+.1.3.6.1.4.1.9.9.13.1.3.1.3.1	ciscoEnvMonTemperatureStatusValue	CISCO-ENVMON-MIB	Gauge32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENVMON-MIB	column	1
+.1.3.6.1.4.1.9.9.13.1.3.1.7.1	ciscoEnvMonTemperatureStatusValueRev1	CISCO-ENVMON-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENVMON-MIB	column	1
+.1.3.6.1.4.1.9.9.91.1.1.1.1.4.2	entSensorValue	CISCO-ENTITY-SENSOR-MIB	INTEGER (-1000000000..1000000000)	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENTITY-SENSOR-MIB	column	2
+.1.3.6.1.4.1.9.9.91.1.1.1.1.4.10	entSensorValue	CISCO-ENTITY-SENSOR-MIB	INTEGER (-1000000000..1000000000)	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/cisco/CISCO-ENTITY-SENSOR-MIB	column	10
+.1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0	jnxOperatingCPU	JUNIPER-MIB	Gauge32	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB	column	9.1.0.0
+.1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0	jnxOperatingTemp	JUNIPER-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/juniper/JUNIPER-MIB	column	9.1.0.0
+.1.3.6.1.4.1.25461.2.1.2.1.2.0	panSysHwVersion	PAN-COMMON-MIB	DisplayString	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB	scalar	0
+.1.3.6.1.4.1.25461.2.1.2.3.8.0	panSessionSslProxyUtilization	PAN-COMMON-MIB	Integer32	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/paloaltonetworks/PAN-COMMON-MIB	scalar	0
+.1.3.6.1.2.1.25.3.3.1.2.1	hrProcessorLoad	HOST-RESOURCES-MIB	Integer32 (0..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/HOST-RESOURCES-MIB	column	1
+.1.3.6.1.4.1.12356.101.4.1.3.0	fgSysCpuUsage	FORTINET-FORTIGATE-MIB	Gauge32 (0..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB	scalar	0
+.1.3.6.1.4.1.12356.101.4.3.1.0	fgHwSensorCount	FORTINET-FORTIGATE-MIB	Integer32	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/fortinet/FORTINET-FORTIGATE-MIB	scalar	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.0	hwEntityCpuUsage	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.0	hwEntityTemperature	HUAWEI-ENTITY-EXTENT-MIB	Integer32	celsius	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	0
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.5	hwEntityCpuUsage	HUAWEI-ENTITY-EXTENT-MIB	Integer32 (0..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	5
+.1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.5	hwEntityTemperature	HUAWEI-ENTITY-EXTENT-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/huawei/HUAWEI-ENTITY-EXTENT-MIB	column	5
+.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.5.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	-	-
+.1.3.6.1.4.1.6527.3.1.2.1.1.1.1.7.1	-	TIMETRA-SYSTEM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	-	-
+.1.3.6.1.4.1.6527.3.1.2.1.1.1.0	sgiCpuUsage	TIMETRA-SYSTEM-MIB	Unsigned32 (0..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-SYSTEM-MIB	scalar	0
+.1.3.6.1.4.1.6527.3.1.2.2.1.8.1.18.1.134217729	tmnxHwTemperature	TIMETRA-CHASSIS-MIB	Integer32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nokia/TIMETRA-CHASSIS-MIB	column	1.134217729
+.1.3.6.1.2.1.99.1.1.1.4.100006	entPhySensorValue	ENTITY-SENSOR-MIB	EntitySensorValue	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ENTITY-SENSOR-MIB	column	100006
+.1.3.6.1.4.1.2620.1.6.7.2.7.0	procNum	CHECKPOINT-MIB	Unsigned32	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB	scalar	0
+.1.3.6.1.4.1.2620.1.6.7.2.4.0	procUsage	CHECKPOINT-MIB	Gauge32	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB	scalar	0
+.1.3.6.1.4.1.2620.1.6.7.8.1.1.3.0	tempertureSensorValue	CHECKPOINT-MIB	DisplayString (SIZE (0..255))	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/checkpoint/CHECKPOINT-MIB	column	0
+.1.3.6.1.4.1.8741.2.1.3.1.1.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB	-	-
+.1.3.6.1.4.1.8741.2.1.3.1.4.0	-	SNWL-COMMON-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SNWL-COMMON-MIB	-	-
+.1.3.6.1.4.1.8741.1.3.1.3.0	sonicCurrentCPUUtil	SONICWALL-FIREWALL-IP-STATISTICS-MIB	Gauge	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/sonicwall/SONICWALL-FIREWALL-IP-STATISTICS-MIB	scalar	0
+.1.3.6.1.4.1.674.10892.5.4.200.10.1.12.1.1	systemStateVoltageStatusCombined	IDRAC-MIB-SMIv2	ObjectStatusEnum	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dell/IDRAC-MIB-SMIv2	column	1.1
+.1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.1	temperatureProbeReading	IDRAC-MIB-SMIv2	INTEGER (-2147483647..2147483647)	deci-celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dell/IDRAC-MIB-SMIv2	column	1.1
+.1.3.6.1.4.1.232.11.2.3.1.1.3.0	cpqHoCpuUtilFiveMin	CPQHOST-MIB	INTEGER	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHOST-MIB	column0	0
+.1.3.6.1.4.1.232.6.2.6.8.1.4.0.1	cpqHeTemperatureCelsius	CPQHLTH-MIB	INTEGER	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/hp/CPQHLTH-MIB	column	0.1
+.1.3.6.1.4.1.2.6.220.2.1.1.1.5.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB	-	-
+.1.3.6.1.4.1.2.6.220.2.1.3.1.4.0	-	IBM-MIB	-	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/ibm/IBM-MIB	-	-
+.1.3.6.1.4.1.119.2.3.84.3.1.0	-	PICO-IPSEC-FLOW-MONITOR-MIB	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-IPSEC-FLOW-MONITOR-MIB.txt	-	-
+.1.3.6.1.4.1.119.2.3.84.3.5.0	-	PICO-SMI	-	-	none	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	-	-
+.1.3.6.1.4.1.119.2.3.84.2.5.3.0	picoSchedRtUtl1Min	PICO-SMI	Gauge	percent	cpu-pct	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	scalar	0
+.1.3.6.1.4.1.119.2.3.84.2.1.1.0	picoCelsius	PICO-SMI	INTEGER	celsius	temperature	https://raw.githubusercontent.com/Poil/MIBs/141ba7f350a739a01d8e56f2aa4a843d46cfa259/PICO-SMI-MIB.txt	scalar	0
+.1.3.6.1.4.1.2272.1.85.10.1.1.3.1	rcKhiSlotCpu5MinAve	RAPID-CITY	INTEGER (0..100)	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nortel/RAPID-CITY	column	1
+.1.3.6.1.4.1.2272.1.101.1.1.2.1.3.1	rcVossSystemTemperatureTemperature	RAPID-CITY	Gauge32	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/nortel/RAPID-CITY	column	1
+.1.3.6.1.4.1.171.12.1.1.6.1.0	agentCPUutilizationIn5sec	AGENT-GENERAL-MIB	Integer32	percent	cpu-pct	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/AGENT-GENERAL-MIB	scalar	0
+.1.3.6.1.4.1.171.12.11.1.1.6.1	swEquipmentCapacity	EQUIPMENT-MIB	BITS	-	none	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/EQUIPMENT-MIB	scalar	6.1
+.1.3.6.1.4.1.171.12.11.1.8.1.2.1	swTemperatureCurrent	EQUIPMENT-MIB	INTEGER (-500..500)	celsius	temperature	https://raw.githubusercontent.com/librenms/librenms/aef00344a044c01b5f9556f52b44f5050bc036c7/mibs/dlink/EQUIPMENT-MIB	column	1

@@ -41,17 +41,17 @@ import (
 // TestCatalyst9500FixedPortsAddNoOIDName measures it.
 //
 // The old values were read out of git at the parent with
-// `git show 74b3618:go/nl6/resources/cisco_catalyst_9500/<part>`, and
+// `git show 73ceb6a:go/nl6/resources/cisco_catalyst_9500/<part>`, and
 // TestCatalyst9500FixedPortsLedgerValuesMatchTheParentRevision pins the table
 // against a digest of that read.
 
 // c9500FixedPortsParentRevision is the revision this change was taken from,
 // and the one its golden digest below was taken at.
-const c9500FixedPortsParentRevision = "74b3618"
+const c9500FixedPortsParentRevision = "73ceb6a"
 
 // shippedTagDigestBeforeC9500FixedPorts is the value shippedTagDigest held at
 // the parent, NOT re-derived from the edited tree.
-const shippedTagDigestBeforeC9500FixedPorts = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
+const shippedTagDigestBeforeC9500FixedPorts = "20bf865502cb6a4e864ef542aa5fc447d9953a77b8dcfa97ebc2c3b97247aa17"
 
 // c9500FixedPortsValueDigestAtParent is a SHA-256 over the sorted
 // "profile\toid\tbefore" lines of every rewritten row as it existed at the

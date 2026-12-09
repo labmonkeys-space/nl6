@@ -141,7 +141,7 @@ jobs:
         if: steps.relevant.outputs.run == 'true' && github.event_name != 'pull_request' && steps.cfg.outputs.ready == 'true'
         # cachix ships major-only release tags (v10..v17, no v17.x.x), so the
         # comment tracks the major it publishes — the SHA is the immutable pin.
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866  # v17
+        uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d  # v18.0.0
         with:
           name: ${{ env.CACHIX_NAME }}
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}

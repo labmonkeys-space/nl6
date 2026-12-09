@@ -987,7 +987,8 @@ func initDeviceCyclers(device *DeviceSimulator) {
 		device.bootTime = time.Now()
 	}
 	profile := GetDeviceProfile(device.resourceFile)
-	device.hrStorageUnits = hrStorageAllocationUnits(device.resources)
+	device.hrStorageUnits = hrStorageAllocationUnits(device.resources, hrStorageAllocUnits1OID)
+	device.hrVirtualMemoryUnits = hrStorageAllocationUnits(device.resources, hrStorageAllocUnits3OID)
 	devSeed := deviceSeed(device.IP)
 	device.metricsCycler = NewMetricsCycler(devSeed, profile, device.bootTime)
 	device.metricsCycler.InitGPUMetrics(devSeed, profile.GPU)

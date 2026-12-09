@@ -167,6 +167,17 @@ var ownVendorPENs = map[string]ownVendorPEN{
 	"sonicwall_nsa6700.json":       {"8741", "SonicWALL, Inc."},
 }
 
+// secondVendorArcs are the profiles that may serve OID NAMES under a second
+// PEN as well as their own. The exception covers the name position only: a
+// value under the second PEN (sysObjectID, entPhysicalVendorType) is still
+// reported, because that is where a collector reads the device's identity, and
+// it stays the profile's own vendor. A second arc is argued for per profile,
+// like the documentation PEN, and TestOwnVendorPENMapIsCuratedAndComplete pins
+// the set exactly.
+var secondVendorArcs = map[string]ownVendorPEN{
+	"extreme_vsp4450.json": {"2272", "VOSS descends from Avaya and Nortel and serves RAPID-CITY-MIB under Rapid City Communication's PEN 2272; older VOSS on the VSP 4450 answered sysObjectID 2272.206, but VOSS 8.x and later (the modelled 8.10.1.0) answer under 1916.2, so only the object names sit under 2272"},
+}
+
 // penUnparseable marks a hit that is under the enterprise root but yields no
 // private enterprise number. It is a sentinel, not a PEN, and no profile may be
 // allowed it: ownVendorPENs holds digits or the empty string.
@@ -179,21 +190,27 @@ type arcViolation struct {
 	allowed string // the PEN the profile may serve; "" = none at all
 }
 
-// foreignArcViolations is the RULE, as a pure function over the scan's output, so
-// the positive control can require it to REPORT rather than only to stay silent.
-// An inline `if` inside the corpus test could not be asked to do that, which is
-// the lesson bareColumnCountViolation records.
+// foreignArcViolations is the RULE.
+// It applies the `allowed` map and the package-level secondVendorArcs exception
+// to the scan's output.
+// That lets the positive control require it to REPORT, not only to stay silent.
+// An inline `if` inside the corpus test could not be asked to do that.
+// bareColumnCountViolation records the same lesson.
 //
-// A profile with no entry in `allowed` is reported for EVERY arc it touches: a
-// new device type must be registered in ownVendorPENs before it may serve one,
-// rather than defaulting to unguarded.
+// A NAME under a profile's secondVendorArcs PEN is admitted.
+// A value under it is not.
+// secondVendorArcs is a package global by design.
+// `allowed` is a parameter, so a control can pass a planted copy.
 //
-// A hit that sits under the enterprise root but yields NO PEN is reported too,
-// as penUnparseable, not skipped. It is only reachable for a bare .1.3.6.1.4.1
-// or a trailing empty sub-identifier, neither of which ships — but "the parse
-// failed" is the one answer a guard must never turn into "nothing to see here",
-// since that is a silent pass on exactly the malformed input it cannot reason
-// about.
+// A profile with no entry in `allowed` is reported for EVERY arc it touches.
+// A new device type must be registered in ownVendorPENs before it may serve one.
+// It never defaults to unguarded.
+//
+// A hit under the enterprise root that yields NO PEN is reported too.
+// It is reported as penUnparseable, not skipped.
+// Only a bare .1.3.6.1.4.1 or a trailing empty sub-identifier reaches this, and neither ships.
+// A failed parse must never turn into "nothing to see here".
+// That would be a silent pass on exactly the malformed input the guard cannot reason about.
 func foreignArcViolations(hits []arcHit, allowed map[string]ownVendorPEN) []arcViolation {
 	var out []arcViolation
 	for _, h := range hits {
@@ -201,8 +218,14 @@ func foreignArcViolations(hits []arcHit, allowed map[string]ownVendorPEN) []arcV
 		if !ok {
 			pen = penUnparseable
 		}
-		if own, registered := allowed[h.profile]; registered && own.pen == pen {
+		own, registered := allowed[h.profile]
+		if registered && own.pen == pen {
 			continue
+		}
+		if registered {
+			if second, ok := secondVendorArcs[h.profile]; ok && h.where == "name" && second.pen == pen {
+				continue
+			}
 		}
 		out = append(out, arcViolation{hit: h, pen: pen, allowed: allowed[h.profile].pen})
 	}
@@ -288,11 +311,26 @@ func underAnyEnterpriseArc(dottedOID string) bool {
 //
 // nl6#1056 deleted the static rows that shadowed the metric engine, two of
 // them under a vendor arc: extremeCurrentTemperature.0 (1916) and huawei_ne8000's
-// temperature row (2011). The engine still serves both OIDs, but the shipped
-// corpus no longer names them: names 327 to 325. No value moved.
+// temperature row (2011). The engine still serves the Huawei temperature OID.
+// The Extreme one left with the RAPID-CITY remap and is no longer served. The
+// shipped corpus no longer names either: names 327 to 325. No value moved.
+//
+// The vendor CPU and temperature audit deleted two huawei_ne8000 rows,
+// hwEntityStandbyStatus.0 and hwEntityVoltageHighThreshold.1, which no real MPU
+// row answers: names 325 to 323. No value moved.
+//
+// extreme_vsp4450 dropped its three ExtremeXOS rows under 1916.1, which no
+// VOSS device answers, and gained rcChasSerialNumber.0 and rcSysVersion.0
+// under 2272: names 323 to 322. No value moved.
+//
+// asr9k, cisco_asr9902, cisco_crs_x and cisco_nexus_9500 gained the four static
+// entSensor columns of their temperature sensor row (+16), and cisco_crs_x and
+// cisco_nexus_9500 dropped their two ENVMON descriptions, which IOS XR and NX-OS
+// do not implement (-4): names 322 to 334. The Nexus sensor row's
+// entPhysicalVendorType is under Cisco's arc: values 58 to 59.
 const (
-	ownVendorArcNamesShipped  = 325
-	ownVendorArcValuesShipped = 58 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821)
+	ownVendorArcNamesShipped  = 334
+	ownVendorArcValuesShipped = 59 // +1: cisco_asr9902's sysObjectID ciscoASR9902; +28: entPhysicalVendorType (nl6#821); +1: the Nexus temperature sensor's vendor type
 )
 
 // TestOwnVendorPENMapIsCuratedAndComplete pins the map itself before anything
@@ -361,6 +399,24 @@ func TestOwnVendorPENMapIsCuratedAndComplete(t *testing.T) {
 			"category with no manufacturer (nl6#588). Making it generally available would give any "+
 			"future profile a way to dodge this guard", docPEN)
 	}
+
+	// A second arc is a per-profile exception, like the documentation PEN, and
+	// the set of them is pinned exactly. Each must carry a reason and resolve in
+	// the registry extract.
+	got := map[string]string{}
+	for p, v := range secondVendorArcs {
+		got[p] = v.pen
+		if strings.TrimSpace(v.why) == "" {
+			t.Errorf("secondVendorArcs[%s] carries PEN %q with no reason", p, v.pen)
+		}
+		if _, ok := byPEN[v.pen]; !ok {
+			t.Errorf("secondVendorArcs[%s] claims PEN %s, which %s does not carry", p, v.pen, ianaPENFixture)
+		}
+	}
+	if len(got) != 1 || got["extreme_vsp4450.json"] != "2272" {
+		t.Errorf("secondVendorArcs is %v, want exactly map[extreme_vsp4450.json:2272]. A second arc "+
+			"is an exception for one profile, argued for in its reason, never a default", got)
+	}
 }
 
 // TestArcPENOfMatchesOnASubIdentifierBoundary is the unit pin for requirement 4,
@@ -426,7 +482,7 @@ func TestArcPENOfMatchesOnASubIdentifierBoundary(t *testing.T) {
 // the (profile, OID) pair, so a control that plants a foreign arc and detects it
 // inside ONE profile proves nothing about a scan that has been narrowed.
 //
-// Three plants, each covering a distinct way the guard can fail:
+// Six plants, each covering a distinct way the guard can fail:
 //
 //  1. a foreign OID NAME — Juniper's 2636 inside cisco_ios (own PEN 9)
 //  2. a foreign OID-TYPED VALUE — NVIDIA's 5703 as linux_server's sysObjectID.0,
@@ -437,6 +493,9 @@ func TestArcPENOfMatchesOnASubIdentifierBoundary(t *testing.T) {
 //  3. THE PEN-2 PREFIX TRAP — Huawei's 2011 inside ibm_power_s922, whose own PEN
 //     is 2. A guard matching "1.3.6.1.4.1.2" by string prefix admits this
 //     silently.
+//  4. reserved PEN 0 as an entPhysicalVendorType value inside dell_poweredge_r750
+//  5. a PEN-2272 VALUE inside extreme_vsp4450 (secondVendorArcs is name-only)
+//  6. a PEN-2272 NAME inside dlink_dgs3630 (secondVendorArcs is per-profile)
 func crossProfileForeignArcFixture() []struct{ dir, file, body string } {
 	return []struct{ dir, file, body string }{
 		{"cisco_ios", "zzplanted_foreign_name_snmp.json",
@@ -447,12 +506,16 @@ func crossProfileForeignArcFixture() []struct{ dir, file, body string } {
 			`{"snmp":[{"oid":"1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.1","response":"7"}]}`},
 		{"dell_poweredge_r750", "zzplanted_reserved_pen_snmp.json",
 			`{"snmp":[{"oid":"1.3.6.1.2.1.47.1.1.1.1.3.9999","response":"1.3.6.1.4.1.0.0"}]}`},
+		{"extreme_vsp4450", "zzplanted_second_arc_value_snmp.json",
+			`{"snmp":[{"oid":"1.3.6.1.2.1.47.1.1.1.1.3.9999","response":"1.3.6.1.4.1.2272.30"}]}`},
+		{"dlink_dgs3630", "zzplanted_second_arc_name_snmp.json",
+			`{"snmp":[{"oid":"1.3.6.1.4.1.2272.1.85.10.1.1.6.1","response":"42"}]}`},
 	}
 }
 
 // assertForeignArcDetectionWorks is the control every assertion in this file's
-// corpus guard runs first. It plants the four rows above into a temp copy of
-// resources/ and requires the SAME scan and the SAME rule to report all three.
+// corpus guard runs first. It plants the six rows above into a temp copy of
+// resources/ and requires the SAME scan and the SAME rule to report all six.
 func assertForeignArcDetectionWorks(t *testing.T) {
 	t.Helper()
 
@@ -471,7 +534,7 @@ func assertForeignArcDetectionWorks(t *testing.T) {
 	// SCOPED TO THE PLANTED PROFILES, deliberately. An exact total over the whole
 	// corpus would make this control fail whenever a REAL violation exists
 	// elsewhere — which is precisely when the guard is doing its job and the
-	// control still has to be trustworthy. Within the four planted profiles the
+	// control still has to be trustworthy. Within the six planted profiles the
 	// count IS exact, so a rule that reported every entry rather than the foreign
 	// ones still fails here.
 	want := map[string]struct{ pen, where string }{
@@ -483,6 +546,12 @@ func assertForeignArcDetectionWorks(t *testing.T) {
 		// RFC 4133 value for an unknown vendor type is zeroDotZero, which is not
 		// under the enterprise root at all.
 		"dell_poweredge_r750.json": {"0", "value"},
+		// The second arc is NAME-only and for its one profile only: the
+		// modelled VOSS 8.10.1.0 keeps its identity under 1916.2, so a 2272
+		// value in extreme_vsp4450 is still an identity claim, and a 2272 name
+		// in any other profile is still foreign.
+		"extreme_vsp4450.json": {"2272", "value"},
+		"dlink_dgs3630.json":   {"2272", "name"},
 	}
 	seen := map[string]arcViolation{}
 	for _, v := range foreignArcViolations(scanArcPositions(t, underAnyEnterpriseArc), ownVendorPENs) {
@@ -507,7 +576,8 @@ func assertForeignArcDetectionWorks(t *testing.T) {
 				"vendor detection reads the sysObjectID RESPONSE. If the PEN-2011 plant inside the "+
 				"IBM profile (own PEN 2) is missing, the PEN is being matched by string prefix "+
 				"rather than on a sub-identifier boundary. If the PEN-0 plant in the Dell profile is "+
-				"missing, a reserved-PEN entPhysicalVendorType is being excused again.", w.pen, w.where, profile)
+				"missing, a reserved-PEN entPhysicalVendorType is being excused again. If a 2272 plant is "+
+				"missing, secondVendorArcs is being applied to values or to other profiles.", w.pen, w.where, profile)
 		}
 		if v.pen != w.pen || v.hit.where != w.where {
 			t.Fatalf("in %s the guard reported PEN %s in the %s position, want PEN %s in the %s "+
@@ -746,9 +816,19 @@ func codeServedVendorArcHits() []arcHit {
 // The vendor memory OID audit (testdata/mibs/vendor_memory_objects.tsv) took
 // eight: two Palo Alto session objects, Dell's probe name, IBM's three, one
 // SonicWall and one NEC net of their replacements.
+//
+// The vendor CPU and temperature audit (testdata/mibs/vendor_cpu_temp_objects.tsv)
+// took eight more: Palo Alto's two and IBM's two (CPU moved to the standard
+// hrProcessorLoad.1, temperature removed), and the Fortinet, Check Point and
+// SonicWall temperatures and the Dell CPU (removed). Palo Alto and IBM now serve
+// standard MIBs only, like arista_7280r3, so two profiles leave the count.
+//
+// The Cisco temperature change remapped four profiles' ENVMON OID to
+// entSensorValue, one for one, and added ciscoEnvMonTemperatureStatusValueRev1
+// to cisco_catalyst_9500: 259 to 260.
 const (
-	codeServedVendorArcOIDs     = 267 // -8: the vendor memory OID audit
-	codeServedVendorArcProfiles = 24  // +1: cisco_asr9902
+	codeServedVendorArcOIDs     = 260 // -8: the vendor CPU and temperature audit; +1: the C9500's Rev1
+	codeServedVendorArcProfiles = 22  // -2: palo_alto_pa3220 and ibm_power_s922 are all standard-MIB
 )
 
 // TestEveryCodeServedVendorOIDIsItsOwnVendorArc is P2: the same rule as the
@@ -772,6 +852,11 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0": MetricCPUPercent, // Juniper's arc
 		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1":     MetricCPUPercent, // Cisco's own, must NOT be reported
 	}
+	// The second arc is extreme_vsp4450's alone: the same RAPID-CITY name on
+	// another profile is foreign.
+	planted["dlink_dgs3630.json"] = map[string]MetricOIDType{
+		".1.3.6.1.4.1.2272.1.85.10.1.1.3.1": MetricCPUPercent,
+	}
 	var control []arcHit
 	for profile, m := range planted {
 		for oid := range m {
@@ -783,10 +868,18 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 		}
 	}
 	reported := map[string]string{}
+	secondArcReported := false
 	for _, v := range foreignArcViolations(control, ownVendorPENs) {
-		if v.hit.profile == "cisco_ios.json" {
+		switch v.hit.profile {
+		case "cisco_ios.json":
 			reported[v.hit.oid] = v.pen
+		case "dlink_dgs3630.json":
+			secondArcReported = secondArcReported || v.pen == "2272"
 		}
+	}
+	if !secondArcReported {
+		t.Fatalf("the control plants a RAPID-CITY (2272) name on dlink_dgs3630.json and the rule did " +
+			"not report it. secondVendorArcs is being applied to every profile, not to its own")
 	}
 	if len(reported) != 1 || reported[".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0"] != "2636" {
 		t.Fatalf("the control plants ONE foreign OID (Juniper's 2636) and one legitimate Cisco OID "+
@@ -820,20 +913,20 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 			sonic[h.oid] = struct{}{}
 		}
 	}
-	// The 8714 to 8741 fix re-homed four OIDs; the memory audit removed two (no MIB
-	// object at 8741.2.1.3.1.2/.3) and added sonicCurrentRAMUtil.
+	// The 8714 to 8741 fix re-homed four OIDs. None had a MIB object, since
+	// snwlCommonModule defines only snwlSys: the memory audit removed two and
+	// added sonicCurrentRAMUtil, the CPU and temperature audit removed the other
+	// two and added sonicCurrentCPUUtil. Every OID stays under 8741.
 	for _, oid := range []string{
-		".1.3.6.1.4.1.8741.2.1.3.1.1.0", ".1.3.6.1.4.1.8741.2.1.3.1.4.0",
-		".1.3.6.1.4.1.8741.1.3.1.4.0",
+		".1.3.6.1.4.1.8741.1.3.1.3.0", ".1.3.6.1.4.1.8741.1.3.1.4.0",
 	} {
 		if _, ok := sonic[oid]; !ok {
-			t.Errorf("vendorOIDs[sonicwall_nsa6700.json] no longer serves %s. nl6#588 re-homed "+
-				"these off PEN 8714 (iNOC, Inc.) to SonicWALL's 8741 preserving every "+
-				"sub-identifier; they were not meant to disappear", oid)
+			t.Errorf("vendorOIDs[sonicwall_nsa6700.json] no longer serves %s; its CPU and memory "+
+				"come from SONICWALL-FIREWALL-IP-STATISTICS-MIB under SonicWALL's 8741", oid)
 		}
 	}
-	if len(sonic) != 3 {
-		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 3", len(sonic))
+	if len(sonic) != 2 {
+		t.Errorf("vendorOIDs[sonicwall_nsa6700.json] serves %d enterprise OIDs, want 2", len(sonic))
 	}
 
 	withArc := map[string]struct{}{}
@@ -841,8 +934,8 @@ func TestEveryCodeServedVendorOIDIsItsOwnVendorArc(t *testing.T) {
 		withArc[h.profile] = struct{}{}
 	}
 	if len(withArc) != codeServedVendorArcProfiles {
-		t.Errorf("%d of vendorOIDs' %d profiles serve an enterprise arc, want %d. One profile "+
-			"(arista_7280r3) is deliberately all standard-MIB; a second one going quiet would mean "+
+		t.Errorf("%d of vendorOIDs' %d profiles serve an enterprise arc, want %d. Three profiles "+
+			"(arista_7280r3, palo_alto_pa3220, ibm_power_s922) are deliberately all standard-MIB; a fourth one going quiet would mean "+
 			"a vendor's metrics stopped being served", len(withArc), len(vendorOIDs),
 			codeServedVendorArcProfiles)
 	}

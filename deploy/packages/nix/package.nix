@@ -44,7 +44,7 @@ buildGo127Module {
   # main, so a stale hash blocks the merge. On a Dependabot go_modules PR the
   # Dependabot vendorHash workflow pushes the corrected value onto the branch
   # by itself.
-  vendorHash = "sha256-HAHclql7rJiz+tL/g0Su6SVV5cEQOn9P2AK51Dk/eHU=";
+  vendorHash = "sha256-G3JT5jKgiadSRjRw6IhpWIzjC+NrOr1k3RMTfaMpQjc=";
 
   ldflags = [ "-s" "-w" "-X main.Version=v${version}" ];
 

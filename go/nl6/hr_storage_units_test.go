@@ -32,7 +32,7 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		"nvidia_hgx_h200.json":     2097152,   // 2 TiB in units of 1048576
 		"dell_poweredge_r750.json": 134217728, // 128 GiB in units of 1024, the CLI's free -h 125Gi as a power of two
 		"arista_7280r3.json":       67108864,  // 64 GiB in units of 1024, the 7280R3 data sheet's -M "expn mem" option
-		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 63Gi as a power of two
+		"hpe_proliant_dl380.json":  67108864,  // 64 GiB in units of 1024, the CLI's free -h 64Gi
 	}
 	checked := 0
 	for _, profile := range shippedProfileNames(t) {
@@ -155,8 +155,9 @@ func TestHrStorageAllocationUnitsFallsBackTo1024(t *testing.T) {
 		{"zero", guardIndexed([2]string{hrStorageAllocUnits1OID, "0"}), 1024},
 		{"prose", guardIndexed([2]string{hrStorageAllocUnits1OID, "1 KiB"}), 1024},
 		{"the row", guardIndexed([2]string{hrStorageAllocUnits1OID, "1048576"}), 1048576},
+		{"another row's units", guardIndexed([2]string{hrStorageAllocUnits3OID, "1048576"}), 1024},
 	} {
-		if got := hrStorageAllocationUnits(tc.res); got != tc.want {
+		if got := hrStorageAllocationUnits(tc.res, hrStorageAllocUnits1OID); got != tc.want {
 			t.Errorf("%s: units = %d, want %d", tc.name, got, tc.want)
 		}
 	}

@@ -103,15 +103,42 @@ func TestVendorTypeOIDIdentitiesMatchTheMIB(t *testing.T) {
 	}
 }
 
+// Profiles that serve a real entPhysical row at index 2 instead of the
+// "Line Card 1" stub. The value is why the row is there and which test pins it.
+var vendorTypeStubReplacedByRealRow = map[string]string{
+	"cisco_nexus_9500.json": "a class-8 temperature sensor row, pinned by TestCiscoXRAndNXOSTemperatureComesFromEntitySensor",
+}
+
 // No shipped profile serves the half-row "Line Card 1" stub at index 2. The
-// profiles are the ones vendorTypeOIDEdits deletes it from. Non-OID values
-// are refused by load rule 2 and by TestEntPhysicalVendorTypeIsAnOID.
+// profiles are the ones vendorTypeOIDEdits deletes it from, less those in
+// vendorTypeStubReplacedByRealRow. Those may serve a real row at index 2, but
+// not the stub's old values. Non-OID values are refused by load rule 2
+// and by TestEntPhysicalVendorTypeIsAnOID.
 func TestNoShippedVendorTypeStub(t *testing.T) {
-	for p := range vendorTypeOIDEdits() {
+	allEdits := vendorTypeOIDEdits()
+	for p, reason := range vendorTypeStubReplacedByRealRow {
+		if _, ok := allEdits[p]; !ok {
+			t.Errorf("vendorTypeStubReplacedByRealRow names %s, which is not in vendorTypeOIDEdits()", p)
+		}
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("vendorTypeStubReplacedByRealRow[%s] has an empty reason", p)
+		}
+	}
+	for p, edits := range allEdits {
+		_, replaced := vendorTypeStubReplacedByRealRow[p]
 		srv := deviceForProfileWithMetrics(t, p)
-		for _, oid := range []string{vendorTypeOIDDescr2OID, vendorTypeOIDVendor2OID} {
-			if got := srv.findResponse(oid); got != valueNoSuchObject {
-				t.Errorf("%s still serves %s = %q", p, oid, got)
+		for _, e := range edits {
+			if e.oid != vendorTypeOIDDescr2OID && e.oid != vendorTypeOIDVendor2OID {
+				continue
+			}
+			if replaced {
+				if got := srv.findResponse(e.oid); got == e.before {
+					t.Errorf("%s serves the old stub value %s = %q", p, e.oid, got)
+				}
+				continue
+			}
+			if got := srv.findResponse(e.oid); got != valueNoSuchObject {
+				t.Errorf("%s still serves %s = %q", p, e.oid, got)
 			}
 		}
 	}
@@ -129,9 +156,10 @@ func TestEntPhysicalVendorTypeIsAnOID(t *testing.T) {
 			t.Errorf("%s %s = %q encodes as % X, want an OBJECT IDENTIFIER", e.Profile, e.OID, e.Value, enc)
 		}
 	}
-	// 240 since cisco_catalyst_9500's four HundredGigE port rows were added.
-	if n != 240 {
-		t.Errorf("%d entPhysicalVendorType rows, want 240", n)
+	// 236, +1 for the cisco_nexus_9500 temperature sensor row, +4 for
+	// cisco_catalyst_9500's four HundredGigE port rows.
+	if n != 241 {
+		t.Errorf("%d entPhysicalVendorType rows, want 241", n)
 	}
 }
 
