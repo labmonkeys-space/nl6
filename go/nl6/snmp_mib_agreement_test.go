@@ -44,7 +44,8 @@ func mibSyntaxTag(syntax string) byte {
 		return ASN1_COUNTER64
 	case syntax == "Counter32":
 		return ASN1_COUNTER32
-	case syntax == "Gauge32" || syntax == "Unsigned32" || strings.HasPrefix(syntax, "Gauge32 "):
+	case syntax == "Gauge32" || syntax == "Unsigned32" ||
+		strings.HasPrefix(syntax, "Gauge32 ") || strings.HasPrefix(syntax, "Unsigned32 "):
 		return ASN1_GAUGE32
 	case syntax == "TimeTicks" || syntax == "TimeStamp":
 		return ASN1_TIMETICKS

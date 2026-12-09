@@ -298,7 +298,9 @@ func TestHrDeviceTypeGoesOutAsAnOID(t *testing.T) {
 			}
 		}
 	}
-	if got != 31 || walked != 31 {
-		t.Errorf("checked %d GET instances and %d walked instances of hrDeviceType, want 31 each", got, walked)
+	// 31 at this change, plus the palo_alto_pa3220 and ibm_power_s922 processor
+	// rows the vendor CPU and temperature audit added.
+	if got != 33 || walked != 33 {
+		t.Errorf("checked %d GET instances and %d walked instances of hrDeviceType, want 33 each", got, walked)
 	}
 }

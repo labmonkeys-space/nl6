@@ -238,7 +238,45 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // value shippedTagDigestBeforeHpeHrStorage. Reversed by
 // TestHpeHrStorageDeletionReproducesTheParentCorpus in
 // snmp_shipped_hpe_hrstorage_ledger_test.go.
-const shippedTagDigest = "0534a46f53be71c810de55559cb1344760312056bc8f45f0b6489776f6513f17"
+// Re-pinned when seven vendor memory objects were typed at their MIB syntax:
+// juniper_mx10004's static jnxOperatingBuffer.9.2.0.0 moves INTEGER to
+// Gauge32, pre-change value shippedTagDigestBeforeVendorMemoryWire. Reversed
+// by TestVendorMemoryWireReproducesTheParentCorpus in
+// snmp_shipped_vendor_memory_wire_ledger_test.go.
+// Re-pinned again in the same change for the eleven huawei_ne8000 MPU
+// entPhysical rows at index 5, the row its memory columns answer on.
+// Re-pinned when every vendor CPU and temperature OID was mapped to its MIB:
+// two huawei_ne8000 rows deleted and hrDeviceTable row 1 added on
+// palo_alto_pa3220 and ibm_power_s922, pre-change value
+// shippedTagDigestBeforeVendorCPUTemp. Reversed by
+// TestVendorCPUTempReproducesTheParentCorpus in
+// snmp_shipped_vendor_cpu_temp_ledger_test.go.
+// Re-pinned again in the same change when eight vendor CPU and temperature
+// objects were typed at their MIB syntax: juniper_mx10004's static
+// jnxOperatingCPU.9.2.0.0 moves INTEGER to Gauge32. Value before this step:
+// 1c5087eaa356dc75d09d31529fb9f8d947b589d531f2d0dc71d820cd07751e82.
+// Re-pinned when vendor static rows were moved to objects the platform
+// answers: extreme_vsp4450 drops three ExtremeXOS rows and gains
+// rcChasSerialNumber.0 and rcSysVersion.0, pre-change value
+// shippedTagDigestBeforeVendorStaticRows. Reversed by
+// TestVendorStaticRowsReproduceTheParentCorpus in
+// snmp_shipped_vendor_static_rows_ledger_test.go.
+// Re-pinned again in the same change when Cisco temperature moved to the MIB
+// each platform implements: four NX-OS and IOS XR profiles gain static
+// entSensor rows, cisco_nexus_9500 gains its sensor's entPhysical row, and
+// cisco_crs_x and cisco_nexus_9500 drop two ENVMON rows. Value before this
+// step: 551acc2761dbadc260bd52bdacbbe08e1c4f2ed21a6c062f8178c6730a12c7d9.
+// Re-pinned again in the same change when Nokia, Check Point, HPE and Dell
+// static rows moved to their MIB index: four rows at no instance or a
+// non-engine instance were deleted and four added at the engine's sensor row.
+// Value before this step:
+// 05127144197d25739f5738e8d45c34d5da0cbe7af412a96616d830e610007bfd.
+// Re-pinned when hpe_proliant_dl380's static hrStorageSize.3 and
+// hrStorageUsed.3 rows were deleted for the engine to serve RAM plus swap,
+// pre-change value shippedTagDigestBeforeHpeVirtualMemory. Reversed by
+// TestHpeVirtualMemoryDeletionReproducesTheParentCorpus in
+// snmp_shipped_hpe_virtual_memory_ledger_test.go.
+const shippedTagDigest = "20bf865502cb6a4e864ef542aa5fc447d9953a77b8dcfa97ebc2c3b97247aa17"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

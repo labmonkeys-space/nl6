@@ -195,8 +195,8 @@ func TestNoShippedStaticRowShadowsAMetricOID(t *testing.T) {
 	}
 	planted := &DeviceResources{oidIndex: &sync.Map{}}
 	res.oidIndex.Range(func(k, v any) bool { planted.oidIndex.Store(k, v); return true })
-	planted.oidIndex.Store(".1.3.6.1.4.1.1916.1.1.1.8.0", "36")
+	planted.oidIndex.Store(".1.3.6.1.4.1.2272.1.85.10.1.1.3.1", "36")
 	if rows := staticRowsOnMetricOIDs("extreme_vsp4450.json", planted); len(rows) != 1 {
-		t.Errorf("control: a planted row on extremeCurrentTemperature.0 is reported %d times, want once", len(rows))
+		t.Errorf("control: a planted row on rcKhiSlotCpu5MinAve.1 is reported %d times, want once", len(rows))
 	}
 }

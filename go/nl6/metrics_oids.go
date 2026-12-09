@@ -36,6 +36,11 @@ const (
 	MetricHrStorageSize // Memory total (constant)
 	MetricHrStorageUsed // Memory used
 
+	// hrStorage row 3, virtual memory: RAM plus swap, in
+	// hrStorageAllocationUnits.3
+	MetricHrVirtualMemorySize // RAM plus swap total (constant)
+	MetricHrVirtualMemoryUsed // RAM plus swap used
+
 	// hrMemorySize.0, in KBytes clamped to Integer32 (nl6#1088)
 	MetricHrMemorySize // Memory total (constant)
 
@@ -56,6 +61,11 @@ const (
 	MetricMemTotalMB // Memory total (MB, constant)
 	MetricMemFreeMB  // Memory free (MB)
 
+	// A vendor temperature object in its MIB's unit, checked by
+	// TestVendorCPUTempOIDsMatchTheirMIB against
+	// testdata/mibs/vendor_cpu_temp_objects.tsv.
+	MetricTemperatureTenths // Temperature in tenths of a degree Celsius
+
 	// GPU-specific metric types (NVIDIA DCGM)
 	MetricGPUUtil     MetricOIDType = iota + 10 // GPU compute utilization %
 	MetricGPUMemUsed                            // GPU VRAM used (MB)
@@ -72,109 +82,120 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 
 	// --- Cisco devices ---
 	"cisco_ios.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
 		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
 	},
 	"cisco_catalyst_9500.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
+		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValue
+		".1.3.6.1.4.1.9.9.13.1.3.1.7.1":    MetricTemperature,     // ciscoEnvMonTemperatureStatusValueRev1
 	},
 	"cisco_nexus_9500.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	// The ASR 9902 serves CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB and
-	// CISCO-ENVMON-MIB the same way the asr9k profile does.
+	// CISCO-ENTITY-SENSOR-MIB the same way the asr9k profile does.
 	"cisco_asr9902.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.10": MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	"asr9k.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 	"cisco_crs_x.json": {
-		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,
+		".1.3.6.1.4.1.9.9.109.1.1.1.1.5.1": MetricCPUPercent,      // cpmCPUTotal5min
 		".1.3.6.1.4.1.9.9.48.1.1.1.5.1":    MetricPoolUsedBytes32, // ciscoMemoryPoolUsed
 		".1.3.6.1.4.1.9.9.48.1.1.1.6.1":    MetricPoolFreeBytes32, // ciscoMemoryPoolFree
-		".1.3.6.1.4.1.9.9.13.1.3.1.3.1":    MetricTemperature,
+		".1.3.6.1.4.1.9.9.91.1.1.1.1.4.2":  MetricTemperature,     // entSensorValue (CISCO-ENTITY-SENSOR-MIB)
 	},
 
 	// --- Juniper devices ---
 	"juniper_mx960.json": {
-		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent,
+		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent, // jnxOperatingCPU
 		".1.3.6.1.4.1.2636.3.1.13.1.11.9.1.0.0": MetricMemUsedPct,
 		".1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0":  MetricTemperature, // jnxOperatingTemp
 	},
 	"juniper_mx240.json": {
-		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent,
+		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent, // jnxOperatingCPU
 		".1.3.6.1.4.1.2636.3.1.13.1.11.9.1.0.0": MetricMemUsedPct,
-		".1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0":  MetricTemperature,
+		".1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0":  MetricTemperature, // jnxOperatingTemp
 	},
 	"juniper_mx10004.json": {
-		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent,
+		".1.3.6.1.4.1.2636.3.1.13.1.8.9.1.0.0":  MetricCPUPercent, // jnxOperatingCPU
 		".1.3.6.1.4.1.2636.3.1.13.1.11.9.1.0.0": MetricMemUsedPct,
-		".1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0":  MetricTemperature,
+		".1.3.6.1.4.1.2636.3.1.13.1.7.9.1.0.0":  MetricTemperature, // jnxOperatingTemp
 		// The backup RE (9.2.0.0) serves static CPU, buffer and temperature
 		// rows from the chassis model: one cycler per device would make it
 		// mirror the master.
 	},
 
 	// --- Palo Alto ---
+	// PAN-OS answers CPU in HOST-RESOURCES-MIB (hrProcessorLoad.1, the
+	// management processor) and temperature only in ENTITY-SENSOR-MIB, which
+	// the profile does not carry, so it serves no temperature.
 	"palo_alto_pa3220.json": {
-		".1.3.6.1.4.1.25461.2.1.2.1.2.0": MetricCPUPercent,
-		".1.3.6.1.4.1.25461.2.1.2.3.8.0": MetricTemperature, // panSysTemperature
+		".1.3.6.1.2.1.25.3.3.1.2.1": MetricCPUPercent, // hrProcessorLoad.1
 	},
 
 	// --- Fortinet ---
 	"fortinet_fortigate_600e.json": {
-		".1.3.6.1.4.1.12356.101.4.1.3.0": MetricCPUPercent,
-		".1.3.6.1.4.1.12356.101.4.1.4.0": MetricMemUsedPct,  // fgSysMemUsage
-		".1.3.6.1.4.1.12356.101.4.1.5.0": MetricMemTotal,    // fgSysMemCapacity
-		".1.3.6.1.4.1.12356.101.4.3.1.0": MetricTemperature, // fgHwSensorEntValue (temp)
+		".1.3.6.1.4.1.12356.101.4.1.3.0": MetricCPUPercent, // fgSysCpuUsage
+		".1.3.6.1.4.1.12356.101.4.1.4.0": MetricMemUsedPct, // fgSysMemUsage
+		".1.3.6.1.4.1.12356.101.4.1.5.0": MetricMemTotal,   // fgSysMemCapacity
+		// No temperature: fgHwSensorEntValue is a DisplayString whose meaning
+		// comes from fgHwSensorEntName rows the profile does not carry.
 	},
 
 	// --- Huawei ---
+	// hwEntityStateTable is indexed by entPhysicalIndex. The CPU, memory and
+	// temperature columns answer on the MPU row (5) of the profile's
+	// entPhysicalTable.
 	"huawei_ne8000.json": {
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.0":  MetricMemUsedPct,  // hwEntityMemUsage
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.0": MetricMemTotalMB,  // hwEntityMemSizeMega
-		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.0": MetricTemperature, // hwEntityTemperature
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5.5":  MetricCPUPercent,  // hwEntityCpuUsage
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7.5":  MetricMemUsedPct,  // hwEntityMemUsage
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.19.5": MetricMemTotalMB,  // hwEntityMemSizeMega
+		".1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11.5": MetricTemperature, // hwEntityTemperature
 	},
 
 	// --- Nokia ---
+	// tmnxHwTemperature is indexed by {tmnxChassisIndex, tmnxHwIndex}; real
+	// SR OS answers chassis 1, hwIndex 134217729 ("Slot 1").
 	"nokia_7750_sr12.json": {
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.6527.3.1.2.1.1.9.0":     MetricMemUsed,     // sgiKbMemoryUsed
-		".1.3.6.1.4.1.6527.3.1.2.1.1.10.0":    MetricMemFree,     // sgiKbMemoryAvailable, served as total minus used
-		".1.3.6.1.4.1.6527.3.1.2.1.1.1.1.7.1": MetricTemperature, // tmnxHwTemperature
+		".1.3.6.1.4.1.6527.3.1.2.1.1.1.0":                MetricCPUPercent,  // sgiCpuUsage
+		".1.3.6.1.4.1.6527.3.1.2.1.1.9.0":                MetricMemUsed,     // sgiKbMemoryUsed
+		".1.3.6.1.4.1.6527.3.1.2.1.1.10.0":               MetricMemFree,     // sgiKbMemoryAvailable, served as total minus used
+		".1.3.6.1.4.1.6527.3.1.2.2.1.8.1.18.1.134217729": MetricTemperature, // tmnxHwTemperature
 	},
 
 	// --- Arista (uses standard Host Resources MIB) ---
+	// No temperature: EOS reports it as entPhySensorValue, whose meaning comes
+	// from entPhySensorType, Scale and Precision rows the profile does not ship.
 	"arista_7280r3.json": {
-		".1.3.6.1.2.1.25.3.3.1.2.1":      MetricCPUPercent,
-		".1.3.6.1.2.1.25.2.3.1.5.1":      MetricHrStorageSize,
-		".1.3.6.1.2.1.25.2.3.1.6.1":      MetricHrStorageUsed,
-		".1.3.6.1.2.1.99.1.1.1.4.100006": MetricTemperature, // entPhySensorValue (temp)
+		".1.3.6.1.2.1.25.3.3.1.2.1": MetricCPUPercent, // hrProcessorLoad.1
+		".1.3.6.1.2.1.25.2.3.1.5.1": MetricHrStorageSize,
+		".1.3.6.1.2.1.25.2.3.1.6.1": MetricHrStorageUsed,
 	},
 
 	// --- Check Point ---
 	"check_point_15600.json": {
-		".1.3.6.1.4.1.2620.1.6.7.2.7.0":     MetricCPUPercent,
-		".1.3.6.1.4.1.2620.1.6.7.4.3.0":     MetricMemTotalBytes64, // memTotalReal64
-		".1.3.6.1.4.1.2620.1.6.7.4.4.0":     MetricMemUsedBytes64,  // memActiveReal64
-		".1.3.6.1.4.1.2620.1.6.7.4.5.0":     MetricMemFreeBytes64,  // memFreeReal64
-		".1.3.6.1.4.1.2620.1.6.7.8.1.1.3.0": MetricTemperature,     // temperatureSensorValue
+		".1.3.6.1.4.1.2620.1.6.7.2.4.0": MetricCPUPercent,      // procUsage
+		".1.3.6.1.4.1.2620.1.6.7.4.3.0": MetricMemTotalBytes64, // memTotalReal64
+		".1.3.6.1.4.1.2620.1.6.7.4.4.0": MetricMemUsedBytes64,  // memActiveReal64
+		".1.3.6.1.4.1.2620.1.6.7.4.5.0": MetricMemFreeBytes64,  // memFreeReal64
+		// No temperature: tempertureSensorValue is a DisplayString whose
+		// meaning comes from tempertureSensorName rows the profile does not ship.
 	},
 
 	// --- SonicWall ---
@@ -184,61 +205,76 @@ var vendorOIDs = map[string]map[string]MetricOIDType{
 	// unrelated company. It was live: findResponse(".1.3.6.1.4.1.8714.2.1.3.1.1.0")
 	// answered a real CPU reading and all four were enumerated into every walk of
 	// this device type, while the profile's own resource files used 8741
-	// throughout, so one device served two vendors' arcs. Every sub-identifier
-	// below the PEN is preserved. TestEveryCodeServedVendorOIDIsItsOwnVendorArc
-	// is what stops it recurring.
+	// throughout, so one device served two vendors' arcs.
+	// TestEveryCodeServedVendorOIDIsItsOwnVendorArc is what stops it recurring.
+	//
+	// The 8741.2.1.3 objects did not exist (snwlCommonModule defines only
+	// snwlSys), so CPU now comes from SONICWALL-FIREWALL-IP-STATISTICS-MIB and
+	// no temperature is served: no SonicWall MIB defines one.
 	"sonicwall_nsa6700.json": {
-		".1.3.6.1.4.1.8741.2.1.3.1.1.0": MetricCPUPercent,
-		".1.3.6.1.4.1.8741.2.1.3.1.4.0": MetricTemperature, // sonicTemperature
-		".1.3.6.1.4.1.8741.1.3.1.4.0":   MetricMemUsedPct,  // sonicCurrentRAMUtil
+		".1.3.6.1.4.1.8741.1.3.1.3.0": MetricCPUPercent, // sonicCurrentCPUUtil
+		".1.3.6.1.4.1.8741.1.3.1.4.0": MetricMemUsedPct, // sonicCurrentRAMUtil
 	},
 
 	// --- Dell iDRAC ---
+	// No CPU: IDRAC-MIB-SMIv2 defines no CPU utilisation.
 	"dell_poweredge_r750.json": {
-		".1.3.6.1.4.1.674.10892.5.4.200.10.1.12.1.1": MetricCPUPercent,
-		".1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.1":  MetricTemperature,   // systemBoardInletTemp
-		".1.3.6.1.2.1.25.2.3.1.5.1":                  MetricHrStorageSize, // hrStorageSize (physical memory)
-		".1.3.6.1.2.1.25.2.3.1.6.1":                  MetricHrStorageUsed, // hrStorageUsed (physical memory)
+		".1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.1": MetricTemperatureTenths, // temperatureProbeReading.1.1, "CPU1 Temp"
+		".1.3.6.1.2.1.25.2.3.1.5.1":                 MetricHrStorageSize,     // hrStorageSize (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.6.1":                 MetricHrStorageUsed,     // hrStorageUsed (physical memory)
 	},
 
 	// --- HPE iLO ---
 	"hpe_proliant_dl380.json": {
-		".1.3.6.1.4.1.232.11.2.3.1.1.3.0":  MetricCPUPercent,
-		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,    // cpqHoPhysicalMemorySize
-		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,     // cpqHoPhysicalMemoryFree
-		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize, // hrStorageSize (physical memory)
-		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed, // hrStorageUsed (physical memory)
-		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,   // cpqHeTemperatureCelsius
+		".1.3.6.1.4.1.232.11.2.3.1.1.3.0":  MetricCPUPercent,          // cpqHoCpuUtilFiveMin, unit 0 (the index starts at 0)
+		".1.3.6.1.4.1.232.11.2.13.1.0":     MetricMemTotalMB,          // cpqHoPhysicalMemorySize
+		".1.3.6.1.4.1.232.11.2.13.2.0":     MetricMemFreeMB,           // cpqHoPhysicalMemoryFree
+		".1.3.6.1.2.1.25.2.3.1.5.1":        MetricHrStorageSize,       // hrStorageSize (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.6.1":        MetricHrStorageUsed,       // hrStorageUsed (physical memory)
+		".1.3.6.1.2.1.25.2.3.1.5.3":        MetricHrVirtualMemorySize, // hrStorageSize (virtual memory)
+		".1.3.6.1.2.1.25.2.3.1.6.3":        MetricHrVirtualMemoryUsed, // hrStorageUsed (virtual memory)
+		".1.3.6.1.4.1.232.6.2.6.8.1.4.0.1": MetricTemperature,         // cpqHeTemperatureCelsius
 	},
 
 	// --- IBM Power ---
+	// The profile runs AIX, whose agent answers CPU in HOST-RESOURCES-MIB. No
+	// IBM MIB defines the 2.6.220 arc, so no temperature is served.
 	"ibm_power_s922.json": {
-		".1.3.6.1.4.1.2.6.220.2.1.1.1.5.0": MetricCPUPercent,
-		".1.3.6.1.4.1.2.6.220.2.1.3.1.4.0": MetricTemperature, // ibmSystemTemperature
+		".1.3.6.1.2.1.25.3.3.1.2.1": MetricCPUPercent, // hrProcessorLoad.1
 	},
 
 	// --- NEC ---
 	"nec_ix3315.json": {
-		".1.3.6.1.4.1.119.2.3.84.3.1.0":   MetricCPUPercent,
+		".1.3.6.1.4.1.119.2.3.84.2.5.3.0": MetricCPUPercent,       // picoSchedRtUtl1Min: the engine moves once a minute
 		".1.3.6.1.4.1.119.2.3.84.2.6.1.0": MetricPoolTotalBytes32, // picoHeapSize, modelled as the box's memory capped at 2^32-1 bytes
 		".1.3.6.1.4.1.119.2.3.84.2.6.2.0": MetricMemUsedPct,       // picoHeapUtil
-		".1.3.6.1.4.1.119.2.3.84.3.5.0":   MetricTemperature,      // necTemperature
+		".1.3.6.1.4.1.119.2.3.84.2.1.1.0": MetricTemperature,      // picoCelsius
 	},
 
 	// --- Extreme ---
+	// VOSS implements RAPID-CITY-MIB under the Avaya/Nortel PEN 2272, not the
+	// ExtremeXOS MIBs under 1916. Older VOSS releases on the VSP 4450 answer
+	// sysObjectID 2272.206 (capture voss_4450gsx-pwr). VOSS 8.x and later answer
+	// under 1916.2 (voss_xa1440 at 8.2, voss_7520 at 9.0.4). The profile models
+	// 8.10.1.0, so its identity stays under 1916.2 and only these object names
+	// sit under 2272. voss_7520 and voss_xa1440 answer rcKhiSlotPerfTable at
+	// slot 1. voss_4900 answers the temperature sensor naming (sensor 1, "CPU").
 	"extreme_vsp4450.json": {
-		".1.3.6.1.4.1.1916.1.32.1.4.1.5.1": MetricCPUPercent,
-		".1.3.6.1.4.1.1916.1.32.2.2.1.2.1": MetricMemTotal,    // extremeMemoryMonitorSystemTotal
-		".1.3.6.1.4.1.1916.1.32.2.2.1.3.1": MetricMemFree,     // extremeMemoryMonitorSystemFree
-		".1.3.6.1.4.1.1916.1.1.1.8.0":      MetricTemperature, // extremeCurrentTemperature
+		".1.3.6.1.4.1.2272.1.85.10.1.1.3.1":   MetricCPUPercent,  // rcKhiSlotCpu5MinAve, slot 1
+		".1.3.6.1.4.1.2272.1.85.10.1.1.6.1":   MetricMemUsed,     // rcKhiSlotMemUsed, KB
+		".1.3.6.1.4.1.2272.1.85.10.1.1.7.1":   MetricMemFree,     // rcKhiSlotMemFree, KB
+		".1.3.6.1.4.1.2272.1.101.1.1.2.1.3.1": MetricTemperature, // rcVossSystemTemperatureTemperature, sensor 1
 	},
 
 	// --- D-Link ---
+	// Five real captures answer agentDRAMutilization at unit 1.
+	// agentDRAMutilizationTotalDRAM shares the table's INDEX, so it sits on the
+	// same row.
 	"dlink_dgs3630.json": {
-		".1.3.6.1.4.1.171.12.1.1.6.1.0":   MetricCPUPercent,
-		".1.3.6.1.4.1.171.12.1.1.9.1.2.0": MetricMemTotal,    // agentDRAMutilizationTotalDRAM
-		".1.3.6.1.4.1.171.12.1.1.9.1.4.0": MetricMemUsedPct,  // agentDRAMutilization
-		".1.3.6.1.4.1.171.12.11.1.1.6.1":  MetricTemperature, // dLinkTemperature
+		".1.3.6.1.4.1.171.12.1.1.6.1.0":    MetricCPUPercent,  // agentCPUutilizationIn5sec
+		".1.3.6.1.4.1.171.12.1.1.9.1.2.1":  MetricMemTotal,    // agentDRAMutilizationTotalDRAM, unit 1
+		".1.3.6.1.4.1.171.12.1.1.9.1.4.1":  MetricMemUsedPct,  // agentDRAMutilization, unit 1
+		".1.3.6.1.4.1.171.12.11.1.8.1.2.1": MetricTemperature, // swTemperatureCurrent, unit 1, Celsius as real DGS switches answer
 	},
 }
 
@@ -346,26 +382,35 @@ const (
 	hrStorageUsed1OID       = ".1.3.6.1.2.1.25.2.3.1.6.1"
 )
 
+// The hrStorage row 3 columns, the virtual memory row, the metric engine serves
+// on the profiles that carry swap.
+const (
+	hrStorageAllocUnits3OID = ".1.3.6.1.2.1.25.2.3.1.4.3"
+	hrStorageSize3OID       = ".1.3.6.1.2.1.25.2.3.1.5.3"
+	hrStorageUsed3OID       = ".1.3.6.1.2.1.25.2.3.1.6.3"
+)
+
 // hrMemorySizeOID is HOST-RESOURCES-MIB hrMemorySize.0, in KBytes (nl6#1088).
 const hrMemorySizeOID = ".1.3.6.1.2.1.25.2.2.0"
 
 // defaultHrStorageUnits is the HOST-RESOURCES KBytes unit, used when a profile
-// ships no hrStorageAllocationUnits.1. Every shipped profile that serves
-// hrStorageSize.1 ships one since nl6#1086, so this applies to custom profiles.
+// ships no hrStorageAllocationUnits for the row it serves. Every shipped
+// profile that serves an engine-owned hrStorage row ships its units, so this
+// applies to custom profiles.
 const defaultHrStorageUnits = 1024
 
-// hrStorageAllocationUnits reads hrStorageAllocationUnits.1 from the profile's
-// own resources: a positive integer, else defaultHrStorageUnits. A row that is
-// present but not a positive integer also falls back, silently: the column is
-// untyped, so no load rule refuses such a value, and the row a collector reads
-// is then wrong whatever the engine does. Resolved once per device, so the
-// engine and the row cannot drift. No units field on DeviceProfile,
-// deliberately: it would be a second source.
-func hrStorageAllocationUnits(res *DeviceResources) int64 {
+// hrStorageAllocationUnits reads the hrStorageAllocationUnits instance unitsOID
+// (row 1 or row 3) from the profile's own resources: a positive integer, else
+// defaultHrStorageUnits. A row that is present but not a positive integer also
+// falls back, silently: the column is untyped, so no load rule refuses such a
+// value, and the row a collector reads is then wrong whatever the engine does.
+// Resolved once per device, so the engine and the row cannot drift. No units
+// field on DeviceProfile, deliberately: it would be a second source.
+func hrStorageAllocationUnits(res *DeviceResources, unitsOID string) int64 {
 	if res == nil || res.oidIndex == nil {
 		return defaultHrStorageUnits
 	}
-	v, ok := res.oidIndex.Load(hrStorageAllocUnits1OID)
+	v, ok := res.oidIndex.Load(unitsOID)
 	if !ok {
 		return defaultHrStorageUnits
 	}
