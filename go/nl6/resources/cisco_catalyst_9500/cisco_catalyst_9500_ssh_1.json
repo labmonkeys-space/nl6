@@ -19,7 +19,7 @@
     },
     {
       "command": "show environment all",
-      "response": "Switch 1 FAN 1 is OK\nSwitch 1 FAN 2 is OK\nSwitch 1 FAN 3 is OK\nSwitch 1 POWER SUPPLY 1 OK\nSystem Temperature = 42C\nSW  PID                   Serial#     Status           Sys Pwr  PoE Pwr  Watts\n--  --------------------  ----------  ---------------  -------  -------  -----\n1A  C9500-PWR-2800AC      DCB2134L5GT  OK              Good     Good     2800"
+      "response": "Switch 1 FAN 1 is OK\nSwitch 1 FAN 2 is OK\nSwitch 1 FAN 3 is OK\nSwitch 1 POWER SUPPLY PS0 OK\nSwitch 1 POWER SUPPLY PS1 OK\nSystem Temperature = 42C\nPower                                                    Fan States\nSupply  Model No              Type  Capacity  Status     0     1\n------  --------------------  ----  --------  ---------  ----  ----\nPS0     C9K-PWR-650WAC-R      AC    650 W     ok         good  good\nPS1     C9K-PWR-650WAC-R      AC    650 W     ok         good  good"
     },
     {
       "command": "show processes cpu",
@@ -39,11 +39,11 @@
     },
     {
       "command": "show inventory",
-      "response": "NAME: \"Chassis\", DESCR: \"Cisco Catalyst 9500-48Y4C Chassis\"\nPID: C9500-48Y4C       , VID: V01  , SN: CAT9500-001\n\nNAME: \"Power Supply Module 1\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GT\n\nNAME: \"Power Supply Module 2\", DESCR: \"1100W AC Power Supply\"\nPID: PWR-C1-1100WAC    , VID: V02  , SN: DCB2134L5GU\n\nNAME: \"Fan Tray 1\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012345\n\nNAME: \"Fan Tray 2\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012346"
+      "response": "NAME: \"Chassis\", DESCR: \"Cisco Catalyst 9500-48Y4C Chassis\"\nPID: C9500-48Y4C       , VID: V01  , SN: CAT9500-001\n\nNAME: \"Switch 1 Power Supply Module 0\", DESCR: \"Cisco Catalyst 9500 Series 650W AC Power Supply\"\nPID: C9K-PWR-650WAC-R  , VID: V01  , SN: DCB2134L5GT\n\nNAME: \"Switch 1 Power Supply Module 1\", DESCR: \"Cisco Catalyst 9500 Series 650W AC Power Supply\"\nPID: C9K-PWR-650WAC-R  , VID: V01  , SN: DCB2134L5GU\n\nNAME: \"Fan Tray 1\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012345\n\nNAME: \"Fan Tray 2\", DESCR: \"Catalyst 9500 Fan Tray\"\nPID: C9500-FAN         , VID: V01  , SN: FAN0012346"
     },
     {
       "command": "show power",
-      "response": "                      Power Supply Status\nPS   Model            Input  Output     Status     \n---- ---------------- ------ --------- -----------\n1    PWR-C1-1100WAC   AC     Good       Active     \n2    PWR-C1-1100WAC   AC     Good       Active     \n\nPower Supply Detailed Information:\n\nPS 1: PWR-C1-1100WAC\n  Serial Number: DCB2134L5GT\n  Input: 1100W AC (230V)\n  Output: Good\n  Status: Active\n  Temperature: 45°C\n  Load: 36% (394W of 1100W)\n\nPS 2: PWR-C1-1100WAC\n  Serial Number: DCB2134L5GU\n  Input: 1100W AC (230V)\n  Output: Good\n  Status: Active\n  Temperature: 44°C\n  Load: 32% (352W of 1100W)"
+      "response": "                      Power Supply Status\nPS   Model            Input  Output     Status     \n---- ---------------- ------ --------- -----------\nPS0  C9K-PWR-650WAC-R AC     Good       Active     \nPS1  C9K-PWR-650WAC-R AC     Good       Active     \n\nPower Supply Detailed Information:\n\nPS0: C9K-PWR-650WAC-R\n  Serial Number: DCB2134L5GT\n  Input: 650W AC (230V)\n  Output: Good\n  Status: Active\n  Temperature: 45°C\n  Load: 36% (234W of 650W)\n\nPS1: C9K-PWR-650WAC-R\n  Serial Number: DCB2134L5GU\n  Input: 650W AC (230V)\n  Output: Good\n  Status: Active\n  Temperature: 44°C\n  Load: 32% (208W of 650W)"
     },
     {
       "command": "show platform hardware chassis fantray detail",

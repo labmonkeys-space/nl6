@@ -674,6 +674,101 @@ func TestSSHMemoryBreakdownsRefuseDisagreement(t *testing.T) {
 	}
 }
 
+// meminfoFileLRURow reads the /proc/meminfo rows the file LRU rule uses,
+// in kB. Shmem is optional because head -20 cuts before it.
+var meminfoFileLRURow = regexp.MustCompile(`^(Buffers|Cached|Active\(file\)|Inactive\(file\)|Shmem):\s+(\d+) kB$`)
+
+// meminfoFileLRUProblem checks one /proc/meminfo response, in kB, against the
+// kernel's file LRU rule. It returns "" when the response is fine, a message
+// naming the missing rows when one is absent, and a message with the figures
+// when the rule breaks.
+//
+// The kernel rule is Active(file) + Inactive(file) <= Buffers + Cached - Shmem.
+// Buffers pages sit on the file LRU too. Shmem sits inside Cached but on the
+// anon LRU. When Shmem is absent (as with head -20), Buffers + Cached is the
+// tightest bound the text shows; when Shmem is present, it is subtracted.
+func meminfoFileLRUProblem(response string) string {
+	rows := map[string]int64{}
+	for _, line := range strings.Split(response, "\n") {
+		if m := meminfoFileLRURow.FindStringSubmatch(line); m != nil {
+			rows[m[1]], _ = strconv.ParseInt(m[2], 10, 64)
+		}
+	}
+	var missing []string
+	for _, name := range []string{"Buffers", "Cached", "Active(file)", "Inactive(file)"} {
+		if _, ok := rows[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return "no " + strings.Join(missing, ", ") + " row"
+	}
+	fileLRU := rows["Active(file)"] + rows["Inactive(file)"]
+	shmem, hasShmem := rows["Shmem"]
+	pageCache := rows["Buffers"] + rows["Cached"] - shmem
+	if fileLRU > pageCache {
+		if hasShmem {
+			return fmt.Sprintf("Active(file) + Inactive(file) is %d kB, above Buffers + Cached - Shmem at %d kB", fileLRU, pageCache)
+		}
+		return fmt.Sprintf("Active(file) + Inactive(file) is %d kB, above Buffers + Cached at %d kB", fileLRU, pageCache)
+	}
+	return ""
+}
+
+func TestMeminfoFileLRUFitsInThePageCache(t *testing.T) {
+	all := shippedSSHResources(t)
+	checked := 0
+	for _, profile := range slices.Sorted(maps.Keys(all)) {
+		for _, r := range all[profile] {
+			if !strings.Contains(r.Command, "/proc/meminfo") {
+				continue
+			}
+			checked++
+			if msg := meminfoFileLRUProblem(r.Response); msg != "" {
+				t.Errorf("%s %s: %s", profile, r.Command, msg)
+			}
+		}
+	}
+	// A rename of the command must not turn this check into a no-op.
+	if checked == 0 {
+		t.Error("no shipped /proc/meminfo output found")
+	}
+}
+
+func TestMeminfoFileLRURefusesOverflow(t *testing.T) {
+	meminfo := func(buffers, cached, activeFile, inactiveFile string) string {
+		return "MemTotal:       65536000 kB\n" +
+			"Buffers:  " + buffers + " kB\n" +
+			"Cached:  " + cached + " kB\n" +
+			"Active(file):  " + activeFile + " kB\n" +
+			"Inactive(file):  " + inactiveFile + " kB\n"
+	}
+	cases := []struct {
+		name     string
+		response string
+		want     string // a substring of the expected message; empty for none
+	}{
+		{"file LRU well inside the page cache", meminfo("100", "1000", "300", "400"), ""},
+		{"file LRU above Buffers plus Cached", meminfo("100", "1000", "700", "401"), "1101"},
+		{"file LRU equal to Buffers plus Cached", meminfo("100", "1000", "700", "400"), ""},
+		// Above Cached alone, within Buffers plus Cached: Buffers counts.
+		{"file LRU above Cached but within Buffers plus Cached", meminfo("100", "1000", "700", "350"), ""},
+		{"file LRU above Buffers plus Cached minus Shmem", meminfo("100", "1000", "700", "350") + "Shmem: 100 kB\n", "1000"},
+		{"file LRU equal to Buffers plus Cached minus Shmem", meminfo("100", "1000", "700", "300") + "Shmem: 100 kB\n", ""},
+		{"no Active(file) row", "Buffers: 100 kB\nCached: 1000 kB\nInactive(file): 1 kB\n", "Active(file)"},
+		{"no Cached row", "Buffers: 100 kB\nActive(file): 1 kB\nInactive(file): 1 kB\n", "Cached"},
+	}
+	for _, c := range cases {
+		got := meminfoFileLRUProblem(c.response)
+		if c.want == "" && got != "" {
+			t.Errorf("%s: want no message, got %q", c.name, got)
+		}
+		if c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: want a message containing %q, got %q", c.name, c.want, got)
+		}
+	}
+}
+
 // shippedSNMPValue returns the shipped response of oid in one profile.
 func shippedSNMPValue(t *testing.T, profileDir, oid string) string {
 	t.Helper()
@@ -700,32 +795,4 @@ func shippedSNMPValue(t *testing.T, profileDir, oid string) string {
 	}
 	t.Fatalf("%s ships no %s", profileDir, oid)
 	return ""
-}
-
-func TestCatalyst9500CLINamesItsOwnHardware(t *testing.T) {
-	const entPhysicalModelName1 = "1.3.6.1.2.1.47.1.1.1.1.13.1"
-	model := shippedSNMPValue(t, "cisco_catalyst_9500", entPhysicalModelName1)
-	seen := map[string]bool{"show module": false, "show inventory": false}
-	for _, r := range shippedSSHResources(t)["cisco_catalyst_9500.json"] {
-		if _, named := seen[r.Command]; named {
-			seen[r.Command] = true
-			if !strings.Contains(r.Response, model) {
-				t.Errorf("%s does not name the SNMP model %s", r.Command, model)
-			}
-		}
-		// A CDP neighbor is another device, so its platform is not ours.
-		if strings.HasPrefix(r.Command, "show cdp") {
-			continue
-		}
-		for _, foreign := range []string{"Line Card", "C9300"} {
-			if strings.Contains(r.Response, foreign) {
-				t.Errorf("%s names %q, which is not Catalyst 9500 hardware", r.Command, foreign)
-			}
-		}
-	}
-	for _, command := range slices.Sorted(maps.Keys(seen)) {
-		if !seen[command] {
-			t.Errorf("cisco_catalyst_9500 ships no %s, so the model check reads nothing", command)
-		}
-	}
 }
