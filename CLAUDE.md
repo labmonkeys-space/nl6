@@ -19,7 +19,7 @@ sudo ./nl6 [flags]
 -port <port>            # HTTP API port (default: 8080)
 -snmp-port <port>       # UDP port for SNMP listener on each device (default: 161)
 -snmpv3-engine-id <id>  # Enable SNMPv3 (omit for v2c only)
--snmpv3-auth <proto>    # none | md5 | sha1. RFC 3414 USM, net-snmp-verified. Also selects the privacy key's hash
+-snmpv3-auth <proto>    # none | md5 | sha1 (default). RFC 3414 USM, net-snmp-verified. Also selects the privacy key's hash
 -snmpv3-priv <proto>    # none | des | aes128
 -no-namespace           # Disable network namespace isolation
 -version                # Print version string and exit (no startup side effects)

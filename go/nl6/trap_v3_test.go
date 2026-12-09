@@ -1261,13 +1261,13 @@ func TestV3TrapOutputIsPinned(t *testing.T) {
 // so this pins both directions:
 //
 //   - the STRICT form (the -trap-snmpv3-* flags) REPORTS an unknown spelling,
-//     because a typo that silently became MD5 would produce a fleet whose
-//     notifications no collector can verify, with nothing said;
-//   - the LENIENT form (the -snmpv3-* poll flags) falls back to MD5 / none,
-//     which is what shipped and what this change must not alter.
+//     because a typo that silently became another protocol would produce a
+//     fleet whose notifications no collector can verify, with nothing said;
+//   - the LENIENT form (the -snmpv3-* poll flags) falls back to SHA-1 / none.
+//     MD5 is broken, so a typo must never select it.
 //
-// Note the two defaults DIFFER — auth falls back to MD5, privacy to none — so a
-// test that checked only "it returns something" would miss a swapped fallback.
+// Note the two defaults DIFFER — auth falls back to SHA-1, privacy to none — so
+// a test that checked only "it returns something" would miss a swapped fallback.
 func TestUSMProtocolParsersBackTwoFailurePolicies(t *testing.T) {
 	t.Run("auth/accepted", func(t *testing.T) {
 		for in, want := range map[string]int{
@@ -1314,16 +1314,14 @@ func TestUSMProtocolParsersBackTwoFailurePolicies(t *testing.T) {
 
 	t.Run("rejected/strict-and-lenient", func(t *testing.T) {
 		// " sha1" is in here deliberately: NEITHER form trims, so it is
-		// rejected by the strict one and falls back by the lenient one. That is
-		// exactly what shipped, and trimming in the strict parser would have
-		// silently changed -snmpv3-auth's resolution for a padded value.
+		// rejected by the strict one and falls back by the lenient one.
 		for _, in := range []string{"shaa", "sha256", "md-5", " sha1", "1"} {
 			if _, err := parseUSMAuthProtocol(in); err == nil {
 				t.Errorf("parseUSMAuthProtocol(%q) accepted an unknown spelling", in)
 			}
-			if got := parseAuthProtocol(in); got != SNMPV3_AUTH_MD5 {
-				t.Errorf("parseAuthProtocol(%q) = %d, want the MD5 fallback (%d); the poll flag logs "+
-					"and defaults, it does not fail", in, got, SNMPV3_AUTH_MD5)
+			if got := parseAuthProtocol(in); got != SNMPV3_AUTH_SHA1 {
+				t.Errorf("parseAuthProtocol(%q) = %d, want the SHA-1 fallback (%d); the poll flag logs "+
+					"and defaults, it does not fail", in, got, SNMPV3_AUTH_SHA1)
 			}
 		}
 		for _, in := range []string{"aes256", "3des", "aes-128", " des"} {

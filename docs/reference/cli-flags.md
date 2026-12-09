@@ -37,7 +37,7 @@ Omit the engine-id flag to run in v2c-only mode.
 | Flag | Values | Default | Purpose |
 |------|--------|---------|---------|
 | `-snmpv3-engine-id` | string | empty | Enable SNMPv3 with the specified engine ID (e.g. `800000090300AABBCCDD`). |
-| `-snmpv3-auth` | `none` \| `md5` \| `sha1` | `md5` | SNMPv3 authentication protocol (RFC 3414 USM), verified against net-snmp. It also selects the hash used to localize the **privacy** key (§2.6). Inbound messages are verified, so a wrong password is answered with a `usmStatsWrongDigests` Report. |
+| `-snmpv3-auth` | `none` \| `md5` \| `sha1` | `sha1` | SNMPv3 authentication protocol (RFC 3414 USM), verified against net-snmp. An unrecognised value logs and falls back to `sha1`. It also selects the hash used to localize the **privacy** key (§2.6). Inbound messages are verified, so a wrong password is answered with a `usmStatsWrongDigests` Report. |
 | `-snmpv3-priv` | `none` \| `des` \| `aes128` | `none` | SNMPv3 privacy protocol. Requires `-snmpv3-auth`, since USM defines no privacy-without-authentication level. The key comes from the per-device `snmpv3.priv_password` REST field, falling back to the auth password. A CLI-started fleet has no separate privacy-password flag and reuses the shared password. |
 
 See [SNMP reference](snmp.md) for the auth/priv compatibility matrix.
@@ -205,7 +205,7 @@ See [SNMP trap export how-to](../ops/snmp-traps.md) for prerequisites and `snmpt
 | `-trap-community` | string | `public` | **seed** | SNMPv2c community string. **Ignored under `-trap-snmp-version=v3`**. An SNMPv3 message carries no community string anywhere; nl6 warns at startup if you set it explicitly. |
 | `-trap-snmp-version` | `v2c` \| `v1` \| `v3` | `v2c` | **seed** | Notification wire format. `v1` emits RFC 1157 Trap-PDUs (tag `0xA4`) with the identity derived per RFC 3584 §3.2. `v3` emits the same SNMPv2-Trap-PDU as `v2c` inside an RFC 3414 USM envelope. One per fleet; neither `v1` nor `v3` can be combined with `-trap-mode inform`. |
 | `-trap-snmpv3-user` | string | empty | **seed** | USM user name carried in `msgUserName`. Required when `-trap-snmp-version=v3`; USM has no anonymous identity. |
-| `-trap-snmpv3-auth` | `none` \| `md5` \| `sha1` | `none` | **seed** | USM authentication protocol for notifications. Also selects the hash that localizes the privacy key (RFC 3414 §2.6). **Strict**: an unrecognised value is fatal at startup, unlike `-snmpv3-auth`, which logs and falls back to MD5. |
+| `-trap-snmpv3-auth` | `none` \| `md5` \| `sha1` | `none` | **seed** | USM authentication protocol for notifications. Also selects the hash that localizes the privacy key (RFC 3414 §2.6). **Strict**: an unrecognised value is fatal at startup, unlike `-snmpv3-auth`, which logs and falls back to SHA-1. |
 | `-trap-snmpv3-priv` | `none` \| `des` \| `aes128` | `none` | **seed** | USM privacy protocol for notifications. Requires an authentication protocol. USM defines no privacy-without-authentication security level. |
 | `-trap-snmpv3-password` | string | empty | **seed** | USM authentication password. Required when `-trap-snmpv3-auth` is not `none`. **Visible in `ps`.** |
 | `-trap-snmpv3-priv-password` | string | empty | **seed** | USM privacy password. Empty reuses `-trap-snmpv3-password`, matching the poll path's own fallback. **Visible in `ps`.** |
@@ -356,9 +356,9 @@ sudo ./nl6 -auto-start-ip 10.10.10.1 -auto-count 10 -snmp-port 1161
 
 # SNMPv3. USM is implemented and verified against net-snmp, so all three
 # security levels are reachable. The user and password both default to
-# "simadmin"; -snmpv3-auth defaults to md5 and -snmpv3-priv to none.
+# "simadmin"; -snmpv3-auth defaults to sha1 and -snmpv3-priv to none.
 sudo ./nl6 -snmpv3-engine-id 800000090300AABBCCDD
-snmpget -v3 -l authNoPriv -u simadmin -a MD5 -A simadmin \
+snmpget -v3 -l authNoPriv -u simadmin -a SHA -A simadmin \
   10.42.0.1 1.3.6.1.2.1.1.1.0
 
 # authPriv needs a privacy protocol on the fleet as well.

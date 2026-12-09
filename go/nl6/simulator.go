@@ -31,17 +31,22 @@ import (
 	"time"
 )
 
+// defaultSNMPv3Auth is what -snmpv3-auth means when it is absent or
+// unrecognised. SHA-1 is the strongest authentication protocol nl6 implements.
+// MD5 is broken, so it is only ever an explicit choice.
+const defaultSNMPv3Auth = "sha1"
+
 // parseAuthProtocol converts string to authentication protocol constant.
 //
-// LENIENT BY DECISION, and unchanged: an unknown -snmpv3-auth logs and falls
-// back to MD5. The accepted spellings live in parseUSMAuthProtocol
+// LENIENT BY DECISION: an unknown -snmpv3-auth logs and falls back to
+// defaultSNMPv3Auth. The accepted spellings live in parseUSMAuthProtocol
 // (trap_v3.go), which is the strict form the -trap-snmpv3-* flags use directly;
 // this is the same table with a different failure policy, not a second one.
 func parseAuthProtocol(proto string) int {
 	p, err := parseUSMAuthProtocol(proto)
 	if err != nil {
-		log.Printf("Unknown auth protocol '%s', using MD5", proto)
-		return SNMPV3_AUTH_MD5
+		log.Printf("Unknown auth protocol '%s', using %s", proto, defaultSNMPv3Auth)
+		p, _ = parseUSMAuthProtocol(defaultSNMPv3Auth)
 	}
 	return p
 }
@@ -109,7 +114,7 @@ func main() {
 		autoCount       = flag.Int("auto-count", 0, "Number of devices to auto-create (requires -auto-start-ip)")
 		autoNetmask     = flag.String("auto-netmask", "16", "Netmask for auto-created devices: the fleet is a flat /16 management plane (default: 16)")
 		snmpv3EngineID  = flag.String("snmpv3-engine-id", "", "Enable SNMPv3 with specified engine ID (e.g., 800000090300AABBCCDD)")
-		snmpv3AuthProto = flag.String("snmpv3-auth", "md5", "SNMPv3 authentication protocol: none, md5, sha1. RFC 3414 USM, verified against net-snmp (nl6#624). Also selects the hash used to localize the privacy key")
+		snmpv3AuthProto = flag.String("snmpv3-auth", defaultSNMPv3Auth, "SNMPv3 authentication protocol: none, md5, sha1. RFC 3414 USM, verified against net-snmp (nl6#624). Also selects the hash used to localize the privacy key")
 		snmpv3PrivProto = flag.String("snmpv3-priv", "none", "SNMPv3 privacy protocol: none, des, aes128 (default: none)")
 		//nolint:lll // one line per flag, matching every sibling
 		snmpWriteCommunity = flag.String("snmp-write-community", "", "SNMPv2c/v1 community required to WRITE (SetRequest). Empty (the default) admits NO v1/v2c SET: writes are opt-in since nl6#690, because a SET mutates state, fires link traps and syslog and is visible to gNMI. A SET whose community does not match is DISCARDED, which is what real hardware does and what snmpset reports as a timeout; the reason is named once per device in the log. Reads are unaffected — nl6 checks no community on a poll, at any version, deliberately. Seeds the auto-start batch; REST-created devices set write_community on the create body")
@@ -968,7 +973,7 @@ func main() {
 	log.Println("  Create devices with SNMPv3 support:")
 	log.Printf("    sudo ./nl6 -auto-start-ip 192.168.100.1 -auto-count 2 \\")
 	log.Println()
-	log.Printf("      -snmpv3-engine-id 800000090300AABBCCDD -snmpv3-auth md5")
+	log.Printf("      -snmpv3-engine-id 800000090300AABBCCDD -snmpv3-auth sha1")
 	log.Println()
 	log.Println()
 	log.Printf("  Or via REST API with SNMPv3:")
@@ -992,11 +997,11 @@ func main() {
 	log.Println("    snmpwalk -v2c -c public <device-ip> 1.3.6.1.2.1.1.1.0")
 	log.Println()
 	log.Println("  SNMPv3 (when enabled):")
-	log.Println("    # MD5 auth, no privacy:")
-	log.Println("    snmpwalk -v3 -u simadmin -A simadmin -a MD5 -l authNoPriv <device-ip> 1.3.6.1.2.1.1.1.0")
+	log.Println("    # SHA-1 auth, no privacy (the default):")
+	log.Println("    snmpwalk -v3 -u simadmin -A simadmin -a SHA -l authNoPriv <device-ip> 1.3.6.1.2.1.1.1.0")
 	log.Println()
-	log.Println("    # MD5 auth + DES privacy:")
-	log.Println("    snmpwalk -v3 -u simadmin -A simadmin -X simadmin -a MD5 -x DES -l authPriv <device-ip> 1.3.6.1.2.1.1.1.0")
+	log.Println("    # SHA-1 auth + AES-128 privacy (-snmpv3-priv aes128):")
+	log.Println("    snmpwalk -v3 -u simadmin -A simadmin -X simadmin -a SHA -x AES -l authPriv <device-ip> 1.3.6.1.2.1.1.1.0")
 	log.Println()
 	log.Println("Additional Tips:")
 	log.Println("  - Open the Web UI in your browser for easy management")
