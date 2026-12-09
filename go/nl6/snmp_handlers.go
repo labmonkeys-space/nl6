@@ -1210,6 +1210,11 @@ func (s *SNMPServer) getMetricValue(oid string, p int) string {
 		return kbInStorageUnits(s.device.metricsCycler.memTotal, s.device.hrStorageUnits)
 	case MetricHrStorageUsed:
 		return kbInStorageUnits(s.device.metricsCycler.memUsed[p], s.device.hrStorageUnits)
+	// hrStorage row 3 is RAM plus swap, in hrStorageAllocationUnits.3.
+	case MetricHrVirtualMemorySize:
+		return kbInStorageUnits(s.device.metricsCycler.memTotal+s.device.metricsCycler.swapKB, s.device.hrVirtualMemoryUnits)
+	case MetricHrVirtualMemoryUsed:
+		return kbInStorageUnits(s.device.metricsCycler.memUsed[p]+s.device.metricsCycler.swapUsedKB, s.device.hrVirtualMemoryUnits)
 	// hrMemorySize.0 is KBytes, Integer32 (nl6#1088).
 	case MetricHrMemorySize:
 		return kbytesClamped(s.device.metricsCycler.memTotal)

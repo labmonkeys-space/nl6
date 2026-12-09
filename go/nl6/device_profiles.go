@@ -24,6 +24,8 @@ type DeviceProfile struct {
 	MemBaseMin  int             // Minimum base memory utilization %
 	MemBaseMax  int             // Maximum base memory utilization %
 	MemVariance int             // Memory fluctuation range %
+	SwapKB      int64           // Swap space in KB, 0 = none
+	SwapUsedKB  int64           // Swap in use in KB (constant)
 	TempBaseMin int             // Minimum base temperature in Celsius
 	TempBaseMax int             // Maximum base temperature in Celsius
 	TempSpike   int             // Max amplitude of temperature spikes
@@ -133,7 +135,10 @@ var profileOpticalTransport = DeviceProfile{
 // GPU server profiles
 var profileGPUServerA100 = DeviceProfile{
 	CPUBaseMin: 20, CPUBaseMax: 55, CPUSpike: 25,
-	MemTotalKB: 2 * 1024 * 1024 * 1024, // 2 TB system RAM (DGX A100 640GB)
+	// DGX A100 640GB, whose GPUs are the A100-SXM4-80GB this profile serves:
+	// "2 TB (Factory ship config)",
+	// https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html
+	MemTotalKB: 2 * 1024 * 1024 * 1024,
 	MemBaseMin: 40, MemBaseMax: 75, MemVariance: 12,
 	TempBaseMin: 32, TempBaseMax: 48, TempSpike: 6,
 	GPU: &GPUProfile{
@@ -147,7 +152,9 @@ var profileGPUServerA100 = DeviceProfile{
 
 var profileGPUServerH100 = DeviceProfile{
 	CPUBaseMin: 25, CPUBaseMax: 60, CPUSpike: 28,
-	MemTotalKB: 2 * 1024 * 1024 * 1024, // 2 TB system RAM
+	// DGX H100: "System memory (DIMM) | 2 TB using 32 x DIMMs",
+	// https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html
+	MemTotalKB: 2 * 1024 * 1024 * 1024,
 	MemBaseMin: 45, MemBaseMax: 80, MemVariance: 12,
 	TempBaseMin: 34, TempBaseMax: 50, TempSpike: 7,
 	GPU: &GPUProfile{
@@ -180,6 +187,15 @@ const GiB int64 = 1024 * 1024
 // to serve its own model's memory size on top of its category's baseline.
 func withMemTotal(p DeviceProfile, kb int64) DeviceProfile {
 	p.MemTotalKB = kb
+	return p
+}
+
+// withSwap returns a copy of p with totalKB of swap space, usedKB of it in use.
+// The engine adds both to the memory size and use it serves as hrStorage row
+// 3, the virtual memory row, so only a profile that ships that row sets it.
+func withSwap(p DeviceProfile, totalKB, usedKB int64) DeviceProfile {
+	p.SwapKB = totalKB
+	p.SwapUsedKB = usedKB
 	return p
 }
 
@@ -283,9 +299,11 @@ var deviceProfileMap = map[string]DeviceProfile{
 	// PowerEdge R750: CLI free -h 125Gi; 32 DIMM slots, up to 8x 256 GB LRDIMM
 	// per CPU, https://i.dell.com/sites/csdocuments/product_docs/en/poweredge-r750-technical-guide.pdf
 	"dell_poweredge_r750.json": withMemTotal(profileServer, 128*GiB),
-	// ProLiant DL380 Gen10: CLI free -h 63Gi; "Maximum capacity 3.0 TB",
+	// ProLiant DL380 Gen10: CLI free -h 64Gi; "Maximum capacity 3.0 TB",
 	// https://assets.ext.hpe.com/is/content/hpedam/a00008180enus
-	"hpe_proliant_dl380.json": withMemTotal(profileServer, 64*GiB),
+	// Swap as the CLI prints it: free -h 2.0Gi total, 1.5Gi used; top
+	// 2048.0 MiB total, 1536.0 MiB used.
+	"hpe_proliant_dl380.json": withSwap(withMemTotal(profileServer, 64*GiB), 2*GiB, 3*GiB/2),
 	// Power S922: CLI prtconf 128 GB; "a maximum system memory of 4096 GB",
 	// https://www.redbooks.ibm.com/redpapers/pdfs/redp5497.pdf
 	"ibm_power_s922.json": withMemTotal(profileServer, 128*GiB),
@@ -295,12 +313,9 @@ var deviceProfileMap = map[string]DeviceProfile{
 
 	// NVIDIA GPU Servers
 
-	// DGX A100 640GB, whose GPUs are the A100-SXM4-80GB this profile serves:
-	// "2 TB (Factory ship config)",
-	// https://docs.nvidia.com/dgx/dgxa100-user-guide/introduction-to-dgxa100.html
+	// Memory size and its source: profileGPUServerA100.
 	"nvidia_dgx_a100.json": profileGPUServerA100,
-	// DGX H100: "System memory (DIMM) | 2 TB using 32 x DIMMs",
-	// https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html
+	// Memory size and its source: profileGPUServerH100.
 	"nvidia_dgx_h100.json": profileGPUServerH100,
 	// No public source opened, category default kept. HGX H200 is a baseboard;
 	// the host's memory is the server vendor's.

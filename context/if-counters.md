@@ -18,6 +18,7 @@ Moved from CLAUDE.md so the auto-loaded file stays under its size limit. Read th
 
 **One memory size per profile, in `deviceProfileMap`.** `MemTotalKB` is the physical memory of the exact model the profile names, with the data-sheet page in a comment, and `withMemTotal(profile, n*GiB)` sets it on top of the category baseline.
 Every memory object reads it: `hrStorageSize.1`, `hrMemorySize.0` (NVIDIA only, clamped to the `KBytes` range), the vendor memory OIDs and the memory totals in the CLI text.
+`hrStorageSize.3` reads it too, on the one profile with a virtual memory row (`hpe_proliant_dl380`): `MemTotalKB` plus `SwapKB`, set by `withSwap` from the CLI's swap line.
 A profile with no opened source keeps its category default and says so; an operator-supplied profile keeps the edge-router default.
 `TestEveryShippedProfileHasItsOwnMemoryEntry` requires a size that is a power of two, except where `nonPowerOfTwoSizes` names the data-sheet sum (Dell Unity 400, 48 GiB per storage processor; CRS-X PRP, three 2 GB DIMMs).
 Each vendor OID serves its MIB's unit, and the Cisco memory pool is a 32-bit gauge in bytes, so it serves the device's memory capped at 2^32-1 bytes (one byte under 4 GiB), split at the engine's ratio (`MetricsCycler.PoolBytes32`).

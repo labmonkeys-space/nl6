@@ -121,9 +121,17 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "hpe_proliant_dl380 static hrStorage row 3 deleted",
+		file:         "snmp_shipped_hpe_virtual_memory_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       hpeVirtualMemoryParentRevision,
+		values:       restoreHpeVirtualMemoryRows,
+		names:        hpeVirtualMemoryOIDNamesBefore,
+	},
+	{
 		name:         "vendor static rows at objects the platform answers",
 		file:         "snmp_shipped_vendor_static_rows_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: hpeVirtualMemoryParentRevision,
 		parent:       vendorStaticRowsParentRevision,
 		values:       restoreVendorStaticRows,
 		names:        vendorStaticRowsOIDNamesBefore,

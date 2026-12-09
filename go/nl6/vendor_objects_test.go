@@ -201,17 +201,19 @@ func requireWireTagsMatchMIBSyntax(t *testing.T, mib map[string]vendorObject, se
 // that no vendor MIB audit owns, with the reason. memoryMetricServes and
 // cpuTempMetricServes own the rest.
 var unauditedVendorMetrics = map[MetricOIDType]string{
-	MetricHrStorageSize: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrStorageUsed: "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
-	MetricHrMemorySize:  "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
-	MetricGPUUtil:       "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUMemUsed:    "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUMemTotal:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUTemp:       "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUPower:      "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUFanSpeed:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUClockSM:    "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
-	MetricGPUClockMem:   "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricHrStorageSize:       "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrStorageUsed:       "HOST-RESOURCES-MIB, held by TestHrStorageSizeAndUsedFitTheirUnits",
+	MetricHrMemorySize:        "HOST-RESOURCES-MIB hrMemorySize.0, held by its own tests",
+	MetricHrVirtualMemorySize: "HOST-RESOURCES-MIB, held by TestHpeVirtualMemoryIsRamPlusSwap",
+	MetricHrVirtualMemoryUsed: "HOST-RESOURCES-MIB, held by TestHpeVirtualMemoryIsRamPlusSwap",
+	MetricGPUUtil:             "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUMemUsed:          "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUMemTotal:         "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUTemp:             "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUPower:            "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUFanSpeed:         "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUClockSM:          "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
+	MetricGPUClockMem:         "GPU object under nl6's invented NVIDIA arc, no MIB defines it",
 }
 
 // TestEveryVendorMetricTypeHasOneAuditOwner: every metric type mapped in

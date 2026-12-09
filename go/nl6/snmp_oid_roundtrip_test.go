@@ -484,7 +484,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // static rows moved to their MIB index: the four deleted names left the corpus
 // and the four added names entered it. Value before this step:
 // 061d6b20405edd61bab5e2039d4c8b85c896aa765598c2db3a0721020e5a53d8.
-const shippedOIDEncodingDigest = "2e25214c8bf1d7c6ad4bec7e6db10dfea3a07c1c19e561648cad46ba1e3fc9d3"
+// Re-pinned when hpe_proliant_dl380's static hrStorageSize.3 and
+// hrStorageUsed.3 rows were deleted: no other shipped file names either OID,
+// so both names left the corpus, pre-change value
+// shippedOIDEncodingDigestBeforeHpeVirtualMemory. Reversed by
+// TestHpeVirtualMemoryRePinIsOnlyTheDeletion in
+// snmp_shipped_hpe_virtual_memory_ledger_test.go.
+const shippedOIDEncodingDigest = "a04e1250be5aa0d788307af8a73a6ddd63cf52b5208e80d5d6f1dea5bce63b25"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as

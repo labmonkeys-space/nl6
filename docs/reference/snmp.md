@@ -657,6 +657,8 @@ All of a device's metrics read the same point at the same instant.
 One SNMP request reads the point once, so every OID in a GET, GETNEXT or GETBULK comes from the same point, even across a minute boundary.
 Memory used plus memory free read in one request is the total on every profile that serves both.
 `hrStorageSize.1` and `hrStorageUsed.1` count the profile's own `hrStorageAllocationUnits.1`, read once when the device is created, or units of 1024 bytes when the profile ships no such row, so they agree with the row a collector reads and fit `Integer32` on every shipped profile.
+On `hpe_proliant_dl380`, `hrStorage` row 3 is virtual memory: the RAM plus the 2 GiB of swap its CLI prints, in the row's own `hrStorageAllocationUnits.3`.
+Its used value is the memory in use plus the 1.5 GiB of swap in use, so it moves with row 1 and never exceeds the size.
 Every profile has one memory size, the physical memory of the model it names, and every memory object and CLI total of the profile reports it.
 The size and the data-sheet page it was read from are in `device_profiles.go`.
 A profile with no opened source keeps its category default, and the comment says so.
