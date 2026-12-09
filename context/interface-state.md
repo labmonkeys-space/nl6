@@ -36,7 +36,7 @@ Each ifIndex has a packed `atomic.Uint64` slot.
 | --- | --- | --- |
 | 3 | link | The bits that held oper before it was derived |
 | 2 | admin | IF-MIB uses values 1..3, so 2 bits suffice |
-| 1 | `peerDown` | Split off the admin field for `peerDown` |
+| 1 | `peerDown` | Split off the admin field for far-end link propagation |
 | 58 | `lastChange` | Monotonic ns since the boot instant (`sinceBootNs`), untouched by both splits |
 
 **Served columns:** `ifAdminStatus.<N>` (`.7`), `ifOperStatus.<N>` (`.8`) and `ifLastChange.<N>` (`.9`) are claimed by the cycler.
@@ -262,11 +262,11 @@ The flag had done nothing for 22 releases while `cli-flags.md` documented four w
 The issue reported the inverse of the defect; the probe is what caught it.
 
 **Measurement:** `TestShippedServedStateDigest` and `TestServedStateDigestMovedOnlyAtTheNexusRows` (`if_served_state_digest_test.go`).
-the derivation change had to build them because `shippedTagDigest` and `shippedOIDEncodingDigest` read resource files, not served values.
+The derivation change had to build them because `shippedTagDigest` and `shippedOIDEncodingDigest` read resource files, not served values.
 Neither could witness a change to `.7`/`.8`/`.9`, so the scenario-seed fix's "byte-identical" acceptance line named a measurement nothing implemented.
 
 **Do not reintroduce:** a read-time override.
-It shadows a SET and a REST POST, which is the defect described above, and re-splits GET from the walk.
+It shadows a SET and a REST POST, which is what the issue reported, and re-splits GET from the walk.
 
 ## REST auto-revert
 
