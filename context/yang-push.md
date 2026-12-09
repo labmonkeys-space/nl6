@@ -82,6 +82,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   A forgotten instant costs one extra update with correct state.
   Whole pairs can no longer arrive in swapped order, because events leave the engine in mutation order.
 - Both captured message shapes fail strict validation in the NMOP chain, on the real router as on nl6.
+  The Interop record section names the two causes.
 - The NE lacks the features `encode-json` (`ietf-subscribed-notifications`) and `yang-push-revision-supported` (`ietf-yang-push-revision`).
   nl6 adds them, because its payloads sit behind them.
 - The NE lists only `ietf-notification-capabilities` as augmenting `ietf-system-capabilities`.
