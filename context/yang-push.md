@@ -82,7 +82,6 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   A forgotten instant costs one extra update with correct state.
   Whole pairs can no longer arrive in swapped order, because events leave the engine in mutation order.
 - Both captured message shapes fail strict validation in the NMOP chain, on the real router as on nl6.
-  See nl6#1062.
 - The NE lacks the features `encode-json` (`ietf-subscribed-notifications`) and `yang-push-revision-supported` (`ietf-yang-push-revision`).
   nl6 adds them, because its payloads sit behind them.
 - The NE lists only `ietf-notification-capabilities` as augmenting `ietf-system-capabilities`.
@@ -188,9 +187,9 @@ The same day, three runs with `anydata_strict_validation: true` failed and produ
   `iana-if-type` is imported by nothing, so libyang never sees it and rejects `iana-if-type:ethernetCsmacd` in every subscription 9 and subscription 10 update. nl6 now serves `iana-if-type@2017-01-19` as import-only, which the NE library lists and nl6 had missed; serving it, and even listing it as implemented, does not make NetCalyx load it.
 - NetCalyx parses the whole payload with libyang `ANYDATA_STRICT`.
   Before the IETF 127 capture landed, subscription 10's RFC 8072 patch value `{"ietf-interfaces:interface":[...]}` failed with `Node "interface" not found in the "ietf-interfaces" module`.
-  With the captured unprefixed value `{"interface":[...]}`, it fails with `Node "interface" not found in the "ietf-yang-push" module` (nl6#1062).
+  With the captured unprefixed value `{"interface":[...]}`, it fails with `Node "interface" not found in the "ietf-yang-push" module`.
 
-The gate therefore runs with strict anydata validation off, which is what NetGauze v0.13.0 checked. Follow-up and the options are in nl6#1017.
+The gate therefore runs with strict anydata validation off, which is what NetGauze v0.13.0 checked. A follow-up issue, running the interop gate with strict anydata validation on, holds the options.
 
 The last NetGauze run, for comparison: `make test-interop-yangpush` passed on 2026-11-05 on an Ubuntu 26.04 VM (Docker 2.40 compose, Go 1.27.3) against NetGauze v0.13.0, Redpanda v25.3.1 and yanglint 3.13.6.
 Result: `--- PASS: TestYangPushInterop (157.41s)`.
