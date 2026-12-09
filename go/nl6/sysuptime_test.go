@@ -160,6 +160,70 @@ func TestSysUpTimeWalkWithoutBootInstantServesTheRow(t *testing.T) {
 	}
 }
 
+// walkFixtures are the two shapes the walk searches: static rows around
+// sysUpTime.0 with no row on it, and no static row at all, which takes the
+// fallback over the dynamic OIDs.
+var walkFixtures = map[string]map[string]string{
+	"static rows": {
+		".1.3.6.1.2.1.1.1.0": "descr",
+		".1.3.6.1.2.1.1.2.0": "1.3.6.1.4.1.32473.1.1",
+		".1.3.6.1.2.1.1.4.0": "contact",
+	},
+	"no static rows": {},
+}
+
+// bootedTwoHoursAgo is newTestServer on a clock frozen two hours after boot,
+// so the uptime is 720000 ticks: a value whose formatting allocates.
+func bootedTwoHoursAgo(rows map[string]string) *SNMPServer {
+	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	now := boot.Add(2 * time.Hour)
+	s := newTestServer(rows)
+	s.device.bootTime = boot
+	s.device.now = fixedClock(&now)
+	return s
+}
+
+// TestWalkOntoSysUpTimeServesTheLiveValue: a walk step that lands on
+// sysUpTime.0 serves the live uptime, with static rows and without any.
+func TestWalkOntoSysUpTimeServesTheLiveValue(t *testing.T) {
+	for name, rows := range walkFixtures {
+		s := bootedTwoHoursAgo(rows)
+		if empty := len(s.device.resources.sortedOIDs) == 0; empty != (len(rows) == 0) {
+			t.Fatalf("%s: fixture has %d sorted OIDs", name, len(s.device.resources.sortedOIDs))
+		}
+		oid, val := s.findNextOID(".1.3.6.1.2.1.1.2.0")
+		if oid != sysUpTimeOID || val != "720000" {
+			t.Errorf("%s: GETNEXT = (%s, %q), want (%s, %q)", name, oid, val, sysUpTimeOID, "720000")
+		}
+	}
+}
+
+// TestWalkStepThatServesNoUptimeFormatsNone: the uptime is formatted only
+// where it is served. A step that serves another OID allocates the same on a
+// booted device as on an unbooted one, which has no uptime to format.
+func TestWalkStepThatServesNoUptimeFormatsNone(t *testing.T) {
+	for _, tc := range []struct{ fixture, from string }{
+		{"static rows", ".1.0.8802"},     // the LLDP root sorts before sysUpTime.0
+		{"no static rows", sysUpTimeOID}, // past sysUpTime.0
+	} {
+		s := bootedTwoHoursAgo(walkFixtures[tc.fixture])
+		served := s.lldpServedOIDs()
+		if next, _ := s.findNextOIDWithServed(tc.from, served, s.takeReading()); next == sysUpTimeOID || next == "" {
+			t.Fatalf("%s: the step from %s reached %q, want another OID", tc.fixture, tc.from, next)
+		}
+		allocs := func() float64 {
+			at := s.takeReading()
+			return testing.AllocsPerRun(100, func() { s.findNextOIDWithServed(tc.from, served, at) })
+		}
+		booted := allocs()
+		s.device.bootTime = time.Time{}
+		if unbooted := allocs(); booted != unbooted {
+			t.Errorf("%s: a step from %s allocates %v times booted and %v unbooted, want the same",
+				tc.fixture, tc.from, booted, unbooted)
+		}
+	}
+}
+
 // TestInitDeviceCyclersStampsTheBootInstant: the shared creation helper gives
 // every device a boot instant, and keeps one that is already set.
 func TestInitDeviceCyclersStampsTheBootInstant(t *testing.T) {

@@ -372,7 +372,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 			}
 		}
 		if upLive {
-			consider(sysUpTimeOID, at.uptime())
+			consider(sysUpTimeOID, "") // formatted below, only when it is served
 		}
 		consider(sysNameOID, cachedSysName)
 		consider(sysLocationOID, cachedSysLocation)
@@ -381,6 +381,9 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		}
 		if best == "" {
 			return "", valueEndOfMibView
+		}
+		if upLive && best == sysUpTimeOID {
+			bestVal = at.uptime()
 		}
 		return best, s.overrideLLDP(best, bestVal)
 	}
@@ -421,10 +424,9 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// Add dynamic OIDs if they're greater than currentOID
 	if upLive && compareOIDs(sysUpTimeOID, currentOID) > 0 {
-		candidates = append(candidates, struct{ oid, resp string }{
-			oid:  sysUpTimeOID,
-			resp: at.uptime(),
-		})
+		// No value here: most steps that consider this candidate serve another
+		// OID. The tie override below formats the uptime when it wins.
+		candidates = append(candidates, struct{ oid, resp string }{oid: sysUpTimeOID})
 	}
 	if compareOIDs(sysNameOID, currentOID) > 0 {
 		candidates = append(candidates, struct{ oid, resp string }{
@@ -502,9 +504,10 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		response = metricVal
 	}
 
-	// A static sysUpTime.0 row (an operator resource file may still carry
-	// one) ties with the live candidate and is listed first; the live value
-	// wins, as it does on GET.
+	// The live sysUpTime.0 candidate carries no value, so the uptime is
+	// formatted here, where it is served. A static sysUpTime.0 row (an
+	// operator resource file may still carry one) ties with the live
+	// candidate and is listed first; the live value wins, as it does on GET.
 	if upLive && nextOID == sysUpTimeOID {
 		response = at.uptime()
 	}
