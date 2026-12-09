@@ -41,8 +41,8 @@ func TestHpeVirtualMemoryIsRamPlusSwap(t *testing.T) {
 		t.Fatalf("hrVirtualMemoryUnits = %d, want hrStorageAllocationUnits.3 = 1024", got)
 	}
 	for p := 0; p < numDataPoints; p++ {
-		sz := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, requestReading{point: p}))
-		us := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, requestReading{point: p}))
+		sz := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, readingAtPoint(s, p)))
+		us := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, readingAtPoint(s, p)))
 		if sz != wantSize {
 			t.Fatalf("point %d: hrStorageSize.3 = %d, want %d", p, sz, wantSize)
 		}
@@ -60,10 +60,10 @@ func TestHpeVirtualMemoryIsRamPlusSwap(t *testing.T) {
 	// show the same numbers as KB, so a mapping back to KB would not show above.
 	const mib = 1048576
 	s.device.hrVirtualMemoryUnits = mib
-	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, requestReading{point: 0})), int64(wantSize*1024/mib); got != want {
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, readingAtPoint(s, 0))), int64(wantSize*1024/mib); got != want {
 		t.Errorf("hrStorageSize.3 = %d with units of 1 MiB, want %d", got, want)
 	}
-	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, requestReading{point: 0})),
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, readingAtPoint(s, 0))),
 		(s.device.metricsCycler.memUsed[0]+swapUsedKB)*1024/mib; got != want {
 		t.Errorf("hrStorageUsed.3 = %d with units of 1 MiB, want %d", got, want)
 	}
@@ -82,7 +82,7 @@ func TestHpeVirtualMemoryGetAndWalkAgree(t *testing.T) {
 		{hrStorageUsed1OID, hrStorageUsed3OID},
 	} {
 		for _, p := range []int{0, 37, numDataPoints - 1} {
-			at := requestReading{point: p}
+			at := readingAtPoint(s, p)
 			oid, val := s.findNextOIDWithServed(step.from, nil, at)
 			if oid != step.want {
 				t.Fatalf("walk from %s reached %s, want %s", step.from, oid, step.want)
@@ -211,14 +211,14 @@ func TestVirtualMemoryUnitsComeFromRowThree(t *testing.T) {
 	}
 	s := &SNMPServer{device: device}
 	size := device.metricsCycler.memTotal + device.metricsCycler.swapKB
-	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, requestReading{point: 0})), size*1024/mib; got != want {
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize3OID, readingAtPoint(s, 0))), size*1024/mib; got != want {
 		t.Errorf("hrStorageSize.3 = %d, want %d KB in row 3's units of %d = %d", got, size, mib, want)
 	}
 	used := device.metricsCycler.memUsed[0] + device.metricsCycler.swapUsedKB
-	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, requestReading{point: 0})), used*1024/mib; got != want {
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageUsed3OID, readingAtPoint(s, 0))), used*1024/mib; got != want {
 		t.Errorf("hrStorageUsed.3 = %d, want %d KB in row 3's units of %d = %d", got, used, mib, want)
 	}
-	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), device.metricsCycler.memTotal; got != want {
+	if got, want := mustInt(t, rf, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))), device.metricsCycler.memTotal; got != want {
 		t.Errorf("hrStorageSize.1 = %d, want %d in row 1's units of 1024", got, want)
 	}
 }

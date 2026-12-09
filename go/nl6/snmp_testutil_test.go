@@ -66,6 +66,16 @@ func newTestServer(oidValues map[string]string) *SNMPServer {
 	return &SNMPServer{device: device}
 }
 
+// readingAtPoint is the reading s serves now, with the metric point set to p.
+// A test that wants one metric point starts from the server's own reading: a
+// bare requestReading literal describes a booted device as unbooted, and a
+// test that reads an uptime through it would be answered from the static row.
+func readingAtPoint(s *SNMPServer, p int) requestReading {
+	at := s.takeReading()
+	at.point = p
+	return at
+}
+
 // v3TestServer is newTestServer with SNMPv3 enabled at noAuthNoPriv: no
 // HMAC to compute and the scoped PDU stays in the clear, so the response
 // bytes can be asserted directly.
