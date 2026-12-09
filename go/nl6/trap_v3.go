@@ -433,16 +433,15 @@ func usmPrivProtocolName(p int) string {
 // unknown spelling rather than substituting one.
 //
 // It is the single table. parseAuthProtocol (simulator.go) delegates to it and
-// keeps its own log-and-default behaviour for the -snmpv3-auth poll flag, which
-// this change must not alter. The trap flags use the strict form directly,
-// because a typo'd -trap-snmpv3-auth that silently became MD5 would produce a
-// fleet whose notifications no collector can verify, with nothing said.
+// keeps its own log-and-default behaviour for the -snmpv3-auth poll flag. The
+// trap flags use the strict form directly, because a typo'd -trap-snmpv3-auth
+// that silently became another protocol would produce a fleet whose
+// notifications no collector can verify, with nothing said.
 //
 // IT DOES NOT TRIM, and that is deliberate rather than sloppy: the lenient form
 // never did either, so delegating preserves the poll flag's accepted spellings
-// exactly. Trimming here would make `-snmpv3-auth " sha1"` resolve to SHA1
-// where it resolves to MD5 today — a change to the SNMPv3 poll path's flag
-// handling, which is out of this change's scope.
+// exactly: `-snmpv3-auth " sha1"` is an unknown value there and takes the
+// lenient fallback.
 func parseUSMAuthProtocol(proto string) (int, error) {
 	switch strings.ToLower(proto) {
 	case "md5":

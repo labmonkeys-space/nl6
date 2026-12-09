@@ -57,11 +57,11 @@ sudo ./nl6 -auto-start-ip 192.168.100.1 -auto-count 5 \
   -snmpv3-engine-id 800000090300AABBCCDD
 ```
 
-`-snmpv3-auth` defaults to `md5`, which reaches `authNoPriv`, and the minimum for a `SET` is `authNoPriv`.
+`-snmpv3-auth` defaults to `sha1`, which reaches `authNoPriv`, and the minimum for a `SET` is `authNoPriv`.
 The user and password both default to `simadmin`:
 
 ```bash
-snmpset -v3 -l authNoPriv -u simadmin -a MD5 -A simadmin \
+snmpset -v3 -l authNoPriv -u simadmin -a SHA -A simadmin \
   192.168.100.1 1.3.6.1.2.1.2.2.1.7.2 i 2
 ```
 
@@ -183,11 +183,11 @@ See [when a write is refused](#when-a-write-is-refused).
 
 ```bash
 # Shut interface 2
-snmpset -v3 -l authNoPriv -u simadmin -a MD5 -A simadmin \
+snmpset -v3 -l authNoPriv -u simadmin -a SHA -A simadmin \
   192.168.100.1 1.3.6.1.2.1.2.2.1.7.2 i 2
 
 # Read both columns back
-snmpget -v3 -l authNoPriv -u simadmin -a MD5 -A simadmin 192.168.100.1 \
+snmpget -v3 -l authNoPriv -u simadmin -a SHA -A simadmin 192.168.100.1 \
   1.3.6.1.2.1.2.2.1.7.2 1.3.6.1.2.1.2.2.1.8.2
 ```
 

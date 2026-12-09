@@ -97,7 +97,7 @@ The USM passwords add risks of their own:
 
 What a fleet uses depends on how it was created:
 
-- **The auto-start batch** has SNMPv3 only when `-snmpv3-engine-id` is set. `-snmpv3-auth` then defaults to `md5` (an unrecognised value falls back to `md5` with a log line) and `-snmpv3-priv` to `none`, so the default is MD5 authentication with the scoped PDUs in clear.
+- **The auto-start batch** has SNMPv3 only when `-snmpv3-engine-id` is set. `-snmpv3-auth` then defaults to `sha1` (an unrecognised value falls back to `sha1` with a log line) and `-snmpv3-priv` to `none`, so the default is SHA-1 authentication with the scoped PDUs in clear. MD5 is used only when `-snmpv3-auth md5` asks for it.
 - **A REST-created batch** has SNMPv3 only when its request carries an `snmpv3` block with `"enabled": true`. There, `auth_protocol` and `priv_protocol` default to `0`, none.
 
 `sha1` with `aes128` is the strongest pair nl6 offers, since the SHA-2 protocols and AES-192/256 are [not implemented](#snmpv3-usm-conformance).
