@@ -156,9 +156,10 @@ func TestEntPhysicalVendorTypeIsAnOID(t *testing.T) {
 			t.Errorf("%s %s = %q encodes as % X, want an OBJECT IDENTIFIER", e.Profile, e.OID, e.Value, enc)
 		}
 	}
-	// 236, +1 for the cisco_nexus_9500 temperature sensor row.
-	if n != 237 {
-		t.Errorf("%d entPhysicalVendorType rows, want 237", n)
+	// 236, +1 for the cisco_nexus_9500 temperature sensor row, +4 for
+	// cisco_catalyst_9500's four HundredGigE port rows.
+	if n != 241 {
+		t.Errorf("%d entPhysicalVendorType rows, want 241", n)
 	}
 }
 

@@ -276,7 +276,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // pre-change value shippedTagDigestBeforeHpeVirtualMemory. Reversed by
 // TestHpeVirtualMemoryDeletionReproducesTheParentCorpus in
 // snmp_shipped_hpe_virtual_memory_ledger_test.go.
-const shippedTagDigest = "20bf865502cb6a4e864ef542aa5fc447d9953a77b8dcfa97ebc2c3b97247aa17"
+// Re-pinned when cisco_catalyst_9500 became a fixed C9500-48Y4C: 116 rows for
+// ports 49 to 52 add triples, pre-change value
+// shippedTagDigestBeforeC9500FixedPorts. Reversed by
+// TestCatalyst9500FixedPortsReproduceTheParentCorpus in
+// snmp_shipped_c9500_fixed_ports_ledger_test.go.
+const shippedTagDigest = "552c5eb2f80a98662a62d7dad68dc06b5037a5c722ff408e206efd6efcdf7f62"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

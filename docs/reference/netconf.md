@@ -62,7 +62,7 @@ nl6 follows the IOS XE draft dialect.
 <establish-subscription xmlns="urn:ietf:params:xml:ns:yang:ietf-event-notifications"
                         xmlns:yp="urn:ietf:params:xml:ns:yang:ietf-yang-push">
   <stream>yp:yang-push</stream>
-  <yp:xpath-filter>/interfaces-ios-xe-oper:interfaces/interface[name='GigabitEthernet1/0/24']/oper-status</yp:xpath-filter>
+  <yp:xpath-filter>/interfaces-ios-xe-oper:interfaces/interface[name='TwentyFiveGigE1/0/24']/oper-status</yp:xpath-filter>
   <yp:dampening-period>0</yp:dampening-period>
 </establish-subscription>
 ```
@@ -109,6 +109,7 @@ Statistics changes alone never push.
 Right after the reply, each subscription receives the current value of its selection.
 The first interface (lowest ifIndex) arrives as `push-update`.
 Every other interface arrives as `push-change-update`.
+The two XML blocks below are verbatim Catalyst 9300 wire captures illustrating the framing.
 
 ### push-update
 

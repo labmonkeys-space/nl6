@@ -21,7 +21,7 @@
 #
 # Every switch uses ports 1..k, so k must not exceed the smallest interface
 # table among the switch resources — the Arista 7280R3 (agg tier) with 32 ports
-# (crs_x has 144, catalyst 48). k <= 32 keeps every link resolvable to a real
+# (crs_x has 144, catalyst 52). k <= 32 keeps every link resolvable to a real
 # ifDescr; a larger k would reference non-existent ports on the agg switches.
 
 import ipaddress

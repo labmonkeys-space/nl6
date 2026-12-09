@@ -20,8 +20,8 @@ func TestNetconfDispatcherSharedAcrossSessions(t *testing.T) {
 	reg := newNetconfSessionRegistry()
 	a := startIOSXETestClientReg(t, dev, reg)
 	b := startIOSXETestClientReg(t, dev, reg)
-	a.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-	b.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
+	a.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+	b.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
 	if n := ncListenerCount(st); n != 1 {
 		t.Fatalf("listeners with two sessions: %d, want 1", n)
 	}
@@ -68,8 +68,8 @@ func TestNetconfDispatcherEventBeforeJoinNotDelivered(t *testing.T) {
 	dev, st := newNetconfTestDevice(t)
 	a := startIOSXETestClientReg(t, dev, nil)
 	b := startIOSXETestClientReg(t, dev, nil)
-	a.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
-	b.sub(ncXPath("GigabitEthernet1/0/24", "oper-status"))
+	a.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
+	b.sub(ncXPath("TwentyFiveGigE1/0/24", "oper-status"))
 
 	link := uint8(OperDown)
 	for round := 0; round < 20; round++ {
