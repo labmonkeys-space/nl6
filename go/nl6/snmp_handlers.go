@@ -18,6 +18,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // findResponse answers one GET binding from the reading served now. A request
@@ -43,21 +44,28 @@ func (r requestReading) uptime() string {
 	return strconv.FormatUint(uint64(r.ticks), 10)
 }
 
-// takeReading is the reading served now.
+// takeReading returns the reading served now. It reads the device clock once,
+// so the metric point and the uptime of a request are read at one instant. A
+// device without a cycler serves no metric OID, so its point of 0 is never
+// used to index anything. A device with no boot instant has no live uptime,
+// and its metric point still follows the clock from the cycler's own origin.
 func (s *SNMPServer) takeReading() requestReading {
-	ticks, booted := s.device.uptimeNow()
-	return requestReading{point: s.metricsPoint(), booted: booted, ticks: ticks}
-}
-
-// metricsPoint is the metric point served now, read once per request
-// through takeReading, so every binding of the request comes from it. A
-// device without a cycler serves no metric OID, so 0 is never used to index
-// anything.
-func (s *SNMPServer) metricsPoint() int {
-	if mc := s.device.metricsCycler; mc != nil {
-		return mc.point()
+	d := s.device
+	now := time.Now
+	if d.now != nil {
+		now = d.now
 	}
-	return 0
+	at := now()
+
+	var r requestReading
+	if mc := d.metricsCycler; mc != nil {
+		r.point = mc.pointAt(at)
+	}
+	if !d.bootTime.IsZero() {
+		r.booted = true
+		r.ticks = uptimeTicks(d.bootTime, at)
+	}
+	return r
 }
 
 // findResponseAt is findResponse with the reading supplied by the request.

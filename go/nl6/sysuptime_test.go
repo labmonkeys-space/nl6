@@ -20,7 +20,9 @@ func fixedClock(at *time.Time) func() time.Time {
 }
 
 // bootedShippedDevice builds a shipped profile the way both creation paths do,
-// through initDeviceCyclers, with the boot instant and the uptime clock pinned.
+// through initDeviceCyclers, booted at boot. A non-nil now pins the request
+// clock to *now; nil leaves it on the real clock. The request clock drives the
+// metric point as well as the uptimes.
 func bootedShippedDevice(t testing.TB, profile string, boot time.Time, now *time.Time) *SNMPServer {
 	t.Helper()
 	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}

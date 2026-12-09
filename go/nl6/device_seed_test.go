@@ -52,7 +52,7 @@ func servedBySeed(t *testing.T, srv *SNMPServer) map[string]map[string]string {
 	}
 	sort.Strings(metricOIDs)
 	for k := 0; k < numDataPoints; k++ {
-		atPoint(mc, k)
+		atPoint(srv.device, k)
 		for _, oid := range metricOIDs {
 			put("metrics", fmt.Sprintf("%s@%d", oid, k), srv.findResponse(oid))
 		}

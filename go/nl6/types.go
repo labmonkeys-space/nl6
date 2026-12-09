@@ -132,10 +132,10 @@ type DeviceSimulator struct {
 	// row's own units, resolved the same way. The engine serves
 	// hrStorageSize.3 and hrStorageUsed.3 in them on a profile with swap.
 	hrVirtualMemoryUnits int64
-	// now is the clock the uptime is read against, once per request, for
-	// sysUpTime.0 and hrSystemUptime.0; nil means time.Now. A test seam for
-	// those two objects, set before the device is shared: the engines keep
-	// their own seams (MetricsCycler.now, InterfaceState.now).
+	// now is the request clock: an SNMP request reads it once, for its metric
+	// point and for sysUpTime.0 and hrSystemUptime.0; nil means time.Now. A
+	// test seam, unsynchronised, so set it before the device is shared. The
+	// interface state keeps its own seam (InterfaceState.now).
 	now func() time.Time
 	// Cached frequently accessed values (lock-free)
 	cachedSysName     atomic.Value    // Stores string
