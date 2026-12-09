@@ -344,7 +344,9 @@ func (sm *SimulatorManager) LoadResources(filename string) error {
 	if err := validateSNMPResourceValues(filename, resources); err != nil {
 		return err
 	}
-	if err := make(snmpKeySources).add(filename, resources); err != nil {
+	var keys snmpKeySources
+	keys.add(filename, resources)
+	if err := keys.refuseRepeats(); err != nil {
 		return err
 	}
 
@@ -375,7 +377,7 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 	}
 
 	parts := 0
-	keys := make(snmpKeySources)
+	var keys snmpKeySources
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -407,15 +409,16 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 		if err := validateSNMPResourceValues(filePath, &partResources); err != nil {
 			return err
 		}
-		if err := keys.add(filePath, &partResources); err != nil {
-			return err
-		}
+		keys.add(filePath, &partResources)
 
 		resources.SNMP = append(resources.SNMP, partResources.SNMP...)
 		resources.SSH = append(resources.SSH, partResources.SSH...)
 		resources.API = append(resources.API, partResources.API...)
 		resources.Optical = append(resources.Optical, partResources.Optical...)
 		parts++
+	}
+	if err := keys.refuseRepeats(); err != nil {
+		return err
 	}
 
 	// Two distinct emptinesses, and BOTH publish a set from which every device
@@ -718,38 +721,81 @@ func validateSNMPResourceValues(resourceFile string, resources *DeviceResources)
 	return nil
 }
 
-// snmpKeySources records which file of a profile carries each snmp key, by its
-// canonical spelling. One value covers one profile: a directory loader passes
-// every part through it, because a key can repeat across parts.
-type snmpKeySources map[string]string
+// snmpKeyEntry is one snmp entry as an operator can find it: the key as the
+// file writes it, and the file.
+type snmpKeyEntry struct{ oid, file string }
 
-// add records the keys of one file and refuses one the profile already has.
+// snmpKeySources collects the snmp keys of one profile and the entries that
+// repeat one. A directory loader passes every part through one value, because
+// a key can repeat across parts. The zero value is ready to use.
+type snmpKeySources struct {
+	first   map[string]snmpKeyEntry // by canonical spelling
+	repeats [][2]snmpKeyEntry       // the first entry of the key, then the repeat
+}
+
+// add records the keys of one file. It runs after validateSNMPResourceValues,
+// whose key rule is what makes a string comparison enough: two spellings left
+// after normaliseResourceOID are two OIDs on the wire.
+func (k *snmpKeySources) add(resourceFile string, resources *DeviceResources) {
+	if k.first == nil {
+		k.first = make(map[string]snmpKeyEntry, len(resources.SNMP))
+	}
+	for _, r := range resources.SNMP {
+		oid, entry := normaliseResourceOID(r.OID), snmpKeyEntry{r.OID, resourceFile}
+		if first, dup := k.first[oid]; dup {
+			k.repeats = append(k.repeats, [2]snmpKeyEntry{first, entry})
+			continue
+		}
+		k.first[oid] = entry
+	}
+}
+
+// maxNamedRepeatPairs is how many pairs of files a refusal describes. A pair can
+// hold dozens of repeats, so each gets its number and its first key.
+const maxNamedRepeatPairs = 3
+
+// refuseRepeats refuses the profile when a key repeats. It is called once every
+// part is in, so one refusal counts all the repeats.
 //
 // The two entries would be one OID to a collector, and which value it got
 // would not follow the files: buildResourceIndexes sorts the rows with an
 // unstable sort and the last copy stored wins, so adding an unrelated row can
 // switch it. Two copies of the same value are refused as well, since the next
 // edit of one of them makes them differ.
-//
-// It runs after validateSNMPResourceValues, whose key rule is what makes a
-// string comparison enough: two spellings left after normaliseResourceOID are
-// two OIDs on the wire.
-func (k snmpKeySources) add(resourceFile string, resources *DeviceResources) error {
-	for _, r := range resources.SNMP {
-		oid := normaliseResourceOID(r.OID)
-		if source, dup := k[oid]; dup {
-			where := "in this file"
-			if source != resourceFile {
-				where = "here and in " + filepath.Base(source)
-			}
-			return invalidResource(resourceFile,
-				"OID key %s is listed twice in one profile, %s. A device serves one value for an OID, "+
-					"and which of the two would be served does not follow the order of the entries. "+
-					"Delete one of them", oid, where)
-		}
-		k[oid] = resourceFile
+func (k *snmpKeySources) refuseRepeats() error {
+	if len(k.repeats) == 0 {
+		return nil
 	}
-	return nil
+	var pairs [][2]string // the two files, in the order of their first repeat
+	byPair := make(map[[2]string][][2]snmpKeyEntry)
+	for _, r := range k.repeats {
+		pair := [2]string{r[0].file, r[1].file}
+		if byPair[pair] == nil {
+			pairs = append(pairs, pair)
+		}
+		byPair[pair] = append(byPair[pair], r)
+	}
+	var named []string
+	for i, pair := range pairs {
+		if i == maxNamedRepeatPairs {
+			named = append(named, "...")
+			break
+		}
+		where := "within " + filepath.Base(pair[0])
+		if pair[0] != pair[1] {
+			where = "between " + filepath.Base(pair[0]) + " and " + filepath.Base(pair[1])
+		}
+		keys := byPair[pair][0][0].oid
+		if second := byPair[pair][0][1].oid; second != keys {
+			keys += " and " + second
+		}
+		named = append(named, fmt.Sprintf("%d %s, the first %s", len(byPair[pair]), where, keys))
+	}
+	// The list goes last: it is the part the length cap may cut.
+	return invalidResource(k.repeats[0][1].file,
+		"the profile lists an OID key more than once (repeated entries: %d). A device serves one "+
+			"value for an OID, and which copy would be served does not follow the order of the "+
+			"entries. Keep one entry per key. Repeated: %s", len(k.repeats), strings.Join(named, "; "))
 }
 
 // wireOIDOf returns the OID encodeOID puts on the wire for oid, as decodeOID
@@ -1261,7 +1307,9 @@ func (sm *SimulatorManager) LoadSpecificResources(filename string) (*DeviceResou
 	if err := validateSNMPResourceValues(resourcePath, resources); err != nil {
 		return nil, err
 	}
-	if err := make(snmpKeySources).add(resourcePath, resources); err != nil {
+	var keys snmpKeySources
+	keys.add(resourcePath, resources)
+	if err := keys.refuseRepeats(); err != nil {
 		return nil, err
 	}
 
@@ -1290,7 +1338,7 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 	}
 
 	parts := 0
-	keys := make(snmpKeySources)
+	var keys snmpKeySources
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -1318,15 +1366,16 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 		if err := validateSNMPResourceValues(filePath, &partResources); err != nil {
 			return nil, err
 		}
-		if err := keys.add(filePath, &partResources); err != nil {
-			return nil, err
-		}
+		keys.add(filePath, &partResources)
 
 		resources.SNMP = append(resources.SNMP, partResources.SNMP...)
 		resources.SSH = append(resources.SSH, partResources.SSH...)
 		resources.API = append(resources.API, partResources.API...)
 		resources.Optical = append(resources.Optical, partResources.Optical...)
 		parts++
+	}
+	if err := keys.refuseRepeats(); err != nil {
+		return nil, err
 	}
 
 	// Same two rules as loadResourcesFromDir, and here an empty result would
@@ -1395,10 +1444,10 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 	// twice (snmpKeySources); this keeps the index sound for a set that did not
 	// come through them. An equal pair here stored that OID as its own
 	// successor. In the middle of the slice the next pair overwrote the entry;
-	// for the last OID nothing did, and a GETNEXT of it answered itself forever
-	// (nl6#1090). normaliseResourceOID gives each OID whose arcs are all digits
-	// one spelling, so equal OIDs are equal strings and the sort puts them next
-	// to each other. A key that is not all digits never gets here:
+	// for the last OID nothing did, and a GETNEXT of it answered itself forever.
+	// normaliseResourceOID gives each OID whose arcs are all digits one
+	// spelling, so equal OIDs are equal strings and the sort puts them next to
+	// each other. A key that is not all digits never gets here:
 	// validateSNMPResourceValues refuses it at load.
 	// oidIndex keeps one value per key, so a GET and a walk serve the same one
 	// of the entries.

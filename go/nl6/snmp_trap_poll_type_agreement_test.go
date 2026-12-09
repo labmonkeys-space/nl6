@@ -500,8 +500,8 @@ func trapPollFindings(joins []trapPollJoin) []trapPollFinding {
 		case j.shadowedBy != "":
 			out = append(out, trapPollFinding{join: j, kind: findingShadowedOID, detail: j.shadowedBy})
 			continue
-		// Then ambiguity: the loaders refuse two entries for one OID, so there
-		// is no single poll value to compare against.
+		// Then ambiguity: two entries for one OID give no single poll value to
+		// compare against. The loaders refuse such a profile too.
 		case len(j.polledValues) > 1:
 			out = append(out, trapPollFinding{join: j, kind: findingDuplicateEntry,
 				detail: fmt.Sprintf("%d entries: %q in %s", len(j.polledValues),
@@ -1122,9 +1122,9 @@ func trapPollControlPlants() []struct{ dir, trapsJSON, snmpJSON string } {
 			traps(controlOIDUnencodable, "integer", "up"),
 			snmp(entry(controlOIDUnencodable, "7"))},
 
-		// ARM 4. TWO resource entries for one OID. The loaders refuse the
-		// profile, so there is no single poll value; the guard must say so
-		// rather than pick.
+		// ARM 4. TWO resource entries for one OID. There is no single poll
+		// value, so the guard must say so rather than pick. It reads the files
+		// itself, so it sees the pair although the loaders refuse the profile.
 		{"zzduplicateoid",
 			traps(controlOIDDuplicate, "octet-string", "placeholder"),
 			snmp(entry(controlOIDDuplicate, "1"), entry(controlOIDDuplicate, "a description"))},
