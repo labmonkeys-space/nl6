@@ -42,7 +42,7 @@ See [Web API → `resource_file` failures](web-api.md#resource_file-failures).
 |---|---|
 | OID keys | only their form is checked; a well-formed key that is not a legal instance of its table loads (next row) |
 | Bare table columns and wrong INDEX arity | no load rule; needs the MIB. A hand audit deleted 61 entries. Two corpus guards, `TestBareColumnCensusHasNotGrown` and `TestNoShippedWalkEmitsABareColumnOID`, fail the test suite on a bare column that another shipped OID extends. A bare column nothing extends, and wrong INDEX arity in general, have no check |
-| Semantic faithfulness to the MIB | no rule; five arcs audited by hand plus NVIDIA, which has no MIB to audit against (six rows under [Audited arcs](#audited-arcs)), fourteen labelled `UNAUDITED-ARC(<pen>)` |
+| Semantic faithfulness to the MIB | no rule; six arcs audited by hand plus NVIDIA, which has no MIB to audit against (seven rows under [Audited arcs](#audited-arcs)), fourteen labelled `UNAUDITED-ARC(<pen>)` |
 | MAX-ACCESS (`write-only`, `not-accessible`) | no rule; one confirmed `write-only` object (`writeMem`) deleted |
 | Leaves the type table does not type | served as INTEGER or OCTET STRING, whatever the value parses as |
 | Vendor 64-bit counters | untyped, served as INTEGER, not diverted for SNMPv1 |
@@ -91,6 +91,7 @@ Counts are distinct OIDs found wrong or unresolvable, out of distinct OIDs read.
 | Arista | 30065 | 6 of 6 |
 | Ciena | 1271 | 0 of 1 |
 | Juniper | 2636 | 13 of 15 (19 of 22 entries) |
+| Extreme VOSS / Rapid City | 2272 | 0 of 2 (written against RAPID-CITY-MIB to replace ExtremeXOS rows under PEN 1916) |
 | NVIDIA | 5703 | not applicable: NVIDIA publishes no SNMP GPU MIB, so every object below the PEN is nl6's own definition |
 
 ### Labelled arcs

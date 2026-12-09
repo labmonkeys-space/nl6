@@ -657,6 +657,8 @@ All of a device's metrics read the same point at the same instant.
 One SNMP request reads the point once, so every OID in a GET, GETNEXT or GETBULK comes from the same point, even across a minute boundary.
 Memory used plus memory free read in one request is the total on every profile that serves both.
 `hrStorageSize.1` and `hrStorageUsed.1` count the profile's own `hrStorageAllocationUnits.1`, read once when the device is created, or units of 1024 bytes when the profile ships no such row, so they agree with the row a collector reads and fit `Integer32` on every shipped profile.
+On `hpe_proliant_dl380`, `hrStorage` row 3 is virtual memory: the RAM plus the 2 GiB of swap its CLI prints, in the row's own `hrStorageAllocationUnits.3`.
+Its used value is the memory in use plus the 1.5 GiB of swap in use, so it moves with row 1 and never exceeds the size.
 Every profile has one memory size, the physical memory of the model it names, and every memory object and CLI total of the profile reports it.
 The size and the data-sheet page it was read from are in `device_profiles.go`.
 A profile with no opened source keeps its category default, and the comment says so.
@@ -672,17 +674,61 @@ Each vendor OID reports memory in the unit its MIB defines for the object:
 | Check Point `memTotalReal64`, `memActiveReal64`, `memFreeReal64` | bytes | Counter64 |
 | HPE `cpqHoPhysicalMemorySize` and `cpqHoPhysicalMemoryFree` | MB | INTEGER |
 | Huawei `hwEntityMemSizeMega` | MB | Integer32 |
-| Nokia `sgiKbMemoryUsed` and `sgiKbMemoryAvailable`, Extreme | KB | INTEGER |
+| Huawei `hwEntityMemUsage` | percent | Integer32 |
+| Nokia `sgiKbMemoryUsed` and `sgiKbMemoryAvailable` | KB | Gauge32 |
+| Juniper `jnxOperatingBuffer` | percent | Gauge32 |
+| Fortinet `fgSysMemUsage` | percent | Gauge32 |
+| Fortinet `fgSysMemCapacity` | KB | Gauge32 |
+| SonicWall `sonicCurrentRAMUtil` | percent | Gauge32 |
+| NEC `picoHeapSize` | bytes | Gauge32 |
+| NEC `picoHeapUtil` | percent | Gauge32 |
+| D-Link `agentDRAMutilizationTotalDRAM` | KB | INTEGER |
+| D-Link `agentDRAMutilization` | percent | INTEGER |
+| Extreme VSP 4450 `rcKhiSlotMemUsed` and `rcKhiSlotMemFree` (RAPID-CITY-MIB, slot 1) | KB | Integer32 |
 
 A Cisco pool is the device's memory capped at 2^32-1 bytes (one byte under 4 GiB), because the object is a 32-bit gauge.
 Used plus free in one request is that capped pool, split at the engine's ratio.
 NEC `picoHeapSize` is a 32-bit gauge too and is capped the same way, so `nec_ix3315` serves 4294967295 for its 4 GiB.
 The other vendor totals are not capped.
-The Nokia and Extreme objects go out as INTEGER.
-Their MIBs define Unsigned32 (Nokia) and DisplayString (Extreme).
-Serving the MIB types is a known follow-up.
 Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_memory_objects.tsv`, so a mapping cannot move without its reading moving too.
+Huawei's CPU, memory and temperature columns answer on the MPU row, entPhysicalIndex 5, and D-Link's memory and temperature at unit 1, so a walk of each table finds them.
 A GET and a walk of a metric OID serve the same value: a static row on one is ignored by both.
+Each vendor CPU and temperature OID reports in the unit its MIB defines for the object:
+
+| Vendor object | Unit | Type |
+|---|---|---|
+| Cisco `cpmCPUTotal5min` | percent | Gauge32 |
+| Cisco `ciscoEnvMonTemperatureStatusValue` (Catalyst 9500, IOS) | degrees Celsius | Gauge32 |
+| Cisco `ciscoEnvMonTemperatureStatusValueRev1` (Catalyst 9500, same row and reading) | degrees Celsius | Integer32 |
+| Cisco `entSensorValue` (Nexus 9500 sensor 2, ASR 9000 and CRS-X module 2, ASR 9902 module 10) | degrees Celsius | Integer32 |
+| Juniper `jnxOperatingCPU` | percent | Gauge32 |
+| Juniper `jnxOperatingTemp` | degrees Celsius | Integer32 |
+| `hrProcessorLoad.1` (Arista 7280R3, PA-3220, IBM S922, NVIDIA) | percent | Integer32 |
+| Fortinet `fgSysCpuUsage` | percent | Gauge32 |
+| Huawei `hwEntityCpuUsage` (MPU row 5) | percent | Integer32 |
+| Huawei `hwEntityTemperature` (MPU row 5) | degrees Celsius | Integer32 |
+| Nokia `sgiCpuUsage` | percent | Unsigned32 |
+| Nokia `tmnxHwTemperature` (chassis 1, slot 1) | degrees Celsius | Integer32 |
+| Check Point `procUsage` | percent | Gauge32 |
+| SonicWall `sonicCurrentCPUUtil` | percent | Gauge |
+| Dell `temperatureProbeReading` (CPU1 Temp) | tenths of a degree Celsius | INTEGER |
+| HPE `cpqHoCpuUtilFiveMin` | percent | INTEGER |
+| HPE `cpqHeTemperatureCelsius` | degrees Celsius | INTEGER |
+| NEC `picoSchedRtUtl1Min` | percent | Gauge |
+| NEC `picoCelsius` | degrees Celsius | INTEGER |
+| D-Link `agentCPUutilizationIn5sec` | percent | Integer32 |
+| D-Link `swTemperatureCurrent` (unit 1) | degrees Celsius | INTEGER |
+| Extreme VSP 4450 `rcKhiSlotCpu5MinAve` (slot 1) | percent | INTEGER |
+| Extreme VSP 4450 `rcVossSystemTemperatureTemperature` (sensor 1) | degrees Celsius | Gauge32 |
+
+Every mapping is checked against the MIB definition recorded in `go/nl6/testdata/mibs/vendor_cpu_temp_objects.tsv`.
+The Type column is the SYNTAX the MIB declares, with a textual convention written as its base type.
+Gauge, Gauge32 and Unsigned32 share one tag on the wire, and each of those objects goes out with it instead of INTEGER.
+Dell reports tenths of a degree, so 41 degrees Celsius is served as 410.
+D-Link's MIB states no unit, and real DGS switches answer it in degrees Celsius.
+The PA-3220, FortiGate 600E, Check Point 15600, SonicWall NSa 6700, IBM S922 and Arista 7280R3 serve no temperature.
+On each, the real object takes its meaning from sensor rows the profile does not ship, or no MIB the device implements defines one.
+The Dell R750 serves no CPU load, because IDRAC-MIB-SMIv2 defines none.
 Per-category device profiles define the baseline ranges and spike amplitudes.
 GPU servers add per-GPU metric cycling on top of this.
 See [GPU simulation](gpu/index.md).
