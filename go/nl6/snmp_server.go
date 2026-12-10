@@ -377,6 +377,24 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 	}
 }
 
+// getNextBindingsForRequest answers every binding of one GETNEXT, sharing the
+// served-OID snapshot and the Counter64 skip budget across all of them.
+//
+// Split out from the dispatcher so a test can supply a small budget and observe
+// that it is shared: the guard is a performance bound, so the RESPONSE is
+// identical whether the budget is shared or per binding, and only calling this
+// directly can tell the two apart (the nl6#535 argument for clampBulkWalk).
+func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, version int,
+	budget *counter64SkipBudget) ([]string, []string) {
+	respOIDs := make([]string, len(oids))
+	respVals := make([]string, len(oids))
+	at := s.takeReading() // one reading for every binding
+	for i, requested := range oids {
+		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
+	}
+	return respOIDs, respVals
+}
+
 // getNextBinding answers ONE variable binding of a GETNEXT: the lexicographic
 // successor of `requested`, or (requested, endOfMibView) when nothing follows
 // it. Called once per binding of the request (RFC 3416 §4.2.2).
@@ -436,24 +454,6 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 // `budget` spans the WHOLE REQUEST, not this binding. See counter64SkipBudget:
 // a per-binding cap multiplies by the binding count, which is the amplification
 // nl6#535 solved in the other direction.
-// getNextBindingsForRequest answers every binding of one GETNEXT, sharing the
-// served-OID snapshot and the Counter64 skip budget across all of them.
-//
-// Split out from the dispatcher so a test can supply a small budget and observe
-// that it is shared: the guard is a performance bound, so the RESPONSE is
-// identical whether the budget is shared or per binding, and only calling this
-// directly can tell the two apart (the nl6#535 argument for clampBulkWalk).
-func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, version int,
-	budget *counter64SkipBudget) ([]string, []string) {
-	respOIDs := make([]string, len(oids))
-	respVals := make([]string, len(oids))
-	at := s.takeReading() // one reading for every binding
-	for i, requested := range oids {
-		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
-	}
-	return respOIDs, respVals
-}
-
 func (s *SNMPServer) getNextBinding(requested string, served []kvOID, at requestReading, version int,
 	budget *counter64SkipBudget) (string, string) {
 	responseOID, response := s.findNextOIDWithServed(requested, served, at)
