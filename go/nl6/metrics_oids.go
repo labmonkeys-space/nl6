@@ -425,11 +425,21 @@ func hrStorageAllocationUnits(res *DeviceResources, unitsOID string) int64 {
 // kbInStorageUnits converts kb kilobytes to a count of units-byte blocks,
 // rounded down, as hrStorageSize and hrStorageUsed express them. Zero units
 // (a fixture that never resolved them) means defaultHrStorageUnits.
+//
+// Both objects are Integer32 (0..2147483647), so a count above the range is
+// clamped to its top. That happens when the units are too small for the
+// memory: a 2 TiB host counted in the 1024 fallback is 2147483648 blocks.
+// A clamped size and used pair is not a utilisation: once both are over the
+// range they are equal, and a collector reads the storage as full.
 func kbInStorageUnits(kb, units int64) string {
 	if units <= 0 {
 		units = defaultHrStorageUnits
 	}
-	return strconv.FormatInt(kb*1024/units, 10)
+	blocks := kb * 1024 / units
+	if blocks > math.MaxInt32 {
+		blocks = math.MaxInt32
+	}
+	return strconv.FormatInt(blocks, 10)
 }
 
 // kbytesClamped serves kb as a HOST-RESOURCES KBytes value, whose SYNTAX is
