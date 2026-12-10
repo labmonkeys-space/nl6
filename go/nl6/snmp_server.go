@@ -383,7 +383,7 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 // Split out from the dispatcher so a test can supply a small budget and observe
 // that it is shared: the guard is a performance bound, so the RESPONSE is
 // identical whether the budget is shared or per binding, and only calling this
-// directly can tell the two apart (the nl6#535 argument for clampBulkWalk).
+// directly can tell the two apart (the same argument as for clampBulkWalk).
 func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, version int,
 	budget *counter64SkipBudget) ([]string, []string) {
 	respOIDs := make([]string, len(oids))
@@ -431,21 +431,21 @@ func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, ve
 // incident on.
 //
 // The test is `== snmpVersion1`, so ANY OTHER version integer is served with
-// v2c semantics — including values that are neither 0 nor 1, which since
-// nl6#559/#562 reach here at any declared BER width. That is nl6's stated
-// choice and it matches the rest of this path: parseIncomingRequest defaults to
-// v2c, and getPDUType documents the same leniency. The alternative, discarding
-// an unknown version per RFC 3412 §7.2, is a new silent-drop behaviour on a
-// simulator whose job is to answer pollers, so it is deliberately NOT taken;
+// v2c semantics. That includes values that are neither 0 nor 1, which reach
+// here at any declared BER width. That is nl6's stated choice and it matches
+// the rest of this path: parseIncomingRequest defaults to v2c, and getPDUType
+// documents the same leniency. The alternative, discarding an unknown version
+// per RFC 3412 §7.2, is a new silent-drop behaviour on a simulator whose job is
+// to answer pollers, so it is deliberately NOT taken;
 // TestUnknownVersionIsServedAsV2c pins the choice so it cannot change by
-// accident (nl6#542 review R13).
+// accident.
 //
 // The loop is bounded twice over. It relies on findNextOIDWithServed returning
 // a strictly greater OID or "", and this loop runs INLINE in the shared UDP
 // handler with no recover() on the path: a non-advancing entry from an
-// operator-supplied resource file would wedge every device, where before
-// nl6#524 it was only the manager's problem. findNextOIDWithServed checks that
-// itself since nl6#1090, ends the walk and logs it once per device, so the loop
+// operator-supplied resource file would wedge every device, where without the
+// skip loop it was only the manager's problem. findNextOIDWithServed checks
+// that itself, ends the walk and logs it once per device, so the loop
 // carries no check of its own. The request's shared skip budget backs that up.
 // A budget exit is a data defect too, so it is logged once per device (the
 // manager only sees a walk that ends early, indistinguishable from a short
@@ -453,7 +453,7 @@ func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, ve
 //
 // `budget` spans the WHOLE REQUEST, not this binding. See counter64SkipBudget:
 // a per-binding cap multiplies by the binding count, which is the amplification
-// nl6#535 solved in the other direction.
+// clampBulkWalk solved in the other direction.
 func (s *SNMPServer) getNextBinding(requested string, served []kvOID, at requestReading, version int,
 	budget *counter64SkipBudget) (string, string) {
 	responseOID, response := s.findNextOIDWithServed(requested, served, at)
