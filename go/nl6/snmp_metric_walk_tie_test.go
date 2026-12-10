@@ -133,3 +133,43 @@ func TestGetAndWalkAgreeOnEveryMetricOID(t *testing.T) {
 		t.Errorf("only %d profiles with a metric map were checked", profiles)
 	}
 }
+
+// TestWalkServesTheMetricRowsOfADeviceWithNoStaticRows: a device whose
+// resources carry no static row still serves its metric OIDs, and a walk
+// reaches every one a GET answers, with the same value.
+func TestWalkServesTheMetricRowsOfADeviceWithNoStaticRows(t *testing.T) {
+	const profile = "cisco_catalyst_9500.json"
+	s := newTestServer(map[string]string{})
+	s.device.resourceFile = profile
+	s.device.metricsCycler = NewMetricsCycler(1, GetDeviceProfile(profile), time.Now())
+	if n := len(s.device.resources.sortedOIDs); n != 0 {
+		t.Fatalf("fixture: %d static rows, want none", n)
+	}
+
+	at := s.takeReading()
+	served := s.lldpServedOIDs()
+	walked := map[string]string{}
+	cur := ".1"
+	for i := 0; i < 100000; i++ {
+		oid, val := s.findNextOIDWithServed(cur, served, at)
+		if oid == "" {
+			break
+		}
+		walked[oid], cur = val, oid
+	}
+
+	metrics := 0
+	for _, oid := range GetSortedMetricOIDs(profile) {
+		want := s.findResponseAt(oid, at)
+		if want == valueNoSuchObject {
+			continue
+		}
+		metrics++
+		if got, ok := walked[oid]; !ok || got != want {
+			t.Errorf("walk of %s = %q (reached: %v), want the GET value %q", oid, got, ok, want)
+		}
+	}
+	if metrics == 0 {
+		t.Fatalf("fixture: %s answers no metric OID on a GET", profile)
+	}
+}

@@ -363,30 +363,6 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// Use binary search on pre-sorted OIDs for O(log n) performance
 	sortedOIDs := s.device.resources.sortedOIDs
-	if len(sortedOIDs) == 0 {
-		// Fallback to checking only dynamic OIDs (sysName/sysLocation + LLDP).
-		best, bestVal := "", ""
-		consider := func(o, v string) {
-			if compareOIDs(o, currentOID) > 0 && (best == "" || compareOIDs(o, best) < 0) {
-				best, bestVal = o, v
-			}
-		}
-		if upLive {
-			consider(sysUpTimeOID, "") // formatted below, only when it is served
-		}
-		consider(sysNameOID, cachedSysName)
-		consider(sysLocationOID, cachedSysLocation)
-		if lldpHas {
-			consider(lldpNextLLDP, lldpNextVal)
-		}
-		if best == "" {
-			return "", valueEndOfMibView
-		}
-		if upLive && best == sysUpTimeOID {
-			bestVal = at.uptime()
-		}
-		return best, s.overrideLLDP(best, bestVal)
-	}
 
 	// Find first OID greater than currentOID using binary search
 	left, right := 0, len(sortedOIDs)
