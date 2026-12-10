@@ -107,6 +107,22 @@ func TestGetNextV1SkipToAnUptimeIsOneInstant(t *testing.T) {
 	})
 }
 
+// TestReadingAtPointServesTheLiveUptime: readingAtPoint sets the metric point
+// and keeps the rest of the server's reading, so a booted device answers
+// hrSystemUptime.0 with its live uptime and not with the marker row.
+func TestReadingAtPointServesTheLiveUptime(t *testing.T) {
+	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	now := boot.Add(2 * time.Hour)
+	s := bootedShippedDevice(t, "nvidia_dgx_h100.json", boot, &now)
+	at := readingAtPoint(s, 7)
+	if at.point != 7 {
+		t.Errorf("readingAtPoint(s, 7).point = %d, want 7", at.point)
+	}
+	if got := s.findResponseAt(hrSystemUptimeOID, at); got != "720000" {
+		t.Errorf("hrSystemUptime.0 through readingAtPoint = %q, want the live uptime %q", got, "720000")
+	}
+}
+
 // requireBothUptimes fails unless a response carries both uptimes, so a
 // change of the fixture's walk order cannot make a GETBULK test vacuous.
 func requireBothUptimes(t *testing.T, oids []string) {
