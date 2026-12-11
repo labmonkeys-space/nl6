@@ -63,9 +63,12 @@ function decode(s) {
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+    .replace(/&nbsp;/g, '\u00a0').replace(/&amp;/g, '&');
 }
-const stripTags = (frag) => frag.replace(/<!--[\s\S]*?-->/g, '').replace(new RegExp(`</?[a-zA-Z0-9]+\\b${TAG}`, 'g'), '');
+// One pass over the fragment: a comment, a tag, or text. Only the text is
+// kept, so nothing left behind can join into a new tag.
+const PIECE_RE = new RegExp(`(<!--[\\s\\S]*?-->)|(</?[a-zA-Z0-9]+\\b${TAG})|([^<]+|<)`, 'g');
+const stripTags = (frag) => [...frag.matchAll(PIECE_RE)].map((m) => m[3] ?? '').join('');
 // The text of an HTML fragment, with React's text separators dropped.
 const text = (frag) => decode(stripTags(frag));
 // Every opening tag of the element `name` (any element when omitted), with
@@ -144,10 +147,14 @@ else if (selected.length === 1 && shown[0].a.id !== selected[0]['aria-controls']
 // --- Command blocks: what a click copies against what the block shows, and
 // against the docs.
 
-// The release the package tab installs, from its note ("Release vX.Y.Z").
-const release = /Release v(\d+\.\d+\.\d+)/.exec(html)?.[1];
-if (!release) fail('quick start: no "Release vX.Y.Z" note on the page');
-const asDocs = (line) => (release ? line.split(release).join('<version>') : line);
+// The release the package tab installs, from its note: "Release v0.41.0"
+// after a tagged checkout, "Release dev" in a shallow one (the PR build).
+// The docs write it <version> in the download path and the package names.
+const release = textOf('nl6-qs__note').map((t) => /^Release v?([^\s,]+),/.exec(t)?.[1]).find(Boolean);
+if (!release) fail('quick start: no "Release <version>," note on the package tab');
+const asDocs = (line) => (release
+  ? line.split(`/v${release}/`).join('/v<version>/').split(`nl6_${release}_`).join('nl6_<version>_').split(`nl6-${release}-`).join('nl6-<version>-')
+  : line);
 const docLines = new Map();
 const linesOf = (doc) => {
   if (!docLines.has(doc)) docLines.set(doc, new Set(readDoc(doc).split('\n').map((l) => l.trim())));
