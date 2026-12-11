@@ -13,7 +13,7 @@ export type DeviceType = { n: string; d?: string };
 export type Category = { name: string; items: DeviceType[] };
 export type DocGroup = { group: string; body: string; links: { t: string; h: string }[] };
 export type TerminalLine =
-  | { k: 'cmd' | 'out' | 'ok'; text: string }
+  | { k: 'cmd' | 'out'; text: string }
   | { k: 'bar'; text: string }
   | { k: 'blank' };
 
@@ -77,8 +77,9 @@ export const CATEGORY_COUNT = CATEGORIES.length;
 // it carries when an interface goes down. `ask` marks a stream the tool
 // subscribed to (gNMI dial-in, NETCONF), `send` a push nl6 starts; the claims are checked against the
 // docs: trap versions (snmp-traps.md), syslog formats (syslog-export.md),
-// gNMI ON_CHANGE (gnmi-serving), NETCONF link events on the IOS XE and Junos
-// dialects only (netconf.md), YANG-Push on-change subscription (yang-push.md).
+// gNMI ON_CHANGE (gnmi.md), NETCONF link events on the IOS XE and Junos
+// dialects only (netconf.md), YANG-Push on-change subscription on
+// huawei_ne8000 only (yang-push-udp-notif.md).
 export type Surface = { name: string; dir: 'ask' | 'send'; carries: string };
 export const SURFACES: Surface[] = [
   { name: 'SNMP poll', dir: 'ask',  carries: 'IF-MIB::ifOperStatus = down(2)' },
@@ -86,7 +87,7 @@ export const SURFACES: Surface[] = [
   { name: 'Syslog',    dir: 'send', carries: 'interface down · RFC 5424 or 3164 · UDP, TCP or TLS' },
   { name: 'gNMI',      dir: 'ask',  carries: 'ON_CHANGE …/state/oper-status DOWN' },
   { name: 'NETCONF',   dir: 'ask',  carries: 'notification · IOS XE and Junos dialects' },
-  { name: 'YANG-Push', dir: 'send', carries: 'on-change · /ietf-interfaces:interfaces/interface' },
+  { name: 'YANG-Push', dir: 'send', carries: 'on-change · /ietf-interfaces:interfaces/interface · huawei_ne8000' },
 ];
 
 // The four steps of a load-test scenario, after the lifecycle in ops/loadtest-scenarios.md.

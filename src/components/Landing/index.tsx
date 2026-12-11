@@ -4,7 +4,7 @@
  */
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import useBaseUrl from '@docusaurus/useBaseUrl';
+import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Terminal from './Terminal';
 import {
@@ -137,60 +137,105 @@ function SectionHead({eyebrow, id, title, lead}: {eyebrow: string; id: string; t
   );
 }
 
-// A link through useBaseUrl. A separate component so the hook runs once per
-// link at render time, which keeps base-url resolution SSR-safe.
-function Link({to, className, children}: {to: string; className?: string; children: React.ReactNode}) {
-  const href = useBaseUrl(to);
-  return <a href={href} className={className}>{children}</a>;
+// A quick-start tab is a list of blocks. Each block has its own Copy button,
+// so one click never mixes alternatives (the .deb and the .rpm steps). A shell
+// command may span lines (a `\` continuation); only its first line gets the
+// prompt, and Copy takes the block's commands as written.
+type Block = {label?: string; lang: 'sh' | 'nix'; commands: string[]};
+type Tab = {id: string; label: string; note: string; blocks: Block[]};
+
+// The text to copy sits in data-copy, and the click copies that attribute,
+// so the build check (scripts/check-landing.mjs) reads exactly what a click
+// puts on the clipboard.
+function CopyButton({text, what}: {text: string; what: string}) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      className="nl6-qs__copy"
+      aria-label={`${copied ? 'Copied' : 'Copy'}: ${what}`}
+      data-copy={text}
+      onClick={(e) => {
+        // "Copied" only once the clipboard took the text: without the API
+        // (plain http) or on a refusal, the button stays as it is.
+        navigator.clipboard?.writeText(e.currentTarget.dataset.copy ?? '').then(() => {
+          setCopied(true);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setCopied(false), 1200);
+        }, () => {});
+      }}>
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
 }
 
-type Tab = {id: string; label: string; note: string; lines: string[]};
-
+// The tabs follow the WAI-ARIA tabs pattern with automatic activation: only
+// the selected tab is in the Tab order, and Left, Right, Home and End move
+// the selection and the focus together. Every panel is rendered and the
+// others are hidden, so the built page carries all of them for the check.
 function QuickStartTabs({tabs}: {tabs: Tab[]}) {
   const [active, setActive] = useState(tabs[0].id);
-  const [copied, setCopied] = useState(false);
   const tab = tabs.find((t) => t.id === active) ?? tabs[0];
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKeyDown = (e: React.KeyboardEvent, i: number) => {
+    const last = tabs.length - 1;
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // leave browser shortcuts alone
+    const next = {ArrowLeft: i === 0 ? last : i - 1, ArrowRight: i === last ? 0 : i + 1, Home: 0, End: last}[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    setActive(tabs[next].id);
+    buttons.current[next]?.focus();
+  };
   return (
     <div className="nl6-qs">
       <div role="tablist" aria-label="Install method" className="nl6-qs__tabs">
-        {tabs.map((t) => (
+        {tabs.map((t, i) => (
           <button
             key={t.id}
+            ref={(el) => { buttons.current[i] = el; }}
             type="button"
             role="tab"
             id={`qs-tab-${t.id}`}
-            aria-selected={t.id === active}
-            aria-controls="qs-panel"
+            aria-selected={t.id === tab.id}
+            aria-controls={`qs-panel-${t.id}`}
+            tabIndex={t.id === tab.id ? 0 : -1}
             className="nl6-qs__tab"
-            onClick={() => { setActive(t.id); setCopied(false); }}>
+            onClick={() => setActive(t.id)}
+            onKeyDown={(e) => onKeyDown(e, i)}>
             {t.label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="qs-panel" aria-labelledby={`qs-tab-${tab.id}`} className="nl6-qs__panel">
-        <div className="nl6-qs__bar">
-          <span className="nl6-qs__note">{tab.note}</span>
-          <button
-            type="button"
-            className="nl6-qs__copy"
-            onClick={() => {
-              navigator.clipboard?.writeText(tab.lines.filter((l) => !l.startsWith('#')).join('\n'));
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            }}>
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-        <pre className="nl6-qs__code">
-          {tab.lines.map((l, i) => (
-            <span key={i} className={l.startsWith('#') ? 'nl6-qs__comment' : undefined}>
-              {!l.startsWith('#') && !l.startsWith(' ') && <span className="nl6-qs__prompt">$ </span>}
-              {l}
-              {'\n'}
-            </span>
+      {tabs.map((t) => (
+        <div
+          key={t.id}
+          role="tabpanel"
+          id={`qs-panel-${t.id}`}
+          aria-labelledby={`qs-tab-${t.id}`}
+          hidden={t.id !== tab.id}
+          className="nl6-qs__panel">
+          <p className="nl6-qs__note">{t.note}</p>
+          {t.blocks.map((b, i) => (
+            <div key={i} className="nl6-qs__block">
+              <div className="nl6-qs__bar">
+                <span className="nl6-qs__comment">{b.label ? `# ${b.label}` : ''}</span>
+                <CopyButton text={b.commands.join('\n')} what={b.label ?? t.label} />
+              </div>
+              <pre className="nl6-qs__code">
+                {b.commands.map((c, j) => (
+                  <span key={j}>
+                    {b.lang === 'sh' && <span className="nl6-qs__prompt">$ </span>}
+                    {c}
+                    {'\n'}
+                  </span>
+                ))}
+              </pre>
+            </div>
           ))}
-        </pre>
-      </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -206,56 +251,66 @@ export default function Landing(): React.JSX.Element {
   const tabs: Tab[] = [
     {
       id: 'docker', label: 'docker', note: 'No toolchain. Needs NET_ADMIN, SYS_ADMIN and apparmor=unconfined.',
-      lines: [
+      blocks: [{lang: 'sh', commands: [
         'docker pull ghcr.io/labmonkeys-space/nl6:latest',
-        'docker run --rm -it \\',
-        '    --cap-add=NET_ADMIN \\',
-        '    --cap-add=SYS_ADMIN \\',
-        '    --security-opt apparmor=unconfined \\',
-        '    --device=/dev/net/tun \\',
-        '    --network=host \\',
-        '    ghcr.io/labmonkeys-space/nl6:latest \\',
-        '    -auto-start-ip 10.0.0.1 -auto-count 100',
-      ],
+        [
+          'docker run --rm -it \\',
+          '    --cap-add=NET_ADMIN \\',
+          '    --cap-add=SYS_ADMIN \\',
+          '    --security-opt apparmor=unconfined \\',
+          '    --device=/dev/net/tun \\',
+          '    --network=host \\',
+          '    ghcr.io/labmonkeys-space/nl6:latest \\',
+          '    -auto-start-ip 10.0.0.1 -auto-count 100',
+        ].join('\n'),
+      ]}],
     },
     {
       id: 'package', label: 'package', note: `Release ${appVersion}, .deb or .rpm. Runs as a systemd service.`,
-      lines: [
-        '# Debian, Ubuntu',
-        `curl -LO https://github.com/labmonkeys-space/nl6/releases/download/v${ver}/nl6_${ver}_amd64.deb`,
-        `sudo apt install ./nl6_${ver}_amd64.deb`,
-        '# Rocky, AlmaLinux',
-        `curl -LO https://github.com/labmonkeys-space/nl6/releases/download/v${ver}/nl6-${ver}-1.x86_64.rpm`,
-        `sudo dnf install ./nl6-${ver}-1.x86_64.rpm`,
-        '# then',
-        'sudoedit /etc/nl6/nl6.conf',
-        'sudo systemctl enable --now nl6',
+      blocks: [
+        {label: 'Debian, Ubuntu', lang: 'sh', commands: [
+          `curl -LO https://github.com/labmonkeys-space/nl6/releases/download/v${ver}/nl6_${ver}_amd64.deb`,
+          `sudo apt install ./nl6_${ver}_amd64.deb`,
+        ]},
+        {label: 'Rocky, AlmaLinux', lang: 'sh', commands: [
+          `curl -LO https://github.com/labmonkeys-space/nl6/releases/download/v${ver}/nl6-${ver}-1.x86_64.rpm`,
+          `sudo dnf install ./nl6-${ver}-1.x86_64.rpm`,
+        ]},
+        {label: 'then, on either', lang: 'sh', commands: [
+          'sudoedit /etc/nl6/nl6.conf',
+          'sudo systemctl enable --now nl6',
+        ]},
       ],
     },
     {
       id: 'source', label: 'source', note: `Builds with make and ${goVersion}+. Running needs root.`,
-      lines: [
-        'git clone https://github.com/labmonkeys-space/nl6.git',
-        'cd nl6',
-        'make build GOARCH=$(go env GOARCH)',
-        '# run from go/nl6, where resources/ and web/ sit',
-        'cd go/nl6',
-        'sudo ./nl6 -auto-start-ip 10.0.0.1 -auto-count 100',
+      blocks: [
+        {lang: 'sh', commands: [
+          'git clone https://github.com/labmonkeys-space/nl6.git',
+          'cd nl6',
+          'make build GOARCH=$(go env GOARCH)',
+        ]},
+        {label: 'run from go/nl6, where resources/ and web/ sit', lang: 'sh', commands: [
+          'cd go/nl6',
+          'sudo ./nl6 -auto-start-ip 10.0.0.1 -auto-count 100',
+        ]},
       ],
     },
     {
       id: 'nixos', label: 'nixos', note: 'A flake with a NixOS module and a prebuilt binary cache.',
-      lines: [
-        '# flake.nix: the input',
-        '  inputs.nl6.url = "github:labmonkeys-space/nl6?dir=deploy/packages/nix";',
-        '# nixosSystem modules: the module and its settings',
-        '  nl6.nixosModules.nl6',
-        '  {',
-        '    services.nl6.enable = true;',
-        '    services.nl6.extraFlags = [ "-port" "8080" "-auto-start-ip" "10.42.0.1" "-auto-count" "100" ];',
-        '    nix.settings.substituters = [ "https://nl6.cachix.org" ];',
-        '    nix.settings.trusted-public-keys = [ "nl6.cachix.org-1:nfaq8JEbMcARjzc/oPyNIrcQrXKe13phUtMg0RucnLA=" ];',
-        '  }',
+      blocks: [
+        {label: 'flake.nix: the input', lang: 'nix', commands: [
+          'inputs.nl6.url = "github:labmonkeys-space/nl6?dir=deploy/packages/nix";',
+        ]},
+        {label: 'nixosSystem modules: the module and its settings', lang: 'nix', commands: [
+          'nl6.nixosModules.nl6',
+          '{',
+          '  services.nl6.enable = true;',
+          '  services.nl6.extraFlags = [ "-port" "8080" "-auto-start-ip" "10.42.0.1" "-auto-count" "100" ];',
+          '  nix.settings.substituters = [ "https://nl6.cachix.org" ];',
+          '  nix.settings.trusted-public-keys = [ "nl6.cachix.org-1:nfaq8JEbMcARjzc/oPyNIrcQrXKe13phUtMg0RucnLA=" ];',
+          '}',
+        ]},
       ],
     },
   ];
@@ -338,7 +393,7 @@ export default function Landing(): React.JSX.Element {
           <div className="nl6-coh">
             <div className="nl6-card nl6-coh__event">
               <span className="nl6-label">EVENT</span>
-              <span className="nl6-coh__title">ifOperStatus: up → down</span>
+              <h3 className="nl6-coh__title">ifOperStatus: up → down</h3>
               <span className="nl6-coh__where">one interface of one device</span>
               <div className="nl6-rule" />
               <p className="nl6-coh__note">Set over REST, by a flap scenario, by an SNMP SET of ifAdminStatus or with a click in the web console's topology view.</p>
@@ -369,7 +424,7 @@ export default function Landing(): React.JSX.Element {
             {LOADTEST_STEPS.map((s) => (
               <li key={s.n} className="nl6-step">
                 <span className="nl6-step__n">{s.n}</span>
-                <span className="nl6-step__t">{s.title}</span>
+                <h3 className="nl6-step__t">{s.title}</h3>
                 <span className="nl6-step__b">{s.body}</span>
               </li>
             ))}
@@ -384,13 +439,13 @@ export default function Landing(): React.JSX.Element {
           <SectionHead eyebrow="PROTOCOLS" id="proto-title" title="Polled, streamed and pushed." />
           <div className="nl6-proto">
             <div className="nl6-card">
-              <span className="nl6-card__t">Your tools ask, nl6 answers</span>
+              <h3 className="nl6-card__t">Your tools ask, nl6 answers</h3>
               <div className="nl6-chips">
                 {ASKED.map((p) => <span key={p} className="nl6-chip nl6-chip--ask">{p}</span>)}
               </div>
             </div>
             <div className="nl6-card">
-              <span className="nl6-card__t">nl6 sends, your collectors receive</span>
+              <h3 className="nl6-card__t">nl6 sends, your collectors receive</h3>
               <div className="nl6-chips">
                 {SENT.map((p) => <span key={p} className="nl6-chip nl6-chip--send">{p}</span>)}
                 {EXPERIMENTAL.map((p) => <span key={p} className="nl6-chip nl6-chip--exp">{p} · experimental</span>)}
@@ -401,7 +456,7 @@ export default function Landing(): React.JSX.Element {
             {EXTRAS.map((f) => (
               <div key={f.title} className="nl6-extra">
                 <span className="nl6-extra__ic"><Icon name={f.icon} /></span>
-                <span className="nl6-extra__t">{f.title}</span>
+                <h3 className="nl6-extra__t">{f.title}</h3>
                 <span className="nl6-extra__b">{f.body}</span>
               </div>
             ))}
@@ -420,7 +475,7 @@ export default function Landing(): React.JSX.Element {
             {CATEGORIES.map((c) => (
               <div key={c.name} className="nl6-cat">
                 <div className="nl6-cat__hd">
-                  <span className="nl6-cat__t">{c.name}</span>
+                  <h3 className="nl6-cat__t">{c.name}</h3>
                   <span className="nl6-cat__count">{c.items.length} {c.items.length === 1 ? 'type' : 'types'}</span>
                 </div>
                 <ul className="nl6-cat__list">
@@ -463,7 +518,7 @@ export default function Landing(): React.JSX.Element {
           <div className="nl6-docs">
             {DOCS.map((d) => (
               <div key={d.group} className="nl6-doc">
-                <span className="nl6-doc__t">{d.group}</span>
+                <h3 className="nl6-doc__t">{d.group}</h3>
                 <span className="nl6-doc__b">{d.body}</span>
                 <ul className="nl6-doc__links">
                   {d.links.map((l) => (
