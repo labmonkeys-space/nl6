@@ -57,11 +57,12 @@ var errScenarioRunning = fmt.Errorf("scenario is running; stop or abort it befor
 // controller and its ID.
 //
 // Admission no longer decides exclusivity — the DEVICES do, via the claim in
-// ArmReadiness (#392). Two scenarios with disjoint participants both submit and
-// both run; overlapping ones are refused at arm, where membership is finally
-// known. Submit cannot make that call: participants_cidr resolves against the
-// live fleet, so at submit the participant set is not merely unknown but
-// unknowable.
+// ArmReadiness, one claim per exporter. Two scenarios with disjoint
+// participants, or on different exporters of a device, both submit and both
+// run; two of one protocol that share a device are refused at arm, where
+// membership is finally known. Submit cannot make that call: participants_cidr
+// resolves against the live fleet, so at submit the participant set is not
+// merely unknown but unknowable.
 func (sm *SimulatorManager) submitScenario(spec *Scenario, configSHA string) (*ScenarioController, string, error) {
 	sm.scenarioMu.Lock()
 	defer sm.scenarioMu.Unlock()

@@ -18,13 +18,14 @@ A shortfall is real wire/collector loss, not measurement noise.
 
 ```mermaid
 flowchart LR
-    arm["<b>arm</b><br/>connect, stay silent<br/><small>nothing on the wire<br/>(measurement pre-roll)</small>"]
+    arm["<b>arm</b><br/>connect, hold the data<br/><small>no scenario records yet<br/>(measurement pre-roll)</small>"]
     run["<b>run [T0,T1)</b><br/>gated push only<br/><small>exactly what nl6 emits,<br/>counted at send</small>"]
     stop["<b>stop</b><br/>finalize report<br/><small>immutable sent-ledger<br/>you diff vs received</small>"]
     arm --> run --> stop
 ```
 
-- **Bounded window.** A scenario suppresses background telemetry for its participants, emits only during `[T0,T1)`, then finalizes an immutable report.
+- **Bounded window.** A scenario suppresses its participants' background telemetry on its protocol, emits only during `[T0,T1)`, then finalizes an immutable report.
+  Their other protocols keep their cadence unless [fidelity mode](../ops/loadtest-scenarios.md#fidelity-mode) mutes them.
 - **A sent-ledger, not a guess.** Every record is counted at the send site into exactly one bucket (`in_window` / `drain` / `send_failures` / `dropped` / `suppressed_pre_window`); `sent = in_window + drain` is the reconciliation denominator.
 - **Eight protocols, one shape.**
   Any one of **syslog · SNMP trap/inform · NetFlow v5/v9 · IPFIX · sFlow · gNMI dial-out · YANG-Push**.
@@ -48,5 +49,5 @@ It holds a compose stack (nl6 + a counting collector) and a `run.sh` that reprod
 
 ## Limits
 
-- **Concurrency.** Up to 8 scenarios run at once, each device in at most one; see the [submit reference](./loadtest-api.md#post-apiv1scenarios-submit).
+- **Concurrency.** Up to 8 scenarios run at once, each device in at most one per exporter (syslog, traps, flow, gNMI dial-out, YANG-Push); see the [submit reference](./loadtest-api.md#post-apiv1scenarios-submit).
 - **In-memory only.** [Fetch the report before restarting](../ops/loadtest-scenarios.md#fetch-the-report-before-restarting).

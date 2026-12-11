@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Per-device overlap (#392, FR38). Exclusivity lives on the devices, not in a
-// submit slot: disjoint scenarios run concurrently, overlapping ones are
-// refused at arm, and an armed scenario holds its fleet until it runs, is
-// cancelled, or is deleted.
+// Per-device overlap. Exclusivity lives on each device's exporter for the
+// scenario's protocol, not in a submit slot: disjoint scenarios, and scenarios
+// of different protocols, run concurrently, two scenarios of one protocol that
+// share a device are refused at arm, and an armed scenario holds its fleet
+// until it runs, is cancelled, or is deleted.
 
 package main
 
@@ -21,8 +22,9 @@ import (
 
 // overlapFixture builds n syslog devices at 10.42.0.1..n plus a netflow9
 // device at 10.43.0.1, so a test can run two scenarios of DIFFERENT protocols
-// concurrently — the capability #392 exists for, since Scenario.Protocol is a
-// single field and mixed load is otherwise inexpressible.
+// concurrently — the capability concurrent scenarios exist for, since
+// Scenario.Protocol is a single field and mixed load is otherwise
+// inexpressible.
 func overlapFixture(t *testing.T, n int) (*SimulatorManager, *FlowExporter) {
 	t.Helper()
 	sm, _ := scenarioTestManager(t, n)
@@ -233,7 +235,7 @@ func TestScenarioOverlap_StopReleasesClaims(t *testing.T) {
 // rests on. Tested here rather than by staging an arm-vs-arm interleaving:
 // the race window is between the pre-check and the install, which cannot be
 // forced without a seam, and the primitive is what actually decides the
-// outcome (same reasoning as the flow-ticker join in #440 — assert the
+// outcome (same reasoning as TestScenarioFlowTicker_StopJoinsTicker: assert the
 // contract, not the symptom).
 func TestScenarioOverlap_ClaimPrimitives(t *testing.T) {
 	var slot atomic.Pointer[scenarioPart]
@@ -663,5 +665,93 @@ func TestScenarioOverlap_EmittingSpansTheDrain(t *testing.T) {
 	}
 	if c.emitting.Load() {
 		t.Error("emitting outlived the drain barrier")
+	}
+}
+
+// TestScenarioOverlap_OtherProtocolsKeepTheirCadence: a scenario claims the
+// exporter of its own protocol and no other. A syslog participant's trap
+// exporter stays unclaimed, so its background traps reach the collector, and
+// only fidelity mode mutes them. The load-test docs state this, so a gate that
+// grew to cover every exporter of a participant would make them wrong.
+func TestScenarioOverlap_OtherProtocolsKeepTheirCadence(t *testing.T) {
+	restore := fidelitySilent.Load()
+	t.Cleanup(func() { fidelitySilent.Store(restore) })
+
+	sm, _ := scenarioTestManager(t, 1)
+	cat, err := LoadEmbeddedCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc := newMockCollector(t, false)
+	defer mc.Close()
+	te := newScenarioTrapExporter(t, TrapModeTrap, mc.addr)
+	defer te.Close()
+	sm.devicesByIP["10.42.0.1"].trapExporter = te
+	entry := cat.ByName["linkDown"]
+
+	scen := newScenario(t, sm, "s-000001", "syslog", "10.42.0.1")
+	if armed, _, err := scen.Arm(); err != nil || armed != 1 {
+		t.Fatalf("syslog arm: armed=%d err=%v", armed, err)
+	}
+	if err := scen.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := te.scenPart.Load(); got != nil {
+		t.Fatalf("a syslog scenario claimed the participant's trap exporter: %+v", got)
+	}
+
+	// Fidelity decides at fire time, so the first fire is dropped and the
+	// second goes out.
+	fidelitySilent.Store(true)
+	te.fireBackground(entry, nil)
+	fidelitySilent.Store(false)
+	te.fireBackground(entry, nil)
+
+	waitFor(t, 5*time.Second, func() bool { return mc.received.Load() >= 1 })
+	time.Sleep(200 * time.Millisecond) // room for a leaked first fire to land
+	if got := mc.received.Load(); got != 1 {
+		t.Fatalf("collector received %d traps, want 1 (the background trap without fidelity)", got)
+	}
+}
+
+// TestScenarioOverlap_SameDeviceDifferentProtocols: exclusivity is per device
+// AND protocol. A trap scenario arms on a device that a running syslog
+// scenario holds, while a second syslog scenario on it is refused and names
+// the holder.
+func TestScenarioOverlap_SameDeviceDifferentProtocols(t *testing.T) {
+	sm, _ := scenarioTestManager(t, 1)
+	mc := newMockCollector(t, false)
+	defer mc.Close()
+	te := newScenarioTrapExporter(t, TrapModeTrap, mc.addr)
+	defer te.Close()
+	dev := sm.devicesByIP["10.42.0.1"]
+	dev.trapExporter = te
+
+	syslogScen := newScenario(t, sm, "s-000001", "syslog", "10.42.0.1")
+	if armed, _, err := syslogScen.Arm(); err != nil || armed != 1 {
+		t.Fatalf("syslog arm: armed=%d err=%v", armed, err)
+	}
+	if err := syslogScen.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	trapScen := newScenario(t, sm, "s-000002", "snmp-trap", "10.42.0.1")
+	if armed, excluded, err := trapScen.Arm(); err != nil || armed != 1 || len(excluded) != 0 {
+		t.Fatalf("trap arm on a device a syslog scenario holds: armed=%d excluded=%v err=%v", armed, excluded, err)
+	}
+	if got := te.scenPart.Load(); got == nil || got.owner != "s-000002" {
+		t.Errorf("trap exporter is not held by s-000002: %+v", got)
+	}
+	if got := dev.syslogExporter.scenPart.Load(); got == nil || got.owner != "s-000001" {
+		t.Errorf("syslog exporter is not held by s-000001: %+v", got)
+	}
+
+	second := newScenario(t, sm, "s-000003", "syslog", "10.42.0.1")
+	armed, _, err := second.Arm()
+	if err == nil || armed != 0 {
+		t.Fatalf("a second syslog scenario on the same device armed: armed=%d err=%v", armed, err)
+	}
+	if !strings.Contains(err.Error(), "s-000001") {
+		t.Errorf("refusal should name the holder s-000001: %v", err)
 	}
 }
