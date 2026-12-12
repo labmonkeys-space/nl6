@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-// A resource profile could carry one OID in two entries (nl6#1090), and the
-// loaders now refuse one that does. The ways to name an OID twice: the same
+// A resource profile could carry one OID in two entries, and the loaders now
+// refuse one that does. The ways to name an OID twice: the same
 // string twice, the same OID with and without its leading dot, or an arc
 // written with a leading zero (.18.03 next to .18.3). Before the fix the walk
 // index could map such an OID to itself, so a GETNEXT answered the OID it was
@@ -208,14 +208,17 @@ func TestDuplicateOIDNeverStallsAWalk(t *testing.T) {
 }
 
 // TestDuplicateOIDKeyIsRefusedAtLoad loads a profile that names one OID twice
-// through all four loaders and requires the invalid-content refusal, with the
-// key and every file that carries it in the public message. The second entry
+// through all four loaders and requires the invalid-content refusal, with both
+// entries in the public message: the key as each file writes it, which is what
+// an operator can search for, and the file. The second entry
 // sits in the part read first, in the part read last and in the same file, in
 // each spelling, and with the same value as well as another: which copy would
 // be served does not follow the files, and an equal copy is still a mistake.
+// A profile with many repeats is refused once, with their number for each pair
+// of files.
 func TestDuplicateOIDKeyIsRefusedAtLoad(t *testing.T) {
 	const slug = "zzdupoid"
-	first, last, single := slug+"_snmp_000.json", slug+"_snmp_zzz.json", slug+".json"
+	first, middle, last, single := slug+"_snmp_000.json", slug+"_snmp_mmm.json", slug+"_snmp_zzz.json", slug+".json"
 	rowJSON := func(rows []SNMPResource) string {
 		parts := make([]string, len(rows))
 		for i, r := range rows {
@@ -240,36 +243,54 @@ func TestDuplicateOIDKeyIsRefusedAtLoad(t *testing.T) {
 		}
 		return sm.LoadSpecificResources(single)
 	}
+	// keys is how the message names the two entries: one key when both files
+	// write it the same way, else both, in read order.
+	keys := func(oid1, oid2 string) string {
+		if oid1 == oid2 {
+			return oid1
+		}
+		return oid1 + " and " + oid2
+	}
 	layouts := []struct {
 		name  string
 		files func(planted SNMPResource) map[string][]SNMPResource
-		named []string
+		named func(planted string) string
 	}{
 		{"part-read-first", func(p SNMPResource) map[string][]SNMPResource {
 			return map[string][]SNMPResource{first: {p}, last: dupBaseRows()}
-		}, []string{first, last}},
+		}, func(planted string) string {
+			return "1 between " + first + " and " + last + ", the first " + keys(planted, dupRunName2)
+		}},
 		{"part-read-last", func(p SNMPResource) map[string][]SNMPResource {
 			return map[string][]SNMPResource{first: dupBaseRows(), last: {p}}
-		}, []string{first, last}},
+		}, func(planted string) string {
+			return "1 between " + first + " and " + last + ", the first " + keys(dupRunName2, planted)
+		}},
 		{"same-part", func(p SNMPResource) map[string][]SNMPResource {
 			return map[string][]SNMPResource{first: append(dupBaseRows(), p)}
-		}, []string{first}},
+		}, func(planted string) string {
+			return "1 within " + first + ", the first " + keys(dupRunName2, planted)
+		}},
 		{"single-file", func(p SNMPResource) map[string][]SNMPResource {
 			return map[string][]SNMPResource{single: append(dupBaseRows(), p)}
-		}, []string{single}},
+		}, func(planted string) string {
+			return "1 within " + single + ", the first " + keys(dupRunName2, planted)
+		}},
 	}
 	for _, loader := range []string{"LoadResources", "LoadSpecificResources"} {
 		for _, layout := range layouts {
 			for _, sp := range dupSpellings {
 				for _, value := range []string{"run-2", "planted"} {
 					t.Run(loader+"/"+layout.name+"/"+sp.name+"/"+value, func(t *testing.T) {
-						_, err := load(t, loader, layout.files(SNMPResource{OID: sp.spell(dupRunName2), Response: value}))
+						planted := sp.spell(dupRunName2)
+						_, err := load(t, loader, layout.files(SNMPResource{OID: planted, Response: value}))
 						msg := assertInvalid(t, err).PublicMessage()
 						assertNoPathDisclosure(t, msg)
-						for _, want := range append([]string{dupRunName2, "twice"}, layout.named...) {
-							if !strings.Contains(msg, want) {
-								t.Errorf("public message %q does not name %q", msg, want)
-							}
+						if want := "(repeated entries: 1)"; !strings.Contains(msg, want) {
+							t.Errorf("public message %q does not say %q", msg, want)
+						}
+						if want := "Repeated: " + layout.named(planted); !strings.HasSuffix(msg, want) {
+							t.Errorf("public message %q does not end with %q", msg, want)
 						}
 					})
 				}
@@ -283,6 +304,39 @@ func TestDuplicateOIDKeyIsRefusedAtLoad(t *testing.T) {
 				}
 				if got, want := len(res.SNMP), len(dupBaseRows())+1; got != want {
 					t.Errorf("loaded %d entries, want %d", got, want)
+				}
+			})
+		}
+		// Six repeats over three pairs of files, with one key three times in
+		// one file. The refusal waits for the last part, counts every repeat
+		// and describes each pair. A seventh repeat, in a fourth pair, is
+		// counted and not described.
+		for _, cut := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/many/cut=%v", loader, cut), func(t *testing.T) {
+				own := SNMPResource{OID: dupRunName3 + "0", Response: "run-30"}
+				files := map[string][]SNMPResource{
+					first:  dupBaseRows(),
+					middle: {{OID: dupRunName1, Response: "a"}, own, own, {OID: dupRunName2, Response: "b"}, own},
+					last:   {{OID: dupRunName3, Response: "c"}, {OID: dupRunName1, Response: "d"}},
+				}
+				total, tail := 6, ""
+				if cut {
+					files[last] = append(files[last], own)
+					total, tail = 7, "; ..."
+				}
+				_, err := load(t, loader, files)
+				msg := assertInvalid(t, err).PublicMessage()
+				assertNoPathDisclosure(t, msg)
+				if want := "resource " + middle + ": "; !strings.HasPrefix(msg, want) {
+					t.Errorf("public message %q does not start with %q", msg, want)
+				}
+				if want := fmt.Sprintf("(repeated entries: %d)", total); !strings.Contains(msg, want) {
+					t.Errorf("public message %q does not say %q", msg, want)
+				}
+				if want := "Repeated: 2 between " + first + " and " + middle + ", the first " + dupRunName1 +
+					"; 2 within " + middle + ", the first " + own.OID +
+					"; 2 between " + first + " and " + last + ", the first " + dupRunName3 + tail; !strings.HasSuffix(msg, want) {
+					t.Errorf("public message %q does not end with %q", msg, want)
 				}
 			})
 		}
