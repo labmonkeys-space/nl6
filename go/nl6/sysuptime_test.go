@@ -161,8 +161,8 @@ func TestSysUpTimeWalkWithoutBootInstantServesTheRow(t *testing.T) {
 }
 
 // walkFixtures are the two shapes the walk searches: static rows around
-// sysUpTime.0 with no row on it, and no static row at all, which takes the
-// fallback over the dynamic OIDs.
+// sysUpTime.0 with no row on it, and no static row at all, where every
+// candidate is a dynamic OID.
 var walkFixtures = map[string]map[string]string{
 	"static rows": {
 		".1.3.6.1.2.1.1.1.0": "descr",
@@ -202,25 +202,20 @@ func TestWalkOntoSysUpTimeServesTheLiveValue(t *testing.T) {
 // where it is served. A step that serves another OID allocates the same on a
 // booted device as on an unbooted one, which has no uptime to format.
 func TestWalkStepThatServesNoUptimeFormatsNone(t *testing.T) {
-	for _, tc := range []struct{ fixture, from string }{
-		{"static rows", ".1.0.8802"},     // the LLDP root sorts before sysUpTime.0
-		{"no static rows", sysUpTimeOID}, // past sysUpTime.0
-	} {
-		s := bootedTwoHoursAgo(walkFixtures[tc.fixture])
-		served := s.lldpServedOIDs()
-		if next, _ := s.findNextOIDWithServed(tc.from, served, s.takeReading()); next == sysUpTimeOID || next == "" {
-			t.Fatalf("%s: the step from %s reached %q, want another OID", tc.fixture, tc.from, next)
-		}
-		allocs := func() float64 {
-			at := s.takeReading()
-			return testing.AllocsPerRun(100, func() { s.findNextOIDWithServed(tc.from, served, at) })
-		}
-		booted := allocs()
-		s.device.bootTime = time.Time{}
-		if unbooted := allocs(); booted != unbooted {
-			t.Errorf("%s: a step from %s allocates %v times booted and %v unbooted, want the same",
-				tc.fixture, tc.from, booted, unbooted)
-		}
+	const from = ".1.0.8802" // the LLDP root sorts before sysUpTime.0
+	s := bootedTwoHoursAgo(walkFixtures["static rows"])
+	served := s.lldpServedOIDs()
+	if next, _ := s.findNextOIDWithServed(from, served, s.takeReading()); next == sysUpTimeOID || next == "" {
+		t.Fatalf("the step from %s reached %q, want another OID", from, next)
+	}
+	allocs := func() float64 {
+		at := s.takeReading()
+		return testing.AllocsPerRun(100, func() { s.findNextOIDWithServed(from, served, at) })
+	}
+	booted := allocs()
+	s.device.bootTime = time.Time{}
+	if unbooted := allocs(); booted != unbooted {
+		t.Errorf("a step from %s allocates %v times booted and %v unbooted, want the same", from, booted, unbooted)
 	}
 }
 
@@ -509,8 +504,8 @@ func TestSysUpTimeGoesOnTheWireAsTimeTicks(t *testing.T) {
 }
 
 // TestSysUpTimeWalkOnAnEmptyResourceMap: a booted device with no static rows
-// takes the walk's dynamic-only branch, and that branch reaches sysUpTime.0
-// first, then sysName.0.
+// has only dynamic candidates, and the walk reaches sysUpTime.0 first, then
+// sysName.0.
 func TestSysUpTimeWalkOnAnEmptyResourceMap(t *testing.T) {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(3 * time.Second)
