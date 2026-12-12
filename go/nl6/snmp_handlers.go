@@ -23,7 +23,7 @@ import (
 // findResponse answers one GET binding from the reading served now. A request
 // with several bindings reads once and calls findResponseAt.
 func (s *SNMPServer) findResponse(oid string) string {
-	return s.findResponseAt(oid, s.readRequest())
+	return s.findResponseAt(oid, s.takeReading())
 }
 
 // requestReading is what one request reads once and serves every binding
@@ -43,16 +43,16 @@ func (r requestReading) uptime() string {
 	return strconv.FormatUint(uint64(r.ticks), 10)
 }
 
-// readRequest is the reading served now.
-func (s *SNMPServer) readRequest() requestReading {
+// takeReading is the reading served now.
+func (s *SNMPServer) takeReading() requestReading {
 	ticks, booted := s.device.uptimeNow()
 	return requestReading{point: s.metricsPoint(), booted: booted, ticks: ticks}
 }
 
 // metricsPoint is the metric point served now, read once per request
-// through readRequest, so every binding of the request comes from it
-// (nl6#975). A device without a cycler serves no metric OID, so 0 is never
-// used to index anything.
+// through takeReading, so every binding of the request comes from it. A
+// device without a cycler serves no metric OID, so 0 is never used to index
+// anything.
 func (s *SNMPServer) metricsPoint() int {
 	if mc := s.device.metricsCycler; mc != nil {
 		return mc.point()
@@ -236,7 +236,7 @@ func (c *oidCursor) next() (int, bool) {
 // that issue many lookups per request should instead build the set once and
 // call findNextOIDWithServed to avoid rebuilding it per repetition.
 func (s *SNMPServer) findNextOID(currentOID string) (string, string) {
-	return s.findNextOIDWithServed(currentOID, s.lldpServedOIDs(), s.readRequest())
+	return s.findNextOIDWithServed(currentOID, s.lldpServedOIDs(), s.takeReading())
 }
 
 // findNextOIDWithServed is findNextOID with the LLDP served-OID set supplied
@@ -559,7 +559,7 @@ func (s *SNMPServer) handleGetBulk(startOID string, requestData []byte) []byte {
 	// is also more consistent (a single view of link/oper state).
 	lldpServed := s.lldpServedOIDs()
 	// One reading for the whole request too, for the same reason.
-	at := s.readRequest()
+	at := s.takeReading()
 
 	// ── Non-repeater section (GETNEXT semantics) ──────────────────────────
 	cap := nonRepeaters
@@ -652,7 +652,7 @@ func (s *SNMPServer) handleGetBulk(startOID string, requestData []byte) []byte {
 // (nl6#176).
 func (s *SNMPServer) handleGetRequestVarbinds(oids []string, requestData []byte) []byte {
 	responses := make([]string, len(oids))
-	at := s.readRequest()
+	at := s.takeReading()
 	for i, o := range oids {
 		responses[i] = s.findResponseAt(o, at)
 	}

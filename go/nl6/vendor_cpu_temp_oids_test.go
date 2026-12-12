@@ -108,7 +108,7 @@ func TestDellTemperatureServesTenthsOfADegree(t *testing.T) {
 	const profile = "dell_poweredge_r750.json"
 	const oid = ".1.3.6.1.4.1.674.10892.5.4.700.20.1.6.1.1" // temperatureProbeReading.1.1, "CPU1 Temp"
 	srv := deviceForProfileWithMetrics(t, profile)
-	at := srv.readRequest()
+	at := srv.takeReading()
 	got := srv.findResponseAt(oid, at)
 	want := strconv.Itoa(srv.device.metricsCycler.tempPoints[at.point] * 10)
 	if got != want {

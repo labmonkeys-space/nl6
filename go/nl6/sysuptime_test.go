@@ -143,6 +143,21 @@ func TestSysUpTimeWithoutBootInstantServesTheResources(t *testing.T) {
 	}
 }
 
+// TestSysUpTimeWalkWithoutBootInstantServesTheRow is the walk half of the test
+// above: an unbooted device walks its static sysUpTime.0 row, not a live value.
+func TestSysUpTimeWalkWithoutBootInstantServesTheRow(t *testing.T) {
+	s := newTestServer(map[string]string{
+		".1.3.6.1.2.1.1.1.0": "descr",
+		".1.3.6.1.2.1.1.2.0": "1.3.6.1.4.1.32473.1.1",
+		sysUpTimeOID:         "999",
+		".1.3.6.1.2.1.1.4.0": "contact",
+	})
+	oid, val := s.findNextOID(".1.3.6.1.2.1.1.2.0")
+	if oid != sysUpTimeOID || val != "999" {
+		t.Errorf("GETNEXT on an unbooted device = (%s, %q), want (%s, %q)", oid, val, sysUpTimeOID, "999")
+	}
+}
+
 // TestInitDeviceCyclersStampsTheBootInstant: the shared creation helper gives
 // every device a boot instant, and keeps one that is already set.
 func TestInitDeviceCyclersStampsTheBootInstant(t *testing.T) {
