@@ -759,7 +759,8 @@ func refuseRepeatedKeys(resourceFile string, resources *DeviceResources) error {
 }
 
 // maxNamedRepeatPairs is how many pairs of files a refusal describes. A pair can
-// hold dozens of repeats, so each gets its number and its first key.
+// hold dozens of repeats, so each gets its number and its first key. The
+// refusal ends with the number of pairs it leaves out.
 const maxNamedRepeatPairs = 3
 
 // refuseRepeats refuses the profile when a key repeats. It is called once every
@@ -786,7 +787,11 @@ func (k *snmpKeySources) refuseRepeats() error {
 	var named []string
 	for i, pair := range pairs {
 		if i == maxNamedRepeatPairs {
-			named = append(named, "...")
+			more, noun := len(pairs)-i, "pairs"
+			if more == 1 {
+				noun = "pair"
+			}
+			named = append(named, fmt.Sprintf("and %d more %s", more, noun))
 			break
 		}
 		where := "within " + filepath.Base(pair[0])

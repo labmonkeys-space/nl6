@@ -455,7 +455,7 @@ It names the file's **base name**, and for a fault attributable to one entry the
 }
 ```
 
-For keys listed more than once in a profile, it gives the number of repeated entries, then their number and first key for each pair of files, up to three pairs. A key appears as its file writes it:
+For keys listed more than once in a profile, it gives the number of repeated entries, then their number and first key for each pair of files, up to three pairs, and how many pairs it leaves out. A key appears as its file writes it:
 
 ```json
 {
