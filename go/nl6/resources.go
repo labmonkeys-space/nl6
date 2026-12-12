@@ -344,9 +344,7 @@ func (sm *SimulatorManager) LoadResources(filename string) error {
 	if err := validateSNMPResourceValues(filename, resources); err != nil {
 		return err
 	}
-	var keys snmpKeySources
-	keys.add(filename, resources)
-	if err := keys.refuseRepeats(); err != nil {
+	if err := refuseRepeatedKeys(filename, resources); err != nil {
 		return err
 	}
 
@@ -748,6 +746,16 @@ func (k *snmpKeySources) add(resourceFile string, resources *DeviceResources) {
 		}
 		k.first[oid] = entry
 	}
+}
+
+// refuseRepeatedKeys refuses a single-file profile that lists an snmp key more
+// than once. Like snmpKeySources.add, it runs after validateSNMPResourceValues.
+// A directory loader cannot use it: a key can repeat across parts, so it adds
+// every part to one snmpKeySources and calls refuseRepeats after the last.
+func refuseRepeatedKeys(resourceFile string, resources *DeviceResources) error {
+	var keys snmpKeySources
+	keys.add(resourceFile, resources)
+	return keys.refuseRepeats()
 }
 
 // maxNamedRepeatPairs is how many pairs of files a refusal describes. A pair can
@@ -1307,9 +1315,7 @@ func (sm *SimulatorManager) LoadSpecificResources(filename string) (*DeviceResou
 	if err := validateSNMPResourceValues(resourcePath, resources); err != nil {
 		return nil, err
 	}
-	var keys snmpKeySources
-	keys.add(resourcePath, resources)
-	if err := keys.refuseRepeats(); err != nil {
+	if err := refuseRepeatedKeys(resourcePath, resources); err != nil {
 		return nil, err
 	}
 
