@@ -399,16 +399,16 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 // TestLongestCounter64RunAcrossShippedProfiles recomputes from the shipped set
 // and which is what sizes maxCounter64SkipSteps.
 //
-// Coverage is bounded by oidTypeTable, which lists exactly the eight ifXTable
-// ifHC* columns. A 64-bit counter served from a resource file under any other
-// OID (a vendor HC column, ipIfStatsHC*, dot3HC*) is absent from that table, so
-// snmpTypeTag does not report Counter64 and v1 still receives tag 0x46 for it.
-// The table is hand-maintained.
+// Coverage is bounded by oidTypeTable: only a column it types as Counter64 is
+// skipped. A 64-bit counter served from a resource file under an OID the table
+// does not type (a vendor HC column) is not reported as Counter64 by
+// snmpTypeTag, and v1 still receives tag 0x46 for it. The table is
+// hand-maintained.
 //
 // The VERSION test comes FIRST and is free: it is an integer compare on an
 // already-parsed field. snmpTypeTag is NOT cheap — it is a linear scan of the
-// ~50-row type table that concatenates a string per row — so a v2c fleet must
-// never reach it here. Reversing these two operands puts that scan on every
+// type table that concatenates a string per row — so a v2c fleet must never
+// reach it here. Reversing these two operands puts that scan on every
 // GETNEXT of every version, on the walk path this repo already has a CPU
 // incident on.
 //
@@ -447,7 +447,7 @@ func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, ve
 	budget *counter64SkipBudget) ([]string, []string) {
 	respOIDs := make([]string, len(oids))
 	respVals := make([]string, len(oids))
-	at := s.readRequest() // one reading for every binding (nl6#975, nl6#1087)
+	at := s.takeReading() // one reading for every binding
 	for i, requested := range oids {
 		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
 	}
