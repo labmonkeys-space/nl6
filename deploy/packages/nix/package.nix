@@ -1,7 +1,7 @@
 # Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 { lib
-, buildGo127Module  # go.mod requires Go >= 1.27.4
+, buildGo127Module  # go.mod requires Go >= 1.27.5
 , makeWrapper
 , iproute2
 , iptables
@@ -44,7 +44,7 @@ buildGo127Module {
   # main, so a stale hash blocks the merge. On a Dependabot go_modules PR the
   # Dependabot vendorHash workflow pushes the corrected value onto the branch
   # by itself.
-  vendorHash = "sha256-G3JT5jKgiadSRjRw6IhpWIzjC+NrOr1k3RMTfaMpQjc=";
+  vendorHash = "sha256-nnJFS2/ehdtA9MvHH/hVtF7AeEpRVLEJNVUZ8d3/2qg=";
 
   ldflags = [ "-s" "-w" "-X main.Version=v${version}" ];
 
