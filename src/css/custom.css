@@ -363,8 +363,10 @@ article h1, article h2, article h3, article h4 {
 /* how it fits */
 .nl6-fit { background: var(--band-raised); border: 1px solid var(--band-line); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 18px; }
 .nl6-fit__label { font-family: var(--ifm-font-family-monospace); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--band-mute); }
-.nl6-fit__row { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
-.nl6-fit__box { flex: 1 1 140px; background: var(--band-bg); border: 1px solid #3a4652; border-radius: 10px; padding: 13px; display: flex; flex-direction: column; gap: 5px; }
+/* One line while the arrows show: the boxes share the width and their text
+   wraps inside them, so an arrow never ends a line. */
+.nl6-fit__row { display: flex; align-items: stretch; gap: 10px; }
+.nl6-fit__box { flex: 1 1 0; min-width: 0; background: var(--band-bg); border: 1px solid #3a4652; border-radius: 10px; padding: 13px; display: flex; flex-direction: column; gap: 5px; }
 .nl6-fit__box--send { border-color: #2f5c3e; }
 .nl6-fit__tag { font-family: var(--ifm-font-family-monospace); font-size: 11px; letter-spacing: 0.06em; color: var(--band-send); }
 .nl6-fit__tag--plain { color: #c9d1cc; }
@@ -501,4 +503,6 @@ article h1, article h2, article h3, article h4 {
   .nl6-hero__grid { padding-top: 56px; padding-bottom: 56px; }
   .nl6-coh__row { grid-template-columns: 1fr; gap: 4px; }
   .nl6-fit__arrow { display: none; }
+  .nl6-fit__row { flex-wrap: wrap; }
+  .nl6-fit__box { flex-basis: 140px; }
 }
