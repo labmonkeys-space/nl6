@@ -43,7 +43,6 @@ type MetricsCycler struct {
 	swapKB     int64                // Swap space in KB (constant)
 	swapUsedKB int64                // Swap in use in KB (constant)
 	startTime  time.Time            // origin of the served point: the boot instant NewMetricsCycler was given, or now for a zero one
-	now        func() time.Time     // clock of the point, nil reads time.Now; unsynchronised, set before sharing
 	gpuMetrics []*GPUMetrics        // Per-GPU cycling metrics (nil for non-GPU devices)
 	// ifCounters holds the per-interface HC counter cycler (nil if no HC OIDs).
 	//
@@ -130,15 +129,12 @@ func NewMetricsCycler(seed int64, profile DeviceProfile, boot time.Time) *Metric
 	return c
 }
 
-// point is the index of the data point served now. A request reads it once and
-// passes it to every getter, so all its variable bindings come from one point
-// even when the request straddles a minute boundary (nl6#975).
-func (c *MetricsCycler) point() int {
-	now := c.now
-	if now == nil {
-		now = time.Now
-	}
-	return metricsPointAt(now().Sub(c.startTime))
+// pointAt is the index of the data point served at now. A request reads the
+// clock once and passes the point to every getter, so all its variable
+// bindings come from one point even when the request straddles a minute
+// boundary.
+func (c *MetricsCycler) pointAt(now time.Time) int {
+	return metricsPointAt(now.Sub(c.startTime))
 }
 
 // metricsPointAt is the index served at elapsed time since startTime. A cycler

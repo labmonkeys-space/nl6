@@ -18,6 +18,7 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // findResponse answers one GET binding from the reading served now. A request
@@ -43,21 +44,28 @@ func (r requestReading) uptime() string {
 	return strconv.FormatUint(uint64(r.ticks), 10)
 }
 
-// takeReading is the reading served now.
+// takeReading returns the reading served now. It reads the device clock once,
+// so the metric point and the uptime of a request are read at one instant. A
+// device without a cycler serves no metric OID, so its point of 0 is never
+// used to index anything. A device with no boot instant has no live uptime,
+// and its metric point still follows the clock from the cycler's own origin.
 func (s *SNMPServer) takeReading() requestReading {
-	ticks, booted := s.device.uptimeNow()
-	return requestReading{point: s.metricsPoint(), booted: booted, ticks: ticks}
-}
-
-// metricsPoint is the metric point served now, read once per request
-// through takeReading, so every binding of the request comes from it. A
-// device without a cycler serves no metric OID, so 0 is never used to index
-// anything.
-func (s *SNMPServer) metricsPoint() int {
-	if mc := s.device.metricsCycler; mc != nil {
-		return mc.point()
+	d := s.device
+	now := time.Now
+	if d.now != nil {
+		now = d.now
 	}
-	return 0
+	at := now()
+
+	var r requestReading
+	if mc := d.metricsCycler; mc != nil {
+		r.point = mc.pointAt(at)
+	}
+	if !d.bootTime.IsZero() {
+		r.booted = true
+		r.ticks = uptimeTicks(d.bootTime, at)
+	}
+	return r
 }
 
 // findResponseAt is findResponse with the reading supplied by the request.
@@ -364,7 +372,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 			}
 		}
 		if upLive {
-			consider(sysUpTimeOID, at.uptime())
+			consider(sysUpTimeOID, "") // formatted below, only when it is served
 		}
 		consider(sysNameOID, cachedSysName)
 		consider(sysLocationOID, cachedSysLocation)
@@ -373,6 +381,9 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		}
 		if best == "" {
 			return "", valueEndOfMibView
+		}
+		if upLive && best == sysUpTimeOID {
+			bestVal = at.uptime()
 		}
 		return best, s.overrideLLDP(best, bestVal)
 	}
@@ -413,10 +424,9 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// Add dynamic OIDs if they're greater than currentOID
 	if upLive && compareOIDs(sysUpTimeOID, currentOID) > 0 {
-		candidates = append(candidates, struct{ oid, resp string }{
-			oid:  sysUpTimeOID,
-			resp: at.uptime(),
-		})
+		// No value here: most steps that consider this candidate serve another
+		// OID. The tie override below formats the uptime when it wins.
+		candidates = append(candidates, struct{ oid, resp string }{oid: sysUpTimeOID})
 	}
 	if compareOIDs(sysNameOID, currentOID) > 0 {
 		candidates = append(candidates, struct{ oid, resp string }{
@@ -494,9 +504,10 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		response = metricVal
 	}
 
-	// A static sysUpTime.0 row (an operator resource file may still carry
-	// one) ties with the live candidate and is listed first; the live value
-	// wins, as it does on GET.
+	// The live sysUpTime.0 candidate carries no value, so the uptime is
+	// formatted here, where it is served. A static sysUpTime.0 row (an
+	// operator resource file may still carry one) ties with the live
+	// candidate and is listed first; the live value wins, as it does on GET.
 	if upLive && nextOID == sysUpTimeOID {
 		response = at.uptime()
 	}

@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-// tickingFrom gives a device an uptime clock that starts at boot+start and
+// tickingFrom gives a device a request clock that starts at boot+start and
 // moves one tick (10 ms) forward on every read. A request that reads it once
 // serves one uptime to every binding; one that reads it per binding serves
-// values a tick apart (nl6#1087).
+// values a tick apart. The same clock drives the metric point.
 func tickingFrom(d *DeviceSimulator, start time.Duration) {
 	reads := 0
 	d.now = func() time.Time {
@@ -38,6 +38,35 @@ func assertOneUptimePerRequest(t *testing.T, d *DeviceSimulator, serve func() []
 	tickingFrom(d, start)
 	if got := serve(); !bytes.Equal(got, want) {
 		t.Fatalf("a request answered with a clock that moves on every read differs from the answer at one instant:\n got % x\nwant % x", got, want)
+	}
+}
+
+// TestTakeReadingIsOneInstantOfTheDeviceClock: a request reads the device clock
+// once, and the metric point and the uptime both come from that instant. An
+// unbooted device has no live uptime, and its metric point still follows the
+// device clock from the cycler's own origin.
+func TestTakeReadingIsOneInstantOfTheDeviceClock(t *testing.T) {
+	const elapsed = 3*metricsPointInterval + metricsPointInterval/2
+	booted := uptimeDevice(t)
+	unbooted := uptimeDevice(t)
+	unbooted.device.bootTime = time.Time{}
+	for _, tc := range []struct {
+		name string
+		s    *SNMPServer
+		want requestReading
+	}{
+		{"booted", booted, requestReading{point: 3, booted: true, ticks: uint32(elapsed / (10 * time.Millisecond))}},
+		{"unbooted", unbooted, requestReading{point: 3}},
+	} {
+		at := tc.s.device.metricsCycler.startTime.Add(elapsed)
+		reads := 0
+		tc.s.device.now = func() time.Time { reads++; return at }
+		if got := tc.s.takeReading(); got != tc.want {
+			t.Errorf("%s device: reading = %+v, want %+v", tc.name, got, tc.want)
+		}
+		if reads != 1 {
+			t.Errorf("%s device: takeReading read the device clock %d times, want 1", tc.name, reads)
+		}
 	}
 }
 

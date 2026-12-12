@@ -14,11 +14,12 @@ import (
 	"time"
 )
 
-// atPoint pins a cycler's clock half an interval into point k. The clock never
-// moves, so every later read is served from point k however long the test takes.
-func atPoint(mc *MetricsCycler, k int) {
-	at := mc.startTime.Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
-	mc.now = func() time.Time { return at }
+// atPoint pins a device's request clock half an interval into point k. The clock
+// never moves, so every later read is served from point k however long the test
+// takes.
+func atPoint(d *DeviceSimulator, k int) {
+	at := d.metricsCycler.startTime.Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
+	d.now = func() time.Time { return at }
 }
 
 func TestMetricsPointFollowsElapsedTime(t *testing.T) {
@@ -99,7 +100,7 @@ func TestMemoryUsedPlusFreeIsTotalOnEveryShippedProfile(t *testing.T) {
 			mc := srv.device.metricsCycler
 			want := fam.want(mc)
 			for _, k := range []int{0, 37, 99} {
-				atPoint(mc, k)
+				atPoint(srv.device, k)
 				// Two read orders, so a value served from a moved point shows.
 				for _, order := range [][]MetricOIDType{
 					{fam.used, fam.free, fam.total},
@@ -164,7 +165,7 @@ func TestVendorMemoryBytesGoOnTheWireAtTheirMIBType(t *testing.T) {
 		mc := srv.device.metricsCycler
 		mc.memTotal = sixteenGiBKB
 		mc.memUsed[0] = 1024 * 1024
-		atPoint(mc, 0)
+		atPoint(srv.device, 0)
 
 		oid := metricOIDOf(t, tc.rf, tc.typ)
 		value := srv.findResponse(oid)
@@ -212,7 +213,7 @@ func TestMetricReadsDoNotAdvanceTheCurve(t *testing.T) {
 	}
 
 	const k = 42
-	atPoint(mc, k)
+	atPoint(srv.device, k)
 	wantCPU, wantTemp := fmt.Sprint(mc.cpuPoints[k]), fmt.Sprint(mc.tempPoints[k])
 	for i := 0; i < 10; i++ {
 		if got := srv.findResponse(cpuOID); got != wantCPU {
@@ -234,7 +235,7 @@ func TestGPUMetricsOfOneGPUAnswerFromOnePoint(t *testing.T) {
 	srv := gpuDeviceForProfile(t, rf)
 	mc := srv.device.metricsCycler
 	const k = 63
-	atPoint(mc, k)
+	atPoint(srv.device, k)
 
 	g := mc.gpuMetrics[0]
 	want := map[int]int64{

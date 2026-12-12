@@ -35,7 +35,7 @@ func plantedDevice(t *testing.T, profile, oid, value string) *SNMPServer {
 	device := &DeviceSimulator{IP: net.IPv4(10, 42, 0, 1), resources: res, resourceFile: profile, sysName: "planted", bootTime: time.Now().Add(-time.Hour)}
 	initDeviceCyclers(device)
 	at := device.bootTime.Add(30 * time.Minute)
-	device.metricsCycler.now = func() time.Time { return at }
+	device.now = func() time.Time { return at }
 	return &SNMPServer{device: device}
 }
 
@@ -104,7 +104,7 @@ func TestGetAndWalkAgreeOnEveryMetricOID(t *testing.T) {
 		profiles++
 		s := bootedShippedDevice(t, profile, time.Now().Add(-time.Hour), nil)
 		at := s.device.bootTime.Add(30 * time.Minute)
-		s.device.metricsCycler.now = func() time.Time { return at }
+		s.device.now = func() time.Time { return at }
 		walked := map[string]string{}
 		cur := ".1"
 		for i := 0; i < 100000; i++ {
