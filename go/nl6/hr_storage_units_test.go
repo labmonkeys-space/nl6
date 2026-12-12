@@ -92,10 +92,12 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 const hrStorageRamType = "1.3.6.1.2.1.25.2.1.2"
 
 // TestHrStorageSizeClampsAtTheInteger32Range drives the clamp on both sides of
-// the boundary. hrStorageSize.1 is Integer32 (0..2147483647). A device whose
-// resources carry no hrStorageAllocationUnits.1 row counts in units of 1024,
-// so a 2 TiB host would report 2147483648, one over the range. The value is
-// never above 2147483647 and never changed below it.
+// the boundary. hrStorageSize.1 and hrStorageUsed.1 are Integer32
+// (0..2147483647). A device whose resources carry no hrStorageAllocationUnits.1
+// row counts in units of 1024, so a 2 TiB host would report 2147483648, one
+// over the range. Neither value is ever above 2147483647 or changed below it.
+// Both objects are driven, so the test still holds if one of them stops
+// sharing the other's conversion.
 func TestHrStorageSizeClampsAtTheInteger32Range(t *testing.T) {
 	const profile = "nvidia_dgx_h100.json"
 	s := bootedShippedDevice(t, profile, time.Now().Add(-time.Hour), nil)
@@ -107,8 +109,12 @@ func TestHrStorageSizeClampsAtTheInteger32Range(t *testing.T) {
 		{4 * 1024 * 1024 * 1024, math.MaxInt32},
 	} {
 		s.device.metricsCycler.memTotal = tc.kb
+		s.device.metricsCycler.memUsed[0] = tc.kb
 		if got := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))); got != tc.want {
 			t.Errorf("MemTotalKB %d: hrStorageSize.1 = %d, want %d", tc.kb, got, tc.want)
+		}
+		if got := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, readingAtPoint(s, 0))); got != tc.want {
+			t.Errorf("memUsed %d KB: hrStorageUsed.1 = %d, want %d", tc.kb, got, tc.want)
 		}
 	}
 }
