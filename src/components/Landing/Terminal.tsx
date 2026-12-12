@@ -73,14 +73,6 @@ export default function Terminal(): React.JSX.Element {
       );
     } else if (line.k === 'blank') {
       out.push(<div key={i} className="nl6-tl nl6-tl--blank">&nbsp;</div>);
-    } else if (line.k === 'ok') {
-      out.push(
-        <div key={i} className="nl6-tl nl6-tl--ok">
-          <span className="nl6-tl__pfx">✓</span>
-          <span className="nl6-tl__txt">{isCurrent ? line.text.slice(0, chars) : line.text}</span>
-          {isCurrent && <span className="nl6-tl__caret" />}
-        </div>,
-      );
     } else {
       out.push(
         <div key={i} className="nl6-tl">
@@ -90,6 +82,14 @@ export default function Terminal(): React.JSX.Element {
         </div>,
       );
     }
+  }
+
+  // Hold a blank row for every line not typed yet, so the terminal has its
+  // final height from the first render (server-side included) and the hero
+  // beside it never moves while it types. Rows never wrap (white-space:
+  // nowrap), so one row per line is the final height at every width.
+  for (let i = idx + 1; i < TERMINAL_SCRIPT.length; i++) {
+    out.push(<div key={i} className="nl6-tl nl6-tl--blank" aria-hidden="true">&nbsp;</div>);
   }
 
   return (
