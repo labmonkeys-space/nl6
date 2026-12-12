@@ -424,9 +424,8 @@ func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, ve
 // hand-maintained.
 //
 // The VERSION test comes FIRST and is free: it is an integer compare on an
-// already-parsed field. snmpTypeTag is NOT cheap — it is a linear scan of the
-// type table that concatenates a string per row — so a v2c fleet must never
-// reach it here. Reversing these two operands puts that scan on every
+// already-parsed field. snmpTypeTag is NOT cheap. It is a linear scan of the
+// type table, so a v2c fleet must never reach it here. Reversing these two operands puts that scan on every
 // GETNEXT of every version, on the walk path this repo already has a CPU
 // incident on.
 //

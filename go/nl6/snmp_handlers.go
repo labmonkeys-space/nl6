@@ -255,12 +255,12 @@ func (s *SNMPServer) findNextOID(currentOID string) (string, string) {
 // links). nil/empty is valid (device serves no LLDP).
 //
 // The reading is supplied the same way, so a walk that crosses several metric
-// OIDs within one GETNEXT or GETBULK serves them all from one point (nl6#975),
-// and both uptimes from one instant (nl6#1087).
+// OIDs within one GETNEXT or GETBULK serves them all from one point, and both
+// uptimes from one instant.
 //
 // A successor that does not advance past currentOID is answered as end of MIB
 // and logged once per device. Every GETNEXT and GETBULK path of every version
-// calls this function, so the check here covers them all (nl6#1090). Before it,
+// calls this function, so the check here covers them all. Before it,
 // only the v3 GETBULK loop and the v1 Counter64 skip loop had one, and a
 // resource profile that mapped an OID to itself made every other path answer
 // that OID forever. buildResourceIndexes no longer builds such a map; this is
@@ -317,7 +317,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 	// its last owned OID.
 	if precomputedNextOID != "" {
 		// Strictly before the first metric OID: a static row ON a metric OID
-		// goes to the slow path, where the metric value wins the tie (nl6#1056).
+		// goes to the slow path, where the metric value wins the tie.
 		metricsClear := len(sortedMetricOIDs) == 0 ||
 			compareOIDs(precomputedNextOID, sortedMetricOIDs[0]) < 0 ||
 			compareOIDs(currentOID, sortedMetricOIDs[len(sortedMetricOIDs)-1]) >= 0
@@ -331,7 +331,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		// The live system objects are clear unless the precomputed successor
 		// steps over one. buildResourceIndexes leaves sysName.0 and
 		// sysLocation.0 out of sortedOIDs, so without this term the successor
-		// of sysContact.0 was sysServices.0 and a walk skipped both (nl6#1031);
+		// of sysContact.0 was sysServices.0 and a walk skipped both;
 		// a live sysUpTime.0 is the third. The predecessors are precomputed, so
 		// this is a string comparison, not an OID comparison per walk step.
 		systemClear := !stepsOverLiveSystemOID(currentOID, s.device.resources.systemGapPreds)
@@ -475,7 +475,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// A static row on a metric OID (an operator resource file may carry one)
 	// ties with the metric candidate and is listed first; the metric value
-	// wins, as it does on GET, so a GET and a walk agree (nl6#1056).
+	// wins, as it does on GET, so a GET and a walk agree.
 	if metricOID != "" && nextOID == metricOID {
 		response = metricVal
 	}
