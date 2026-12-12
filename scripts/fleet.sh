@@ -126,7 +126,11 @@ case "$cmd" in
                         gnmi_dialout,
                         if_error_scenario,
                         if_flap_scenario,
-                        optical_scenario
+                        optical_scenario,
+                        sys_name,
+                        location,
+                        latitude,
+                        longitude
                       }
                 ' "$FILE")"
                 ;;
@@ -179,9 +183,11 @@ case "$cmd" in
                         #
                         # Only that 409 carries Retry-After. Without it the
                         # fleet is frozen by a running scenario, which no
-                        # retry budget can be sized for (nl6#1115).
+                        # retry budget can be sized for, or the target
+                        # refuses the entry's sys_name, which waiting does
+                        # not change. The message says which.
                         if [ "$retry_after" = no ]; then
-                            echo "  [$i/$TOTAL] FAIL $label (HTTP 409 without Retry-After, not retryable; from the simulator this is a fleet frozen by a running scenario): $body" >&2
+                            echo "  [$i/$TOTAL] FAIL $label (HTTP 409 without Retry-After, not retryable; from the simulator this is a fleet frozen by a running scenario or a sys_name it refuses): $body" >&2
                             exit 1
                         fi
                         if [ "$attempt" -ge "$RETRY_409_LIMIT" ]; then

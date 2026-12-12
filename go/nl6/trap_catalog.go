@@ -672,7 +672,7 @@ func (c *Catalog) ApplySizeBudgetWith(budget int, source string, size notificati
 		Uptime:        4294967295,
 		Now:           time.Now().Unix(),
 		DeviceIP:      "255.255.255.255",
-		SysName:       "device-with-a-fairly-long-system-name-0000",
+		SysName:       strings.Repeat("H", maxDisplayStringOctets), // the longest name POST /api/v1/devices accepts
 		Model:         "Ciena Waveserver 5",
 		Serial:        "SNffffffff",
 		ChassisID:     "02:42:ff:ff:ff:ff",

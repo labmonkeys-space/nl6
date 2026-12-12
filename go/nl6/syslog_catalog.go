@@ -715,16 +715,17 @@ func validateSyslogTemplateFields(s, entryName, which string) error {
 	}
 }
 
-// validateSyslogEntrySize renders the entry against a worst-case context
-// using the actual 5424 encoder and rejects it if the encoded size exceeds
-// maxSyslogMessageBytes. Using the real encoder (not an approximation)
-// means the check accounts for SD-value escape expansion, per-pair
-// leading spaces, header token sanitisation, and every other format
-// detail the encoder performs.
-func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
-	worst := SyslogTemplateCtx{
+// syslogWorstCaseCtx is the context the load check renders every entry
+// against: each field at the widest value a device can serve. SysName is the
+// costliest name POST /api/v1/devices accepts, because a caller chooses it and
+// the HOSTNAME carries it in every message: maxDisplayStringOctets octets of
+// `"`. A quote is the widest byte it may hold. RFC 5424 §6.3.3 doubles it in an
+// SD-PARAM value, which three shipped overlays fill with {{.SysName}}, and
+// sanitiseHostname turns it into one `_` in the HOSTNAME.
+func syslogWorstCaseCtx() SyslogTemplateCtx {
+	return SyslogTemplateCtx{
 		DeviceIP:      "255.255.255.255",
-		SysName:       strings.Repeat("H", 64),
+		SysName:       strings.Repeat(`"`, maxDisplayStringOctets),
 		IfIndex:       65535,
 		IfName:        strings.Repeat("X", 32),
 		Now:           9999999999,
@@ -734,6 +735,16 @@ func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
 		ChassisID:     "02:42:ff:ff:ff:ff",     // max-width synthesised format
 		IfAdminStatus: "down(2)",               // the longer of the two spellings
 	}
+}
+
+// validateSyslogEntrySize renders the entry against a worst-case context
+// using the actual 5424 encoder and rejects it if the encoded size exceeds
+// maxSyslogMessageBytes. Using the real encoder (not an approximation)
+// means the check accounts for SD-value escape expansion, per-pair
+// leading spaces, header token sanitisation, and every other format
+// detail the encoder performs.
+func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
+	worst := syslogWorstCaseCtx()
 	resolved, err := entry.resolveAgainst(worst, nil)
 	if err != nil {
 		return fmt.Errorf("syslog catalog: %s entry %q dry-render: %w", source, entry.Name, err)

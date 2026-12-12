@@ -251,6 +251,9 @@ curl -X POST http://localhost:8080/api/v1/devices \
 | `if_flap_scenario` | string | `clean` | Per-device link-flap scenario: `clean`, `rare`, `typical` or `aggressive`. Not inherited from `-if-flap-scenario`. An unknown value is rejected with 400. |
 | `optical_scenario` | string | `clean` | Optical health band. See [Optical health band](#optical-health-band). |
 | `write_community` | string | empty | SNMPv1/v2c write community. See [Write admission](#write-admission). |
+| `sys_name` | string | empty (drawn at random) | The device's `sysName.0`, served as written. Needs `device_count: 1`. See [Device name and location](#device-name-and-location). |
+| `location` | string | empty (drawn at random) | The device's `sysLocation.0`. Needs `device_count: 1`. |
+| `latitude`, `longitude` | number | absent | Coordinates of `location`, given as a pair and only with `location`. |
 | `flow`, `traps`, `syslog`, `gnmi_dialout`, `yang_push` | object | absent | Per-device export blocks. See [Per-device export blocks](#per-device-export-blocks). |
 | `netconf_callhome` | object | absent | NETCONF call home for the created `juniper_mx10004` devices: `client` (`host:port`, required) and `device_id` (optional, default sysName). `400` when `-netconf-enable` is off, when `client` is IPv6, or when no requested profile has call home. See [NETCONF reference](netconf.md#call-home). |
 
@@ -288,6 +291,51 @@ Writes are **opt-in**.
 
 Neither field is inherited from the CLI seed, and `write_community` is never echoed by any response.
 The admission rules are in [SNMP → Write admission for a `SET`](snmp.md#write-admission-for-a-set).
+
+### Device name and location
+
+A device draws a random `sysName` and a random world-city location unless the request names them.
+Name them to make the fleet match an inventory: the same name then reaches `sysName.0`, the [Prometheus SD](prometheus-sd.md) `__meta_nl6_sys_name` label, the DNS label derived from it, the syslog `HOSTNAME`, the LLDP neighbour tables, the `SysName` field of the trap and syslog catalogs, and the gNMI, NETCONF and YANG-Push hostnames.
+
+```bash
+curl -X POST http://localhost:8080/api/v1/devices \
+  -H "Content-Type: application/json" \
+  -d '{
+    "start_ip": "10.42.5.1",
+    "device_count": 1,
+    "resource_file": "cisco_ios.json",
+    "sys_name": "LYO01-SWA01",
+    "location": "Lyon, France",
+    "latitude": 45.764,
+    "longitude": 4.8357
+  }'
+```
+
+The rules, each a **400** when broken:
+
+- The four fields describe one device, so they need `device_count: 1`.
+- `sys_name` is printable ASCII (`0x20` to `0x7E`), at most 255 octets.
+- `location` is UTF-8 without control characters, at most 255 octets. UTF-8 is accepted because drawn locations use it (`São Paulo, Brazil`), and a device read back must post again unchanged.
+- Neither may be spelled `noSuchObject` or `endOfMibView`, which SNMP would serve as an exception.
+- `latitude` (`-90` to `90`) and `longitude` (`-180` to `180`) come as a pair and need `location`. A `location` without them reports no coordinates.
+- `Unknown Location`, how a device without a location reports, takes no coordinates.
+
+An empty `sys_name` or `location` is the same as omitting it.
+The name is served exactly as written: unlike a drawn name, it gets no device-type suffix.
+
+**A name is unique among running devices.**
+A `sys_name` a running device holds is answered **`409`** with no `Retry-After`, and the body names the holder:
+
+```json
+{ "success": false, "message": "sys_name \"LYO01-SWA01\" is held by the device at 10.42.0.7" }
+```
+
+Deleting the device frees its name.
+
+**Replaying a manifest.** A request for an address where a device already runs creates nothing and counts as created, as for any create.
+With the same `sys_name` as that device, nothing else happens.
+With another `sys_name` it is answered `409`, because the request would otherwise be accepted and ignored: `a device already runs at 10.42.5.1 with sys_name "LYO01-SWA01", not "LYO01-SWA02"`.
+A differing `location` is not checked, as `resource_file` is not.
 
 A `snmpv3` block that enables a privacy protocol (`des` / `aes128`) without a password is rejected with **400**.
 Either `password` or `priv_password` satisfies it; `priv_password` wins when both are set **on the DES path only**.
@@ -416,23 +464,23 @@ Do not poll `is_creating_devices`: it can read `false` while a create would stil
 
 **The auto-start batch counts as a batch.** A REST create issued while the `-auto-start-ip` batch runs gets the `409` until that batch completes, even though `GET /api/v1/status` already answers `200`.
 
-- `scripts/fleet.sh import` treats a `409` that carries `Retry-After` as a wait: it retries the entry (`RETRY_409_LIMIT` attempts, default 60, `RETRY_409_DELAY` seconds apart, default 5). It fails at once on a `409` without `Retry-After`, which is a frozen fleet. A client of your own should do the same.
+- `scripts/fleet.sh import` treats a `409` that carries `Retry-After` as a wait: it retries the entry (`RETRY_409_LIMIT` attempts, default 60, `RETRY_409_DELAY` seconds apart, default 5). It fails at once on a `409` without `Retry-After`, which is a frozen fleet or a refused `sys_name`. A client of your own should do the same.
 - The web console's Clos-fabric wizard does **not** retry. A `409` from another batch aborts it and leaves a **half-built fabric**: the devices created so far stay, and the topology links are not loaded. Re-running the wizard on the same subnet is safe, because existing addresses are absorbed as successes.
 
 **What the gate does not cover.** Shutdown and the detached pre-allocation workers of a batch that timed out in pre-allocation (5-minute timeout) do not take the gate.
 A create that follows such a timed-out batch is not protected.
 
-**Check order.** Malformed request *shape* is refused with 400 before the gate, with no server log line: `device_count`, `max_workers`, `netmask`, `snmp_port`, the SNMPv3 block and the export blocks.
-Everything else runs inside the gate, in this order: `start_ip`, then the batch publishes its progress state (`is_creating_devices`, `create_batch_in_progress`), then the fleet freeze check, `resource_file` and the privilege check.
+**Check order.** Malformed request *shape* is refused with 400 before the gate, with no server log line: `device_count`, `max_workers`, the four identity fields, `netmask`, `snmp_port`, the SNMPv3 block and the export blocks.
+Everything else runs inside the gate, in this order: `start_ip`, then the batch publishes its progress state (`is_creating_devices`, `create_batch_in_progress`), then the fleet freeze check, `resource_file`, the `sys_name` check and the privilege check.
 Those are logged as `create devices: rejected with <status>: ...`.
 So with a batch in flight, a request with a bad `start_ip` or `resource_file` gets 409, not 400.
 
 A create against a fleet frozen by a running load-test scenario is answered `409` with the freeze message.
 `DELETE /api/v1/devices/{id}` and `DELETE /api/v1/devices` answer the same `409` on a frozen fleet.
-On `POST /api/v1/devices` a `409` means a concurrent creation batch, a concurrent profile reload, or a frozen fleet; the body says which.
+On `POST /api/v1/devices` a `409` means a concurrent creation batch, a concurrent profile reload, a frozen fleet, or a [`sys_name`](#device-name-and-location) another device holds; the body says which.
 Only the first two carry `Retry-After: 5`.
-A frozen fleet has no `Retry-After`, because the freeze lasts until the scenario finishes or is stopped.
-A client tells a retryable `409` from a frozen fleet by that header.
+A frozen fleet has no `Retry-After`, because the freeze lasts until the scenario finishes or is stopped, and neither has a held `sys_name`, which waiting does not free.
+A client tells a retryable `409` from the other two by that header.
 
 ### `resource_file` failures
 
@@ -654,17 +702,21 @@ POSTs that name a `resource_file` or use `round_robin: true` always carry it.
 Each record also echoes the per-device export blocks that were configured at creation (`flow`, `traps`, `syslog`, `gnmi_dialout`, `yang_push`), so a GET response can be replayed against `POST /api/v1/devices` without reconstructing the export config.
 Blocks are omitted (`omitempty`) for devices that don't participate in that subsystem.
 
-Each record also carries the device's geolocation: `location` (the world-city string also served as SNMP `sysLocation.0`), and `latitude` / `longitude` (decimal degrees, drawn from the same world-cities dataset).
+Each record carries the device's `sys_name`, the value served as `sysName.0`, whether it was drawn or given at creation.
+
+Each record also carries the device's geolocation: `location` (the string also served as SNMP `sysLocation.0`), and `latitude` / `longitude` (decimal degrees).
+A drawn location takes its coordinates from the same world-cities dataset; a given one takes those of the request.
 The coordinates are emitted as a **pair**: both present or both omitted.
-An *unresolved* location omits them; a device whose true coordinates are `0.0,0.0` still reports them.
+An *unresolved* location, and a given one without coordinates, omit them; a device whose true coordinates are `0.0,0.0` still reports them.
 `location` is omitted when empty.
+The four fields carry the names `POST /api/v1/devices` accepts, so a record posts again unchanged.
 
 ```json
-{ "id": "...", "ip": "10.42.0.100", "resource_file": "cisco_crs_x.json",
+{ "id": "...", "ip": "10.42.0.100", "resource_file": "cisco_crs_x.json", "sys_name": "loki-van-cisco-crs-x",
   "location": "Amsterdam, Netherlands", "latitude": 52.3676, "longitude": 4.9041 }
 ```
 
-Note: locations are assigned **randomly per device**, so a deployed fabric is geographically scattered rather than clustered by site.
+Note: a location not given at creation is drawn **randomly per device**, so a fabric created without them is geographically scattered rather than clustered by site.
 
 ## Reload device profiles
 

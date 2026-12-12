@@ -93,6 +93,13 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		sendErrorResponse(w, "max_workers must be between 0 (auto) and 1000", http.StatusBadRequest)
 		return
 	}
+	// sys_name, location and the coordinates: their shape needs no server
+	// state. Whether the name is free is server state, judged in the batch
+	// under the create gate (claimSysName), which answers 409.
+	if err := validateCreateIdentity(&req); err != nil {
+		sendErrorResponse(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	// The fleet defaults to a flat /16 management plane: an omitted netmask
 	// opts into it. Explicit "24" / "8" are still honored by the shared
@@ -188,6 +195,14 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		IfFlapScenario:  ifFlapScenario,
 		OpticalScenario: opticalScenario,
 		SetAdmission:    setAdmission,
+		SysName:         req.SysName,
+	}
+	if req.Location != "" {
+		loc := WorldCity{Name: req.Location, NoCoordinates: req.Latitude == nil}
+		if req.Latitude != nil {
+			loc.Latitude, loc.Longitude = *req.Latitude, *req.Longitude
+		}
+		seed.Location = &loc
 	}
 	// Record whether each interval was EXPLICITLY supplied, from the RAW
 	// request — ApplyDefaults below stamps the package default over an omitted
@@ -330,9 +345,7 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	// Scenario fields set to anything other than their clean defaults are
 	// also signals to keep the seed — they need to reach applyExportSeed
 	// for the per-device cycler and flap scheduler to pick them up.
-	if seed.Flow == nil && seed.Traps == nil && seed.Syslog == nil && seed.GnmiDialout == nil && seed.NetconfCallHome == nil && seed.YangPush == nil &&
-		seed.IfErrorScenario == IfErrorClean && seed.IfFlapScenario == IfFlapClean &&
-		seed.OpticalScenario == OpticalClean {
+	if seedCarriesNothing(seed) {
 		seed = nil
 	}
 
@@ -867,6 +880,15 @@ func createDevicesErrorResponse(err error) (string, int) {
 	// 409s apart by that header. The gate is judged before the freeze, so a
 	// batch in flight always wins and the caller gets the retryable answer.
 	if errors.Is(err, errFleetFrozen) {
+		return err.Error(), http.StatusConflict
+	}
+	// A caller-given sys_name a live device holds, or a device already
+	// running at the address under another name: a conflict with server
+	// state, without Retry-After because waiting does not end it. The message
+	// names the held sys_name, which is how a client tells this 409 from the
+	// frozen fleet's.
+	var nameConflict *sysNameConflictError
+	if errors.As(err, &nameConflict) {
 		return err.Error(), http.StatusConflict
 	}
 	// Every caller-data refusal the batch produces (resourceFileError,
