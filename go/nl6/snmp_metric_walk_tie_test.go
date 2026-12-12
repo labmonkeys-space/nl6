@@ -35,7 +35,7 @@ func plantedDevice(t *testing.T, profile, oid, value string) *SNMPServer {
 	device := &DeviceSimulator{IP: net.IPv4(10, 42, 0, 1), resources: res, resourceFile: profile, sysName: "planted", bootTime: time.Now().Add(-time.Hour)}
 	initDeviceCyclers(device)
 	at := device.bootTime.Add(30 * time.Minute)
-	device.metricsCycler.now = func() time.Time { return at }
+	device.now = func() time.Time { return at }
 	return &SNMPServer{device: device}
 }
 
@@ -104,7 +104,7 @@ func TestGetAndWalkAgreeOnEveryMetricOID(t *testing.T) {
 		profiles++
 		s := bootedShippedDevice(t, profile, time.Now().Add(-time.Hour), nil)
 		at := s.device.bootTime.Add(30 * time.Minute)
-		s.device.metricsCycler.now = func() time.Time { return at }
+		s.device.now = func() time.Time { return at }
 		walked := map[string]string{}
 		cur := ".1"
 		for i := 0; i < 100000; i++ {
@@ -131,5 +131,49 @@ func TestGetAndWalkAgreeOnEveryMetricOID(t *testing.T) {
 	}
 	if profiles < 10 {
 		t.Errorf("only %d profiles with a metric map were checked", profiles)
+	}
+}
+
+// TestWalkServesTheMetricRowsOfADeviceWithNoStaticRows: a device whose
+// resources carry no static row still serves its metric OIDs, and a walk
+// reaches every one a GET answers, with the same value.
+func TestWalkServesTheMetricRowsOfADeviceWithNoStaticRows(t *testing.T) {
+	const profile = "cisco_catalyst_9500.json"
+	s := newTestServer(map[string]string{})
+	s.device.resourceFile = profile
+	s.device.metricsCycler = NewMetricsCycler(1, GetDeviceProfile(profile), time.Now())
+	if n := len(s.device.resources.sortedOIDs); n != 0 {
+		t.Fatalf("fixture: %d static rows, want none", n)
+	}
+
+	at := s.takeReading()
+	served := s.lldpServedOIDs()
+	walked := map[string]string{}
+	cur, ended := ".1", false
+	for i := 0; i < 100000; i++ {
+		oid, val := s.findNextOIDWithServed(cur, served, at)
+		if oid == "" {
+			ended = true
+			break
+		}
+		walked[oid], cur = val, oid
+	}
+	if !ended {
+		t.Fatalf("the walk did not reach the end of the MIB view in 100000 steps, last OID %s", cur)
+	}
+
+	metrics := 0
+	for _, oid := range GetSortedMetricOIDs(profile) {
+		want := s.findResponseAt(oid, at)
+		if want == valueNoSuchObject {
+			continue
+		}
+		metrics++
+		if got, ok := walked[oid]; !ok || got != want {
+			t.Errorf("walk of %s = %q (reached: %v), want the GET value %q", oid, got, ok, want)
+		}
+	}
+	if metrics == 0 {
+		t.Fatalf("fixture: %s answers no metric OID on a GET", profile)
 	}
 }

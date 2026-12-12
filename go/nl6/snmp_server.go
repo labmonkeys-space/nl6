@@ -377,6 +377,24 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 	}
 }
 
+// getNextBindingsForRequest answers every binding of one GETNEXT, sharing the
+// served-OID snapshot and the Counter64 skip budget across all of them.
+//
+// Split out from the dispatcher so a test can supply a small budget and observe
+// that it is shared: the guard is a performance bound, so the RESPONSE is
+// identical whether the budget is shared or per binding, and only calling this
+// directly can tell the two apart (the same argument as for clampBulkWalk).
+func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, version int,
+	budget *counter64SkipBudget) ([]string, []string) {
+	respOIDs := make([]string, len(oids))
+	respVals := make([]string, len(oids))
+	at := s.takeReading() // one reading for every binding
+	for i, requested := range oids {
+		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
+	}
+	return respOIDs, respVals
+}
+
 // getNextBinding answers ONE variable binding of a GETNEXT: the lexicographic
 // successor of `requested`, or (requested, endOfMibView) when nothing follows
 // it. Called once per binding of the request (RFC 3416 §4.2.2).
@@ -399,35 +417,34 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 // TestLongestCounter64RunAcrossShippedProfiles recomputes from the shipped set
 // and which is what sizes maxCounter64SkipSteps.
 //
-// Coverage is bounded by oidTypeTable, which lists exactly the eight ifXTable
-// ifHC* columns. A 64-bit counter served from a resource file under any other
-// OID (a vendor HC column, ipIfStatsHC*, dot3HC*) is absent from that table, so
-// snmpTypeTag does not report Counter64 and v1 still receives tag 0x46 for it.
-// The table is hand-maintained.
+// Coverage is bounded by oidTypeTable: only a column it types as Counter64 is
+// skipped. A 64-bit counter served from a resource file under an OID the table
+// does not type (a vendor HC column) is not reported as Counter64 by
+// snmpTypeTag, and v1 still receives tag 0x46 for it. The table is
+// hand-maintained.
 //
 // The VERSION test comes FIRST and is free: it is an integer compare on an
-// already-parsed field. snmpTypeTag is NOT cheap — it is a linear scan of the
-// ~50-row type table that concatenates a string per row — so a v2c fleet must
-// never reach it here. Reversing these two operands puts that scan on every
+// already-parsed field. snmpTypeTag is NOT cheap. It is a linear scan of the
+// type table, so a v2c fleet must never reach it here. Reversing these two operands puts that scan on every
 // GETNEXT of every version, on the walk path this repo already has a CPU
 // incident on.
 //
 // The test is `== snmpVersion1`, so ANY OTHER version integer is served with
-// v2c semantics — including values that are neither 0 nor 1, which since
-// nl6#559/#562 reach here at any declared BER width. That is nl6's stated
-// choice and it matches the rest of this path: parseIncomingRequest defaults to
-// v2c, and getPDUType documents the same leniency. The alternative, discarding
-// an unknown version per RFC 3412 §7.2, is a new silent-drop behaviour on a
-// simulator whose job is to answer pollers, so it is deliberately NOT taken;
+// v2c semantics. That includes values that are neither 0 nor 1, which reach
+// here at any declared BER width. That is nl6's stated choice and it matches
+// the rest of this path: parseIncomingRequest defaults to v2c, and getPDUType
+// documents the same leniency. The alternative, discarding an unknown version
+// per RFC 3412 §7.2, is a new silent-drop behaviour on a simulator whose job is
+// to answer pollers, so it is deliberately NOT taken;
 // TestUnknownVersionIsServedAsV2c pins the choice so it cannot change by
-// accident (nl6#542 review R13).
+// accident.
 //
 // The loop is bounded twice over. It relies on findNextOIDWithServed returning
 // a strictly greater OID or "", and this loop runs INLINE in the shared UDP
 // handler with no recover() on the path: a non-advancing entry from an
-// operator-supplied resource file would wedge every device, where before
-// nl6#524 it was only the manager's problem. findNextOIDWithServed checks that
-// itself since nl6#1090, ends the walk and logs it once per device, so the loop
+// operator-supplied resource file would wedge every device, where without the
+// skip loop it was only the manager's problem. findNextOIDWithServed checks
+// that itself, ends the walk and logs it once per device, so the loop
 // carries no check of its own. The request's shared skip budget backs that up.
 // A budget exit is a data defect too, so it is logged once per device (the
 // manager only sees a walk that ends early, indistinguishable from a short
@@ -435,25 +452,7 @@ func (s *SNMPServer) handleSNMPv2cRequest(requestData []byte) []byte {
 //
 // `budget` spans the WHOLE REQUEST, not this binding. See counter64SkipBudget:
 // a per-binding cap multiplies by the binding count, which is the amplification
-// nl6#535 solved in the other direction.
-// getNextBindingsForRequest answers every binding of one GETNEXT, sharing the
-// served-OID snapshot and the Counter64 skip budget across all of them.
-//
-// Split out from the dispatcher so a test can supply a small budget and observe
-// that it is shared: the guard is a performance bound, so the RESPONSE is
-// identical whether the budget is shared or per binding, and only calling this
-// directly can tell the two apart (the nl6#535 argument for clampBulkWalk).
-func (s *SNMPServer) getNextBindingsForRequest(oids []string, served []kvOID, version int,
-	budget *counter64SkipBudget) ([]string, []string) {
-	respOIDs := make([]string, len(oids))
-	respVals := make([]string, len(oids))
-	at := s.readRequest() // one reading for every binding (nl6#975, nl6#1087)
-	for i, requested := range oids {
-		respOIDs[i], respVals[i] = s.getNextBinding(requested, served, at, version, budget)
-	}
-	return respOIDs, respVals
-}
-
+// clampBulkWalk solved in the other direction.
 func (s *SNMPServer) getNextBinding(requested string, served []kvOID, at requestReading, version int,
 	budget *counter64SkipBudget) (string, string) {
 	responseOID, response := s.findNextOIDWithServed(requested, served, at)

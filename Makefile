@@ -824,11 +824,12 @@ docs-serve: node_modules/.package-lock.json
 docs-check-orphans: check-node
 	node scripts/check-doc-orphans.mjs
 
-## docs-build: Build the docs site (onBrokenLinks=throw; fails on type errors / broken links / warnings / orphaned pages / missing CSP / off-site resources / emoji doc cards)
+## docs-build: Build the docs site (onBrokenLinks=throw; fails on type errors / broken links / warnings / orphaned pages / missing CSP / off-site resources / emoji doc cards / a landing page that disagrees with the docs)
 docs-build: node_modules/.package-lock.json docs-typecheck docs-test docs-check-orphans
 	$(NPM) run build
 	node scripts/check-csp.mjs build
 	node scripts/check-doc-cards.mjs build
+	node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-landing.mjs build
 
 ## docs-typecheck: Type-check the docs site sources with tsc (fails on any type error)
 docs-typecheck: node_modules/.package-lock.json

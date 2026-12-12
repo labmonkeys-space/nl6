@@ -25,7 +25,7 @@ func TestVSP4450ServesRAPIDCITYMetrics(t *testing.T) {
 	s := bootedShippedDevice(t, "extreme_vsp4450.json", time.Now().Add(-time.Hour), nil)
 	// One metric point for every read, so used and free cannot straddle a minute.
 	at := s.device.bootTime.Add(30 * time.Minute)
-	s.device.metricsCycler.now = func() time.Time { return at }
+	s.device.now = func() time.Time { return at }
 
 	values := map[string]int64{}
 	for _, tc := range []struct {

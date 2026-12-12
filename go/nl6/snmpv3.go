@@ -423,9 +423,8 @@ func (s *SNMPServer) handleSNMPv3GetBulk(startOID string, msg *SNMPv3Message, sc
 	// what turned a fabric-wide Enlinkd walk into O(steps × links), and two
 	// snapshots could straddle a topology generation bump.
 	lldpServed := s.lldpServedOIDs()
-	// One reading for the whole request too, for the same reason (nl6#975,
-	// nl6#1087).
-	at := s.readRequest()
+	// One reading for the whole request too, for the same reason.
+	at := s.takeReading()
 
 	// The exact upper bound is known before any walking: one binding per
 	// non-repeater column plus columns × repetitions. Sizing here keeps the

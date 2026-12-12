@@ -18,12 +18,13 @@ package main
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // findResponse answers one GET binding from the reading served now. A request
 // with several bindings reads once and calls findResponseAt.
 func (s *SNMPServer) findResponse(oid string) string {
-	return s.findResponseAt(oid, s.readRequest())
+	return s.findResponseAt(oid, s.takeReading())
 }
 
 // requestReading is what one request reads once and serves every binding
@@ -43,21 +44,28 @@ func (r requestReading) uptime() string {
 	return strconv.FormatUint(uint64(r.ticks), 10)
 }
 
-// readRequest is the reading served now.
-func (s *SNMPServer) readRequest() requestReading {
-	ticks, booted := s.device.uptimeNow()
-	return requestReading{point: s.metricsPoint(), booted: booted, ticks: ticks}
-}
-
-// metricsPoint is the metric point served now, read once per request
-// through readRequest, so every binding of the request comes from it
-// (nl6#975). A device without a cycler serves no metric OID, so 0 is never
-// used to index anything.
-func (s *SNMPServer) metricsPoint() int {
-	if mc := s.device.metricsCycler; mc != nil {
-		return mc.point()
+// takeReading returns the reading served now. It reads the device clock once,
+// so the metric point and the uptime of a request are read at one instant. A
+// device without a cycler serves no metric OID, so its point of 0 is never
+// used to index anything. A device with no boot instant has no live uptime,
+// and its metric point still follows the clock from the cycler's own origin.
+func (s *SNMPServer) takeReading() requestReading {
+	d := s.device
+	now := time.Now
+	if d.now != nil {
+		now = d.now
 	}
-	return 0
+	at := now()
+
+	var r requestReading
+	if mc := d.metricsCycler; mc != nil {
+		r.point = mc.pointAt(at)
+	}
+	if !d.bootTime.IsZero() {
+		r.booted = true
+		r.ticks = uptimeTicks(d.bootTime, at)
+	}
+	return r
 }
 
 // findResponseAt is findResponse with the reading supplied by the request.
@@ -236,7 +244,7 @@ func (c *oidCursor) next() (int, bool) {
 // that issue many lookups per request should instead build the set once and
 // call findNextOIDWithServed to avoid rebuilding it per repetition.
 func (s *SNMPServer) findNextOID(currentOID string) (string, string) {
-	return s.findNextOIDWithServed(currentOID, s.lldpServedOIDs(), s.readRequest())
+	return s.findNextOIDWithServed(currentOID, s.lldpServedOIDs(), s.takeReading())
 }
 
 // findNextOIDWithServed is findNextOID with the LLDP served-OID set supplied
@@ -247,12 +255,12 @@ func (s *SNMPServer) findNextOID(currentOID string) (string, string) {
 // links). nil/empty is valid (device serves no LLDP).
 //
 // The reading is supplied the same way, so a walk that crosses several metric
-// OIDs within one GETNEXT or GETBULK serves them all from one point (nl6#975),
-// and both uptimes from one instant (nl6#1087).
+// OIDs within one GETNEXT or GETBULK serves them all from one point, and both
+// uptimes from one instant.
 //
 // A successor that does not advance past currentOID is answered as end of MIB
 // and logged once per device. Every GETNEXT and GETBULK path of every version
-// calls this function, so the check here covers them all (nl6#1090). Before it,
+// calls this function, so the check here covers them all. Before it,
 // only the v3 GETBULK loop and the v1 Counter64 skip loop had one, and a
 // resource profile that mapped an OID to itself made every other path answer
 // that OID forever. buildResourceIndexes no longer builds such a map; this is
@@ -309,7 +317,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 	// its last owned OID.
 	if precomputedNextOID != "" {
 		// Strictly before the first metric OID: a static row ON a metric OID
-		// goes to the slow path, where the metric value wins the tie (nl6#1056).
+		// goes to the slow path, where the metric value wins the tie.
 		metricsClear := len(sortedMetricOIDs) == 0 ||
 			compareOIDs(precomputedNextOID, sortedMetricOIDs[0]) < 0 ||
 			compareOIDs(currentOID, sortedMetricOIDs[len(sortedMetricOIDs)-1]) >= 0
@@ -323,7 +331,7 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 		// The live system objects are clear unless the precomputed successor
 		// steps over one. buildResourceIndexes leaves sysName.0 and
 		// sysLocation.0 out of sortedOIDs, so without this term the successor
-		// of sysContact.0 was sysServices.0 and a walk skipped both (nl6#1031);
+		// of sysContact.0 was sysServices.0 and a walk skipped both;
 		// a live sysUpTime.0 is the third. The predecessors are precomputed, so
 		// this is a string comparison, not an OID comparison per walk step.
 		systemClear := !stepsOverLiveSystemOID(currentOID, s.device.resources.systemGapPreds)
@@ -355,27 +363,6 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// Use binary search on pre-sorted OIDs for O(log n) performance
 	sortedOIDs := s.device.resources.sortedOIDs
-	if len(sortedOIDs) == 0 {
-		// Fallback to checking only dynamic OIDs (sysName/sysLocation + LLDP).
-		best, bestVal := "", ""
-		consider := func(o, v string) {
-			if compareOIDs(o, currentOID) > 0 && (best == "" || compareOIDs(o, best) < 0) {
-				best, bestVal = o, v
-			}
-		}
-		if upLive {
-			consider(sysUpTimeOID, at.uptime())
-		}
-		consider(sysNameOID, cachedSysName)
-		consider(sysLocationOID, cachedSysLocation)
-		if lldpHas {
-			consider(lldpNextLLDP, lldpNextVal)
-		}
-		if best == "" {
-			return "", valueEndOfMibView
-		}
-		return best, s.overrideLLDP(best, bestVal)
-	}
 
 	// Find first OID greater than currentOID using binary search
 	left, right := 0, len(sortedOIDs)
@@ -413,10 +400,9 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// Add dynamic OIDs if they're greater than currentOID
 	if upLive && compareOIDs(sysUpTimeOID, currentOID) > 0 {
-		candidates = append(candidates, struct{ oid, resp string }{
-			oid:  sysUpTimeOID,
-			resp: at.uptime(),
-		})
+		// No value here: most steps that consider this candidate serve another
+		// OID. The tie override below formats the uptime when it wins.
+		candidates = append(candidates, struct{ oid, resp string }{oid: sysUpTimeOID})
 	}
 	if compareOIDs(sysNameOID, currentOID) > 0 {
 		candidates = append(candidates, struct{ oid, resp string }{
@@ -489,14 +475,15 @@ func (s *SNMPServer) findNextCandidate(currentOID string, lldpServed []kvOID, at
 
 	// A static row on a metric OID (an operator resource file may carry one)
 	// ties with the metric candidate and is listed first; the metric value
-	// wins, as it does on GET, so a GET and a walk agree (nl6#1056).
+	// wins, as it does on GET, so a GET and a walk agree.
 	if metricOID != "" && nextOID == metricOID {
 		response = metricVal
 	}
 
-	// A static sysUpTime.0 row (an operator resource file may still carry
-	// one) ties with the live candidate and is listed first; the live value
-	// wins, as it does on GET.
+	// The live sysUpTime.0 candidate carries no value, so the uptime is
+	// formatted here, where it is served. A static sysUpTime.0 row (an
+	// operator resource file may still carry one) ties with the live
+	// candidate and is listed first; the live value wins, as it does on GET.
 	if upLive && nextOID == sysUpTimeOID {
 		response = at.uptime()
 	}
@@ -559,7 +546,7 @@ func (s *SNMPServer) handleGetBulk(startOID string, requestData []byte) []byte {
 	// is also more consistent (a single view of link/oper state).
 	lldpServed := s.lldpServedOIDs()
 	// One reading for the whole request too, for the same reason.
-	at := s.readRequest()
+	at := s.takeReading()
 
 	// ── Non-repeater section (GETNEXT semantics) ──────────────────────────
 	cap := nonRepeaters
@@ -652,7 +639,7 @@ func (s *SNMPServer) handleGetBulk(startOID string, requestData []byte) []byte {
 // (nl6#176).
 func (s *SNMPServer) handleGetRequestVarbinds(oids []string, requestData []byte) []byte {
 	responses := make([]string, len(oids))
-	at := s.readRequest()
+	at := s.takeReading()
 	for i, o := range oids {
 		responses[i] = s.findResponseAt(o, at)
 	}

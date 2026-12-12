@@ -155,7 +155,7 @@ func TestCiscoXRAndNXOSTemperatureComesFromEntitySensor(t *testing.T) {
 			if enc := encodeTypedValue(value, got); isSNMPExceptionValue(got) || len(enc) < 2 || enc[0] != ASN1_INTEGER {
 				t.Errorf("GET entSensorValue.%s = %q encodes as % X, want an INTEGER reading", s, got, enc)
 			}
-			if next, _ := srv.findNextOIDWithServed(entSensorEntry+"3."+s, srv.lldpServedOIDs(), srv.readRequest()); next != value {
+			if next, _ := srv.findNextOIDWithServed(entSensorEntry+"3."+s, srv.lldpServedOIDs(), srv.takeReading()); next != value {
 				t.Errorf("GETNEXT entSensorPrecision.%s reaches %s, want entSensorValue.%s", s, next, s)
 			}
 		})
@@ -192,7 +192,7 @@ func TestCatalyst9500ServesBothENVMONTemperatureColumns(t *testing.T) {
 	}
 
 	srv := deviceForProfileWithMetrics(t, profile)
-	at := srv.readRequest()
+	at := srv.takeReading()
 	got3, got7 := srv.findResponseAt(value, at), srv.findResponseAt(rev1, at)
 	if got3 != got7 {
 		t.Errorf("GET at one instant: .3.1 = %q, .7.1 = %q, want the same reading", got3, got7)

@@ -20,8 +20,10 @@ func fixedClock(at *time.Time) func() time.Time {
 }
 
 // bootedShippedDevice builds a shipped profile the way both creation paths do,
-// through initDeviceCyclers, with the boot instant and the uptime clock pinned.
-func bootedShippedDevice(t *testing.T, profile string, boot time.Time, now *time.Time) *SNMPServer {
+// through initDeviceCyclers, booted at boot. A non-nil now pins the request
+// clock to *now; nil leaves it on the real clock. The request clock drives the
+// metric point as well as the uptimes.
+func bootedShippedDevice(t testing.TB, profile string, boot time.Time, now *time.Time) *SNMPServer {
 	t.Helper()
 	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
 	res, err := sm.LoadSpecificResources(profile)
@@ -140,6 +142,80 @@ func TestSysUpTimeWithoutBootInstantServesTheResources(t *testing.T) {
 	withoutRow := newTestServer(map[string]string{".1.3.6.1.2.1.1.1.0": "descr"})
 	if got := withoutRow.findResponse(sysUpTimeOID); got != valueNoSuchObject {
 		t.Errorf("unbooted device without a row: sysUpTime.0 = %q, want noSuchObject", got)
+	}
+}
+
+// TestSysUpTimeWalkWithoutBootInstantServesTheRow is the walk half of the test
+// above: an unbooted device walks its static sysUpTime.0 row, not a live value.
+func TestSysUpTimeWalkWithoutBootInstantServesTheRow(t *testing.T) {
+	s := newTestServer(map[string]string{
+		".1.3.6.1.2.1.1.1.0": "descr",
+		".1.3.6.1.2.1.1.2.0": "1.3.6.1.4.1.32473.1.1",
+		sysUpTimeOID:         "999",
+		".1.3.6.1.2.1.1.4.0": "contact",
+	})
+	oid, val := s.findNextOID(".1.3.6.1.2.1.1.2.0")
+	if oid != sysUpTimeOID || val != "999" {
+		t.Errorf("GETNEXT on an unbooted device = (%s, %q), want (%s, %q)", oid, val, sysUpTimeOID, "999")
+	}
+}
+
+// walkFixtures are the two shapes the walk searches: static rows around
+// sysUpTime.0 with no row on it, and no static row at all, where every
+// candidate is a dynamic OID.
+var walkFixtures = map[string]map[string]string{
+	"static rows": {
+		".1.3.6.1.2.1.1.1.0": "descr",
+		".1.3.6.1.2.1.1.2.0": "1.3.6.1.4.1.32473.1.1",
+		".1.3.6.1.2.1.1.4.0": "contact",
+	},
+	"no static rows": {},
+}
+
+// bootedTwoHoursAgo is newTestServer on a clock frozen two hours after boot,
+// so the uptime is 720000 ticks: a value whose formatting allocates.
+func bootedTwoHoursAgo(rows map[string]string) *SNMPServer {
+	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	now := boot.Add(2 * time.Hour)
+	s := newTestServer(rows)
+	s.device.bootTime = boot
+	s.device.now = fixedClock(&now)
+	return s
+}
+
+// TestWalkOntoSysUpTimeServesTheLiveValue: a walk step that lands on
+// sysUpTime.0 serves the live uptime, with static rows and without any.
+func TestWalkOntoSysUpTimeServesTheLiveValue(t *testing.T) {
+	for name, rows := range walkFixtures {
+		s := bootedTwoHoursAgo(rows)
+		if empty := len(s.device.resources.sortedOIDs) == 0; empty != (len(rows) == 0) {
+			t.Fatalf("%s: fixture has %d sorted OIDs", name, len(s.device.resources.sortedOIDs))
+		}
+		oid, val := s.findNextOID(".1.3.6.1.2.1.1.2.0")
+		if oid != sysUpTimeOID || val != "720000" {
+			t.Errorf("%s: GETNEXT = (%s, %q), want (%s, %q)", name, oid, val, sysUpTimeOID, "720000")
+		}
+	}
+}
+
+// TestWalkStepThatServesNoUptimeFormatsNone: the uptime is formatted only
+// where it is served. A step that serves another OID allocates the same on a
+// booted device as on an unbooted one, which has no uptime to format.
+func TestWalkStepThatServesNoUptimeFormatsNone(t *testing.T) {
+	const from = ".1.0.8802" // the LLDP root sorts before sysUpTime.0
+	s := bootedTwoHoursAgo(walkFixtures["static rows"])
+	served := s.lldpServedOIDs()
+	if next, _ := s.findNextOIDWithServed(from, served, s.takeReading()); next == sysUpTimeOID || next == "" {
+		t.Fatalf("the step from %s reached %q, want another OID", from, next)
+	}
+	allocs := func() float64 {
+		at := s.takeReading()
+		return testing.AllocsPerRun(100, func() { s.findNextOIDWithServed(from, served, at) })
+	}
+	booted := allocs()
+	s.device.bootTime = time.Time{}
+	if unbooted := allocs(); booted != unbooted {
+		t.Errorf("a step from %s allocates %v times booted and %v unbooted, want the same", from, booted, unbooted)
 	}
 }
 
@@ -428,8 +504,8 @@ func TestSysUpTimeGoesOnTheWireAsTimeTicks(t *testing.T) {
 }
 
 // TestSysUpTimeWalkOnAnEmptyResourceMap: a booted device with no static rows
-// takes the walk's dynamic-only branch, and that branch reaches sysUpTime.0
-// first, then sysName.0.
+// has only dynamic candidates, and the walk reaches sysUpTime.0 first, then
+// sysName.0.
 func TestSysUpTimeWalkOnAnEmptyResourceMap(t *testing.T) {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(3 * time.Second)
