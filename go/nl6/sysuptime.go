@@ -66,20 +66,6 @@ func uptimeTicks(boot, now time.Time) uint32 {
 	return uint32(elapsed / (10 * time.Millisecond))
 }
 
-// uptimeNow is the sysUpTime.0 reading now, in TimeTicks, and false on a
-// device with no boot instant, which answers from its resources like any
-// static OID. takeReading reads it once per request.
-func (d *DeviceSimulator) uptimeNow() (uint32, bool) {
-	if d == nil || d.bootTime.IsZero() {
-		return 0, false
-	}
-	now := time.Now
-	if d.now != nil {
-		now = d.now
-	}
-	return uptimeTicks(d.bootTime, now()), true
-}
-
 // servesHrSystemUptime reports whether the device's profile carries the
 // hrSystemUptime.0 row. On a device with a boot instant the object then serves
 // the reading sysUpTime.0 serves, with no offset (nl6#1087): the row only marks

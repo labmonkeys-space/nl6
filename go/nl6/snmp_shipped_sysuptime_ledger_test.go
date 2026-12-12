@@ -16,7 +16,7 @@ import (
 
 // nl6#1031 serves sysUpTime.0 (1.3.6.1.2.1.1.3.0) LIVE from the device's boot
 // instant: findResponseAt and findNextOIDWithServed answer it from the
-// request's reading of uptimeNow (sysuptime.go) ahead of the static index on
+// request's one reading (takeReading) ahead of the static index on
 // every device that has a boot instant, and initDeviceCyclers stamps one on
 // every device both creation paths build. So the static sysUpTime.0 row 26
 // shipped profiles carried is DEAD DATA on every production device, exactly
