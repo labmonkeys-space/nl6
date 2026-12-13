@@ -26,6 +26,7 @@ on:
       - 'scripts/doc-card-icon.test.mjs'
       - 'scripts/check-csp.test.mjs'
       - 'scripts/check-doc-cards.mjs'
+      - 'scripts/check-landing.mjs'
       - 'scripts/check-node-version.mjs'
       - 'package.json'
       - 'package-lock.json'

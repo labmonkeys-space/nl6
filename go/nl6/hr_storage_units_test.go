@@ -46,17 +46,17 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		s := bootedShippedDevice(t, profile, boot, nil)
 		units := s.device.hrStorageUnits
 		dp := GetDeviceProfile(profile)
-		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), dp.MemTotalKB*1024/units; got != want {
+		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))), dp.MemTotalKB*1024/units; got != want {
 			t.Errorf("%s hrStorageSize.1 = %d, want MemTotalKB %d in units of %d = %d", profile, got, dp.MemTotalKB, units, want)
 		}
 		if want, ok := wantSize[profile]; !ok {
 			t.Errorf("%s serves hrStorageSize.1 from the engine but has no expected value here", profile)
-		} else if got := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})); got != want {
+		} else if got := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))); got != want {
 			t.Errorf("%s hrStorageSize.1 = %d, want %d", profile, got, want)
 		}
 		for p := 0; p < numDataPoints; p++ {
-			sz := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: p}))
-			us := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, requestReading{point: p}))
+			sz := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, p)))
+			us := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, readingAtPoint(s, p)))
 			if sz < 0 || sz > math.MaxInt32 || us < 0 || us > math.MaxInt32 {
 				t.Fatalf("%s point %d: hrStorageSize.1 = %d, hrStorageUsed.1 = %d, want both in 0..%d", profile, p, sz, us, math.MaxInt32)
 			}
@@ -76,10 +76,10 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 		// units of 1024. None has a second profile sharing its map.
 		const mib = 1048576
 		s.device.hrStorageUnits = mib
-		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, requestReading{point: 0})), dp.MemTotalKB*1024/mib; got != want {
+		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))), dp.MemTotalKB*1024/mib; got != want {
 			t.Errorf("%s hrStorageSize.1 = %d with units of 1 MiB, want %d", profile, got, want)
 		}
-		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, requestReading{point: 0})), s.device.metricsCycler.memUsed[0]*1024/mib; got != want {
+		if got, want := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, readingAtPoint(s, 0))), s.device.metricsCycler.memUsed[0]*1024/mib; got != want {
 			t.Errorf("%s hrStorageUsed.1 = %d with units of 1 MiB, want %d", profile, got, want)
 		}
 	}
@@ -90,6 +90,34 @@ func TestHrStorageSizeAndUsedFitTheirUnits(t *testing.T) {
 
 // hrStorageRamType is the hrStorageType value of a physical memory row.
 const hrStorageRamType = "1.3.6.1.2.1.25.2.1.2"
+
+// TestHrStorageSizeClampsAtTheInteger32Range drives the clamp on both sides of
+// the boundary. hrStorageSize.1 and hrStorageUsed.1 are Integer32
+// (0..2147483647). A device whose resources carry no hrStorageAllocationUnits.1
+// row counts in units of 1024, so a 2 TiB host would report 2147483648, one
+// over the range. Neither value is ever above 2147483647 or changed below it.
+// Both objects are driven, so the test still holds if one of them stops
+// sharing the other's conversion.
+func TestHrStorageSizeClampsAtTheInteger32Range(t *testing.T) {
+	const profile = "nvidia_dgx_h100.json"
+	s := bootedShippedDevice(t, profile, time.Now().Add(-time.Hour), nil)
+	s.device.hrStorageUnits = defaultHrStorageUnits // what a device without the row resolves
+	for _, tc := range []struct{ kb, want int64 }{
+		{math.MaxInt32 - 1, math.MaxInt32 - 1},
+		{math.MaxInt32, math.MaxInt32},
+		{math.MaxInt32 + 1, math.MaxInt32},
+		{4 * 1024 * 1024 * 1024, math.MaxInt32},
+	} {
+		s.device.metricsCycler.memTotal = tc.kb
+		s.device.metricsCycler.memUsed[0] = tc.kb
+		if got := mustInt(t, profile, s.findResponseAt(hrStorageSize1OID, readingAtPoint(s, 0))); got != tc.want {
+			t.Errorf("MemTotalKB %d: hrStorageSize.1 = %d, want %d", tc.kb, got, tc.want)
+		}
+		if got := mustInt(t, profile, s.findResponseAt(hrStorageUsed1OID, readingAtPoint(s, 0))); got != tc.want {
+			t.Errorf("memUsed %d KB: hrStorageUsed.1 = %d, want %d", tc.kb, got, tc.want)
+		}
+	}
+}
 
 // TestEveryShippedRamRowIsServedByTheEngine: a shipped profile whose
 // hrStorageTable row 1 is hrStorageRam serves that row's size and used from
@@ -137,7 +165,7 @@ func TestVendorMemoryOIDsStayInKB(t *testing.T) {
 	s := bootedShippedDevice(t, rf, time.Now().Add(-time.Hour), nil)
 	s.device.hrStorageUnits = 1048576
 	kb := GetDeviceProfile(rf).MemTotalKB
-	if got := mustInt(t, rf, s.findResponseAt(memTotalOID, requestReading{point: 0})); got != kb {
+	if got := mustInt(t, rf, s.findResponseAt(memTotalOID, readingAtPoint(s, 0))); got != kb {
 		t.Errorf("fgSysMemCapacity = %d, want %d KB whatever hrStorageAllocationUnits.1 says", got, kb)
 	}
 }

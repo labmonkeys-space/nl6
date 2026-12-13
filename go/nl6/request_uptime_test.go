@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-// tickingFrom gives a device an uptime clock that starts at boot+start and
+// tickingFrom gives a device a request clock that starts at boot+start and
 // moves one tick (10 ms) forward on every read. A request that reads it once
 // serves one uptime to every binding; one that reads it per binding serves
-// values a tick apart (nl6#1087).
+// values a tick apart. The same clock drives the metric point.
 func tickingFrom(d *DeviceSimulator, start time.Duration) {
 	reads := 0
 	d.now = func() time.Time {
@@ -38,6 +38,35 @@ func assertOneUptimePerRequest(t *testing.T, d *DeviceSimulator, serve func() []
 	tickingFrom(d, start)
 	if got := serve(); !bytes.Equal(got, want) {
 		t.Fatalf("a request answered with a clock that moves on every read differs from the answer at one instant:\n got % x\nwant % x", got, want)
+	}
+}
+
+// TestTakeReadingIsOneInstantOfTheDeviceClock: a request reads the device clock
+// once, and the metric point and the uptime both come from that instant. An
+// unbooted device has no live uptime, and its metric point still follows the
+// device clock from the cycler's own origin.
+func TestTakeReadingIsOneInstantOfTheDeviceClock(t *testing.T) {
+	const elapsed = 3*metricsPointInterval + metricsPointInterval/2
+	booted := uptimeDevice(t)
+	unbooted := uptimeDevice(t)
+	unbooted.device.bootTime = time.Time{}
+	for _, tc := range []struct {
+		name string
+		s    *SNMPServer
+		want requestReading
+	}{
+		{"booted", booted, requestReading{point: 3, booted: true, ticks: uint32(elapsed / (10 * time.Millisecond))}},
+		{"unbooted", unbooted, requestReading{point: 3}},
+	} {
+		at := tc.s.device.metricsCycler.startTime.Add(elapsed)
+		reads := 0
+		tc.s.device.now = func() time.Time { reads++; return at }
+		if got := tc.s.takeReading(); got != tc.want {
+			t.Errorf("%s device: reading = %+v, want %+v", tc.name, got, tc.want)
+		}
+		if reads != 1 {
+			t.Errorf("%s device: takeReading read the device clock %d times, want 1", tc.name, reads)
+		}
 	}
 }
 
@@ -74,6 +103,53 @@ func TestGetNextOfBothUptimesIsOneInstant(t *testing.T) {
 		}
 		return []byte(strings.Join(respVals, " "))
 	})
+}
+
+// A v1 GETNEXT skips a Counter64 successor. When the skip lands on an uptime,
+// the uptime comes from the request's one reading, not from a fresh one. No
+// shipped profile reaches an uptime that way, but an operator profile with
+// ipSystemStatsHC* rows just before hrSystemUptime.0 does.
+func TestGetNextV1SkipToAnUptimeIsOneInstant(t *testing.T) {
+	const (
+		pred = ".1.3.6.1.2.1.4.31.1.1.3.1"  // ipSystemStatsInReceives, not a Counter64
+		hc   = ".1.3.6.1.2.1.4.31.1.1.33.1" // ipSystemStatsHCOutOctets, a Counter64
+		// A booted device never serves the marker row's value. An answer that
+		// carries it lost the request's reading, and would be equal on both
+		// clocks.
+		row = "999"
+	)
+	s := newTestServer(map[string]string{pred: "1", hc: "2", hrSystemUptimeOID: row})
+	s.device.bootTime = time.Now().Add(-2 * time.Hour)
+
+	// Precondition, so a fixture change cannot make this pass vacuously.
+	if next, _ := s.findNextOID(pred); next != hc || snmpTypeTag(next) != ASN1_COUNTER64 {
+		t.Fatalf("fixture: successor of %s is %s, want the Counter64 %s", pred, next, hc)
+	}
+	assertOneUptimePerRequest(t, s.device, func() []byte {
+		oids, vals := s.getNextBindingsForRequest([]string{pred}, s.lldpServedOIDs(), snmpVersion1,
+			newCounter64SkipBudget())
+		if oids[0] != hrSystemUptimeOID || vals[0] == row {
+			t.Fatalf("v1 GETNEXT of %s returned (%s, %q), want %s with the live uptime, not the row",
+				pred, oids[0], vals[0], hrSystemUptimeOID)
+		}
+		return []byte(vals[0])
+	})
+}
+
+// TestReadingAtPointServesTheLiveUptime: readingAtPoint sets the metric point
+// and keeps the rest of the server's reading, so a booted device answers
+// hrSystemUptime.0 with its live uptime and not with the marker row.
+func TestReadingAtPointServesTheLiveUptime(t *testing.T) {
+	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	now := boot.Add(2 * time.Hour)
+	s := bootedShippedDevice(t, "nvidia_dgx_h100.json", boot, &now)
+	at := readingAtPoint(s, 7)
+	if at.point != 7 {
+		t.Errorf("readingAtPoint(s, 7).point = %d, want 7", at.point)
+	}
+	if got := s.findResponseAt(hrSystemUptimeOID, at); got != "720000" {
+		t.Errorf("hrSystemUptime.0 through readingAtPoint = %q, want the live uptime %q", got, "720000")
+	}
 }
 
 // requireBothUptimes fails unless a response carries both uptimes, so a
