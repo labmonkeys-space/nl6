@@ -446,12 +446,21 @@ Response:
 | `500 Internal Server Error` | `{"success": false, "message": "<raw error>"}` | The loader could not classify the failure: a file it cannot open, a directory it cannot list. The raw message may contain a full path. |
 
 The `message` field carries the diagnosis.
-It names the file's **base name**, and for a fault attributable to one entry the OID as well, with the value when the value is at fault. For a key listed twice in two parts, it names both files:
+It names the file's **base name**, and for a fault attributable to one entry the OID as well, with the value when the value is at fault:
 
 ```json
 {
   "success": false,
   "message": "resource restbad_snmp.json: OID 1.3.6.1.2.1.1.1.0 has value \"noSuchObject\", which collides with an SNMP exception sentinel and would be encoded as an RFC 3416 exception instead of a string. There is no escaping form: change the value. To make the OID answer noSuchObject on purpose, omit the entry entirely, since an absent OID already answers with the exception"
+}
+```
+
+For keys listed more than once in a profile, it gives the number of repeated entries, then their number and first key for each pair of files, up to three pairs. A key appears as its file writes it:
+
+```json
+{
+  "success": false,
+  "message": "resource restdup_snmp_2.json: the profile lists an OID key more than once (repeated entries: 1). A device serves one value for an OID, and which copy would be served does not follow the order of the entries. Keep one entry per key. Repeated: 1 between restdup_snmp_1.json and restdup_snmp_2.json, the first .1.3.6.1.2.1.1.4.0 and 1.3.6.1.2.1.1.04.0"
 }
 ```
 
