@@ -344,9 +344,7 @@ func (sm *SimulatorManager) LoadResources(filename string) error {
 	if err := validateSNMPResourceValues(filename, resources); err != nil {
 		return err
 	}
-	var keys snmpKeySources
-	keys.add(filename, resources)
-	if err := keys.refuseRepeats(); err != nil {
+	if err := refuseRepeatedKeys(filename, resources); err != nil {
 		return err
 	}
 
@@ -750,8 +748,19 @@ func (k *snmpKeySources) add(resourceFile string, resources *DeviceResources) {
 	}
 }
 
+// refuseRepeatedKeys refuses a single-file profile that lists an snmp key more
+// than once. Like snmpKeySources.add, it runs after validateSNMPResourceValues.
+// A directory loader cannot use it: a key can repeat across parts, so it adds
+// every part to one snmpKeySources and calls refuseRepeats after the last.
+func refuseRepeatedKeys(resourceFile string, resources *DeviceResources) error {
+	var keys snmpKeySources
+	keys.add(resourceFile, resources)
+	return keys.refuseRepeats()
+}
+
 // maxNamedRepeatPairs is how many pairs of files a refusal describes. A pair can
-// hold dozens of repeats, so each gets its number and its first key.
+// hold dozens of repeats, so each gets its number and its first key. With more
+// pairs, the refusal ends with the number it leaves out.
 const maxNamedRepeatPairs = 3
 
 // refuseRepeats refuses the profile when a key repeats. It is called once every
@@ -778,7 +787,11 @@ func (k *snmpKeySources) refuseRepeats() error {
 	var named []string
 	for i, pair := range pairs {
 		if i == maxNamedRepeatPairs {
-			named = append(named, "...")
+			more, noun := len(pairs)-i, "pairs"
+			if more == 1 {
+				noun = "pair"
+			}
+			named = append(named, fmt.Sprintf("and %d more %s", more, noun))
 			break
 		}
 		where := "within " + filepath.Base(pair[0])
@@ -1307,9 +1320,7 @@ func (sm *SimulatorManager) LoadSpecificResources(filename string) (*DeviceResou
 	if err := validateSNMPResourceValues(resourcePath, resources); err != nil {
 		return nil, err
 	}
-	var keys snmpKeySources
-	keys.add(resourcePath, resources)
-	if err := keys.refuseRepeats(); err != nil {
+	if err := refuseRepeatedKeys(resourcePath, resources); err != nil {
 		return nil, err
 	}
 
