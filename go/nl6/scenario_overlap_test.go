@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"net"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -701,16 +702,31 @@ func TestScenarioOverlap_OtherProtocolsKeepTheirCadence(t *testing.T) {
 	}
 
 	// Fidelity decides at fire time, so the first fire is dropped and the
-	// second goes out.
+	// second goes out. A fire returns the request-id it sent, 0 when dropped.
 	fidelitySilent.Store(true)
-	te.fireBackground(entry, nil)
+	muted := te.fireBackground(entry, nil)
 	fidelitySilent.Store(false)
-	te.fireBackground(entry, nil)
+	sent := te.fireBackground(entry, nil)
+	if muted != 0 {
+		t.Errorf("the background trap fired with fidelity on was sent as request-id %d", muted)
+	}
+	if sent == 0 {
+		t.Fatal("the background trap fired with fidelity off was dropped")
+	}
 
-	waitFor(t, 5*time.Second, func() bool { return mc.received.Load() >= 1 })
-	time.Sleep(200 * time.Millisecond) // room for a leaked first fire to land
-	if got := mc.received.Load(); got != 1 {
-		t.Fatalf("collector received %d traps, want 1 (the background trap without fidelity)", got)
+	// A sentinel fired after both: once it has arrived, a leaked first fire,
+	// sent before it on the same socket, has had its chance to arrive too.
+	sentinel := te.fireBackground(entry, nil)
+	if sentinel == 0 {
+		t.Fatal("the sentinel trap was dropped")
+	}
+	waitFor(t, 5*time.Second, func() bool { return slices.Contains(mc.receivedIDs(), sentinel) })
+	got := mc.receivedIDs()
+	slices.Sort(got)
+	want := []uint32{sent, sentinel}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("collector received request-ids %v, want %v (the trap fired with fidelity off and the sentinel)", got, want)
 	}
 }
 

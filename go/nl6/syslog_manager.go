@@ -592,9 +592,10 @@ func (sm *SimulatorManager) startDeviceSyslogExporter(device *DeviceSimulator) e
 
 	// Register through the background wrapper so scheduler-driven fires
 	// carry the background source flag for the scenario gate (the matrix
-	// suppresses background cadence for participants for the scenario's
-	// whole lifetime; non-participants are untouched). HTTP on-demand and
-	// state-driven paths keep their own entry points and flags.
+	// suppresses this exporter's background cadence for the whole life of a
+	// syslog scenario the device takes part in; a scenario of another
+	// protocol leaves it untouched). HTTP on-demand and state-driven paths
+	// keep their own entry points and flags.
 	scheduler.Register(device.IP, backgroundSyslogFirer{exporter})
 
 	// CAS-gated first-attach log; race-free vs. StopSyslogExport's

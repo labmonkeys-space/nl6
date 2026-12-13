@@ -25,9 +25,10 @@ import (
 var errNoActiveScenario = fmt.Errorf("no scenario with that id")
 
 // errScenarioActive is returned when a submit would exceed the concurrency
-// bound (maps to 409). It no longer means "one at a time": per-device overlap
-// (#392) moved exclusivity to the devices themselves, so scenarios with
-// disjoint participants run concurrently and only the resource bound applies.
+// bound (maps to 409). It no longer means "one at a time": exclusivity lives
+// in each exporter of each device, so scenarios with disjoint participants,
+// or of different protocols on the same devices, run concurrently and only
+// the resource bound applies.
 // The name is kept because the HTTP layer discriminates on it.
 var errScenarioActive = fmt.Errorf("too many active scenarios")
 
@@ -35,7 +36,7 @@ var errScenarioActive = fmt.Errorf("too many active scenarios")
 // retains ledgers, a drain barrier, and possibly a scheduler goroutine, so the
 // count is a resource surface; it is bounded explicitly rather than by accident,
 // as every other limit in this subsystem is. Eight is well above the mixed-
-// protocol experiments this exists for (#392: syslog against one fleet half
+// protocol experiments this exists for (syslog against one fleet half
 // while IPFIX loads the other) and well below anything that strains the box.
 const scenarioMaxConcurrent = 8
 
@@ -153,9 +154,8 @@ func (sm *SimulatorManager) listScenarios() []scenarioListEntry {
 // clamp: at the millionth submit the ID grows a digit and "s-1000000" sorts
 // BEFORE "s-999999" byte-wise, silently un-stabilising the very listing the
 // sort exists to stabilise. Reaching that needs a million submits in one
-// process — and under today's one-at-a-time policy the list holds a single
-// entry — but per-device overlap (#392) is what makes multi-entry listings
-// real, so the trap is removed before it can be reached rather than after.
+// process, but scenarios run concurrently and the listing holds several
+// entries, so the trap is removed before it can be reached rather than after.
 //
 // Falls back to a byte comparison for anything not in s-<digits> form, since
 // controllers can be constructed with arbitrary IDs in tests.
