@@ -43,7 +43,7 @@ type ScenarioController struct {
 	// c.mu from there would let one scenario's drain stall the entire scenario
 	// API: the submit blocks on that c.mu while holding scenarioMu, and every
 	// other endpoint queues behind it. Harmless when one scenario could exist;
-	// per-device overlap (#392) makes the blast radius the whole registry.
+	// per-device overlap makes the blast radius the whole registry.
 	//
 	// Written only by setPhaseLocked, under c.mu, so it can never lead the
 	// mutex-guarded field. A reader may observe a phase that changes moments

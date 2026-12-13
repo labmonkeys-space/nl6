@@ -202,7 +202,7 @@ On a large run the list is a sample; read the counts as described under [arm](..
 | Armed count is lower than the prefix "should" match | Addresses inside a prefix with no live device are silently skipped. A typo'd prefix can half-match without any error. | Declare `expect_participants` so the shortfall is refused instead of measured. Without it, compare `participants_armed` against your expected fleet size by hand. |
 | `start` → `409 expected N participants, M armed` | The armed count differs from `expect_participants`. | Read the readiness `expectation_mismatch`; the [arm reference](../reference/loadtest-api.md#post-apiv1scenariosidarm-arm) explains each direction. Fix the selectors, the fleet or the expectation, then re-arm. |
 | `POST /scenarios` → `409 too many active scenarios` | 8 scenarios are already non-terminal. | Stop / abort / `DELETE` one first (`GET /api/v1/scenarios` lists them with their phases). |
-| `arm` → `409 … participant(s) are claimed by scenario …` | Those devices belong to another non-terminal scenario. A device participates in at most one scenario at a time. | Stop or delete the named scenario, or narrow this one's participants. Note an **armed** scenario already holds its fleet, even when it is not running, so cancelling it releases the devices. |
+| `arm` → `409 … participant(s) are claimed by scenario …` | Those devices belong to another non-terminal scenario of the same protocol. A device takes part in at most one scenario per exporter at a time. | Stop or delete the named scenario, or narrow this one's participants. Note an **armed** scenario already holds its fleet, even when it is not running, so cancelling it releases the devices. |
 | `start` / `stop` → `409 cannot … in phase …` | Illegal lifecycle transition. | The `409` body names the current phase and the resolving verb; follow the [phase/verb matrix](../reference/loadtest-api.md#phase--verb-matrix). |
 | `report` → `409 … available only after stop or abort` | The scenario has not finalized yet. | Stop it (or wait for the window to auto-close at `T1`), then re-request the report. |
 | Device create, delete-all or single-device delete → `409`, message `fleet membership is frozen by running scenario(s) …` | Membership is frozen while a scenario runs, so counter deltas can't be corrupted mid-window. | Wait for the scenario to finish, or stop it. |
@@ -217,11 +217,12 @@ If the scenario runs but your monitor receives nothing:
 
 ## Account for heartbeat and silence alerts
 
-**A scenario suppresses the fleet's ordinary background telemetry cadence for its participants for the entire time it is armed and running.** Before `T0`, background fires from armed participants are *generation-suppressed* (`informational.background_suppressed` in the report counts them).
+**A scenario suppresses its participants' ordinary background cadence on the scenario's protocol for the entire time it is armed and running.** Before `T0`, background fires from armed participants are *generation-suppressed* (`informational.background_suppressed` in the report counts them).
 This is intentional, because it keeps the measurement window clean.
 It means:
 
-- **Silence-based alerts** (heartbeat monitors, "no syslog in N minutes" detectors) watching a participant **may fire during a scenario** because the device's normal chatter is paused. Schedule fidelity checks in a maintenance window, suppress those alerts for the participants, or keep windows short.
+- **Silence-based alerts** (heartbeat monitors, "no syslog in N minutes" detectors) watching a participant **may fire during a scenario** because the device's normal chatter on that protocol is paused. Schedule fidelity checks in a maintenance window, suppress those alerts for the participants, or keep windows short.
+- A participant's other protocols are unaffected: a device in a syslog scenario keeps sending its flows, traps, gNMI dial-out and YANG-Push on their usual cadence. Turn on [fidelity mode](#fidelity-mode) to mute them too.
 - Non-participant devices are unaffected. Their background cadence continues.
 
 ## Choose participant cardinality and rate
