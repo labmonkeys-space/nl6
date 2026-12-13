@@ -759,8 +759,8 @@ func refuseRepeatedKeys(resourceFile string, resources *DeviceResources) error {
 }
 
 // maxNamedRepeatPairs is how many pairs of files a refusal describes. A pair can
-// hold dozens of repeats, so each gets its number and its first key. The
-// refusal ends with the number of pairs it leaves out.
+// hold dozens of repeats, so each gets its number and its first key. With more
+// pairs, the refusal ends with the number it leaves out.
 const maxNamedRepeatPairs = 3
 
 // refuseRepeats refuses the profile when a key repeats. It is called once every

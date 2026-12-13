@@ -309,20 +309,26 @@ func TestDuplicateOIDKeyIsRefusedAtLoad(t *testing.T) {
 		}
 		// Six repeats over three pairs of files, with one key three times in
 		// one file. The refusal waits for the last part, counts every repeat
-		// and describes each pair. A seventh repeat, in a fourth pair, is
-		// counted and not described, and the list says one pair is left out.
-		for _, cut := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/many/cut=%v", loader, cut), func(t *testing.T) {
+		// and describes each pair. A repeat in a fourth pair, and one more in a
+		// fifth, are counted and not described, and the list says how many
+		// pairs it leaves out.
+		for _, left := range []int{0, 1, 2} {
+			t.Run(fmt.Sprintf("%s/many/left-out=%d", loader, left), func(t *testing.T) {
 				own := SNMPResource{OID: dupRunName3 + "0", Response: "run-30"}
+				own2 := SNMPResource{OID: dupRunName3 + "1", Response: "run-31"}
 				files := map[string][]SNMPResource{
 					first:  dupBaseRows(),
 					middle: {{OID: dupRunName1, Response: "a"}, own, own, {OID: dupRunName2, Response: "b"}, own},
 					last:   {{OID: dupRunName3, Response: "c"}, {OID: dupRunName1, Response: "d"}},
 				}
 				total, tail := 6, ""
-				if cut {
+				if left >= 1 {
 					files[last] = append(files[last], own)
 					total, tail = 7, "; and 1 more pair"
+				}
+				if left >= 2 {
+					files[last] = append(files[last], own2, own2)
+					total, tail = 8, "; and 2 more pairs"
 				}
 				_, err := load(t, loader, files)
 				msg := assertInvalid(t, err).PublicMessage()
