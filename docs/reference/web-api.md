@@ -322,6 +322,9 @@ The rules, each a **400** when broken:
 
 An empty `sys_name` or `location` is the same as omitting it.
 The name is served exactly as written: unlike a drawn name, it gets no device-type suffix.
+A long name can overflow an entry of a custom syslog or trap catalog, since those are checked at load for a shorter one.
+The device then sends nothing for that entry and counts each fire in `send_failures` ([syslog](syslog-export.md#rfc-5424-wire-format), [traps](snmp-traps.md#envelope-size-and-the-datagram-budget)).
+Every shipped catalog fits a 255-octet name.
 
 **A name is unique among running devices.**
 A `sys_name` a running device holds is answered **`409`** with no `Retry-After`, and the body names the holder:

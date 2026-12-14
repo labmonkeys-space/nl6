@@ -661,18 +661,21 @@ func v3DryRenderSizer(cfg TrapV3Config) (notificationSizer, error) {
 	}, nil
 }
 
-// ApplySizeBudgetWith is ApplySizeBudget with the measurement supplied.
-func (c *Catalog) ApplySizeBudgetWith(budget int, source string, size notificationSizer) []string {
-	if c == nil || budget <= 0 || size == nil {
-		return nil
-	}
-	ctx := TemplateCtx{
+// trapWorstCaseCtx is the context the load check renders every entry against:
+// each field at the widest value a device serves, except SysName. A caller may
+// give a name of up to maxDisplayStringOctets octets. Sizing that name would
+// disable a custom entry that fits the name assumed before a caller could
+// choose one, so the check keeps it, and a device given a longer name fails
+// such an entry at fire time, counted in send_failures. No shipped entry grows
+// with the name (TestShippedTrapCatalogsDoNotGrowWithTheSysName).
+func trapWorstCaseCtx() TemplateCtx {
+	return TemplateCtx{
 		IfIndex:       2147483647,
 		IfName:        "GigabitEthernet0/2147483647",
 		Uptime:        4294967295,
 		Now:           time.Now().Unix(),
 		DeviceIP:      "255.255.255.255",
-		SysName:       strings.Repeat("H", maxDisplayStringOctets), // the longest name POST /api/v1/devices accepts
+		SysName:       "device-with-a-fairly-long-system-name-0000",
 		Model:         "Ciena Waveserver 5",
 		Serial:        "SNffffffff",
 		ChassisID:     "02:42:ff:ff:ff:ff",
@@ -680,6 +683,14 @@ func (c *Catalog) ApplySizeBudgetWith(budget int, source string, size notificati
 		Detail:        worstCaseDetail,
 		IfAdminStatus: "2",
 	}
+}
+
+// ApplySizeBudgetWith is ApplySizeBudget with the measurement supplied.
+func (c *Catalog) ApplySizeBudgetWith(budget int, source string, size notificationSizer) []string {
+	if c == nil || budget <= 0 || size == nil {
+		return nil
+	}
+	ctx := trapWorstCaseCtx()
 	var disabled []string
 	for _, e := range c.Entries {
 		vbs, err := e.Resolve(ctx, nil)

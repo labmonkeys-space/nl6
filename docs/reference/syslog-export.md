@@ -44,6 +44,10 @@ A TCP or TLS device owns one connection and has no shared-socket fallback.
 
 All header tokens pass through sanitisation per RFC 5424 §6: spaces become hyphens, non-ASCII bytes become `_`, lengths are capped.
 The dry-render check at catalog load rejects any entry whose worst-case expansion exceeds 1400 bytes.
+That check sizes `{{.SysName}}` at 64 octets.
+A `sys_name` given when the device is created may hold 255, and in an SD-PARAM value each `"`, `\` or `]` it holds takes two octets, so an entry of a custom catalog can load and still overflow for such a device.
+That device then sends no message for the entry: every fire counts in `send_failures` on `GET /api/v1/syslog/status`, and the failure is logged once per device.
+Every shipped catalog fits the longest name.
 
 ### Structured-data grammar
 

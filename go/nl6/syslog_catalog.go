@@ -716,16 +716,19 @@ func validateSyslogTemplateFields(s, entryName, which string) error {
 }
 
 // syslogWorstCaseCtx is the context the load check renders every entry
-// against: each field at the widest value a device can serve. SysName is the
-// costliest name POST /api/v1/devices accepts, because a caller chooses it and
-// the HOSTNAME carries it in every message: maxDisplayStringOctets octets of
-// `"`. A quote is the widest byte it may hold. RFC 5424 §6.3.3 doubles it in an
-// SD-PARAM value, which three shipped overlays fill with {{.SysName}}, and
-// sanitiseHostname turns it into one `_` in the HOSTNAME.
+// against: each field at the widest value a device serves, except SysName. A
+// caller may give a name of up to maxDisplayStringOctets octets, and a quote,
+// doubled in an SD-PARAM value (RFC 5424 §6.3.3), is its widest byte. Sizing
+// that name at load would refuse a custom catalog that loads with the 64 octets
+// assumed before a caller could choose the name, on a fleet that never names a
+// device. So the check keeps 64 octets, and a device given a longer name fails
+// an entry it overflows at fire time: the encoder refuses it, send_failures
+// counts it, and the exporter logs the first failure. Every shipped catalog
+// fits the longest name (TestShippedSyslogCatalogsFitTheLongestSysName).
 func syslogWorstCaseCtx() SyslogTemplateCtx {
 	return SyslogTemplateCtx{
 		DeviceIP:      "255.255.255.255",
-		SysName:       strings.Repeat(`"`, maxDisplayStringOctets),
+		SysName:       strings.Repeat("H", 64),
 		IfIndex:       65535,
 		IfName:        strings.Repeat("X", 32),
 		Now:           9999999999,

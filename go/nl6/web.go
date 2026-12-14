@@ -195,15 +195,8 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		IfFlapScenario:  ifFlapScenario,
 		OpticalScenario: opticalScenario,
 		SetAdmission:    setAdmission,
-		SysName:         req.SysName,
 	}
-	if req.Location != "" {
-		loc := WorldCity{Name: req.Location, NoCoordinates: req.Latitude == nil}
-		if req.Latitude != nil {
-			loc.Latitude, loc.Longitude = *req.Latitude, *req.Longitude
-		}
-		seed.Location = &loc
-	}
+	seed.SysName, seed.Location = requestIdentity(&req)
 	// Record whether each interval was EXPLICITLY supplied, from the RAW
 	// request — ApplyDefaults below stamps the package default over an omitted
 	// zero and destroys the distinction permanently. Every downstream surface

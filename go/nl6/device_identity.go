@@ -14,10 +14,25 @@ import (
 
 // maxDisplayStringOctets is the size bound of an RFC 2579 DisplayString, the
 // syntax of sysName.0 and sysLocation.0 (RFC 3418). A caller-given sys_name or
-// location is refused past it, and the syslog and trap load checks size the
-// SysName template field at it, so no name the API accepts can overflow a
-// catalog entry at fire time.
+// location is refused past it. Every shipped syslog and trap catalog entry fits
+// a name this long; the load checks size a shorter one, so a custom entry can
+// overflow at fire time (syslogWorstCaseCtx, trapWorstCaseCtx).
 const maxDisplayStringOctets = 255
+
+// requestIdentity returns the name and the location a create request gives,
+// for its seed. A location without coordinates is marked NoCoordinates, so the
+// device reports none rather than 0,0. It runs after validateCreateIdentity,
+// which requires both coordinates or neither, and a location with them.
+func requestIdentity(req *CreateDevicesRequest) (string, *WorldCity) {
+	if req.Location == "" {
+		return req.SysName, nil
+	}
+	loc := WorldCity{Name: req.Location, NoCoordinates: req.Latitude == nil}
+	if req.Latitude != nil {
+		loc.Latitude, loc.Longitude = *req.Latitude, *req.Longitude
+	}
+	return req.SysName, &loc
+}
 
 // validateCreateIdentity judges the identity fields of a create request:
 // sys_name, location, latitude and longitude. They describe one device, so a
@@ -112,9 +127,10 @@ func validateIdentityString(field, v string) error {
 	return nil
 }
 
-// seedIdentity returns the name and location a device of this batch takes. A
-// name of "" leaves the draw to reserveSysName; a missing location is drawn
-// here, so the two creation paths draw it in one place.
+// reserveDeviceIdentity returns the name and the location of the device the
+// batch creates at ip, and reserves the name. What the seed does not carry is
+// drawn: the location here, the name by reserveSysName, which reserves it. Both
+// creation paths take their identity here, so they draw it in one place.
 //
 // A caller-given name is reserved again here, at the device. The batch claimed
 // it, but when the claim found the name held by the device already running at
@@ -125,23 +141,34 @@ func validateIdentityString(field, v string) error {
 // name the batch holds is a no-op, and the gate keeps every other creator from
 // taking it in between. The batch's deferred releaseUnpublishedSysName drops
 // it again if no device is published with it.
-func (sm *SimulatorManager) seedIdentity(seed *ExportSeed) (string, WorldCity) {
-	if seed == nil {
-		return "", getRandomLocation()
+func (sm *SimulatorManager) reserveDeviceIdentity(seed *ExportSeed, typeSlug string, ip net.IP) (string, WorldCity) {
+	var loc WorldCity
+	if seed != nil && seed.Location != nil {
+		loc = *seed.Location
+	} else {
+		loc = getRandomLocation()
 	}
-	if seed.SysName != "" {
-		sm.mu.Lock()
-		if sm.sysNamesInUse == nil {
-			sm.sysNamesInUse = make(map[string]struct{})
-		}
-		sm.sysNamesInUse[seed.SysName] = struct{}{}
-		sm.mu.Unlock()
+	if seed == nil || seed.SysName == "" {
+		return sm.reserveSysName(typeSlug, ip), loc
 	}
-	if seed.Location != nil {
-		return seed.SysName, *seed.Location
-	}
-	return seed.SysName, getRandomLocation()
+	sm.mu.Lock()
+	sm.sysNamesLocked()[seed.SysName] = struct{}{}
+	sm.mu.Unlock()
+	return seed.SysName, loc
 }
+
+// identityCountError refuses a seed that gives one name or one location to a
+// batch of several devices. The handler refuses device_count other than 1
+// first, so only another caller reaches it. It is caller data, so
+// createDevicesErrorResponse answers 400 through PublicMessage.
+type identityCountError struct{ count int }
+
+func (e *identityCountError) Error() string {
+	return fmt.Sprintf("sys_name and location describe one device, but the batch creates %d", e.count)
+}
+
+// PublicMessage holds the count and constant text only.
+func (e *identityCountError) PublicMessage() string { return e.Error() }
 
 // sysNameConflictError refuses a caller-given sys_name that conflicts with
 // server state: a live device holds it, or a device already runs at the
@@ -182,10 +209,7 @@ func (sm *SimulatorManager) claimSysName(name string, ip net.IP) error {
 		}
 		return &sysNameConflictError{msg: fmt.Sprintf("sys_name %q is held by another device", name)}
 	}
-	if sm.sysNamesInUse == nil {
-		sm.sysNamesInUse = make(map[string]struct{})
-	}
-	sm.sysNamesInUse[name] = struct{}{}
+	sm.sysNamesLocked()[name] = struct{}{}
 	return nil
 }
 

@@ -9,11 +9,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +39,13 @@ func TestValidateCreateIdentity(t *testing.T) {
 		{name: "255 octets", req: CreateDevicesRequest{DeviceCount: 1, SysName: long, Location: long}},
 		{name: "spaces and punctuation", req: CreateDevicesRequest{DeviceCount: 1, SysName: `core <1> & "edge"`}},
 		{name: "coordinate bounds", req: CreateDevicesRequest{DeviceCount: 1, Location: "pole", Latitude: f64(-90), Longitude: f64(180)}},
+		{name: "the other coordinate bounds", req: CreateDevicesRequest{DeviceCount: 1, Location: "pole", Latitude: f64(90), Longitude: f64(-180)}},
+		{name: "name with the last printable byte", req: CreateDevicesRequest{DeviceCount: 1, SysName: "a~b"}},
+		{name: "location with a no-break space", req: CreateDevicesRequest{DeviceCount: 1, Location: "a b"}},
+		{name: "name with DEL", req: CreateDevicesRequest{DeviceCount: 1, SysName: "a\x7fb"},
+			want: `sys_name must be printable ASCII (0x20 to 0x7E): byte 0x7f at offset 1`},
+		{name: "location with the last C1 control", req: CreateDevicesRequest{DeviceCount: 1, Location: "a\u009fb"},
+			want: `location must hold no control character: U+009F at offset 1`},
 
 		{name: "name with two devices", req: CreateDevicesRequest{DeviceCount: 2, SysName: "a"},
 			want: "sys_name, location, latitude and longitude describe one device: device_count must be 1, got 2"},
@@ -215,7 +225,7 @@ func TestReplayRacingDeleteKeepsTheNameReserved(t *testing.T) {
 		if err := sm.DeleteDevice(old.ID); err != nil {
 			t.Fatalf("DeleteDevice: %v", err)
 		}
-		name, _ := sm.seedIdentity(&ExportSeed{SysName: "LYO01-SWA01"})
+		name, _ := sm.reserveDeviceIdentity(&ExportSeed{SysName: "LYO01-SWA01"}, "x", ip)
 		if _, held := sm.sysNamesInUse[name]; !held {
 			t.Fatalf("published=%v: the device created after the DELETE serves %q, which no reservation protects", published, name)
 		}
@@ -258,24 +268,83 @@ func TestClaimSysNameFreeAndHeld(t *testing.T) {
 	}
 }
 
-// The seed carries the caller's identity to the device; without one the
-// device draws its location as before and leaves the name to reserveSysName.
-func TestSeedIdentity(t *testing.T) {
-	sm := newCreateGateManager()
-	name, loc := sm.seedIdentity(&ExportSeed{SysName: "LYO01-SWA01", Location: &WorldCity{Name: "Lyon", NoCoordinates: true}})
-	if name != "LYO01-SWA01" || loc.Name != "Lyon" || !loc.NoCoordinates {
-		t.Errorf("given identity: %q %+v", name, loc)
+// reserveDeviceIdentity gives a device the caller's name and location, drawing
+// what the seed does not carry, and reserves the name it returns either way.
+func TestReserveDeviceIdentity(t *testing.T) {
+	orig := randomDeviceName
+	t.Cleanup(func() { randomDeviceName = orig })
+	randomDeviceName = func(typeSlug string) string { return "drawn-" + typeSlug }
+	ip := net.IPv4(10, 42, 5, 1).To4()
+	lyon := &WorldCity{Name: "Lyon", NoCoordinates: true}
+	for _, tc := range []struct {
+		name     string
+		seed     *ExportSeed
+		wantName string
+		wantLoc  *WorldCity // nil: drawn
+	}{
+		{"no seed", nil, "drawn-x", nil},
+		{"seed without identity", &ExportSeed{}, "drawn-x", nil},
+		{"name only", &ExportSeed{SysName: "LYO01-SWA01"}, "LYO01-SWA01", nil},
+		{"location only", &ExportSeed{Location: lyon}, "drawn-x", lyon},
+		{"name and location", &ExportSeed{SysName: "LYO01-SWA01", Location: lyon}, "LYO01-SWA01", lyon},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sm := newCreateGateManager()
+			name, loc := sm.reserveDeviceIdentity(tc.seed, "x", ip)
+			if name != tc.wantName {
+				t.Errorf("name = %q, want %q", name, tc.wantName)
+			}
+			if _, held := sm.sysNamesInUse[name]; !held || len(sm.sysNamesInUse) != 1 {
+				t.Errorf("reserved %v, want exactly %q", sm.sysNamesInUse, name)
+			}
+			switch {
+			case tc.wantLoc != nil && loc != *tc.wantLoc:
+				t.Errorf("location = %+v, want %+v", loc, *tc.wantLoc)
+			case tc.wantLoc == nil && loc.Name == "":
+				t.Errorf("location = %+v, want a drawn one", loc)
+			}
+		})
 	}
-	if _, held := sm.sysNamesInUse["LYO01-SWA01"]; !held {
-		t.Error("the given name is not reserved at the device")
+}
+
+// The handler refuses an identity for more than one device. The batch refuses
+// it too, for any other caller, before claiming the name, and the refusal is
+// caller data, so it answers 400 rather than 500.
+func TestBatchRefusesAnIdentityForSeveralDevices(t *testing.T) {
+	sm := newCreateGateRESTManager(t)
+	_, err := sm.CreateDevicesWithOptions("10.42.5.1", 2, "16", "gategood.json", nil, false, 0, false, "", 161, &ExportSeed{SysName: "LYO01-SWA01"})
+	msg, status := createDevicesErrorResponse(err)
+	if want := "sys_name and location describe one device, but the batch creates 2"; status != http.StatusBadRequest || msg != want {
+		t.Errorf("err = %v answers %d %q, want 400 %q", err, status, msg, want)
 	}
-	name, loc = sm.seedIdentity(nil)
-	if name != "" || loc.Name == "" {
-		t.Errorf("no seed: name %q (want empty), location %+v (want a drawn one)", name, loc)
+	if _, held := sm.sysNamesInUse["LYO01-SWA01"]; held {
+		t.Error("the refused batch claimed the name")
 	}
-	name, loc = sm.seedIdentity(&ExportSeed{})
-	if name != "" || loc.Name == "" {
-		t.Errorf("seed without identity: name %q, location %+v", name, loc)
+}
+
+// A request that gives a location and no name claims no name. At an address a
+// running device holds, as at a free one, the batch goes past the claim to the
+// privilege check: an empty name claimed there would be a 409 for a request
+// that names nothing.
+func TestLocationOnlyRequestClaimsNoName(t *testing.T) {
+	for _, occupied := range []bool{false, true} {
+		t.Run(fmt.Sprintf("occupied=%v", occupied), func(t *testing.T) {
+			sm := newCreateGateRESTManager(t)
+			if occupied {
+				holder := &DeviceSimulator{ID: "h", IP: net.IPv4(10, 42, 5, 1).To4(), sysName: "LYO01-SWA01"}
+				sm.devices[holder.ID] = holder
+				sm.deviceIPs[holder.IP.String()] = struct{}{}
+				sm.indexDeviceByIP(holder)
+				sm.sysNamesInUse = map[string]struct{}{"LYO01-SWA01": {}}
+			}
+			w := postCreateDevices(t, sm, `{"start_ip":"10.42.5.1","device_count":1,"resource_file":"gategood.json","location":"Lyon"}`)
+			if !strings.Contains(w.Body.String(), "root privileges required") {
+				t.Fatalf("status %d: the batch did not reach the privilege check: %s", w.Code, w.Body.String())
+			}
+			if _, held := sm.sysNamesInUse[""]; held {
+				t.Error("the batch reserved an empty name")
+			}
+		})
 	}
 }
 
@@ -337,7 +406,7 @@ func TestIdentityRoundTripsThroughCreateRequest(t *testing.T) {
 	}
 }
 
-// Both creation paths take the caller's identity through seedIdentity, and
+// Both creation paths take their identity through reserveDeviceIdentity, and
 // claimSysName is called once, by the batch. The paths need root, so this is
 // pinned by source, like TestSysNameReservationWiring.
 func TestSeedIdentityWiring(t *testing.T) {
@@ -355,18 +424,18 @@ func TestSeedIdentityWiring(t *testing.T) {
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok {
 				switch name := callName(call); name {
-				case "seedIdentity", "claimSysName", "releaseUnpublishedSysName", "getRandomLocation":
+				case "reserveDeviceIdentity", "claimSysName", "releaseUnpublishedSysName", "getRandomLocation":
 					calls[name] = append(calls[name], fd.Name.Name)
 				}
 			}
 			return true
 		})
 	}
-	if got := calls["seedIdentity"]; len(got) != 2 {
-		t.Errorf("seedIdentity called from %v, want the two creation paths", got)
+	if got := calls["reserveDeviceIdentity"]; len(got) != 2 {
+		t.Errorf("reserveDeviceIdentity called from %v, want the two creation paths", got)
 	}
 	if got := calls["getRandomLocation"]; len(got) != 0 {
-		t.Errorf("device.go draws a location directly in %v; draw through seedIdentity", got)
+		t.Errorf("device.go draws a location directly in %v; draw through reserveDeviceIdentity", got)
 	}
 	if got := calls["claimSysName"]; len(got) != 1 || got[0] != "createDevicesWithOptionsLocked" {
 		t.Errorf("claimSysName called from %v, want once from createDevicesWithOptionsLocked", got)
@@ -395,12 +464,11 @@ func TestBuildZoneView_CallerNamesCollideOnOneLabel(t *testing.T) {
 	}
 }
 
-// The load check sizes every syslog entry with the costliest name the API
-// accepts: 255 quotes, each doubled inside an SD-PARAM value. The largest entry
-// it admits, with {{.SysName}} in both the HOSTNAME and an SD-PARAM value,
-// still fits with that name, so no accepted name overflows an entry at fire
-// time.
-func TestSyslogCatalogSizedForTheLongestSysName(t *testing.T) {
+// largestAdmittedSyslogEntry returns the largest entry the load check admits
+// with {{.SysName}} in an SD-PARAM value and, through the fallback, in the
+// HOSTNAME: the entry a long name costs the most.
+func largestAdmittedSyslogEntry(t *testing.T) *SyslogCatalogEntry {
+	t.Helper()
 	load := func(pad int) (*SyslogCatalog, error) {
 		body := `{"entries":[{"name":"x","facility":"user","severity":"info","appName":"a","structuredData":{"host":"{{.SysName}}"},"template":"` + strings.Repeat("A", pad) + `"}]}`
 		return parseSyslogCatalog([]byte(body), "<test>")
@@ -418,17 +486,36 @@ func TestSyslogCatalogSizedForTheLongestSysName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pad %d: %v", lo, err)
 	}
-	for _, name := range []string{strings.Repeat("H", maxDisplayStringOctets), strings.Repeat(`"`, maxDisplayStringOctets), strings.Repeat(`\`, maxDisplayStringOctets), strings.Repeat("]", maxDisplayStringOctets)} {
-		if n := renderedSyslogSize(t, cat.Entries[0], name); n > maxSyslogMessageBytes {
-			t.Errorf("the largest admitted entry renders to %d octets with a 255-octet sysName of %q, over %d", n, name[:1], maxSyslogMessageBytes)
-		}
+	return cat.Entries[0]
+}
+
+// The load check sizes {{.SysName}} at the 64 octets it assumed before a
+// caller could choose the name, so a catalog that loaded then still loads.
+// The largest entry it admits fits that name and not a 255-octet name of
+// quotes: a device given such a name fails that entry at fire time, which
+// counts it in send_failures. Shipped catalogs fit the longest name
+// (TestShippedSyslogCatalogsFitTheLongestSysName).
+func TestSyslogLoadCheckKeepsItsSysNameSize(t *testing.T) {
+	e := largestAdmittedSyslogEntry(t)
+	if n := renderedSyslogSize(t, e, strings.Repeat("H", 64)); n > maxSyslogMessageBytes {
+		t.Errorf("the largest admitted entry renders to %d octets with a 64-octet sysName, over %d", n, maxSyslogMessageBytes)
+	}
+	if n := renderedSyslogSize(t, e, strings.Repeat(`"`, maxDisplayStringOctets)); n <= maxSyslogMessageBytes {
+		t.Errorf("the largest admitted entry fits a 255-octet sysName of quotes (%d octets): the load check sizes the long name, so a catalog that loaded before can be refused", n)
 	}
 }
 
 // renderedSyslogSize encodes e as RFC 5424 with the load check's worst-case
 // context and the given sysName as HOSTNAME, the way the exporter falls back
-// to it, and returns the size the encoder produced or would have produced.
+// to it, and returns the size the encoder produced, or one octet over the bound
+// when the encoder refused it.
 func renderedSyslogSize(t *testing.T, e *SyslogCatalogEntry, sysName string) int {
+	t.Helper()
+	return renderedSyslogSizeWith(t, &RFC5424Encoder{}, e, sysName)
+}
+
+// renderedSyslogSizeWith is renderedSyslogSize with the given encoder.
+func renderedSyslogSizeWith(t *testing.T, enc SyslogEncoder, e *SyslogCatalogEntry, sysName string) int {
 	t.Helper()
 	ctx := syslogWorstCaseCtx()
 	ctx.SysName = sysName
@@ -440,13 +527,14 @@ func renderedSyslogSize(t *testing.T, e *SyslogCatalogEntry, sysName string) int
 		resolved.Hostname = sysName
 	}
 	var buf bytes.Buffer
-	if err := (&RFC5424Encoder{}).Encode(&buf, resolved, time.Unix(ctx.Now, 0).UTC()); err != nil {
+	if err := enc.Encode(&buf, resolved, time.Unix(ctx.Now, 0).UTC()); err != nil {
 		return maxSyslogMessageBytes + 1
 	}
 	return buf.Len()
 }
 
-// Every shipped syslog catalog fits with the costliest name the API accepts.
+// Every shipped syslog catalog fits with the costliest name the API accepts, in
+// both formats a fleet can send.
 func TestShippedSyslogCatalogsFitTheLongestSysName(t *testing.T) {
 	universal, err := LoadEmbeddedSyslogCatalog()
 	if err != nil {
@@ -464,19 +552,25 @@ func TestShippedSyslogCatalogsFitTheLongestSysName(t *testing.T) {
 		t.Fatalf("found %d catalogs, want the universal one and the per-type overlays", len(cats))
 	}
 	name := strings.Repeat(`"`, maxDisplayStringOctets)
-	for src, c := range cats {
-		for _, e := range c.Entries {
-			if n := renderedSyslogSize(t, e, name); n > maxSyslogMessageBytes {
-				t.Errorf("%s entry %q renders to %d octets with a 255-octet sysName", src, e.Name, n)
+	for _, enc := range []struct {
+		format string
+		enc    SyslogEncoder
+	}{{"RFC 5424", &RFC5424Encoder{}}, {"RFC 3164", &RFC3164Encoder{}}} {
+		for src, c := range cats {
+			for _, e := range c.Entries {
+				if n := renderedSyslogSizeWith(t, enc.enc, e, name); n > maxSyslogMessageBytes {
+					t.Errorf("%s entry %q renders to %d octets as %s with a 255-octet sysName", src, e.Name, n, enc.format)
+				}
 			}
 		}
 	}
 }
 
-// The trap load check sizes {{.SysName}} at the longest name the API accepts:
-// an entry that fits with the 42-octet name it used to assume, and overflows
-// with a 255-octet one, is disabled.
-func TestTrapCatalogSizedForTheLongestSysName(t *testing.T) {
+// The trap load check sizes {{.SysName}} at the 42 octets it assumed before a
+// caller could choose the name: an entry that fits that name and overflows with
+// a 255-octet one stays enabled, and a device given the long name fails it at
+// fire time, which counts it in send_failures.
+func TestTrapLoadCheckKeepsItsSysNameSize(t *testing.T) {
 	body := func(pad int) string {
 		return `{"traps":[{"name":"x","snmpTrapOID":"1.3.6.1.4.1.99999.0.1","varbinds":[{"oid":"1.3.6.1.4.1.99999.1.1","type":"octet-string","value":"{{.SysName}}` + strings.Repeat("A", pad) + `"}]}]}`
 	}
@@ -499,12 +593,224 @@ func TestTrapCatalogSizedForTheLongestSysName(t *testing.T) {
 		if fitsWith(c, strings.Repeat("H", maxDisplayStringOctets)) {
 			t.Fatalf("pad %d fits both names; the probe proves nothing", pad)
 		}
-		if d := c.ApplySizeBudget(maxTrapPDU, "<test>"); len(d) != 1 {
-			t.Fatalf("pad %d: an entry that overflows with a 255-octet sysName was not disabled", pad)
+		if d := c.ApplySizeBudget(maxTrapPDU, "<test>"); len(d) != 0 {
+			t.Fatalf("pad %d: an entry that fits the 42-octet name was disabled: %v", pad, d)
 		}
 		return
 	}
 	t.Fatal("no pad fits")
+}
+
+// No shipped trap entry grows with the name, so the load check, which sizes the
+// name assumed before a caller could choose one, covers every shipped entry for
+// any name a caller gives. The name reaches a trap only through the varbinds,
+// so equal varbinds mean equal traps whatever the SNMP version of the fleet.
+func TestShippedTrapCatalogsDoNotGrowWithTheSysName(t *testing.T) {
+	universal, err := LoadEmbeddedCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	perType, err := ScanPerTypeTrapCatalogs(universal, "resources")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cats := map[string]*Catalog{"_universal": universal}
+	for k, v := range perType {
+		cats[k] = v
+	}
+	if len(cats) < 2 {
+		t.Fatalf("found %d catalogs, want the universal one and the per-type overlays", len(cats))
+	}
+	resolve := func(e *CatalogEntry, sysName string) []Varbind {
+		ctx := trapWorstCaseCtx()
+		ctx.SysName = sysName
+		vbs, err := e.Resolve(ctx, nil)
+		if err != nil {
+			t.Fatalf("resolve %q: %v", e.Name, err)
+		}
+		return vbs
+	}
+	for src, c := range cats {
+		for _, e := range c.Entries {
+			short, long := resolve(e, trapWorstCaseCtx().SysName), resolve(e, strings.Repeat("H", maxDisplayStringOctets))
+			if !reflect.DeepEqual(short, long) {
+				t.Errorf("%s entry %q carries the sysName in its varbinds:\n%v\nbecomes\n%v", src, e.Name, short, long)
+			}
+		}
+	}
+}
+
+// A device whose name makes an entry overflow fails it at every fire. Each
+// failure counts in send_failures, and the first one only is logged, as on the
+// trap exporter: a fleet of such devices would otherwise log at fire cadence
+// times the number of devices. The scheduler fires background and scenario
+// messages through fireWithRecover, which logs the errors no one else does, so
+// the test fires through it as well as on demand.
+func TestSyslogEncodeFailureIsLoggedOncePerExporter(t *testing.T) {
+	e := largestAdmittedSyslogEntry(t)
+	exp := NewSyslogExporter(SyslogExporterOptions{
+		DeviceIP:     net.IPv4(10, 42, 0, 9).To4(),
+		Encoder:      &RFC5424Encoder{},
+		Collector:    &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 514},
+		CollectorStr: "127.0.0.1:514",
+		Format:       SyslogFormat5424,
+		SysName:      strings.Repeat(`"`, maxDisplayStringOctets),
+	})
+	exp.writeOverride = func([]byte) error {
+		t.Error("an overflowing entry reached the wire")
+		return nil
+	}
+	var logged bytes.Buffer
+	prev, prevFlags := log.Writer(), log.Flags()
+	log.SetOutput(&logged)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(prev); log.SetFlags(prevFlags) })
+
+	const fires = 3
+	for i := 0; i < fires; i++ {
+		if err := exp.Fire(e, nil); err == nil {
+			t.Fatalf("fire %d: an entry over %d octets encoded", i, maxSyslogMessageBytes)
+		}
+	}
+	sched := &SyslogScheduler{}
+	for i := 0; i < fires; i++ {
+		sched.fireWithRecover(backgroundSyslogFirer{exp}, exp.deviceIP, e)
+	}
+	if got := exp.Stats().SendFailures.Load(); got != 2*fires {
+		t.Errorf("send_failures = %d, want %d", got, 2*fires)
+	}
+	var lines int
+	for _, l := range strings.Split(logged.String(), "\n") {
+		if strings.Contains(l, "10.42.0.9") {
+			lines++
+		}
+	}
+	if lines != 1 {
+		t.Errorf("logged %d lines for the device, want 1:\n%s", lines, logged.String())
+	}
+}
+
+// requestIdentity is the step from a create request to its seed: the name as
+// given, and a location with the coordinates given, or marked as having none.
+func TestRequestIdentity(t *testing.T) {
+	lat, lng := 45.764, 4.8357
+	for _, tc := range []struct {
+		name string
+		req  CreateDevicesRequest
+		want *WorldCity
+	}{
+		{"nothing", CreateDevicesRequest{}, nil},
+		{"name only", CreateDevicesRequest{SysName: "LYO01-SWA01"}, nil},
+		{"location only", CreateDevicesRequest{Location: "Lyon"}, &WorldCity{Name: "Lyon", NoCoordinates: true}},
+		{"location with coordinates", CreateDevicesRequest{SysName: "LYO01-SWA01", Location: "Lyon", Latitude: &lat, Longitude: &lng},
+			&WorldCity{Name: "Lyon", Latitude: lat, Longitude: lng}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, loc := requestIdentity(&tc.req)
+			if name != tc.req.SysName {
+				t.Errorf("name = %q, want %q", name, tc.req.SysName)
+			}
+			switch {
+			case tc.want == nil && loc != nil:
+				t.Errorf("location = %+v, want none", *loc)
+			case tc.want != nil && loc == nil:
+				t.Errorf("location = none, want %+v", *tc.want)
+			case tc.want != nil && *loc != *tc.want:
+				t.Errorf("location = %+v, want %+v", *loc, *tc.want)
+			}
+		})
+	}
+}
+
+// The create handler puts requestIdentity's result on the seed, and nothing
+// else in the handler writes either field. Past that point the batch needs
+// root, so the wiring is pinned by source, like TestSeedIdentityWiring.
+func TestRequestIdentityWiring(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "web.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found int
+	for _, decl := range f.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok || fd.Name.Name != "createDevicesHandler" {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok || len(as.Lhs) != 2 || len(as.Rhs) != 1 {
+				return true
+			}
+			call, ok := as.Rhs[0].(*ast.CallExpr)
+			if !ok || callName(call) != "requestIdentity" {
+				return true
+			}
+			for i, field := range []string{"SysName", "Location"} {
+				sel, ok := as.Lhs[i].(*ast.SelectorExpr)
+				var id *ast.Ident
+				if ok {
+					id, ok = sel.X.(*ast.Ident)
+				}
+				if !ok || id.Name != "seed" || sel.Sel.Name != field {
+					t.Errorf("requestIdentity result %d is not assigned to seed.%s", i, field)
+				}
+			}
+			found++
+			return true
+		})
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				if len(n.Rhs) == 1 {
+					if call, ok := n.Rhs[0].(*ast.CallExpr); ok && callName(call) == "requestIdentity" {
+						return true
+					}
+				}
+				for _, lhs := range n.Lhs {
+					if field := seedIdentityField(lhs); field != "" {
+						t.Errorf("createDevicesHandler writes seed.%s at %s outside the requestIdentity assignment", field, fset.Position(n.Pos()))
+					}
+				}
+			case *ast.CompositeLit:
+				if id, ok := n.Type.(*ast.Ident); ok && id.Name == "ExportSeed" {
+					for _, elt := range n.Elts {
+						if kv, ok := elt.(*ast.KeyValueExpr); ok {
+							if key, ok := kv.Key.(*ast.Ident); ok && (key.Name == "SysName" || key.Name == "Location") {
+								t.Errorf("createDevicesHandler sets %s in an ExportSeed literal at %s", key.Name, fset.Position(kv.Pos()))
+							}
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	if found != 1 {
+		t.Errorf("createDevicesHandler assigns requestIdentity's result %d times, want once, to seed.SysName and seed.Location", found)
+	}
+}
+
+// seedIdentityField names the identity field an assignment target writes,
+// seed.SysName or seed.Location or anything reached through them, or "".
+func seedIdentityField(e ast.Expr) string {
+	for {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok && id.Name == "seed" && (x.Sel.Name == "SysName" || x.Sel.Name == "Location") {
+				return x.Sel.Name
+			}
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.ParenExpr:
+			e = x.X
+		default:
+			return ""
+		}
+	}
 }
 
 // A request whose only non-default field is sys_name or location must keep its

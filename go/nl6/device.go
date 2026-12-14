@@ -484,7 +484,7 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 	// every device of the batch would take the same name.
 	if seed != nil && (seed.SysName != "" || seed.Location != nil) {
 		if count != 1 {
-			return 0, fmt.Errorf("sys_name and location describe one device, but the batch creates %d", count)
+			return 0, &identityCountError{count: count}
 		}
 		if seed.SysName != "" {
 			if err := sm.claimSysName(seed.SysName, ip); err != nil {
@@ -656,13 +656,8 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 			deviceIP := make(net.IP, len(currentIP))
 			copy(deviceIP, currentIP)
 
-			// A caller-given name was claimed by the batch; only a drawn one
-			// is reserved here.
-			sysNameValue, locationValue := sm.seedIdentity(seed)
+			sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, typeSlug, deviceIP)
 			sysLocationValue := locationValue.Name
-			if sysNameValue == "" {
-				sysNameValue = sm.reserveSysName(typeSlug, deviceIP)
-			}
 
 			device := &DeviceSimulator{
 				ID:           deviceID,
@@ -1066,13 +1061,9 @@ func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string,
 		}
 	}
 
-	// Mirror of the sequential path: a caller-given name was claimed by the
-	// batch.
-	sysNameValue, locationValue := sm.seedIdentity(seed)
+	// Mirror of the sequential path.
+	sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, slugifyDeviceType(resourceFile), deviceIP)
 	sysLocationValue := locationValue.Name
-	if sysNameValue == "" {
-		sysNameValue = sm.reserveSysName(slugifyDeviceType(resourceFile), deviceIP)
-	}
 
 	device := &DeviceSimulator{
 		ID:           deviceID,
