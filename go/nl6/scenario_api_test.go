@@ -119,11 +119,11 @@ func TestScenarioAPI_NotFoundAnd409(t *testing.T) {
 
 	id := submitOK(t, router, validScenarioBody)
 
-	// A second submit is NO LONGER a 409: exclusivity moved from the submit
-	// slot to the devices themselves (#392), so overlapping scenarios are
-	// refused at arm — where membership is known — and disjoint ones run
-	// concurrently. Submit now refuses only at the concurrency bound, which
-	// TestScenarioRegistry_ConcurrencyBound covers.
+	// No second submit is checked here, because a second valid submit is
+	// admitted: exclusivity is decided per exporter of each device, at arm,
+	// where membership is known, so scenarios that share an exporter are
+	// refused there and the rest run concurrently. Submit's only 409 is the
+	// concurrency bound, which TestScenarioRegistry_ConcurrencyBound covers.
 
 	// 409 — report before the scenario reaches a terminal phase.
 	w := doReq(t, router, http.MethodGet, "/api/v1/scenarios/"+id+"/report", "")

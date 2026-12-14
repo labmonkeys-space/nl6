@@ -643,29 +643,28 @@ type SimulatorManager struct {
 	// fleetFrozenBy is the SET of load-test scenarios currently freezing fleet
 	// membership (empty = not frozen). While non-empty, device create/delete is
 	// rejected so a scenario's T0→T1 counter deltas can never be corrupted by
-	// mid-window membership changes (FR35/FR38, scenario PR0).
+	// mid-window membership changes (FR35/FR38).
 	//
-	// A set, not one ID: per-device overlap (#392) lets several scenarios run
-	// at once, and a single slot meant the first to finish unfroze the fleet
-	// for all of them — silently re-opening the very TOCTOU the freeze closes.
+	// A set, not one ID: several scenarios can run at once, and with a single
+	// slot the first to finish would unfreeze the fleet for all of them,
+	// silently re-opening the very TOCTOU the freeze closes.
 	// The freeze lifts when the LAST holder releases.
 	//
 	// Guarded by sm.mu; mutated only via freezeFleet/unfreezeFleet. freezeFleet
 	// refuses while isCreatingDevices is set, and creation batches publish
 	// isCreatingDevices BEFORE their freeze check, so a batch and a freeze can
-	// never both proceed (review interlock).
+	// never both proceed.
 	fleetFrozenBy map[string]struct{}
 
 	// scenarios registers every load-test scenario by ID, keyed s-%06d.
 	// Guarded by scenarioMu; scenarioSeq is the monotonic source of that ID
 	// (D2/D5).
 	//
-	// The registry holds many, but the ADMISSION POLICY is what decides how
-	// many may be live: today submitScenario still refuses while any scenario
-	// is non-terminal, so behaviour is unchanged from the single-slot version
-	// this replaced. Per-device overlap (#392) changes that policy without
-	// touching this structure — the split is deliberate, so a policy change
-	// and a structural change never land in the same diff.
+	// The registry holds many, and the ADMISSION POLICY decides how many may
+	// be live: submitScenario's only admission limit is scenarioMaxConcurrent
+	// non-terminal scenarios. Which scenario may use a device is decided at
+	// arm, one claim per exporter of the device. Neither rule lives in this
+	// structure, so either can change without touching it.
 	scenarioMu  sync.Mutex
 	scenarios   map[string]*ScenarioController
 	scenarioSeq uint64
