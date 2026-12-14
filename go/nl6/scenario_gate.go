@@ -105,8 +105,8 @@ type scenarioPart struct {
 	// the pointer is safe to share.
 	nbar2 *nbar2Catalog
 	// owner is the scenario ID that installed this handle. It makes the
-	// exporter's single scenPart slot self-arbitrating under per-device
-	// overlap (#392): a claim is a compare-and-swap that succeeds on an empty
+	// exporter's single scenPart slot self-arbitrating when scenarios overlap
+	// on a device: a claim is a compare-and-swap that succeeds on an empty
 	// slot or one this same scenario already holds, and a release only clears
 	// a handle we own. Without it, a re-arm could not re-claim its own devices,
 	// a conflict could not name the holder, and a teardown could silently clear
@@ -204,11 +204,10 @@ func (p *scenarioPart) bucketFlowBatch(t time.Time, batch []FlowRecord) {
 }
 
 // claimScenPart installs part into an exporter's participation slot, which is
-// the ONLY arbiter of per-device exclusivity (#392 design D4). Making the
-// install itself the claim means there is no separate ownership record that can
-// drift from the handles actually installed — the failure mode this subsystem
-// has already been bitten by once, when re-arm's bookkeeping and its handles
-// disagreed.
+// the ONLY arbiter of per-exporter exclusivity. Making the install itself the
+// claim means there is no separate ownership record that can drift from the
+// handles actually installed — the failure mode this subsystem has already
+// been bitten by once, when re-arm's bookkeeping and its handles disagreed.
 //
 // Succeeds on an empty slot (nil → mine) or one this same scenario already
 // holds (mine → mine, so a re-arm re-claims its own devices). Otherwise it

@@ -43,7 +43,9 @@ See the [scenarios guide](../ops/loadtest-scenarios.md) for how to use these end
 Registers a scenario and validates it structurally.
 Returns the allocated ID and the config fingerprint.
 Refused (`409`) only when **8 scenarios are already non-terminal**.
-Exclusivity is per *device*, not per submit, so scenarios with disjoint participants run concurrently and overlapping ones are refused at `arm`, where membership is finally known.
+Exclusivity is per *device exporter*, not per submit: a device takes part in at most one scenario per exporter at a time.
+Its one flow exporter speaks one flow protocol, so a scenario of another flow protocol lists the device in `excluded`.
+Scenarios with disjoint participants, or on different exporters, run concurrently, and two scenarios of one protocol that share a device are refused at `arm`, where membership is finally known.
 Submit cannot make that call: `participants_cidr` resolves against the live fleet, so at submit the participant set is not merely unknown but unknowable.
 
 Request body:
@@ -140,7 +142,8 @@ Response `202`:
 
 ### `POST /api/v1/scenarios/{id}/arm` (arm)
 
-Resolves participants against the live fleet, installs the per-device participation handles, and publishes the armed gate, which suppresses background telemetry for participants.
+Resolves participants against the live fleet, installs the per-device participation handles, and publishes the armed gate, which suppresses the participants' background telemetry on the scenario's protocol.
+The handle sits on the exporter of that protocol only, so a participant's other exporters keep their cadence unless [fidelity mode](../ops/loadtest-scenarios.md#fidelity-mode) mutes them.
 Unknown or ineligible devices are reported in `excluded` rather than failing the arm.
 
 **Re-arming re-resolves membership from scratch.**

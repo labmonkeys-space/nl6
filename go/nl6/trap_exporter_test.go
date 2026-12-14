@@ -24,6 +24,7 @@ type mockCollector struct {
 	auto     bool // auto-respond to INFORMs
 	mu       sync.Mutex
 	lastReq  uint32
+	reqIDs   []uint32 // request-id of every PDU received, in arrival order
 	wg       sync.WaitGroup
 }
 
@@ -67,12 +68,21 @@ func (m *mockCollector) loop(t *testing.T) {
 		}
 		m.mu.Lock()
 		m.lastReq = reqID
+		m.reqIDs = append(m.reqIDs, reqID)
 		m.mu.Unlock()
 		if m.auto && tag == ASN1_INFORM_REQUEST {
 			ack := buildAckDatagramRaw("public", reqID, 0)
 			_, _ = m.conn.WriteToUDP(ack, from)
 		}
 	}
+}
+
+// receivedIDs returns the request-id of every PDU received so far, in arrival
+// order.
+func (m *mockCollector) receivedIDs() []uint32 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]uint32(nil), m.reqIDs...)
 }
 
 func (m *mockCollector) isClosed() bool {
