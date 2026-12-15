@@ -333,12 +333,11 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	// Collapse the seed to nil when no block was supplied so CreateDevices
-	// receives the exact "no export" signal rather than an empty shell.
-	// Scenario fields set to anything other than their clean defaults are
-	// also signals to keep the seed — they need to reach applyExportSeed
-	// for the per-device cycler and flap scheduler to pick them up.
-	if seedCarriesNothing(seed) {
+	// Collapse the seed to nil when the request set none of its fields, so
+	// CreateDevices receives the exact "no export" signal rather than an empty
+	// shell. Any other value keeps it, a scenario or a write-admission field
+	// included (carriesNothing).
+	if seed.carriesNothing() {
 		seed = nil
 	}
 

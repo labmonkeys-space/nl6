@@ -1260,6 +1260,24 @@ type ExportSeed struct {
 	Location *WorldCity
 }
 
+// carriesNothing reports whether a REST batch's seed equals the one a request
+// setting none of its fields builds, so the create handler can drop it and
+// CreateDevices receives the exact "no export" signal.
+//
+// It compares the whole struct rather than listing fields, so every field,
+// the write-admission policy included, keeps the seed when the request sets
+// it, and a field added to ExportSeed needs no edit here. A dropped policy
+// reads as no write community and an authNoPriv minimum (setAdmissionOf). A
+// field that == cannot compare stops the build or fails
+// export_seed_collapse_test.go.
+func (s *ExportSeed) carriesNothing() bool {
+	return *s == ExportSeed{
+		IfErrorScenario: IfErrorClean,
+		IfFlapScenario:  IfFlapClean,
+		OpticalScenario: OpticalClean,
+	}
+}
+
 // setAdmissionOf reads the write-admission policy from a seed that may be nil.
 // A nil seed means no policy was stated, and no policy means no write: the
 // zero setAdmissionConfig has an empty write community and an unset minimum
