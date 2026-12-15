@@ -303,6 +303,10 @@ func (sm *SimulatorManager) ListDevices() []DeviceInfo {
 			Running:      device.running,
 			ResourceFile: device.resourceFile,
 			DeviceType:   getDeviceTypeFromResourceFile(device.resourceFile),
+			SysName:      device.sysName,
+		}
+		if v, ok := device.cachedSysName.Load().(string); ok && v != "" {
+			info.SysName = v
 		}
 		if device.tunIface != nil {
 			info.Interface = device.tunIface.Name
@@ -343,9 +347,10 @@ func (sm *SimulatorManager) ListDevices() []DeviceInfo {
 		// reporting 0,0.
 		if loc, ok := device.cachedLocation.Load().(WorldCity); ok && loc.Name != "" {
 			info.Location = loc.Name
-			// The unknown sentinel has no real coordinates; emit the pair
-			// only for a genuinely resolved location.
-			if loc.Name != unknownLocationName {
+			// The unknown sentinel has no real coordinates, nor has a
+			// caller-given location sent without them; emit the pair only
+			// for a location that carries coordinates.
+			if loc.Name != unknownLocationName && !loc.NoCoordinates {
 				lat, lng := loc.Latitude, loc.Longitude
 				info.Latitude = &lat
 				info.Longitude = &lng

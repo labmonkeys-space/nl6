@@ -32,6 +32,11 @@ type WorldCity struct {
 	Name      string  // display string, e.g. "Amsterdam, Netherlands"
 	Latitude  float64 // decimal degrees
 	Longitude float64 // decimal degrees
+	// NoCoordinates marks a location without coordinates: a caller-given
+	// location sent without latitude and longitude. GET then reports none,
+	// rather than 0,0, which is a real point. The zero value keeps the
+	// coordinates, so every location drawn from the dataset reports them.
+	NoCoordinates bool
 }
 
 // unknownLocationName is the sentinel display string used when no dataset is
@@ -48,15 +53,15 @@ var worldCities []WorldCity
 // testable: no CSV row can compose to a sentinel (every display string embeds
 // ", "), so this is the only input a test can drive one through.
 var fallbackCities = []WorldCity{
-	{"Tokyo, Japan", 35.6870, 139.7495},
-	{"New York, NY, USA", 40.6943, -73.9249},
-	{"London, England, UK", 51.5072, -0.1275},
-	{"Paris, France", 48.8566, 2.3522},
-	{"Sydney, Australia", -33.8678, 151.2100},
-	{"Berlin, Germany", 52.5167, 13.3833},
-	{"Singapore, Singapore", 1.3000, 103.8000},
-	{"Mumbai, India", 19.0758, 72.8775},
-	{"São Paulo, Brazil", -23.5500, -46.6333},
+	{Name: "Tokyo, Japan", Latitude: 35.6870, Longitude: 139.7495},
+	{Name: "New York, NY, USA", Latitude: 40.6943, Longitude: -73.9249},
+	{Name: "London, England, UK", Latitude: 51.5072, Longitude: -0.1275},
+	{Name: "Paris, France", Latitude: 48.8566, Longitude: 2.3522},
+	{Name: "Sydney, Australia", Latitude: -33.8678, Longitude: 151.2100},
+	{Name: "Berlin, Germany", Latitude: 52.5167, Longitude: 13.3833},
+	{Name: "Singapore, Singapore", Latitude: 1.3000, Longitude: 103.8000},
+	{Name: "Mumbai, India", Latitude: 19.0758, Longitude: 72.8775},
+	{Name: "São Paulo, Brazil", Latitude: -23.5500, Longitude: -46.6333},
 }
 
 // loadWorldCities loads cities from worldcities directory (split CSV files)

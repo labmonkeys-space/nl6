@@ -54,11 +54,12 @@ Keep the ones you want by copying them to a plain label, as the example below do
 
 ### Name uniqueness
 
-Each device draws a random `sysName` at creation.
+Each device draws a random `sysName` at creation, unless the create request names one with [`sys_name`](web-api.md#device-name-and-location).
 A draw that matches a name held by a running device is drawn again.
 If 64 draws in a row are taken, the device gets the first draw with its IP appended, for example `loki-van-cisco-crs-x-172-27-0-1`.
+A `sys_name` held by a running device is refused with `409`.
 A deleted device frees its name for later devices.
-Names are not stable across restarts.
+Drawn names are not stable across restarts. To keep a name across restarts, create the device with `sys_name`, or replay an export with [`fleet.sh import`](../getting-started/fleet.md), which carries it.
 Uniqueness holds within one simulator process, not across several.
 
 ## What the body does not carry

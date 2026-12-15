@@ -125,31 +125,39 @@ var randomDeviceName = getRandomDeviceName
 // if the word lists ever shrink.
 const maxSysNameDraws = 64
 
-// reserveSysName draws a sysName that no live device holds and reserves it
-// (nl6#743). A held draw is redrawn; if every draw within maxSysNameDraws is
-// held, the first draw gets the device IPv4 appended as "-a-b-c-d", which is
-// unique because live device IPs are. Both creation paths MUST reserve here
-// and nowhere else, and release on every exit that drops the device.
+// reserveSysName draws a sysName that no live device holds and reserves it. A
+// held draw is redrawn; if every draw within maxSysNameDraws is held, the first
+// draw gets the device IPv4 appended as "-a-b-c-d", which is unique because
+// live device IPs are. Both creation paths MUST reserve through
+// reserveDeviceIdentity, which calls it, and release on every exit that drops
+// the device.
 func (sm *SimulatorManager) reserveSysName(typeSlug string, ip net.IP) string {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
-	if sm.sysNamesInUse == nil {
-		sm.sysNamesInUse = make(map[string]struct{})
-	}
+	inUse := sm.sysNamesLocked()
 	var first string
 	for i := 0; i < maxSysNameDraws; i++ {
 		name := randomDeviceName(typeSlug)
 		if i == 0 {
 			first = name
 		}
-		if _, held := sm.sysNamesInUse[name]; !held {
-			sm.sysNamesInUse[name] = struct{}{}
+		if _, held := inUse[name]; !held {
+			inUse[name] = struct{}{}
 			return name
 		}
 	}
 	name := first + "-" + strings.ReplaceAll(ip.String(), ".", "-")
-	sm.sysNamesInUse[name] = struct{}{}
+	inUse[name] = struct{}{}
 	return name
+}
+
+// sysNamesLocked returns sm.sysNamesInUse, made on first use. The caller holds
+// sm.mu.
+func (sm *SimulatorManager) sysNamesLocked() map[string]struct{} {
+	if sm.sysNamesInUse == nil {
+		sm.sysNamesInUse = make(map[string]struct{})
+	}
+	return sm.sysNamesInUse
 }
 
 // releaseSysName returns a device's sysName to the pool.
