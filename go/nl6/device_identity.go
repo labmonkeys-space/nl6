@@ -227,13 +227,3 @@ func (sm *SimulatorManager) releaseUnpublishedSysName(name string, ip net.IP) {
 	}
 	sm.releaseSysNameLocked(name)
 }
-
-// seedCarriesNothing reports whether the create handler may drop a REST
-// batch's seed, which it does so CreateDevices receives the exact "no export"
-// signal. A request whose only non-default field is one this does not check
-// loses that field with the seed.
-func seedCarriesNothing(seed *ExportSeed) bool {
-	return seed.Flow == nil && seed.Traps == nil && seed.Syslog == nil && seed.GnmiDialout == nil && seed.NetconfCallHome == nil && seed.YangPush == nil &&
-		seed.IfErrorScenario == IfErrorClean && seed.IfFlapScenario == IfFlapClean &&
-		seed.OpticalScenario == OpticalClean && seed.SysName == "" && seed.Location == nil
-}
