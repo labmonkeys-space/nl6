@@ -151,6 +151,11 @@ That matters only near the datagram budget: `ciena_waveserver5`'s 39-varbind opt
 Between roughly MTU 1028 and 1119 they fire on a v2c fleet and are disabled on a v3 one.
 The load-time budget check measures the fleet's own wire format, so the startup log names those entries with their v3 size and the MTU that would admit them.
 
+The load-time check sizes `{{.SysName}}` at 42 octets.
+A `sys_name` given when the device is created may hold 255, so an entry of a custom catalog can pass the check and still overflow for such a device.
+That device then sends no trap for the entry: every fire counts in `send_failures`, and the failure is logged once per device.
+No shipped entry grows with the name.
+
 v3 is the most expensive format per fire: about 6 to 7 times the allocations of the v2c path.
 Benchmark on your own hardware if fire rate matters.
 

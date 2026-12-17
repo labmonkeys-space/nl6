@@ -56,6 +56,10 @@ type SyslogExporter struct {
 	// per-callsite locking.
 	countersPersisted sync.Once
 
+	// firstEncodeErr gates the resolve and encode failure log to one line per
+	// exporter (logFirstEncodeErr), as on the trap exporter.
+	firstEncodeErr sync.Once
+
 	// transportKind names the transport for status aggregation. Derived at
 	// construction so the status path never type-switches on the transport.
 	transportKind SyslogTransportKind
@@ -378,8 +382,7 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
-		log.Printf("syslog: resolve %s for %s: %v", entry.Name, e.deviceIP, err)
-		return err
+		return e.logFirstEncodeErr("resolve", entry.Name, err)
 	}
 
 	// Hostname fallback per design.md §D5: catalog template (if any) wins,
@@ -400,8 +403,7 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
-		log.Printf("syslog: encode %s for %s: %v", entry.Name, e.deviceIP, err)
-		return err
+		return e.logFirstEncodeErr("encode", entry.Name, err)
 	}
 
 	if err := e.write(buf.Bytes()); err != nil {
@@ -431,6 +433,26 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 	}
 	return nil
 }
+
+// logFirstEncodeErr logs the first resolve or encode failure of the exporter
+// and suppresses the rest, distinct ones included. A failure that repeats on
+// every fire, such as an entry a long sysName overflows, would otherwise log at
+// fire cadence times the number of devices. send_failures still counts every
+// failure. It returns err marked as handled, so the scheduler does not log it
+// again (SyslogScheduler.fireWithRecover).
+func (e *SyslogExporter) logFirstEncodeErr(stage, entry string, err error) error {
+	e.firstEncodeErr.Do(func() {
+		log.Printf("syslog: %s %s for %s: %v (further resolve and encode errors suppressed for this exporter)",
+			stage, entry, e.deviceIP, err)
+	})
+	return syslogLoggedError{err}
+}
+
+// syslogLoggedError is a fire error the exporter has already logged, or has
+// suppressed after logging the first. It reads as the error it wraps.
+type syslogLoggedError struct{ error }
+
+func (e syslogLoggedError) Unwrap() error { return e.error }
 
 // write sends the encoded PDU, honoring the test-only writeOverride seam
 // (in-memory transport for synctest bubbles); production always takes

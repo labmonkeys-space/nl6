@@ -22,7 +22,7 @@ name: nl6-yangpush
 
 services:
   redpanda:
-    image: redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
+    image: redpandadata/redpanda:v26.3.2@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
     container_name: nl6-yangpush-redpanda
     network_mode: host
     command:
@@ -44,7 +44,7 @@ services:
       retries: 40
 
   otel:
-    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     container_name: nl6-yangpush-otel
     network_mode: host
     command: ["--config=/etc/otel/config.yaml"]

@@ -40,7 +40,10 @@ const listed = {
   if_error_scenario: 'degraded',
   if_flap_scenario: 'typical',
   optical_scenario: 'failing',
-  location: 'Fulda',
+  sys_name: 'FUL01-RTR01',
+  location: 'Fulda, Hesse, Germany',
+  latitude: 50.5558,
+  longitude: 9.6808,
 };
 
 // A plain device: no export blocks, no scenarios. Most real inventory entries
@@ -118,6 +121,10 @@ const ok = (res) => res.end('{"success":true}');
     if_error_scenario: 'degraded',
     if_flap_scenario: 'typical',
     optical_scenario: 'failing',
+    sys_name: 'FUL01-RTR01',
+    location: 'Fulda, Hesse, Germany',
+    latitude: 50.5558,
+    longitude: 9.6808,
   });
   assert.deepEqual(posted[1], {
     start_ip: '10.42.0.8',
@@ -132,12 +139,16 @@ const ok = (res) => res.end('{"success":true}');
     if_error_scenario: null,
     if_flap_scenario: null,
     optical_scenario: null,
+    sys_name: null,
+    location: null,
+    latitude: null,
+    longitude: null,
   });
 }
 
-// A 409 without Retry-After is a fleet frozen by a running scenario (nl6#1115).
-// It lasts as long as the scenario, so import fails on the first attempt even
-// with retries left. The refusal carries a header whose name only ends in
+// A 409 without Retry-After is a fleet frozen by a running scenario, or a
+// sys_name the target refuses. Neither ends by waiting, so import fails on the
+// first attempt even with retries left. The refusal carries a header whose name only ends in
 // Retry-After, as a proxy may add one. A match that is not anchored to the
 // start of the line takes it for the real header and retries.
 {
@@ -152,6 +163,21 @@ const ok = (res) => res.end('{"success":true}');
   assert.equal(posted.length, 1, `a frozen fleet must not be retried:\n${output}`);
   assert.match(output, /s-000001/, 'the failure names the freezing scenario');
   assert.doesNotMatch(output, /BUSY/, 'a frozen fleet is not reported as a busy batch');
+}
+
+// A sys_name the target already gives another device is the same kind of 409:
+// no Retry-After, and the failure carries the simulator's message, which names
+// the held name.
+{
+  const held = '{"success":false,"message":"sys_name \\"FUL01-RTR01\\" is held by the device at 10.42.9.9"}';
+  const refuse = (res) => {
+    res.statusCode = 409;
+    res.end(held);
+  };
+  const { code, output, posted } = await runImport(refuse, 5);
+  assert.notEqual(code, 0, `a held sys_name must fail the import:\n${output}`);
+  assert.equal(posted.length, 1, `a held sys_name must not be retried:\n${output}`);
+  assert.match(output, /FUL01-RTR01/, 'the failure names the held sys_name');
 }
 
 // A 409 with Retry-After is a concurrent creation batch: wait and retry. The

@@ -160,8 +160,9 @@ func TestDeleteAllDevicesReleasesOnlyDeletedNames(t *testing.T) {
 
 // The two creation paths and their Start() failure branches need root and a
 // TUN device, so their wiring is pinned by source: the generator is called
-// only from reserveSysName, device.go reserves exactly twice (one per path),
-// and every device.Stop() cleanup in device.go is followed by a release.
+// only from reserveSysName, which only reserveDeviceIdentity calls (the two
+// paths call it, TestSeedIdentityWiring), and every device.Stop() cleanup in
+// device.go is followed by a release.
 func TestSysNameReservationWiring(t *testing.T) {
 	fset := token.NewFileSet()
 	files, err := filepath.Glob("*.go")
@@ -195,9 +196,10 @@ func TestSysNameReservationWiring(t *testing.T) {
 								fname, fd.Name.Name)
 						}
 					case "reserveSysName":
-						if fname == "device.go" {
-							reserves++
+						if fd.Name.Name != "reserveDeviceIdentity" {
+							t.Errorf("%s: %s calls reserveSysName; take the identity through reserveDeviceIdentity", fname, fd.Name.Name)
 						}
+						reserves++
 					}
 					return true
 				})
@@ -208,8 +210,8 @@ func TestSysNameReservationWiring(t *testing.T) {
 			})
 		}
 	}
-	if reserves != 2 {
-		t.Errorf("device.go calls reserveSysName %d times, want 2 (sequential and parallel creation paths)", reserves)
+	if reserves != 1 {
+		t.Errorf("reserveSysName is called %d times, want once, from reserveDeviceIdentity", reserves)
 	}
 }
 

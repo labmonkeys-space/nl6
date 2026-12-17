@@ -472,6 +472,28 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 		return 0, err
 	}
 
+	// A caller-given sys_name is claimed here, the last check before any
+	// resource is committed: a held name is a conflict with server state and
+	// answers 409 with nothing to undo. The deferred release drops the claim on
+	// every exit that publishes no device, the TUN failure that `continue`s
+	// past the per-device Start branch included, and keeps a name the device at
+	// ip holds.
+	//
+	// The identity describes one device, at ip. The handler enforces
+	// device_count 1; this refuses any other caller that does not, because
+	// every device of the batch would take the same name.
+	if seed != nil && (seed.SysName != "" || seed.Location != nil) {
+		if count != 1 {
+			return 0, &identityCountError{count: count}
+		}
+		if seed.SysName != "" {
+			if err := sm.claimSysName(seed.SysName, ip); err != nil {
+				return 0, err
+			}
+			defer sm.releaseUnpublishedSysName(seed.SysName, ip)
+		}
+	}
+
 	// Automatically pre-allocate TUN interfaces if creating many devices
 	// Pre-allocate by default for 10+ devices unless explicitly disabled
 	shouldPreAllocate := preAllocate && count >= 10
@@ -634,9 +656,8 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 			deviceIP := make(net.IP, len(currentIP))
 			copy(deviceIP, currentIP)
 
-			locationValue := getRandomLocation()
+			sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, typeSlug, deviceIP)
 			sysLocationValue := locationValue.Name
-			sysNameValue := sm.reserveSysName(typeSlug, deviceIP)
 
 			device := &DeviceSimulator{
 				ID:           deviceID,
@@ -1040,9 +1061,9 @@ func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string,
 		}
 	}
 
-	locationValue := getRandomLocation()
+	// Mirror of the sequential path.
+	sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, slugifyDeviceType(resourceFile), deviceIP)
 	sysLocationValue := locationValue.Name
-	sysNameValue := sm.reserveSysName(slugifyDeviceType(resourceFile), deviceIP)
 
 	device := &DeviceSimulator{
 		ID:           deviceID,

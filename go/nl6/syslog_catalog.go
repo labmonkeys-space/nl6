@@ -715,14 +715,18 @@ func validateSyslogTemplateFields(s, entryName, which string) error {
 	}
 }
 
-// validateSyslogEntrySize renders the entry against a worst-case context
-// using the actual 5424 encoder and rejects it if the encoded size exceeds
-// maxSyslogMessageBytes. Using the real encoder (not an approximation)
-// means the check accounts for SD-value escape expansion, per-pair
-// leading spaces, header token sanitisation, and every other format
-// detail the encoder performs.
-func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
-	worst := SyslogTemplateCtx{
+// syslogWorstCaseCtx is the context the load check renders every entry
+// against: each field at the widest value a device serves, except SysName. A
+// caller may give a name of up to maxDisplayStringOctets octets, and a quote,
+// doubled in an SD-PARAM value (RFC 5424 §6.3.3), is its widest byte. Sizing
+// that name at load would refuse a custom catalog that loads with the 64 octets
+// assumed before a caller could choose the name, on a fleet that never names a
+// device. So the check keeps 64 octets, and a device given a longer name fails
+// an entry it overflows at fire time: the encoder refuses it, send_failures
+// counts it, and the exporter logs the first failure. Every shipped catalog
+// fits the longest name (TestShippedSyslogCatalogsFitTheLongestSysName).
+func syslogWorstCaseCtx() SyslogTemplateCtx {
+	return SyslogTemplateCtx{
 		DeviceIP:      "255.255.255.255",
 		SysName:       strings.Repeat("H", 64),
 		IfIndex:       65535,
@@ -734,6 +738,16 @@ func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
 		ChassisID:     "02:42:ff:ff:ff:ff",     // max-width synthesised format
 		IfAdminStatus: "down(2)",               // the longer of the two spellings
 	}
+}
+
+// validateSyslogEntrySize renders the entry against a worst-case context
+// using the actual 5424 encoder and rejects it if the encoded size exceeds
+// maxSyslogMessageBytes. Using the real encoder (not an approximation)
+// means the check accounts for SD-value escape expansion, per-pair
+// leading spaces, header token sanitisation, and every other format
+// detail the encoder performs.
+func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
+	worst := syslogWorstCaseCtx()
 	resolved, err := entry.resolveAgainst(worst, nil)
 	if err != nil {
 		return fmt.Errorf("syslog catalog: %s entry %q dry-render: %w", source, entry.Name, err)

@@ -23,6 +23,7 @@ package main
 import (
 	"container/heap"
 	"context"
+	"errors"
 	"log"
 	"math/rand"
 	"net"
@@ -40,8 +41,9 @@ type syslogFirer interface {
 	// Fire emits one message from the given catalog entry. Implementations
 	// MUST be safe to call concurrently with Close; a fire on a closed
 	// exporter SHOULD be a silent no-op so the scheduler can never deadlock
-	// on a racing Deregister. The return value is the error from the encode
-	// or UDP write if any — the scheduler logs and continues.
+	// on a racing Deregister. The return value is the error from the resolve,
+	// encode or write, if any. The scheduler logs it, unless the exporter has
+	// (syslogLoggedError), and continues.
 	Fire(entry *SyslogCatalogEntry, overrides map[string]string) error
 }
 
@@ -493,7 +495,12 @@ func (s *SyslogScheduler) fireWithRecover(firer syslogFirer, deviceIP net.IP, en
 	}()
 	if err := firer.Fire(entry, nil); err != nil {
 		// Non-fatal: log and continue. Exporter-level stats track send
-		// failures; the scheduler keeps firing for other devices.
+		// failures; the scheduler keeps firing for other devices. An error the
+		// exporter has logged is not logged again: it repeats on every fire.
+		var logged syslogLoggedError
+		if errors.As(err, &logged) {
+			return
+		}
 		log.Printf("syslog scheduler: fire %s for %s: %v", entry.Name, deviceIP, err)
 	}
 }

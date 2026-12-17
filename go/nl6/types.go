@@ -983,6 +983,20 @@ type CreateDevicesRequest struct {
 	// unredacted, which is why `ca_pem` had to be scrubbed of private-key
 	// blocks at both entry points.
 	WriteCommunity string `json:"write_community,omitempty"`
+
+	// SysName is the device's sysName.0, served as written and wherever the
+	// device's name goes (Prometheus SD, DNS, syslog HOSTNAME, LLDP, the
+	// SysName template field, gNMI, NETCONF, YANG-Push). Omitted or empty
+	// draws a random name. Unique among live devices: a held name is a 409.
+	// Location is its sysLocation.0, and Latitude and Longitude its optional
+	// coordinates, given as a pair and only with Location. The four fields
+	// describe one device, so they need device_count 1; validateCreateIdentity
+	// holds the rules. GET /api/v1/devices reports them under the same names,
+	// so a device read back posts again unchanged.
+	SysName   string   `json:"sys_name,omitempty"`
+	Location  string   `json:"location,omitempty"`
+	Latitude  *float64 `json:"latitude,omitempty"`
+	Longitude *float64 `json:"longitude,omitempty"`
 }
 
 // RoundRobinDeviceTypes defines all 29 device flavors for round robin creation.
@@ -1046,6 +1060,9 @@ type DeviceInfo struct {
 	// is a many-to-one display label).
 	ResourceFile string `json:"resource_file,omitempty"`
 	DeviceType   string `json:"device_type,omitempty"`
+	// SysName is the device's sysName.0, drawn or given at creation, and the
+	// field POST accepts under the same name.
+	SysName string `json:"sys_name,omitempty"`
 	// Per-device export configuration echoed for GET /api/v1/devices
 	// consumers. Fields are omitted from JSON when nil. Populated from
 	// the device's runtime state in phases 3–5.
@@ -1234,6 +1251,13 @@ type ExportSeed struct {
 	// passes one, and any future caller that forgets — gets the safe answer
 	// rather than nl6#684's permissive one.
 	SetAdmission setAdmissionConfig
+	// SysName and Location are the caller's identity for the one device of a
+	// REST batch (validateCreateIdentity). The batch claims SysName before it
+	// commits any resource (claimSysName), and both creation paths read the
+	// two through reserveDeviceIdentity. Empty and nil draw at random, as the
+	// auto-start batch always does.
+	SysName  string
+	Location *WorldCity
 }
 
 // setAdmissionOf reads the write-admission policy from a seed that may be nil.
