@@ -55,3 +55,16 @@ func TestYangPushPublisherNE8000(t *testing.T) {
 		t.Error("SupportsYangPush(asr9k.json) = true")
 	}
 }
+
+// Every subscription of every publisher names the data it reads. The zero
+// ypSource is no source, so a subscription literal that forgets its Source
+// fails here instead of encoding some other subtree.
+func TestYangPushPublisherSubsNameASource(t *testing.T) {
+	for name, p := range ypPublishers {
+		for _, s := range p.Subs {
+			if s.Source == ypSourceNone {
+				t.Errorf("%s subscription %d names no source", name, s.ID)
+			}
+		}
+	}
+}

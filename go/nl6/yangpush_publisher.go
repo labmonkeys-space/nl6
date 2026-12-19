@@ -13,12 +13,15 @@ import (
 	"time"
 )
 
-// ypSource names the data a subscription reads.
+// ypSource names the data a subscription reads. The zero value is no
+// source, so a subscription that forgets to name one is caught by a test
+// rather than encoding another subtree.
 type ypSource int
 
 const (
-	ypSourceInterfaceStats ypSource = iota // ietf-interfaces statistics containers
-	ypSourceInterfaces                     // ietf-interfaces entries
+	ypSourceNone           ypSource = iota
+	ypSourceInterfaceStats          // ietf-interfaces statistics containers
+	ypSourceInterfaces              // ietf-interfaces entries
 )
 
 // ypPublisher describes how one device type streams YANG-Push: what it
