@@ -397,14 +397,14 @@ func (sm *SimulatorManager) GetStatus() ManagerStatus {
 }
 
 // freezeFleet marks fleet membership immutable on behalf of the named
-// scenario: device create/delete is rejected until unfreezeFleet. Part of
-// the scenario PR0 mechanism (FR35/FR38); inert until the scenario
-// controller (story 1.2) calls it.
+// scenario: device create/delete is rejected until every holder has called
+// unfreezeFleet. The scenario controller takes it when a scenario starts
+// (FR35/FR38).
 //
 // Refuses while a creation batch is in flight: batches publish
 // isCreatingDevices BEFORE their freeze check, so whichever side commits
-// first wins and the other observes it — a freeze can never land mid-batch
-// and a batch can never start mid-freeze (review interlock).
+// first wins and the other observes it: a freeze can never land mid-batch
+// and a batch can never start mid-freeze.
 func (sm *SimulatorManager) freezeFleet(scenarioID string) error {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
@@ -421,12 +421,12 @@ func (sm *SimulatorManager) freezeFleet(scenarioID string) error {
 // unfreezeFleet releases ONE scenario's hold. The freeze lifts only when the
 // last holder leaves.
 //
-// Per-scenario rather than a single clear (#392): with several scenarios able
-// to run at once, a single slot meant the first to finish unfroze the fleet
-// while its peers were still running, re-opening the arm/start membership
-// TOCTOU the freeze exists to close — and every rollback path would have done
-// the same. Passing the ID makes releasing someone else's hold impossible
-// rather than merely unlikely.
+// Per scenario rather than a single clear: several scenarios can run at once,
+// and with a single slot the first to finish would unfreeze the fleet while
+// its peers are still running, re-opening the arm/start membership TOCTOU the
+// freeze exists to close, and every rollback path would do the same. Passing
+// the ID makes releasing someone else's hold impossible rather than merely
+// unlikely.
 func (sm *SimulatorManager) unfreezeFleet(scenarioID string) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()

@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Registry behaviour that the single-slot version got for free and a map does
-// not. These pin the properties the slot implied structurally, so the policy
-// change that follows (per-device overlap, #392) cannot quietly drop one.
+// Registry behaviour that a single slot gives for free and a map does not.
+// These pin the properties a slot implies structurally, so a registry that
+// admits several scenarios at once cannot quietly drop one of these properties.
 
 package main
 
@@ -116,11 +116,10 @@ func TestScenarioRegistry_ListIsIDOrdered(t *testing.T) {
 	}
 }
 
-// TestScenarioRegistry_ConcurrencyBound replaces the one-at-a-time assertion
-// this file carried while the registry landed. Per-device overlap (#392) moved
-// exclusivity to the devices, so submit now refuses only at the resource bound
-// — each live scenario retains ledgers, a drain barrier, and possibly a
-// scheduler goroutine.
+// TestScenarioRegistry_ConcurrencyBound pins the one conflict (409) submit
+// returns. Exclusivity is decided per exporter of each device, at arm, so a
+// valid submit is refused only at the resource bound: each live scenario
+// retains ledgers, a drain barrier, and possibly a scheduler goroutine.
 func TestScenarioRegistry_ConcurrencyBound(t *testing.T) {
 	router := scenarioAPIManager(t, 1)
 
