@@ -103,49 +103,59 @@ var (
 	yangNamespaceRe = regexp.MustCompile(`(?m)^\s*namespace\s+"?([^";\s]+)"?\s*;`)
 )
 
-var (
-	vrpYangOnce sync.Once
-	vrpYangList []yangModule
-)
+// vrpYangList is the served set, parsed once.
+var vrpYangList = sync.OnceValue(func() []yangModule {
+	return loadYangModules(vrpYangFS, "resources/huawei_ne8000/yang")
+})
 
-func vrpYangModules() []yangModule {
-	vrpYangOnce.Do(func() {
-		entries, err := vrpYangFS.ReadDir("resources/huawei_ne8000/yang")
-		if err != nil {
-			panic(err)
-		}
-		for _, e := range entries {
-			src, err := vrpYangFS.ReadFile(path.Join("resources/huawei_ne8000/yang", e.Name()))
-			if err != nil {
-				panic(err)
-			}
-			m := yangModule{Source: src}
-			if g := yangModuleRe.FindSubmatch(src); g != nil {
-				m.Name = string(g[1])
-			}
-			if g := yangRevisionRe.FindSubmatch(src); g != nil {
-				m.Revision = string(g[1])
-			}
-			if g := yangNamespaceRe.FindSubmatch(src); g != nil {
-				m.Namespace = string(g[1])
-			}
-			if m.Name == "" || m.Revision == "" || m.Namespace == "" {
-				panic(fmt.Sprintf("yang file %s: cannot parse name, revision and namespace", e.Name()))
-			}
-			if want := m.Name + "@" + m.Revision + ".yang"; want != e.Name() {
-				panic(fmt.Sprintf("yang file %s should be named %s", e.Name(), want))
-			}
-			vrpYangList = append(vrpYangList, m)
-		}
-		sort.Slice(vrpYangList, func(i, j int) bool { return vrpYangList[i].Name < vrpYangList[j].Name })
-	})
-	return slices.Clone(vrpYangList)
-}
+func vrpYangModules() []yangModule { return slices.Clone(vrpYangList()) }
 
 // vrpYangModule returns the served module. An empty revision matches the
 // served revision.
 func vrpYangModule(name, revision string) (yangModule, bool) {
-	for _, m := range vrpYangModules() {
+	return findYangModule(vrpYangList(), name, revision)
+}
+
+// loadYangModules parses every file in dir of fsys, sorted by module name.
+// Each file must be named <name>@<revision>.yang after the module it holds.
+// Embedded files are fixed at build time, so one that breaks the rule panics.
+func loadYangModules(fsys embed.FS, dir string) []yangModule {
+	entries, err := fsys.ReadDir(dir)
+	if err != nil {
+		panic(err)
+	}
+	var mods []yangModule
+	for _, e := range entries {
+		src, err := fsys.ReadFile(path.Join(dir, e.Name()))
+		if err != nil {
+			panic(err)
+		}
+		m := yangModule{Source: src}
+		if g := yangModuleRe.FindSubmatch(src); g != nil {
+			m.Name = string(g[1])
+		}
+		if g := yangRevisionRe.FindSubmatch(src); g != nil {
+			m.Revision = string(g[1])
+		}
+		if g := yangNamespaceRe.FindSubmatch(src); g != nil {
+			m.Namespace = string(g[1])
+		}
+		if m.Name == "" || m.Revision == "" || m.Namespace == "" {
+			panic(fmt.Sprintf("yang file %s: cannot parse name, revision and namespace", e.Name()))
+		}
+		if want := m.Name + "@" + m.Revision + ".yang"; want != e.Name() {
+			panic(fmt.Sprintf("yang file %s should be named %s", e.Name(), want))
+		}
+		mods = append(mods, m)
+	}
+	sort.Slice(mods, func(i, j int) bool { return mods[i].Name < mods[j].Name })
+	return mods
+}
+
+// findYangModule returns the module of mods called name. An empty revision
+// matches any revision.
+func findYangModule(mods []yangModule, name, revision string) (yangModule, bool) {
+	for _, m := range mods {
 		if m.Name == name && (revision == "" || revision == m.Revision) {
 			return m, true
 		}

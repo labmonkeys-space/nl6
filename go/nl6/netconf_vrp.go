@@ -7,166 +7,48 @@ package main
 
 import (
 	"bytes"
-	"encoding/xml"
 	"fmt"
 	"io"
-	"net"
-	"strconv"
 	"strings"
 )
 
 // The VRP dialect serves what a YANG-Push collector (NetGauze) reads over
 // NETCONF from a huawei_ne8000: the YANG library, every module through
-// get-schema, and the configured subscriptions and their filters. It sends
-// no notifications; the subscriptions stream over UDP-notif.
+// get-schema, and the configured subscriptions and their filters.
 
 const (
-	vrpMonitoringNS  = "urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring"
-	vrpYangPushNS    = "urn:ietf:params:xml:ns:yang:ietf-yang-push"
-	vrpDatastoresNS  = "urn:ietf:params:xml:ns:yang:ietf-datastores"
-	vrpUDPNotifNS    = "urn:ietf:params:xml:ns:yang:ietf-udp-notif-transport"
-	vrpReceiversNS   = "urn:ietf:params:xml:ns:yang:ietf-subscribed-notif-receivers"
 	vrpInterfacesNS  = "urn:ietf:params:xml:ns:yang:ietf-interfaces"
-	vrpReceiverName  = "COLLECTOR"
-	vrpMonitoringCap = vrpMonitoringNS + "?module=ietf-netconf-monitoring&revision=2010-10-04"
+	vrpMonitoringCap = ypMonitoringNS + "?module=ietf-netconf-monitoring&revision=2010-10-04"
 )
-
-// vrpTextEscaper escapes module source for element text. Quotes and
-// whitespace stay literal so the text decodes back to the source byte for
-// byte.
-var vrpTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // newVrpNetconfSession builds a session that speaks the VRP dialect over
 // base:1.1 chunked framing when the client offers it.
 func newVrpNetconfSession(id uint32, dev *DeviceSimulator, rw io.ReadWriter, reg *netconfSessionRegistry, _ string) *netconfSession {
-	s := newNetconfSession(id, dev, rw, reg)
-	s.hello = vrpServerHello
-	s.rpc = s.vrpRPC
-	return s
+	return newYangPushNetconfSession(ypNetconfContent{
+		hello:  vrpHelloCaps(),
+		data:   (*netconfSession).vrpGetData,
+		module: vrpYangModule,
+	}, id, dev, rw, reg)
 }
 
-// vrpServerHello lists only what the dialect serves.
-func vrpServerHello(sessionID uint32) []byte {
-	return netconfHelloWithCaps(sessionID, []string{
+// vrpHelloCaps lists only what the dialect serves.
+func vrpHelloCaps() []string {
+	return []string{
 		netconfBase10,
 		netconfBase11,
 		"urn:ietf:params:netconf:capability:yang-library:1.1?revision=2019-01-04&content-id=" + vrpContentID(),
 		vrpMonitoringCap,
-	})
-}
-
-// vrpRPC answers one request in the VRP dialect.
-func (s *netconfSession) vrpRPC(r netconfRPC) (done bool) {
-	id := r.messageID
-	reply := func(b []byte) bool { return s.writeMessage(b) != nil }
-	switch {
-	case r.op == "get" && r.ns == netconfBaseNS:
-		f := parseVrpGetFilter(r.opXML)
-		if f.xpath {
-			return reply(netconfErrorReply(id, true, iosxeRPCError{Type: "protocol", Tag: "operation-not-supported"}, ""))
-		}
-		return reply(vrpDataReply(id, s.vrpGetData(f)))
-	case r.op == "get-schema" && r.ns == vrpMonitoringNS:
-		src, ok := vrpGetSchema(r.opXML)
-		if !ok {
-			return reply(netconfErrorReply(id, true, iosxeRPCError{Type: "application", Tag: "invalid-value"}, ""))
-		}
-		var b strings.Builder
-		b.WriteString(netconfReplyOpen(id))
-		fmt.Fprintf(&b, `<data xmlns="%s">`, vrpMonitoringNS)
-		_, _ = vrpTextEscaper.WriteString(&b, string(src))
-		b.WriteString("</data></rpc-reply>")
-		return reply([]byte(b.String()))
-	case r.op == "close-session" && r.ns == netconfBaseNS:
-		_ = s.writeMessage(netconfOKReply(id))
-		return true
-	case r.op == "kill-session" && r.ns == netconfBaseNS:
-		return reply(s.handleKill(r))
-	}
-	return reply(netconfErrorReply(id, true, iosxeRPCError{Type: "protocol", Tag: "operation-not-supported"}, ""))
-}
-
-// vrpDataReply wraps data in <data>, or sends <data/> when it is empty.
-func vrpDataReply(id string, data []byte) []byte {
-	if len(data) == 0 {
-		return []byte(netconfReplyOpen(id) + "<data/></rpc-reply>")
-	}
-	return []byte(netconfReplyOpen(id) + "<data>" + string(data) + "</data></rpc-reply>")
-}
-
-// vrpGetSchema returns the source a get-schema names. The format, when
-// given, must be yang; no version means the served revision.
-func vrpGetSchema(op []byte) ([]byte, bool) {
-	name, _ := netconfChildText(op, "identifier")
-	version, _ := netconfChildText(op, "version")
-	if f, ok := netconfChildText(op, "format"); ok && f[strings.LastIndex(f, ":")+1:] != "yang" {
-		return nil, false
-	}
-	m, ok := vrpYangModule(name, version)
-	return m.Source, ok && name != ""
-}
-
-// vrpFilterNode is one top-level element of a subtree filter.
-type vrpFilterNode struct {
-	name xml.Name
-	xml  []byte
-}
-
-// vrpGetFilter is the filter of a get: its top-level elements, whether the
-// get has a filter at all, and whether that filter is an XPath filter.
-type vrpGetFilter struct {
-	nodes    []vrpFilterNode
-	filtered bool
-	xpath    bool
-}
-
-// parseVrpGetFilter reads the <filter> child of a get.
-func parseVrpGetFilter(op []byte) vrpGetFilter {
-	var f vrpGetFilter
-	dec := xml.NewDecoder(bytes.NewReader(op))
-	depth := 0
-	inFilter := false
-	for {
-		start := dec.InputOffset()
-		tok, err := dec.Token()
-		if err != nil {
-			return f
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			depth++
-			if depth == 2 && t.Name.Local == "filter" {
-				inFilter, f.filtered = true, true
-				for _, a := range t.Attr {
-					if a.Name.Local == "type" && a.Value == "xpath" {
-						f.xpath = true
-					}
-				}
-			}
-			if depth == 3 && inFilter {
-				if dec.Skip() != nil {
-					return f
-				}
-				depth--
-				f.nodes = append(f.nodes, vrpFilterNode{name: t.Name, xml: op[start:dec.InputOffset()]})
-			}
-		case xml.EndElement:
-			depth--
-			if depth == 1 {
-				inFilter = false
-			}
-		}
 	}
 }
 
 // vrpGetData answers a get with a subtree filter, or none. Each top-level
 // filter element selects one subtree; an unknown one selects nothing. No
 // filter returns everything.
-func (s *netconfSession) vrpGetData(f vrpGetFilter) []byte {
+func (s *netconfSession) vrpGetData(f netconfGetFilter) []byte {
 	lib := vrpYangLibraryXML()
 	split := bytes.Index(lib, []byte("<modules-state "))
 	if !f.filtered {
-		e := s.vrpExporter()
+		e := s.ypExporter()
 		out := append([]byte(nil), lib...)
 		out = append(out, vrpFiltersXML(e)...)
 		return append(out, vrpSubscriptionsXML(s.dev, e, 0)...)
@@ -179,55 +61,14 @@ func (s *netconfSession) vrpGetData(f vrpGetFilter) []byte {
 		case n.name.Space == yangLibNS && n.name.Local == "modules-state":
 			out = append(out, lib[split:]...)
 		case n.name.Space == netconfRFC8639 && n.name.Local == "filters":
-			out = append(out, vrpFiltersXML(s.vrpExporter())...)
+			out = append(out, vrpFiltersXML(s.ypExporter())...)
 		case n.name.Space == netconfRFC8639 && n.name.Local == "subscriptions":
-			var id uint64
-			if txt, ok := vrpSubscriptionIDFilter(n.xml); ok && txt != "" {
-				var err error
-				if id, err = strconv.ParseUint(txt, 10, 32); err != nil || id == 0 {
-					continue
-				}
+			if id, ok := netconfSubscriptionIDFilter(n.xml); ok {
+				out = append(out, vrpSubscriptionsXML(s.dev, s.ypExporter(), id)...)
 			}
-			out = append(out, vrpSubscriptionsXML(s.dev, s.vrpExporter(), uint32(id))...)
 		}
 	}
 	return out
-}
-
-// vrpSubscriptionIDFilter returns the <id> under <subscription> in a
-// subscriptions filter.
-func vrpSubscriptionIDFilter(node []byte) (string, bool) {
-	dec := xml.NewDecoder(bytes.NewReader(node))
-	var path []string
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return "", false
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			path = append(path, t.Name.Local)
-			if strings.Join(path, "/") == "subscriptions/subscription/id" {
-				var v string
-				if dec.DecodeElement(&v, &t) != nil {
-					return "", false
-				}
-				return strings.TrimSpace(v), true
-			}
-		case xml.EndElement:
-			path = path[:len(path)-1]
-		}
-	}
-}
-
-// vrpExporter returns the device's YANG-Push exporter, or nil when it has
-// none. It reads the atomic mirror, never d.mu: stopNetconfServer holds d.mu
-// while it waits for the sessions.
-func (s *netconfSession) vrpExporter() *YangPushExporter {
-	if s.dev == nil {
-		return nil
-	}
-	return s.dev.yangPushExporterPtr.Load()
 }
 
 // vrpXPathXML rewrites a JSON-style ietf-interfaces XPath
@@ -252,7 +93,7 @@ func vrpFiltersXML(e *YangPushExporter) []byte {
 	fmt.Fprintf(&b, `<filters xmlns="%s">`, netconfRFC8639)
 	for _, sub := range e.Subscriptions() {
 		fmt.Fprintf(&b, `<selection-filter xmlns="%s"><filter-id>%s</filter-id><datastore-xpath-filter xmlns:if="%s">%s</datastore-xpath-filter></selection-filter>`,
-			vrpYangPushNS, netconfEscape(sub.FilterRef), vrpInterfacesNS, netconfEscape(vrpXPathXML(sub.XPath)))
+			ypYangPushNS, netconfEscape(sub.FilterRef), vrpInterfacesNS, netconfEscape(vrpXPathXML(sub.XPath)))
 	}
 	b.WriteString("</filters>")
 	return []byte(b.String())
@@ -276,33 +117,28 @@ func vrpSubscriptionsXML(dev *DeviceSimulator, e *YangPushExporter, id uint32) [
 			matched = true
 		}
 		fmt.Fprintf(&b, `<subscription><id>%d</id>`, sub.ID)
-		fmt.Fprintf(&b, `<datastore xmlns="%s" xmlns:ds="%s">ds:operational</datastore>`, vrpYangPushNS, vrpDatastoresNS)
-		fmt.Fprintf(&b, `<selection-filter-ref xmlns="%s">%s</selection-filter-ref>`, vrpYangPushNS, netconfEscape(sub.FilterRef))
+		fmt.Fprintf(&b, `<datastore xmlns="%s" xmlns:ds="%s">ds:operational</datastore>`, ypYangPushNS, ypDatastoresNS)
+		fmt.Fprintf(&b, `<selection-filter-ref xmlns="%s">%s</selection-filter-ref>`, ypYangPushNS, netconfEscape(sub.FilterRef))
 		b.WriteString(`<dscp>0</dscp>`)
-		fmt.Fprintf(&b, `<transport xmlns:unt="%s">unt:udp-notif</transport>`, vrpUDPNotifNS)
+		fmt.Fprintf(&b, `<transport xmlns:unt="%s">unt:udp-notif</transport>`, ypUDPNotifNS)
 		b.WriteString(`<encoding>encode-json</encoding>`)
 		if dev != nil && dev.IP != nil {
 			fmt.Fprintf(&b, `<source-address>%s</source-address>`, dev.IP)
 		}
 		fmt.Fprintf(&b, `<receivers><receiver><name>%s</name><receiver-instance-ref xmlns="%s">%s</receiver-instance-ref></receiver></receivers>`,
-			vrpReceiverName, vrpReceiversNS, vrpReceiverName)
+			ypReceiverName, ypReceiversNS, ypReceiverName)
 		if sub.Periodic {
 			fmt.Fprintf(&b, `<periodic xmlns="%s"><period>%d</period><anchor-time>%s</anchor-time></periodic>`,
-				vrpYangPushNS, sub.PeriodCs, sub.Anchor.UTC().Format("2006-01-02T15:04:05Z"))
+				ypYangPushNS, sub.PeriodCs, sub.Anchor.UTC().Format("2006-01-02T15:04:05Z"))
 		} else {
-			fmt.Fprintf(&b, `<on-change xmlns="%s"><dampening-period>%d</dampening-period></on-change>`, vrpYangPushNS, sub.DampeningCs)
+			fmt.Fprintf(&b, `<on-change xmlns="%s"><dampening-period>%d</dampening-period></on-change>`, ypYangPushNS, sub.DampeningCs)
 		}
 		b.WriteString(`</subscription>`)
 	}
 	if !matched {
 		return nil
 	}
-	host, port, err := net.SplitHostPort(e.collector)
-	if err != nil {
-		host, port = e.collector, ""
-	}
-	fmt.Fprintf(&b, `<receiver-instances xmlns="%s"><receiver-instance><name>%s</name><udp-notif-receiver xmlns="%s"><remote-address>%s</remote-address><remote-port>%s</remote-port><enable-segmentation>true</enable-segmentation><max-segment-size>%d</max-segment-size></udp-notif-receiver></receiver-instance></receiver-instances>`,
-		vrpReceiversNS, vrpReceiverName, vrpUDPNotifNS, netconfEscape(host), netconfEscape(port), e.segSize)
+	ypReceiverInstancesXML(&b, e)
 	b.WriteString(`</subscriptions>`)
 	return []byte(b.String())
 }

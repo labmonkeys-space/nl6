@@ -312,9 +312,9 @@ func TestVrpGetFilterHandling(t *testing.T) {
 	if in := vrpDataInner(t, r); !strings.HasPrefix(in, "<filters ") || strings.Contains(in, "yang-library") {
 		t.Fatalf("element after the filter was selected:\n%.300s", in)
 	}
-	f := parseVrpGetFilter([]byte(`<get><filter><a xmlns="x"/></filter><b xmlns="y"><c/></b></get>`))
+	f := parseNetconfGetFilter([]byte(`<get><filter><a xmlns="x"/></filter><b xmlns="y"><c/></b></get>`))
 	if !f.filtered || f.xpath || len(f.nodes) != 1 || f.nodes[0].name.Local != "a" {
-		t.Fatalf("parseVrpGetFilter = %+v", f)
+		t.Fatalf("parseNetconfGetFilter = %+v", f)
 	}
 }
 
