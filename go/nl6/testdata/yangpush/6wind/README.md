@@ -2,7 +2,7 @@
 
 Each file is one notification, named `<kind>-<subscription id>.json`.
 `TestSixwindGolden` matches a message to its file by subscription id, and normalises both sides before comparing.
-It replaces these values with `"*"`: `event-time`, `ietf-yp-observation:timestamp`, `sequence-number`, every interface statistics value, a sensor's `value` and `value-timestamp`, and the instants of a derived link alarm.
+It replaces these values with `"*"`: `event-time`, `ietf-yp-observation:timestamp`, `sequence-number`, every interface statistics value, a sensor's `value` and `value-timestamp`, and the instants of a derived link alarm and the alarm-list last-changed.
 
 ## Captured
 
@@ -25,6 +25,6 @@ None of them is a capture.
 - `push-update-101`: all 11 interfaces with RFC 8343 statistics. The capture shows names only (message 6899).
 - `push-update-102`: the 132 captured components (message 6893) in captured order and bytes, followed by the two sensors the capture does not show.
 - `push-update-103`: the two sensors. The capture is empty here (message 6901).
-- `push-update-104`: the nine captured service alarms (message 6894), with `number-of-alarms` and `last-changed` computed over them.
+- `push-update-104`: the nine captured service alarms (message 6894), then one derived link alarm per interface (11, from nl6's interface state; none is captured for `ens224`), with `number-of-alarms` and `last-changed` computed over all 20.
 
 `NL6_UPDATE_6WIND_GOLDEN=1 go test ./nl6/ -run TestSixwindGolden` rewrites the generated files and never touches the captured ones.

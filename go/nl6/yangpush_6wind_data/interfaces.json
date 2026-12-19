@@ -1,0 +1,13 @@
+[
+  {"name": "lo0", "kind": "loopback", "vrf": "main"},
+  {"name": "Loopback-A9", "kind": "loopback", "vrf": "main", "l3vrf": "A9"},
+  {"name": "Loppback-A9", "kind": "loopback", "vrf": "A9"},
+  {"name": "ens160", "kind": "physical", "vrf": "MGMT-VRF"},
+  {"name": "ens192", "kind": "physical", "vrf": "main"},
+  {"name": "ens224", "kind": "physical", "vrf": "main"},
+  {"name": "vlan-582", "kind": "vlan", "vrf": "main"},
+  {"name": "vlan-583", "kind": "vlan", "vrf": "main"},
+  {"name": "vlan-584", "kind": "vlan", "vrf": "main"},
+  {"name": "vlan-585", "kind": "vlan", "vrf": "main"},
+  {"name": "vlan-589", "kind": "vlan", "vrf": "main", "l3vrf": "A9"}
+]

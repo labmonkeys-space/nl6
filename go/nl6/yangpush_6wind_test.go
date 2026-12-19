@@ -430,7 +430,7 @@ func ypNormalise(t *testing.T, raw []byte) []byte {
 
 // ypNormCtx says which enclosing containers the current value sits in.
 type ypNormCtx struct {
-	statistics, sensorData, linkAlarm, statusChange bool
+	statistics, sensorData, linkAlarm, statusChange, alarmList bool
 }
 
 // ypNormalisedKey reports whether the value of key in ctx moves between runs.
@@ -441,6 +441,8 @@ func ypNormalisedKey(key string, ctx ypNormCtx) bool {
 	case ctx.statistics:
 		return true
 	case ctx.sensorData && (key == "value" || key == "value-timestamp"):
+		return true
+	case ctx.alarmList && key == "last-changed":
 		return true
 	case ctx.statusChange && ctx.linkAlarm && key == "time":
 		return true
@@ -468,6 +470,11 @@ func ypNormaliseValue(dec *json.Decoder, out *bytes.Buffer, key string, ctx ypNo
 				child.sensorData = true
 			case "status-change":
 				child.statusChange = true
+			case "alarm-list":
+				child.alarmList = true
+			case "alarm":
+				// An alarm's own last-changed is checked unless it is a link alarm.
+				child.alarmList = false
 			}
 			for n := 0; dec.More(); n++ {
 				kt, err := dec.Token()

@@ -125,7 +125,7 @@ func sixwindDatastoreContents(e *YangPushExporter, s ypSub, obs time.Time) []byt
 	case ypSourceSensorData:
 		return encodeSensorData(hardwareAt(e.dev, obs))
 	case ypSourceAlarms:
-		return sixwindAlarmsPayload(e, obs)
+		return sixwindAlarmsPayload(e)
 	case ypSourceStatic:
 		return sixwindTracker
 	}
@@ -189,17 +189,25 @@ var sixwindServiceAlarms, sixwindServiceAlarmsChanged = mustServiceAlarms(sixwin
 // microseconds and an explicit +00:00 offset.
 const sixwindAlarmTimeLayout = "2006-01-02T15:04:05.000000+00:00"
 
-// sixwindAlarmsPayload encodes the alarm-list datastore-contents at obs: the
-// captured service alarms, with number-of-alarms and last-changed computed
-// over them.
-func sixwindAlarmsPayload(e *YangPushExporter, obs time.Time) []byte {
+// sixwindAlarmsPayload encodes the alarm-list datastore-contents: the captured
+// service alarms, then one link alarm per interface read from the interface
+// state, with number-of-alarms and last-changed computed over all of them.
+// The interface state has no read at an instant, so the alarms are the
+// current state whatever the observation time of the push.
+func sixwindAlarmsPayload(e *YangPushExporter) []byte {
+	link, linkChanged := sixwindLinkAlarms(e.dev)
+	alarms := append(slices.Clone(sixwindServiceAlarms), link...)
+	changed := sixwindServiceAlarmsChanged
+	if linkChanged.After(changed) {
+		changed = linkChanged
+	}
 	var b bytes.Buffer
 	b.WriteString(`{"ietf-alarms:alarms":{"alarm-list":{"number-of-alarms":`)
-	b.WriteString(strconv.Itoa(len(sixwindServiceAlarms)))
+	b.WriteString(strconv.Itoa(len(alarms)))
 	b.WriteString(`,"last-changed":`)
-	ypStr(&b, sixwindServiceAlarmsChanged.UTC().Format(sixwindAlarmTimeLayout))
+	ypStr(&b, sixwindAlarmTime(changed))
 	b.WriteString(`,"alarm":[`)
-	b.Write(bytes.Join(sixwindServiceAlarms, []byte{','}))
+	b.Write(bytes.Join(alarms, []byte{','}))
 	b.WriteString(`]}}}`)
 	return b.Bytes()
 }
