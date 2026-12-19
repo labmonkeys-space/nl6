@@ -196,18 +196,11 @@ func TestOpticalTierMeansDoNotOverlap(t *testing.T) {
 }
 
 // TestOpticalScenarioSeedCollapseGuard is the trap this field walks into.
-// web.go nils the whole ExportSeed when no export block is supplied and
-// every scenario field is at its clean default — so a request carrying
-// ONLY optical_scenario would be silently discarded and the device would
-// come up clean. The guard's own comment exists because this already bit
-// the two interface scenario fields.
+// web.go nils the whole ExportSeed when the request set none of its fields,
+// so a request carrying ONLY optical_scenario would be silently discarded if
+// the collapse ignored it, and the device would come up clean.
 func TestOpticalScenarioSeedCollapseGuard(t *testing.T) {
-	// Mirrors the condition in createDevicesHandler.
-	collapses := func(seed *ExportSeed) bool {
-		return seed.Flow == nil && seed.Traps == nil && seed.Syslog == nil && seed.GnmiDialout == nil &&
-			seed.IfErrorScenario == IfErrorClean && seed.IfFlapScenario == IfFlapClean &&
-			seed.OpticalScenario == OpticalClean
-	}
+	collapses := func(seed *ExportSeed) bool { return seed.carriesNothing() }
 
 	if !collapses(&ExportSeed{IfErrorScenario: IfErrorClean, IfFlapScenario: IfFlapClean, OpticalScenario: OpticalClean}) {
 		t.Error("an all-clean seed with no export block should collapse to nil")
