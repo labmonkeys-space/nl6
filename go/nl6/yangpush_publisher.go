@@ -1,0 +1,98 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package main
+
+import (
+	"encoding/binary"
+	"net"
+	"slices"
+	"strings"
+	"time"
+)
+
+// ypSource names the data a subscription reads.
+type ypSource int
+
+const (
+	ypSourceInterfaceStats ypSource = iota // ietf-interfaces statistics containers
+	ypSourceInterfaces                     // ietf-interfaces entries
+)
+
+// ypPublisher describes how one device type streams YANG-Push: what it
+// subscribes to and every vendor decision on the wire. The exporter runs the
+// schedule and the gate; the description decides the bytes.
+type ypPublisher struct {
+	// Subs lists the subscriptions in the order the device announces them.
+	Subs []ypSub
+	// PublisherID is the UDP-notif observation domain id and the
+	// message-publisher-id leaf for a device with IPv4 address ip4.
+	PublisherID func(ip4 net.IP) uint32
+	// Timestamp formats the envelope event-time.
+	Timestamp func(time.Time) string
+	// FirstSegShortfall is how many bytes the first segment of a segmented
+	// message stays below the segment size.
+	FirstSegShortfall int
+
+	// Each encoder returns the whole contents object of one notification.
+	SubscriptionStarted func(e *YangPushExporter, s ypSub) []byte
+	// PushUpdate reads the device at obs.
+	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) []byte
+	// ChangeUpdate renders one edit per event: the interface as read at now,
+	// with the status leaves and last-change taken from its event. Nil means
+	// the type sends no push-change-update, so the exporter listens to no
+	// state change.
+	ChangeUpdate func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte
+}
+
+// vrpPublisher is huawei_ne8000, modelled on VRP R025C00.
+var vrpPublisher = ypPublisher{
+	Subs:              vrpSubs,
+	PublisherID:       func(ip4 net.IP) uint32 { return binary.BigEndian.Uint32(ip4.To4()) },
+	Timestamp:         ypMillis,
+	FirstSegShortfall: vrpFirstSegShortfall,
+	SubscriptionStarted: func(e *YangPushExporter, s ypSub) []byte {
+		return encodeSubscriptionStarted(s, e.pubID)
+	},
+	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) []byte {
+		return encodePushUpdate(s, obs, e.pubID, e.interfaces(obs))
+	},
+	ChangeUpdate: func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte {
+		ifcs := make([]ypIface, 0, len(evts))
+		for _, evt := range evts {
+			row := e.row(evt.IfIndex, now)
+			row.Admin = iosxeAdminStatus(evt.Admin)
+			row.Oper = iosxeOperStatus(evt.Admin, evt.Oper)
+			row.LastChange = iosxeTimestamp(time.Unix(0, int64(evt.LastChangeNs)))
+			ifcs = append(ifcs, e.entry(row))
+		}
+		return encodePushChangeUpdate(s, now, e.pubID, e.nextPatchID(), ifcs)
+	},
+}
+
+// The captured VRP device sizes its first segment 9 bytes below the later
+// ones (1427 vs 1436 on the wire, max-segment-size 1436 is the whole UDP
+// payload including the header). The cause is unknown, the fixture pins it.
+const vrpFirstSegShortfall = 9
+
+// ypPublishers is the CAPABLE set, keyed by resource directory name.
+var ypPublishers = map[string]*ypPublisher{"huawei_ne8000": &vrpPublisher}
+
+// ypPublisherFor returns the publisher description of dev's type.
+func ypPublisherFor(dev *DeviceSimulator) (*ypPublisher, bool) {
+	p, ok := ypPublishers[resourceDirName(dev.resourceFile)]
+	return p, ok
+}
+
+// ypPublisherTypes names the types that stream, sorted and comma-separated,
+// for messages.
+func ypPublisherTypes() string {
+	names := make([]string, 0, len(ypPublishers))
+	for name := range ypPublishers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
+}

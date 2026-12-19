@@ -324,7 +324,7 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if rf, ok := yangPushIncapableRequest(req, manager.defaultResourceKey); ok {
-			rejectWith(fmt.Sprintf("yang_push: device type %q cannot stream YANG-Push (only huawei_ne8000 can); remove the \"yang_push\" block", rf), http.StatusBadRequest)
+			rejectWith(fmt.Sprintf("yang_push: device type %q cannot stream YANG-Push (only %s can); remove the \"yang_push\" block", rf, ypPublisherTypes()), http.StatusBadRequest)
 			return
 		}
 		if !manager.netconfSubsystemActive.Load() {

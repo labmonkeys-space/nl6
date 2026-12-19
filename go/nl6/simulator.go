@@ -200,7 +200,7 @@ func main() {
 
 		// NETCONF call home. [seed]: applies only to the auto-start batch;
 		// REST-created devices opt in with a `netconf_callhome` block.
-		yangPushCollector       = flag.String("yang-push-collector", "", "[seed] YANG-Push over UDP-notif collector host:port that auto-started huawei_ne8000 devices stream to (empty = off)")
+		yangPushCollector       = flag.String("yang-push-collector", "", "[seed] YANG-Push over UDP-notif collector host:port that auto-started "+ypPublisherTypes()+" devices stream to (empty = off)")
 		netconfCallHomeClient   = flag.String("netconf-callhome-client", "", "[seed] NETCONF client host:port that auto-started juniper_mx10004 devices dial (call home over SSH, Junos outbound-ssh framing); requires -netconf-enable (empty = off)")
 		netconfCallHomeDeviceID = flag.String("netconf-callhome-device-id", "", "[seed] DEVICE-ID the call-home preamble carries (empty = each device's sysName); requires -netconf-callhome-client")
 

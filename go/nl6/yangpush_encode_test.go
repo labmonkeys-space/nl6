@@ -66,7 +66,7 @@ func ypTestIfaces(stats bool) []ypIface {
 }
 
 func ypStarted(t *testing.T, s ypSub) []byte {
-	return encodeEnvelope(ypMustTime(t, "2026-01-20T08:14:55.372Z"), ypTestHost, 0, encodeSubscriptionStarted(s, ypTestPublisher))
+	return encodeEnvelope(ypMillis(ypMustTime(t, "2026-01-20T08:14:55.372Z")), ypTestHost, 0, encodeSubscriptionStarted(s, ypTestPublisher))
 }
 
 func TestEncodeSubscriptionStartedPeriodic(t *testing.T) {
@@ -80,7 +80,7 @@ func TestEncodeSubscriptionStartedOnChange(t *testing.T) {
 
 func ypUpdate(t *testing.T, s ypSub, ifs []ypIface) []byte {
 	c := encodePushUpdate(s, ypMustTime(t, "2026-01-20T08:16:30.365Z"), ypTestPublisher, ifs)
-	return encodeEnvelope(ypMustTime(t, "2026-01-20T08:16:33.401Z"), ypTestHost, 1, c)
+	return encodeEnvelope(ypMillis(ypMustTime(t, "2026-01-20T08:16:33.401Z")), ypTestHost, 1, c)
 }
 
 func TestEncodePushUpdateStatistics(t *testing.T) {
@@ -97,7 +97,7 @@ func TestEncodePushUpdateOnChangeSync(t *testing.T) {
 
 func ypChange(t *testing.T, patchID uint64, ifcs []ypIface) []byte {
 	c := encodePushChangeUpdate(vrpSubs[2], ypMustTime(t, "2026-01-20T08:17:12.240Z"), ypTestPublisher, patchID, ifcs)
-	return encodeEnvelope(ypMustTime(t, "2026-01-20T08:17:12.250Z"), ypTestHost, 1, c)
+	return encodeEnvelope(ypMillis(ypMustTime(t, "2026-01-20T08:17:12.250Z")), ypTestHost, 1, c)
 }
 
 // ypEdits decodes the yang-patch of a change-update envelope.
@@ -169,7 +169,7 @@ func TestEncodePushChangeUpdateNameIsUnescaped(t *testing.T) {
 func TestEncodeEnvelopeSequence(t *testing.T) {
 	ts := ypMustTime(t, "2026-01-20T08:14:55.372Z")
 	for _, seq := range []uint64{0, 1, 4294967296} {
-		got := encodeEnvelope(ts, "a<b>&\"", seq, []byte(`{}`))
+		got := encodeEnvelope(ypMillis(ts), "a<b>&\"", seq, []byte(`{}`))
 		var v struct {
 			E struct {
 				EventTime string `json:"event-time"`
