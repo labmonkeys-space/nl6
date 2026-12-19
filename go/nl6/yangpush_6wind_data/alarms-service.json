@@ -1,0 +1,224 @@
+[
+  {
+    "resource": "/system/fast-path/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "fast-path",
+    "time-created": "2026-10-20T17:53:39.787816+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:46.325293+00:00",
+    "last-changed": "2026-10-20T17:53:56.385341+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The fast-path service is up as configured.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:56.385341+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The fast-path service is up as configured."
+      },
+      {
+        "time": "2026-10-20T17:53:46.325293+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The fast-path service is down when configured up."
+      },
+      {
+        "time": "2026-10-20T17:53:39.787805+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The fast-path service is unknown when configured up."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"main\"]/lldp/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "lldp",
+    "time-created": "2026-10-20T17:53:39.800834+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:39.800823+00:00",
+    "last-changed": "2026-10-20T17:53:43.329983+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The lldp service is up as configured in vrf main.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:43.329983+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The lldp service is up as configured in vrf main."
+      },
+      {
+        "time": "2026-10-20T17:53:39.800823+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The lldp service is unknown when configured up in vrf main."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"main\"]/snmp/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "snmp",
+    "time-created": "2026-10-20T17:53:39.850409+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:39.850397+00:00",
+    "last-changed": "2026-10-20T17:53:43.463255+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The snmp service is up as configured in vrf main.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:43.463255+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The snmp service is up as configured in vrf main."
+      },
+      {
+        "time": "2026-10-20T17:53:39.850397+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The snmp service is unknown when configured up in vrf main."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"MGMT-VRF\"]/ssh-server/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "ssh-server",
+    "time-created": "2026-10-20T17:53:39.886374+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:39.886361+00:00",
+    "last-changed": "2026-10-20T17:53:43.507591+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The ssh-server service is up as configured in vrf MGMT-VRF.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:43.507591+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The ssh-server service is up as configured in vrf MGMT-VRF."
+      },
+      {
+        "time": "2026-10-20T17:53:39.886361+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The ssh-server service is unknown when configured up in vrf MGMT-VRF."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"main\"]/ssh-server/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "ssh-server",
+    "time-created": "2026-10-20T17:53:39.895681+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:39.895669+00:00",
+    "last-changed": "2026-10-20T17:53:42.454309+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The ssh-server service is up as configured in vrf main.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:42.454309+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The ssh-server service is up as configured in vrf main."
+      },
+      {
+        "time": "2026-10-20T17:53:39.895669+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The ssh-server service is unknown when configured up in vrf main."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"main\"]/ipfix/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "ipfix",
+    "time-created": "2026-10-20T17:53:39.980846+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:39.980831+00:00",
+    "last-changed": "2026-10-20T17:53:56.397996+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The ipfix service is up as configured in vrf main.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:56.397996+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The ipfix service is up as configured in vrf main."
+      },
+      {
+        "time": "2026-10-20T17:53:39.980831+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The ipfix service is unknown when configured up in vrf main."
+      }
+    ]
+  },
+  {
+    "resource": "/system/license/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "license",
+    "time-created": "2026-10-20T17:53:40.011231+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:42.483337+00:00",
+    "last-changed": "2026-10-20T17:53:47.368450+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The license service is up as configured.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:47.368450+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The license service is up as configured."
+      },
+      {
+        "time": "2026-10-20T17:53:42.483337+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The license service is down when configured up."
+      },
+      {
+        "time": "2026-10-20T17:53:40.011216+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The license service is unknown when configured up."
+      }
+    ]
+  },
+  {
+    "resource": "/system/license/online/connected",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "license-connected",
+    "time-created": "2026-10-20T17:53:40.021077+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:47.373586+00:00",
+    "last-changed": "2026-10-20T17:54:11.467444+00:00",
+    "perceived-severity": "warning",
+    "alarm-text": "The license server is reachable.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:54:11.467444+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The license server is reachable."
+      },
+      {
+        "time": "2026-10-20T17:53:47.373586+00:00",
+        "perceived-severity": "warning",
+        "alarm-text": "The licensing server has been unreachable for 0 days."
+      },
+      {
+        "time": "2026-10-20T17:53:40.021064+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The licensing server has been unreachable for an unknown time."
+      }
+    ]
+  },
+  {
+    "resource": "/vrf[name=\"main\"]/routing/bgp/enabled",
+    "alarm-type-id": "vrouter-alarm:service-alarm",
+    "alarm-type-qualifier": "bgp",
+    "time-created": "2026-10-20T17:53:40.028834+00:00",
+    "is-cleared": true,
+    "last-raised": "2026-10-20T17:53:40.028818+00:00",
+    "last-changed": "2026-10-20T17:53:57.608245+00:00",
+    "perceived-severity": "major",
+    "alarm-text": "The bgp service is up as configured in vrf main.",
+    "status-change": [
+      {
+        "time": "2026-10-20T17:53:57.608245+00:00",
+        "perceived-severity": "cleared",
+        "alarm-text": "The bgp service is up as configured in vrf main."
+      },
+      {
+        "time": "2026-10-20T17:53:40.028818+00:00",
+        "perceived-severity": "major",
+        "alarm-text": "The bgp service is unknown when configured up in vrf main."
+      }
+    ]
+  }
+]

@@ -63,7 +63,7 @@ func TestScenarioYangPush_ArmExcludesDeviceWithoutExporter(t *testing.T) {
 	}
 	ex := excluded[0]
 	if ex.Device != "10.42.0.2" || ex.Reason != "device has no yang-push exporter" ||
-		ex.RemediationHint != "opt the device in with a yang_push block (huawei_ne8000 only)" {
+		ex.RemediationHint != "opt the device in with a yang_push block (6wind_vrouter, huawei_ne8000 only)" {
 		t.Errorf("excluded = %+v", ex)
 	}
 	if got := sm.devicesByIP["10.42.0.1"].yangPushExporter.scenPart.Load(); got == nil || got.owner != "s-000001" {
@@ -244,6 +244,28 @@ func TestScenarioYangPush_EarlyStopT1CoversTheStopMillisecond(t *testing.T) {
 	}
 	if want := sent.Add(time.Millisecond); !res.T1Actual.Equal(want) {
 		t.Errorf("T1 = %s, want %s: the millisecond after the stop", res.T1Actual.Format(time.RFC3339Nano), want.Format(time.RFC3339Nano))
+	}
+}
+
+// The early-stop T1 is rounded up to the next millisecond, so it stays above
+// an event-time with nanoseconds, as 6wind_vrouter sends, even when the stop
+// falls in the same nanosecond as the send.
+func TestScenarioYangPushT1AboveNanosecondEventTime(t *testing.T) {
+	_, c, _, col, fc := ypLiveScenario(t)
+	fc.Advance(ypFirstTick + 1234567*time.Nanosecond)
+	waitArmed(t, fc)
+	col.mustNext(t)
+	sent := fc.Now()
+	if sent.Nanosecond()%int(time.Millisecond) == 0 {
+		t.Fatalf("send instant %s has no sub-millisecond part, so it tests nothing", sent.Format(time.RFC3339Nano))
+	}
+	res, err := c.Stop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.T1Actual.After(sent) {
+		t.Errorf("T1 = %s, not after the event-time %s of a message sent at the stop instant",
+			res.T1Actual.Format(time.RFC3339Nano), sent.Format(time.RFC3339Nano))
 	}
 }
 

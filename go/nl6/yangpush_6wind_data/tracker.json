@@ -1,0 +1,23 @@
+{
+  "vrouter:state": {
+    "vrouter-tracker:tracker": {
+      "vrouter-pm:icmp-rtt": [
+        {
+          "name": "daisy-ce",
+          "address": "192.0.2.12",
+          "vrf": "main",
+          "l3vrf": "A9",
+          "source": "192.0.2.58",
+          "interface": "vlan-584",
+          "period": 60000,
+          "count": 10,
+          "timestamp": "1970-01-01 00:00:00.000000",
+          "min-rtt": 0,
+          "max-rtt": 0,
+          "average-rtt": 0,
+          "loss-ratio": 100
+        }
+      ]
+    }
+  }
+}

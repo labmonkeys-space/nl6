@@ -66,7 +66,7 @@ func buildRunTags(protocol string, pen uint32, scenarioID string) runTags {
 		// The envelope and the UDP-notif header have no field a run can set.
 		rt.Mechanism = tagWindowSourceIP
 		rt.Value = ""
-		rt.Note = "no in-band run tag; message-publisher-id is the device IPv4 as an integer, isolate by it or by source IP within [t0,t1)"
+		rt.Note = "no in-band run tag; message-publisher-id is the device IPv4 on huawei_ne8000 and 0 on 6wind_vrouter; isolate by source IP within [t0,t1)"
 	case "netflow5":
 		// No in-band lever exists; window + source-IP is the native isolation,
 		// not a degradation.

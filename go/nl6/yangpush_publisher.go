@@ -22,6 +22,10 @@ const (
 	ypSourceNone           ypSource = iota
 	ypSourceInterfaceStats          // ietf-interfaces statistics containers
 	ypSourceInterfaces              // ietf-interfaces entries
+	ypSourceHardware                // the whole ietf-hardware tree
+	ypSourceSensorData              // the sensor-data of every ietf-hardware sensor
+	ypSourceAlarms                  // the ietf-alarms alarm list
+	ypSourceStatic                  // captured data the type sends unchanged
 )
 
 // ypPublisher describes how one device type streams YANG-Push: what it
@@ -44,9 +48,10 @@ type ypPublisher struct {
 	// PushUpdate reads the device at obs.
 	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) []byte
 	// ChangeUpdate renders one edit per event: the interface as read at now,
-	// with the status leaves and last-change taken from its event. Nil means
-	// the type sends no push-change-update, so the exporter listens to no
-	// state change.
+	// with the status leaves and last-change taken from its event. It drives
+	// only the first on-change subscription, and only interface state changes
+	// reach it. Nil means the type sends no push-change-update: the exporter
+	// listens to no state change, and a state change sends nothing.
 	ChangeUpdate func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte
 }
 
@@ -81,7 +86,10 @@ var vrpPublisher = ypPublisher{
 const vrpFirstSegShortfall = 9
 
 // ypPublishers is the CAPABLE set, keyed by resource directory name.
-var ypPublishers = map[string]*ypPublisher{"huawei_ne8000": &vrpPublisher}
+var ypPublishers = map[string]*ypPublisher{
+	"huawei_ne8000": &vrpPublisher,
+	"6wind_vrouter": &sixwindPublisher,
+}
 
 // ypPublisherFor returns the publisher description of dev's type.
 func ypPublisherFor(dev *DeviceSimulator) (*ypPublisher, bool) {

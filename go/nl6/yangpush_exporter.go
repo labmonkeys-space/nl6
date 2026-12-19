@@ -322,10 +322,11 @@ func (e *YangPushExporter) run() {
 }
 
 // ypInWindow reports whether a claimed device may send at now. It is the
-// scenario gate, closed one step earlier at the end: the report states T1 in
-// milliseconds and the envelope event-time has milliseconds too, so a message
-// in the last partial millisecond before T1 would carry an event-time equal to
-// the reported T1. A receiver that selects [T0,T1) by event-time would not
+// scenario gate, closed one step earlier at the end: the report states T1
+// truncated to milliseconds. The envelope event-time has milliseconds on the
+// NE8000 and nanoseconds on the 6WIND, and either way a message in the last
+// partial millisecond before T1 would carry an event-time at or after the
+// reported T1. A receiver that selects [T0,T1) by event-time would not
 // count it, and the run would show a loss that did not happen.
 //
 // It also has a lower bound, which the scenario gate lacks. A caller reads the
