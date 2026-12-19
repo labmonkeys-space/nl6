@@ -13,12 +13,15 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"net"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	gnmipb "github.com/openconfig/gnmi/proto/gnmi"
 )
 
 // overlapFixture builds n syslog devices at 10.42.0.1..n plus a netflow9
@@ -675,8 +678,7 @@ func TestScenarioOverlap_EmittingSpansTheDrain(t *testing.T) {
 // only fidelity mode mutes them. The load-test docs state this, so a gate that
 // grew to cover every exporter of a participant would make them wrong.
 func TestScenarioOverlap_OtherProtocolsKeepTheirCadence(t *testing.T) {
-	restore := fidelitySilent.Load()
-	t.Cleanup(func() { fidelitySilent.Store(restore) })
+	keepFidelity(t)
 
 	sm, _ := scenarioTestManager(t, 1)
 	cat, err := LoadEmbeddedCatalog()
@@ -690,13 +692,7 @@ func TestScenarioOverlap_OtherProtocolsKeepTheirCadence(t *testing.T) {
 	sm.devicesByIP["10.42.0.1"].trapExporter = te
 	entry := cat.ByName["linkDown"]
 
-	scen := newScenario(t, sm, "s-000001", "syslog", "10.42.0.1")
-	if armed, _, err := scen.Arm(); err != nil || armed != 1 {
-		t.Fatalf("syslog arm: armed=%d err=%v", armed, err)
-	}
-	if err := scen.Start(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	runningScenario(t, sm, "s-000001", "syslog", "10.42.0.1")
 	if got := te.scenPart.Load(); got != nil {
 		t.Fatalf("a syslog scenario claimed the participant's trap exporter: %+v", got)
 	}
@@ -727,6 +723,237 @@ func TestScenarioOverlap_OtherProtocolsKeepTheirCadence(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("collector received request-ids %v, want %v (the trap fired with fidelity off and the sentinel)", got, want)
+	}
+}
+
+// keepFidelity restores fidelity mode when the test ends.
+func keepFidelity(t *testing.T) {
+	t.Helper()
+	restore := fidelitySilent.Load()
+	t.Cleanup(func() { fidelitySilent.Store(restore) })
+}
+
+// runningScenario submits, arms and starts a scenario of proto on one device.
+func runningScenario(t *testing.T, sm *SimulatorManager, id, proto, participant string) {
+	t.Helper()
+	scen := newScenario(t, sm, id, proto, participant)
+	if armed, _, err := scen.Arm(); err != nil || armed != 1 {
+		t.Fatalf("%s arm: armed=%d err=%v", proto, armed, err)
+	}
+	if err := scen.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testSyslogExporter is a syslog exporter for ip, for a syslog scenario to
+// claim. It writes nowhere, so the scenario's own messages stay off the
+// network.
+func testSyslogExporter(ip net.IP) *SyslogExporter {
+	exp := NewSyslogExporter(SyslogExporterOptions{
+		DeviceIP:  ip,
+		Encoder:   &RFC5424Encoder{},
+		Collector: &net.UDPAddr{IP: net.IPv4(10, 0, 0, 9), Port: 514},
+		SysName:   "dev",
+		IfIndexFn: func() int { return 3 },
+		IfNameFn:  func(int) string { return "Gi0/3" },
+	})
+	exp.writeOverride = func([]byte) error { return nil }
+	return exp
+}
+
+// The syslog side of TestScenarioOverlap_OtherProtocolsKeepTheirCadence: a
+// trap scenario leaves the participant's syslog exporter unclaimed, so only
+// fidelity mode mutes its background messages. The test fires through the
+// background scheduler's adapter, and the exporter writes synchronously, so
+// the write count after each fire is final.
+func TestScenarioOverlap_SyslogKeepsItsCadenceUnderATrapScenario(t *testing.T) {
+	keepFidelity(t)
+
+	sm, _ := scenarioTestManager(t, 1)
+	mc := newMockCollector(t, false)
+	defer mc.Close()
+	te := newScenarioTrapExporter(t, TrapModeTrap, mc.addr)
+	defer te.Close()
+	dev := sm.devicesByIP["10.42.0.1"]
+	dev.trapExporter = te
+	se := dev.syslogExporter
+	var writes atomic.Int64
+	se.writeOverride = func([]byte) error { writes.Add(1); return nil }
+	entry := sm.syslogCatalog.Entries[0]
+
+	runningScenario(t, sm, "s-000001", "snmp-trap", "10.42.0.1")
+	if got := se.scenPart.Load(); got != nil {
+		t.Fatalf("a trap scenario claimed the participant's syslog exporter: %+v", got)
+	}
+
+	fidelitySilent.Store(true)
+	if err := (backgroundSyslogFirer{se}).Fire(entry, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := writes.Load(); n != 0 {
+		t.Errorf("the background message fired with fidelity on was written (%d writes)", n)
+	}
+	fidelitySilent.Store(false)
+	if err := (backgroundSyslogFirer{se}).Fire(entry, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := writes.Load(); n != 1 {
+		t.Fatalf("%d writes after the message fired with fidelity off, want 1", n)
+	}
+}
+
+// The flow side: a syslog scenario leaves the participant's flow exporter
+// unclaimed, so only fidelity mode mutes a tick. NetFlow v9 numbers every
+// export packet in its header (RFC 3954 §5.1), so the exporter's counter and
+// the numbers the collector saw show whether the muted tick sent anything.
+func TestScenarioOverlap_FlowKeepsItsCadenceUnderASyslogScenario(t *testing.T) {
+	keepFidelity(t)
+
+	sm, fe := overlapFixture(t, 1)
+	dev := sm.devicesByIP["10.43.0.1"]
+	dev.syslogExporter = testSyslogExporter(dev.IP)
+	ln, pkts := testUDPListener(t)
+	fe.collectorAddr = ln.LocalAddr().(*net.UDPAddr)
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	runningScenario(t, sm, "s-000001", "syslog", "10.43.0.1")
+	if got := fe.scenPart.Load(); got != nil {
+		t.Fatalf("a syslog scenario claimed the participant's flow exporter: %+v", got)
+	}
+
+	tick := func(now time.Time, flows int) FlowTickStats {
+		injectExpiredFlows(fe, flows, now)
+		return fe.Tick(now, conn, testPool())
+	}
+	now := time.Now()
+	fidelitySilent.Store(true)
+	if st := tick(now, 3); st != (FlowTickStats{}) {
+		t.Errorf("the tick with fidelity on reported %+v, want nothing sent", st)
+	}
+	fidelitySilent.Store(false)
+	sent := tick(now.Add(time.Second), 3)
+	if sent.RecordsSent != 3 {
+		t.Fatalf("the tick with fidelity off sent %d records, want 3", sent.RecordsSent)
+	}
+	// The exporter's packet counter shows whether the muted tick sent
+	// anything. A sentinel tick follows, so the collector check waits on an
+	// arrival: once its last packet is in, a packet of the muted tick, sent
+	// before it on the same socket, has had its chance to arrive too.
+	sentinel := tick(now.Add(2*time.Second), 1)
+	if sentinel.RecordsSent != 1 {
+		t.Fatalf("the sentinel tick sent %d records, want 1", sentinel.RecordsSent)
+	}
+	packets := sent.PacketsSent + sentinel.PacketsSent
+	if uint64(fe.seqNo) != packets {
+		t.Fatalf("the exporter numbered %d packets, the two ticks with fidelity off sent %d", fe.seqNo, packets)
+	}
+	var seen []uint32
+	deadline := time.After(5 * time.Second)
+	for !slices.Contains(seen, fe.seqNo-1) {
+		select {
+		case p := <-pkts:
+			seen = append(seen, binary.BigEndian.Uint32(p[12:16]))
+		case <-deadline:
+			t.Fatalf("the sentinel packet %d did not arrive; saw %v", fe.seqNo-1, seen)
+		}
+	}
+	if uint64(len(seen)) != packets {
+		t.Fatalf("collector received packets %v, want the %d the ticks with fidelity off sent", seen, packets)
+	}
+}
+
+// The gNMI dial-out side: a syslog scenario leaves the participant's dial-out
+// exporter unclaimed, so only fidelity mode mutes a push. pushSnapshot hands
+// each notification it lets through to the Publish stream's queue, so the
+// queue holds all of them.
+func TestScenarioOverlap_GnmiDialoutKeepsItsCadenceUnderASyslogScenario(t *testing.T) {
+	keepFidelity(t)
+
+	sm, _ := scenarioTestManager(t, 1)
+	syslogDev := sm.devicesByIP["10.42.0.1"]
+	dev := newTestGnmiDevice(t, 2)
+	dev.ID, dev.IP, dev.syslogExporter = syslogDev.ID, syslogDev.IP, syslogDev.syslogExporter
+	sm.devices[dev.ID] = dev
+	sm.devicesByIP["10.42.0.1"] = dev
+	e := newTestDialoutExporter(t, dev, "127.0.0.1:0", "sample",
+		[]string{"/interfaces/interface[name=*]/state/oper-status"})
+	dev.gnmiDialoutExporter = e
+
+	runningScenario(t, sm, "s-000001", "syslog", "10.42.0.1")
+	if got := e.scenPart.Load(); got != nil {
+		t.Fatalf("a syslog scenario claimed the participant's dial-out exporter: %+v", got)
+	}
+
+	queue := make(chan *gnmipb.SubscribeResponse, 4)
+	fidelitySilent.Store(true)
+	e.pushSnapshot(context.Background(), queue)
+	if n := len(queue); n != 0 {
+		t.Errorf("the push with fidelity on queued %d notifications", n)
+	}
+	fidelitySilent.Store(false)
+	e.pushSnapshot(context.Background(), queue)
+	if n := len(queue); n != 1 {
+		t.Fatalf("%d notifications queued after the push with fidelity off, want 1", n)
+	}
+}
+
+// The YANG-Push side: a syslog scenario leaves the participant's YANG-Push
+// exporter unclaimed, so only fidelity mode mutes its periodic push. A refused
+// message consumes no message ID, so if the muted tick sent anything, the
+// messages that follow would not number from 1.
+func TestScenarioOverlap_YangPushKeepsItsCadenceUnderASyslogScenario(t *testing.T) {
+	keepFidelity(t)
+	fidelitySilent.Store(true)
+
+	sm, _ := scenarioTestManager(t, 0)
+	dev, _ := newYangPushTestDevice(t)
+	dev.syslogExporter = testSyslogExporter(dev.IP)
+	ip := dev.IP.String()
+	sm.devices[dev.ID] = dev
+	sm.deviceIPs[ip] = struct{}{}
+	sm.devicesByIP[ip] = dev
+	c := newYPCollector(t)
+	e, fc := startYangPushTest(t, dev, c.addr())
+	dev.yangPushExporter = e
+	dev.yangPushExporterPtr.Store(e)
+	waitArmed(t, fc)
+
+	runningScenario(t, sm, "s-000001", "syslog", ip)
+	if got := e.scenPart.Load(); got != nil {
+		t.Fatalf("a syslog scenario claimed the participant's YANG-Push exporter: %+v", got)
+	}
+
+	fc.Advance(ypFirstTick) // the subscription 8 push, muted
+	waitArmed(t, fc)
+	if m, ok := c.next(t, 50*time.Millisecond); ok {
+		t.Fatalf("fidelity on, yet received %s id %d msg %d", m.Kind, m.SubID, m.MsgID)
+	}
+	if e.fidelitySuppressed.Load() == 0 {
+		t.Fatal("the push with fidelity on was not counted in fidelity_suppressed")
+	}
+
+	fidelitySilent.Store(false)
+	fc.Advance(3 * time.Second) // the subscription 9 push, after the announcement
+	waitArmed(t, fc)
+	want := []struct {
+		kind string
+		sub  uint32
+	}{
+		{"ietf-subscribed-notifications:subscription-started", 8},
+		{"ietf-subscribed-notifications:subscription-started", 9},
+		{"ietf-subscribed-notifications:subscription-started", 10},
+		{"ietf-yang-push:push-update", 10},
+		{"ietf-yang-push:push-update", 9},
+	}
+	for i, w := range want {
+		m := c.mustNext(t)
+		if m.Kind != w.kind || m.SubID != w.sub || m.MsgID != uint32(i+1) {
+			t.Fatalf("message %d = %s id %d msg %d, want %s id %d msg %d", i, m.Kind, m.SubID, m.MsgID, w.kind, w.sub, i+1)
+		}
 	}
 }
 
