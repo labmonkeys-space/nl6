@@ -134,6 +134,7 @@ type ownVendorPEN struct {
 // profiles, and TestEveryProfileServesOnlyItsOwnVendorArc re-derives it again on
 // every run.
 var ownVendorPENs = map[string]ownVendorPEN{
+	"6wind_vrouter.json":           {"", "The profile models the NETCONF and YANG-Push surface of a 6WIND vRouter. Its SNMP part carries only the system group and the interface rows the interface engine needs, and no sysObjectID, so it serves no enterprise arc, not even 6WIND's own"},
 	"arista_7280r3.json":           {"30065", "Arista Networks, Inc. — registered as 'Arista Networks, Inc. (formerly Arastra, Inc.)'; the company renamed"},
 	"asr9k.json":                   {"9", "ciscoSystems; the ASR 9000 is a Cisco platform"},
 	"cisco_asr9902.json":           {"9", "ciscoSystems; the ASR 9902 is a Cisco platform"},

@@ -1622,7 +1622,8 @@ func getDeviceCategoryFromName(name string) string {
 		strings.Contains(nameLower, "palo") || strings.Contains(nameLower, "fortinet") ||
 		strings.Contains(nameLower, "fortigate") || strings.Contains(nameLower, "check_point") ||
 		strings.Contains(nameLower, "sonicwall") || strings.Contains(nameLower, "nokia") ||
-		strings.Contains(nameLower, "huawei") || strings.Contains(nameLower, "juniper") {
+		strings.Contains(nameLower, "huawei") || strings.Contains(nameLower, "juniper") ||
+		strings.Contains(nameLower, "6wind") {
 		return "Network Devices"
 	}
 

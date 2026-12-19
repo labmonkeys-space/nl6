@@ -55,7 +55,12 @@ import (
 // 01306da013a644e3c5d0e3f2e33edfe6b24ef4b041676872bd06a267801413b2 and
 // 86970bba91afdae8b1c9fc729d3d132ca1e32c0f4331500bf43c7430284beae8 both
 // before and after the change (measured), so no other profile moved.
-const shippedServedCounterDigest = "c87adc7dd43587c09bd6a91f1899f1e6ac1d80a51c0120f6032d63c412154462"
+// Re-pinned by the 6wind_vrouter device type, whose 11 interfaces add rows.
+// With 6wind_vrouter filtered out the three digests read exactly their
+// previous values, c87adc7dd43587c09bd6a91f1899f1e6ac1d80a51c0120f6032d63c412154462,
+// 866cc6c77855154ec910d369b405ebb296a6e1fb7b3db4da7b54d98cdb0edaca and
+// 062e0dfc777b2860a91025fca8047064548d74ddd3ae7cff76215eeb6ca68dac (measured).
+const shippedServedCounterDigest = "67c5d6d295ca7b7c5d5adf202f824901db922c5302b1aa8db710d4b4899ea4f5"
 
 // shippedServedCounterDigestBeforeHold is the full digest on the parent
 // revision, captured BEFORE the counter hold was written, which is the only
@@ -78,7 +83,8 @@ const shippedServedCounterDigestBeforeHold = "bdceb57cacc5614833ce3b976837284649
 // that profile filtered out it reads
 // 2154bb4d6b037754d728275e889bcc98b318a41b508ab016e3569119142f5c39 (measured).
 // Re-pinned by the fixed C9500-48Y4C; see shippedServedCounterDigest.
-const shippedServedCounterDigestUpOnly = "866cc6c77855154ec910d369b405ebb296a6e1fb7b3db4da7b54d98cdb0edaca"
+// Re-pinned by the 6wind_vrouter device type; see shippedServedCounterDigest.
+const shippedServedCounterDigestUpOnly = "2ae99d25b503b4ad4c7e8f7f04c59cf077ef1f0b4fb85f8e251d9100b8f6d0d8"
 
 // shippedServedCounterDigestStandaloneUp is the digest over interfaces that are
 // up at seed AND standalone: no parent, not an aggregate, not a member of one.
@@ -90,7 +96,8 @@ const shippedServedCounterDigestUpOnly = "866cc6c77855154ec910d369b405ebb296a6e1
 // did: with ifIndex 77-80 of that profile filtered out this digest is
 // a1c6b09ebf850e64f05a02cc020c22a8233dee7ff5b439bae7c58e5c6305841d (measured).
 // Re-pinned by the fixed C9500-48Y4C; see shippedServedCounterDigest.
-const shippedServedCounterDigestStandaloneUp = "062e0dfc777b2860a91025fca8047064548d74ddd3ae7cff76215eeb6ca68dac"
+// Re-pinned by the 6wind_vrouter device type; see shippedServedCounterDigest.
+const shippedServedCounterDigestStandaloneUp = "178d5f582d23818c3a67c158795501519507f610ca9fb688309150c6a4bd349e"
 
 // normaliseDialsForDigest replaces every per-interface random draw with a
 // deterministic function of the slot. InitIfCountersWithScenario used to draw

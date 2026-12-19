@@ -317,6 +317,9 @@ var flowProfileMap = map[string]*FlowProfile{
 // existing call sites cannot nil-panic.
 var flowIncapableTypes = map[string]struct{}{
 	"ciena_waveserver5.json": {},
+	// The real vRouter exports IPFIX, but this profile models only its
+	// NETCONF and YANG-Push surface, and no flow capture backs a profile.
+	"6wind_vrouter.json": {},
 }
 
 // SupportsFlowExport reports whether a device type natively exports flow

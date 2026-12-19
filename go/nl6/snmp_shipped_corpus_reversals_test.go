@@ -121,9 +121,19 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "6wind_vrouter device type",
+		file:         "snmp_shipped_6wind_vrouter_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       sixwindVrouterParentRevision,
+		values:       restore6windVrouterAddition,
+		namesAbsentReason: "every OID name the profile serves is already served by another profile, " +
+			"and it carries no OID-typed value, so no name entered the corpus and " +
+			"shippedOIDEncodingDigest did not move",
+	},
+	{
 		name:         "cisco_catalyst_9500 served as a fixed C9500-48Y4C",
 		file:         "snmp_shipped_c9500_fixed_ports_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: sixwindVrouterParentRevision,
 		parent:       c9500FixedPortsParentRevision,
 		values:       restoreC9500FixedPorts,
 		namesAbsentReason: "the renamed and re-speeded values are OCTET STRINGs and integers, not OIDs, and " +

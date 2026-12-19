@@ -98,6 +98,7 @@ func synthIfName(ifIndex int) string {
 // device type should add an entry here so `{{.Model}}` renders a clean
 // marketing-style name rather than the raw slug.
 var deviceTypeLabels = map[string]string{
+	"6wind_vrouter":           "6WIND vRouter",
 	"arista_7280r3":           "Arista 7280R3",
 	"asr9k":                   "Cisco ASR 9000",
 	"cisco_asr9902":           "Cisco ASR 9902",
