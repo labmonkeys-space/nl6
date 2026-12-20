@@ -253,7 +253,10 @@ func netconfSubscriptionIDFilter(node []byte) (id uint32, ok bool) {
 					return 0, true
 				}
 				n, err := strconv.ParseUint(v, 10, 32)
-				return uint32(n), err == nil && n != 0
+				if err != nil || n == 0 {
+					return 0, false
+				}
+				return uint32(n), true
 			}
 		case xml.EndElement:
 			path = path[:len(path)-1]

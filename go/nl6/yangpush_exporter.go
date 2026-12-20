@@ -523,12 +523,15 @@ func (e *YangPushExporter) interfaces(obs time.Time) []ypIface {
 
 // currentStates returns the state of each interface in idxs as an event at
 // now, the form ChangeUpdate takes for the update that ends a dampening
-// period.
+// period. An index the state engine does not hold is left out.
 func (e *YangPushExporter) currentStates(idxs []int, now time.Time) []StateChange {
 	st := e.cycler().State()
 	evts := make([]StateChange, 0, len(idxs))
 	for _, idx := range idxs {
 		snap := st.Snapshot(idx)
+		if !snap.Found {
+			continue
+		}
 		evts = append(evts, StateChange{IfIndex: idx, Admin: snap.Admin, Oper: snap.Oper, LastChangeNs: snap.LastChangeNs, At: now})
 	}
 	return evts

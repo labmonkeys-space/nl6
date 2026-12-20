@@ -432,6 +432,18 @@ func TestYangPushEntryDoesNotBlockCloseUnderManagerLock(t *testing.T) {
 	}
 }
 
+// An index the state engine does not hold yields no event, so a change-update
+// never carries a zero state for it.
+func TestYangPushCurrentStatesSkipsUnknownIndex(t *testing.T) {
+	dev, _ := newYangPushTestDevice(t)
+	e := &YangPushExporter{dev: dev}
+	known := e.cycler().IfIndices()[0]
+	evts := e.currentStates([]int{known, 1 << 30}, time.Unix(1, 0))
+	if len(evts) != 1 || evts[0].IfIndex != known {
+		t.Fatalf("got %+v, want one event for ifIndex %d", evts, known)
+	}
+}
+
 // waitArmedN waits until n timers are armed: the two periodic ones plus the
 // dampening timer while a window is open.
 func waitArmedN(t *testing.T, fc *ypFakeClock, n int) {
