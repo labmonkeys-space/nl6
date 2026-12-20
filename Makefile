@@ -517,7 +517,8 @@ test-interop-ipfix: check-go check-docker
 ## network, generates a throwaway SSH key and starts nl6 with
 ## -netconf-enable -netconf-authorized-keys so NetCalyx can log in as simadmin
 ## and fetch each device's YANG library. The test then creates three
-## huawei_ne8000 devices with a yang_push block, waits 150 s, and checks
+## huawei_ne8000 and three 6wind_vrouter devices with a yang_push block,
+## waits 150 s, and checks
 ## NetCalyx's log, the Kafka JSON output, the segment counters and a
 ## subscription 10 message for an interface taken down. Everything is torn down
 ## in a trap. FAILS rather than skips when docker is missing. Needs a Linux host:
