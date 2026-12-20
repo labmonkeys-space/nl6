@@ -6,7 +6,11 @@
 package main
 
 import (
+	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,5 +257,114 @@ func TestYangPushResetAfterDeadPort(t *testing.T) {
 	}
 	if n := e.sendFailures.Load(); n != failures {
 		t.Errorf("send_failures moved from %d to %d during the reset burst", failures, n)
+	}
+}
+
+// ypResetFleet is two devices that stream to two collectors, registered with
+// a manager installed as the global one.
+type ypResetFleet struct {
+	a, b *ypCollector
+}
+
+func newYPResetFleet(t *testing.T) *ypResetFleet {
+	t.Helper()
+	sm := &SimulatorManager{devices: map[string]*DeviceSimulator{}}
+	sm.yangPushSubsystemActive.Store(true)
+	prev := manager
+	manager = sm
+	t.Cleanup(func() { manager = prev })
+	f := &ypResetFleet{a: newYPCollector(t), b: newYPCollector(t)}
+	for name, c := range map[string]*ypCollector{"a": f.a, "b": f.b} {
+		dev, _ := newYangPushTestDevice(t)
+		e, fc := startYangPushTest(t, dev, c.addr())
+		readNE8000Burst(t, c, 1)
+		waitArmed(t, fc)
+		dev.yangPushExporter = e
+		dev.yangPushExporterPtr.Store(e)
+		sm.devices[name] = dev
+	}
+	return f
+}
+
+func postYangPushReset(t *testing.T, body string) (int, YangPushResetResult) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	yangPushResetHandler(w, httptest.NewRequest(http.MethodPost, "/api/v1/yangpush/reset", strings.NewReader(body)))
+	var res YangPushResetResult
+	if w.Code == http.StatusOK {
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+			t.Fatalf("response is not a reset result: %v\n%s", err, w.Body.String())
+		}
+	}
+	return w.Code, res
+}
+
+func TestYangPushResetEndpoint(t *testing.T) {
+	const a, b = 1, 2
+	for _, tc := range []struct {
+		name   string
+		body   func(f *ypResetFleet) string
+		status int
+		reset  int
+		bursts int // bit set of the collectors that get a burst
+	}{
+		{"no body", func(*ypResetFleet) string { return "" }, 200, 2, a | b},
+		{"empty object", func(*ypResetFleet) string { return `{}` }, 200, 2, a | b},
+		{"null collector means all", func(*ypResetFleet) string { return `{"collector": null}` }, 200, 2, a | b},
+		{"one collector", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `"}` }, 200, 1, a},
+		{"unknown collector", func(*ypResetFleet) string { return `{"collector": "192.0.2.9:1"}` }, 200, 0, 0},
+		{"empty collector", func(*ypResetFleet) string { return `{"collector": ""}` }, 400, 0, 0},
+		{"misspelled key", func(f *ypResetFleet) string { return `{"colector": "` + f.a.addr() + `"}` }, 400, 0, 0},
+		{"trailing object", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `"} {}` }, 400, 0, 0},
+		{"not JSON", func(*ypResetFleet) string { return `not json` }, 400, 0, 0},
+		{"oversized", func(*ypResetFleet) string { return `{"collector": "` + strings.Repeat("x", 5<<10) + `"}` }, 413, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newYPResetFleet(t)
+			body := tc.body(f)
+			code, res := postYangPushReset(t, body)
+			if code != tc.status {
+				t.Fatalf("status %d, want %d", code, tc.status)
+			}
+			if code == http.StatusOK {
+				var req YangPushResetRequest
+				_ = json.Unmarshal([]byte(body), &req)
+				want := YangPushResetResult{DevicesReset: tc.reset}
+				if req.Collector != nil {
+					want.Collector = *req.Collector
+				}
+				if res != want {
+					t.Errorf("result %+v, want %+v", res, want)
+				}
+			}
+			for bit, c := range map[int]*ypCollector{a: f.a, b: f.b} {
+				if tc.bursts&bit != 0 {
+					readNE8000Burst(t, c, 5)
+				} else if m, ok := c.next(t, 200*time.Millisecond); ok {
+					t.Errorf("collector %d got %s id %d, want silence", bit, m.Kind, m.SubID)
+				}
+			}
+		})
+	}
+}
+
+func TestYangPushResetEndpointDeferred(t *testing.T) {
+	withFidelity(t, true)
+	sm := &SimulatorManager{devices: map[string]*DeviceSimulator{}}
+	prev := manager
+	manager = sm
+	t.Cleanup(func() { manager = prev })
+	dev, _ := newYangPushTestDevice(t)
+	c := newYPCollector(t)
+	e, fc := startYangPushTest(t, dev, c.addr())
+	waitArmed(t, fc)
+	dev.yangPushExporter = e
+	sm.devices["d"] = dev
+	code, res := postYangPushReset(t, "")
+	if want := (YangPushResetResult{DevicesReset: 1, DevicesDeferred: 1}); code != http.StatusOK || res != want {
+		t.Fatalf("status %d result %+v, want 200 %+v", code, res, want)
+	}
+	if m, ok := c.next(t, 200*time.Millisecond); ok {
+		t.Fatalf("fidelity on, yet the reset sent %s id %d", m.Kind, m.SubID)
 	}
 }
