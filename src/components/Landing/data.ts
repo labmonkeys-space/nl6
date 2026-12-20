@@ -30,6 +30,7 @@ export const CATEGORIES: Category[] = [
   { name: 'Edge Routers', items: [
     { n: 'Juniper MX240', d: '24 ports' },
     { n: 'NEC IX3315', d: '48 ports' },
+    { n: '6WIND vRouter', d: '11 ports' },
   ] },
   { name: 'DC Switches', items: [
     { n: 'Cisco Nexus 9500', d: '64 ports' },

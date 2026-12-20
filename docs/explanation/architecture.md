@@ -21,7 +21,7 @@ flowchart LR
 
     subgraph nl6 ["nl6 (Go process)"]
         simulator["<b>Simulator</b><br/><small>Go binary</small><br/>Device lifecycle,<br/>SNMP v1/v2c/v3, SSH, gNMI,<br/>NETCONF, HTTPS REST,<br/>metrics engine, exporters"]
-        resources[("<b>Resources</b><br/><small>JSON files</small><br/>31 device-type directories + _common<br/>SNMP / SSH / REST fixtures, YANG modules")]
+        resources[("<b>Resources</b><br/><small>JSON files</small><br/>32 device-type directories + _common<br/>SNMP / SSH / REST fixtures, YANG modules")]
     end
 
     subgraph kernel ["Linux kernel (host)"]
@@ -49,14 +49,14 @@ The namespace was `opensim` before the fork was renamed; see [Network namespace]
 
 | | gNMI dial-in | gNMI dial-out | NETCONF | NETCONF call home | YANG-Push | SSH CLI |
 |---|---|---|---|---|---|---|
-| **Model** | OpenConfig, plus native origins from a per-type catalogue | Same as dial-in | Cisco native `Cisco-IOS-XE-interfaces-oper` (IOS XE dialect); Junos `NETCONF` event stream (Junos dialect); YANG library and RFC 8639 subscriptions (VRP dialect) | Same as NETCONF, Junos dialect | `ietf-interfaces` in the RFC 8641 YANG-Push notifications | None, CLI text |
+| **Model** | OpenConfig, plus native origins from a per-type catalogue | Same as dial-in | Cisco native `Cisco-IOS-XE-interfaces-oper` (IOS XE dialect); Junos `NETCONF` event stream (Junos dialect); YANG library and RFC 8639 subscriptions (VRP and 6WNOS dialects) | Same as NETCONF, Junos dialect | `ietf-interfaces` in the RFC 8641 YANG-Push notifications, plus `ietf-hardware`, `ietf-alarms` and the 6WIND tracker on `6wind_vrouter` | None, CLI text |
 | **Encoding** | `JSON_IETF`, `PROTO` | Same as dial-in | XML | XML | JSON in `ietf-yp-notification` envelope | Plain text |
 | **Transport** | gRPC over TLS | gRPC over TLS | SSH `netconf` subsystem; TLS 1.2 on `juniper_mx10004` | SSH `netconf` subsystem after the Junos `outbound-ssh` preamble | UDP-notif (draft-ietf-netconf-udp-notif), segmented at 1436 bytes | SSH shell |
 | **Port (default)** | `9339` | Collector's port | `830` (SSH), `6513` (TLS) | Client's port (`4334`, RFC 8071) | Collector's port | `22` |
 | **Who connects** | Collector dials the device | Device dials the collector | Client dials the device | Device dials the client | Device sends to the collector; the collector fetches schemas over NETCONF | Client dials the device |
 | **Auth** | Shared server cert signed by the CA at `GET /api/v1/tls/ca`, no client auth | Collector verified by `ca_pem`, optional mTLS | Device SSH login; mutual TLS on `6513` | Device SSH login; the device stays the SSH server | None on the stream; key login (`-netconf-authorized-keys`) for the schema fetch | Device SSH login |
 | **Plaintext option** | `-gnmi-tls=false` | `tls.enabled=false` | Not available | Not available | Always plaintext | Not available |
-| **Devices** | All | Opt-in per device | `cisco_catalyst_9500`, `juniper_mx10004`, `huawei_ne8000` | `juniper_mx10004`, opt-in per device | `huawei_ne8000`, opt-in per device | All |
+| **Devices** | All | Opt-in per device | `cisco_catalyst_9500`, `juniper_mx10004`, `huawei_ne8000`, `6wind_vrouter` | `juniper_mx10004`, opt-in per device | `huawei_ne8000` and `6wind_vrouter`, opt-in per device | All |
 | **Default** | On | Off | Off | Off | Off | On |
 | **Writes** | No, `Set` is `Unimplemented` | No | No | No | No | No |
 
@@ -73,16 +73,16 @@ YANG-Push is the only surface with two directions: the stream goes out over UDP,
 | gNMI dial-out | The dial-in payload pushed over Arista `gnmireverse`, dropped on outage | Opt-in | [gNMI dial-out](../reference/gnmi-dial-out.md) |
 | NETCONF, IOS XE dialect | The draft `establish-subscription` with `push-update` and `push-change-update` on interface state; no `get`, no `edit-config`, no RFC 8639 | `cisco_catalyst_9500` | [NETCONF reference](../reference/netconf.md) |
 | NETCONF, Junos dialect | `get`, `get-configuration`, `create-subscription` on the `NETCONF` stream, which carries mib2d link events; over SSH and TLS | `juniper_mx10004` | [NETCONF reference](../reference/netconf.md) |
-| NETCONF, VRP dialect | `get` on the YANG library, the module list, the subscriptions and their filters; `get-schema` for every served module; no `edit-config` | `huawei_ne8000` | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md#what-a-collector-can-fetch) |
+| NETCONF, VRP and 6WNOS dialects | `get` on the YANG library, the module list, the subscriptions and their filters; `get-schema` for every served module; no `edit-config` | `huawei_ne8000`, `6wind_vrouter` | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md#what-a-collector-can-fetch) |
 | NETCONF call home | The Junos session on a connection the device opens, with the `outbound-ssh` preamble before the SSH banner; one session per client, redial every 15 s; SSH only | `juniper_mx10004`, opt-in | [NETCONF reference](../reference/netconf.md#call-home) |
-| YANG-Push | Three subscriptions per device: interface statistics and interface state every 60 s, and on-change `oper-status` and `admin-status`; `subscription-started`, `push-update` and `push-change-update` as an NE8000 on VRP R025C00 sends them (RFC 8639, RFC 8641, draft-ietf-netconf-udp-notif) | `huawei_ne8000`, opt-in | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md) |
+| YANG-Push | On `huawei_ne8000`, three subscriptions: interface statistics and interface state every 60 s, and on-change `oper-status` and `admin-status`, as an NE8000 on VRP R025C00 sends them. On `6wind_vrouter`, six subscriptions: interfaces, statistics, the hardware tree, its sensors, alarms and a tracker, as the IETF 127 capture of a 6WIND vRouter shows, with no `push-change-update` (RFC 8639, RFC 8641, draft-ietf-netconf-udp-notif) | `huawei_ne8000`, `6wind_vrouter`, opt-in | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md) |
 
 ## Package layout
 
 | Path | Purpose |
 |------|---------|
 | `go/nl6/` | Core simulator, with all device simulation logic and tests. |
-| `go/nl6/resources/` | Per-device-type JSON resource files (SNMP / SSH / REST) across 31 device-type directories, the shared trap, syslog and NBAR2 catalogs under `_common/`, and the YANG modules `huawei_ne8000` serves. |
+| `go/nl6/resources/` | Per-device-type JSON resource files (SNMP / SSH / REST) across 32 device-type directories, the shared trap, syslog and NBAR2 catalogs under `_common/`, and the YANG modules `huawei_ne8000` and `6wind_vrouter` serve. |
 | `go/nl6/worldcities/` | The `sysLocation` city dataset: 97 CSV shards plus `header.csv`, about 47,000 rows. |
 
 The [`Makefile`](https://github.com/labmonkeys-space/nl6/blob/main/Makefile) is the canonical build entry point.
@@ -104,8 +104,8 @@ The [`Makefile`](https://github.com/labmonkeys-space/nl6/blob/main/Makefile) is 
 | Syslog export | Catalog-driven RFC 5424 / 3164 messages over UDP, TCP or TLS, same scheduler shape as traps | `syslog_*.go` | [Syslog export reference](../reference/syslog-export.md) |
 | gNMI dial-in | Path resolver, `Capabilities` / `Get` / `Subscribe` handlers, per-stream ticker with a bounded send buffer, per-device gRPC listener | `gnmi_paths.go`, `gnmi_handlers.go`, `gnmi_subscribe.go`, `gnmi_server.go`, `gnmi_manager.go` | [gNMI dial-in](../reference/gnmi.md) |
 | gNMI dial-out | Per-device gRPC client: one `ClientConn` and one `Publish` stream, reconnect with backoff, the same payload as dial-in with `Prefix.Target` set to the device IP | `gnmi_dialout_*.go` | [gNMI dial-out](../reference/gnmi-dial-out.md) |
-| NETCONF | Per-device SSH `netconf` subsystem on `cisco_catalyst_9500`, `juniper_mx10004` and `huawei_ne8000`, plus a mutual-TLS listener on `juniper_mx10004`; IOS XE draft subscriptions and Junos link events pushed from the interface state engine; the VRP dialect answers a YANG-Push collector's schema fetch | `netconf_*.go`, `netconf_vrp.go` | [NETCONF reference](../reference/netconf.md) |
-| YANG-Push | Per-device UDP-notif exporter: three subscriptions, periodic updates from the counter cycler and on-change updates from the interface state engine, UDP-notif framing and segmentation, the served YANG library and its content-id | `yangpush_*.go` | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md) |
+| NETCONF | Per-device SSH `netconf` subsystem on `cisco_catalyst_9500`, `juniper_mx10004`, `huawei_ne8000` and `6wind_vrouter`, plus a mutual-TLS listener on `juniper_mx10004`; IOS XE draft subscriptions and Junos link events pushed from the interface state engine; the VRP and 6WNOS dialects answer a YANG-Push collector's schema fetch | `netconf_*.go`, `netconf_vrp.go`, `netconf_6wnos.go` | [NETCONF reference](../reference/netconf.md) |
+| YANG-Push | Per-device UDP-notif exporter: the subscriptions of the device type's publisher (three on `huawei_ne8000`, six on `6wind_vrouter`), periodic updates from the counter cycler, the hardware model and static data, on-change updates from the interface state engine on `huawei_ne8000` only, UDP-notif framing and segmentation, the served YANG library and its content-id | `yangpush_*.go` | [YANG-Push over UDP-notif](../reference/yang-push-udp-notif.md) |
 | Optical engine | Received power, OSNR, pre-FEC BER and FEC block counters per OCH component, health bands and degradation episodes | `optical_*.go` | [Optical telemetry](../reference/optical-telemetry.md) |
 | Load-test scenarios | Armed, windowed experiments that gate push protocols and write a sent-ledger report | `scenario_*.go` | [Load-test scenarios](../reference/loadtest-overview.md) |
 | Continuous profiling | Runtime-togglable Pyroscope push and the gated `/debug/pprof/` surface, off by default | `profiling.go`, `profiling_api.go` | [Profiling](../ops/profiling.md) |

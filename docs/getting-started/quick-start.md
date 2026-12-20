@@ -65,4 +65,4 @@ See [SNMP reference](../reference/snmp.md) for the protocol coverage and the dyn
 - **Change device state**: [Enable SNMP SET](snmp-set.md) to shut and unshut an interface over SNMP. Writes are off by default.
 - **Scale up**: [Scaling](../ops/scaling.md) covers the 30k-device tuning.
 - **Flow export**: [Flow export how-to](../ops/flow-export.md) to plug nl6 into a NetFlow / IPFIX / sFlow collector.
-- **Device types**: [Device types](../reference/device-types.md) lists the 31 simulated device types across 9 categories.
+- **Device types**: [Device types](../reference/device-types.md) lists the 32 simulated device types across 9 categories.

@@ -1,9 +1,10 @@
-# YANG-Push over UDP-notif (huawei_ne8000)
+# YANG-Push over UDP-notif (huawei_ne8000, 6wind_vrouter)
 
 Engineering record for the YANG-Push exporter.
-Files: `go/nl6/yangpush_*.go`, the VRP NETCONF dialect in `go/nl6/netconf_vrp.go`.
+Files: `go/nl6/yangpush_*.go`, the VRP NETCONF dialect in `go/nl6/netconf_vrp.go`, the 6WNOS dialect in `go/nl6/netconf_6wnos.go`.
 Operator reference: `docs/reference/yang-push-udp-notif.md`.
-Limitations: `go/nl6/resources/huawei_ne8000_limitations.md`.
+Limitations: `go/nl6/resources/huawei_ne8000_limitations.md` and `go/nl6/resources/6wind_vrouter_limitations.md`.
+The sections below record `huawei_ne8000` unless a heading says otherwise. The 6WIND record is the section [6wind_vrouter](#6wind_vrouter).
 Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpush_interop_test.go`.
 
 ## Sources
@@ -151,6 +152,92 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
     The update already scheduled goes out late, by at most the size of the jump, and the next one is back on schedule.
     This comes from reading the code and was not measured.
 
+## 6wind_vrouter
+
+The second publisher, modelled on the 6WIND vRouter of the IETF 127 hackathon.
+Files: `yangpush_6wind.go` (subscriptions and encoders), `yangpush_6wind_alarms.go` (link alarms), `netconf_6wnos.go` (NETCONF dialect), `hardware*.go` (the [hardware model](hardware-model.md)).
+Data: `go/nl6/resources/6wind_vrouter/` and `go/nl6/yangpush_6wind_data/`.
+Fixtures: `go/nl6/testdata/yangpush/6wind/`, whose README says which messages are captured and which nl6 generated.
+
+### Publisher description
+
+Every per-type decision of the exporter lives in one `ypPublisher` value, picked by device type in `yangpush_publisher.go`.
+It holds the subscriptions, the publisher id, the timestamp format, the first-segment shortfall and the three encoders of `contents`: `subscription-started`, `push-update` and `push-change-update`.
+The 6WIND publisher has no `push-change-update` encoder.
+`huawei_ne8000` keeps its constants there, and its output is byte-identical to before.
+The NETCONF dialect side is shared in `netconf_yangpush.go`: the RPC table, the filter parser, `get-schema` and the receiver-instances view.
+A dialect supplies its hello, its `get` data and its module lookup.
+
+### Sources
+
+- Captures from `network-analytics/ietf-network-analytics-document-status`, directory `127/Hackathon/yangpush-publisher/6wind-6wnos/`: `get-yang-library.xml` (392 module entries for 205 distinct modules, content-id `0x3980436b`), `get-systems-capa.xml` (315 `on-change-supported` entries), `get-yp-subscription.xml` (12 subscriptions) and `yp-notifications.pcap` (60 packets, 27 notifications in 360 s).
+- 168 module sources from the NetCalyx receiver cache in `127/Hackathon/mb-bns-test-result/netcalyx/netcalyx-yangpush-receiver/`.
+- `iana-if-type@2014-05-08` from the public repository `YangModels/yang`, the RFC 7224 revision, under the IETF Trust Simplified BSD License.
+  The IETF 125 archive is not used, because it lacks 49 of the library's 205 modules at the listed revision.
+- The captures may be redistributed under the Apache License 2.0.
+- `resources/6wind_vrouter/README.md` and the fixture README name the exact files.
+
+### Wire behaviour copied from the device
+
+- Envelope `ietf-yp-notification:envelope` with `event-time` and the observation `timestamp` in nanoseconds with `+00:00`.
+- `message-publisher-id` is 0, as captured, on every device.
+- UDP-notif header of 12 bytes unsegmented and 16 bytes segmented.
+  Every segment, the first included, is 1436 bytes of UDP payload.
+  The NE8000 first-segment shortfall is 0 here.
+- `subscription-started` carries no `transport` leaf and the content-id as a decimal string (`964707179`).
+  The on-change container carries `sync-on-start`.
+- A `push-update` orders its members `id`, `datastore-contents`, publisher id, `timestamp`, `point-in-time`.
+  `point-in-time` is `current-accounting` for every push-update, the sync included.
+- The start burst is the six `subscription-started`, then the sync `push-update` of 100, 102 and 104 in id order.
+  The periodic subscriptions fire every 60 s from the anchor `2025-01-01T00:00:30Z`, with offsets 101 +0 s, 106 +4 s and 103 +6 s, the first cycle of the capture.
+- The hardware tree is the captured 102 payload.
+  The captured device repeats the component name `network`, and the tree keeps it.
+
+### Where nl6 goes beyond the captures
+
+- Subscription 100 sends the leaf set of the one captured entry for all 11 interfaces.
+- Subscription 101 reuses the NE8000 statistics shape, because the capture shows names only.
+  `discontinuity-time` carries `Z` and every other 6WIND instant `+00:00`.
+- The hardware tree has two sensors the capture does not show.
+  See [the hardware model](hardware-model.md).
+- One `link-alarm` per interface is derived from the interface state.
+  The alarm resource path comes from a private table, `yangpush_6wind_data/interfaces.json`, because no general resource part carries a VRF.
+  Raised means admin up and oper not up.
+  A cleared alarm keeps severity `major`, as a captured one does.
+  The history is the one latest `status-change`.
+  The `ens224` alarm has no captured counterpart, and its VRF is assumed.
+  The captured text "up when configured down" is unreachable, because oper is derived down when admin is down.
+  The nine service alarms and the tracker of 106 are the captured data, unchanged.
+- The NETCONF hello is nl6's own, because the capture holds none.
+  It omits `ietf-netconf-monitoring` although `get-schema` is served.
+- The subscription view of `get` omits `source-vrf`, the per-receiver counters, `<streams>` and the second receiver instance, and names the receiver `COLLECTOR`.
+- Message ids start at 1 and count without the gaps of the capture.
+
+### Decisions
+
+- No `push-change-update`, because no capture shows one.
+  A state change sends nothing.
+- Subscriptions 105 (LLDP, invalid on the device) and 300 to 304 (not in the pcap) are not served.
+- One socket per device, so one source port.
+  The capture shows six.
+- Drift of 103 is not modelled.
+- The 36 library modules without a source answer `get-schema` with `invalid-value`.
+- `iana-if-type` is the one embedded module that the cache does not hold.
+  The real device's library lists it as implemented, and every interface `type` in subscription 100 is one of its identities.
+  Without its source, yanglint 6.5.2 reports `Invalid identityref "iana-if-type:..." value - unable to map prefix to YANG schema` once per interface and still exits 0.
+  `TestSixwindPayloadsValidateWithYanglint` validates every subscription's `datastore-contents` as data and fails on any `libyang err` line, so it fails when that source goes missing.
+  Nothing imports the module and the `subscription-started` of 100 names only `ietf-interfaces`.
+  A collector that loads only the named modules and their imports, as NetCalyx does for the NE8000, still cannot map the prefix.
+- A `yang-push` scenario works as for the NE8000.
+  The run-tag note tells receivers to isolate devices by source address, because the publisher id is 0.
+  The window edge and the early-stop `T1` are still rounded to milliseconds, as for the NE8000, although 6WIND event-times carry nanoseconds.
+- Flow export is not modelled and the type is in `flowIncapableTypes`.
+
+### Interop
+
+`make test-interop-yangpush` has not been run with `6wind_vrouter` yet.
+The unit gate is `TestSixwindGolden`, which matches each message to its fixture by subscription id after normalising the instants and engine values.
+
 ## Interop gate
 
 `make test-interop-yangpush` (Linux only) does the following.
@@ -158,12 +245,14 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
 1. Builds NetCalyx v0.4.0 from its release `.deb` (`examples/netcalyx/Dockerfile`, base and `.deb` pinned by digest) and starts it with Redpanda on the host network (`examples/netcalyx/compose.yml`).
 2. Generates a throwaway ed25519 key.
    NetCalyx uses the private key and nl6 gets the public key through `-netconf-authorized-keys`.
-3. Starts nl6 and creates three `huawei_ne8000` devices with a `yang_push` block.
+3. Starts nl6 and creates three `huawei_ne8000` and three `6wind_vrouter` devices with a `yang_push` block.
    The collector address is `10.254.0.1:10000`, the host end of the nl6sim veth.
 4. Waits 150 s, then asserts the following.
    - NetCalyx logged `YANG Library fetched from device` for each device.
    - NetCalyx's own counters, read through an OpenTelemetry Collector (OTLP gRPC in on 4317, Prometheus text out on 8889), show 0 for `netcalyx_yang_push_validation_dropped` (summed over its `reason` label), `netcalyx_yang_push_validation_yang_context_failed`, `netcalyx_yang_push_validation_yang_context_empty`, `netcalyx_collector_yang_push_caching_device_fetch_response_failed`, `netcalyx_udp_notif_decoder_malformed` and `netcalyx_udp_notif_reassembly_max_segments_exceeded`, and more than 0 for `netcalyx_collector_yang_push_caching_device_fetch_response_succeeded`, `netcalyx_yang_push_validation_yang_context_loaded` and `netcalyx_yang_push_validation_validated`.
-   - The Kafka JSON topic holds messages for subscriptions 8, 9 and 10 from each device.
+   - The Kafka JSON topic holds messages for subscriptions 8, 9 and 10 from each NE8000 device, and for 100, 101, 102, 103, 104 and 106 from each 6WIND device.
+     The largest 6WIND subscription 102 record holds all 134 components.
+     `validated` above 0 passes on the NE8000 devices alone, so it says nothing about 6WIND validation.
    - A subscription 8 Kafka record has a payload above 1436 bytes, which only reassembly can deliver.
      nl6's `segments_sent` above `messages_sent` and `send_failures` 0 (summed over collectors) are a secondary check.
    - An interface taken down through the REST API produces a subscription 10 message with `oper-status` `down` within 10 s.

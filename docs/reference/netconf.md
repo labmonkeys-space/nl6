@@ -1,12 +1,12 @@
 ---
 sidebar_label: "NETCONF"
-description: "The NETCONF dialects served by the Catalyst 9500 and MX10004 profiles, their transports, supported RPCs and link-event notifications."
+description: "The NETCONF dialects served by the Catalyst 9500, MX10004, NE8000 and 6WIND vRouter profiles, their transports, supported RPCs and link-event notifications."
 ---
 
 # NETCONF
 
-nl6 serves NETCONF on three device profiles.
-The third, `huawei_ne8000`, serves only what a YANG-Push collector reads, see [YANG-Push over UDP-notif](yang-push-udp-notif.md).
+nl6 serves NETCONF on four device profiles.
+The third and fourth, `huawei_ne8000` and `6wind_vrouter`, serve only what a YANG-Push collector reads, see [YANG-Push over UDP-notif](yang-push-udp-notif.md).
 `cisco_catalyst_9500` serves the IOS XE dialect over SSH.
 A client opens an IOS XE style `establish-subscription` and receives a notification each time the interface state engine changes an interface.
 `juniper_mx10004` serves a Junos dialect over SSH and over mutual TLS (RFC 7589).
@@ -19,7 +19,7 @@ A default fleet behaves exactly as without it.
 
 | Name | Type | Default | Description |
 |------|------|---------|-------------|
-| `-netconf-enable` | bool | `false` | Enable the NETCONF subsystem. `cisco_catalyst_9500` and `huawei_ne8000` devices listen on `-netconf-port`. `juniper_mx10004` devices listen on `-netconf-port` and on `-netconf-tls-port`. |
+| `-netconf-enable` | bool | `false` | Enable the NETCONF subsystem. `cisco_catalyst_9500`, `huawei_ne8000` and `6wind_vrouter` devices listen on `-netconf-port`. `juniper_mx10004` devices listen on `-netconf-port` and on `-netconf-tls-port`. |
 | `-netconf-port` | int | `830` | TCP port of the per-device NETCONF over SSH listener. |
 | `-netconf-authorized-keys` | path | empty | OpenSSH `authorized_keys` file. Its keys log in as `simadmin` on every NETCONF SSH listener, next to the password. Key options are ignored. A YANG-Push collector such as NetCalyx needs it. |
 | `-netconf-tls-port` | int | `6513` | TCP port of the per-device NETCONF over TLS listener. |
@@ -29,7 +29,7 @@ A default fleet behaves exactly as without it.
 | `-netconf-callhome-client` | `host:port` | empty | NETCONF client the auto-started `juniper_mx10004` devices dial with call home. Empty means no call home. Requires `-netconf-enable`. |
 | `-netconf-callhome-device-id` | string | empty | `DEVICE-ID` in the call-home preamble. Empty means each device's sysName. Requires `-netconf-callhome-client`. |
 
-`huawei_ne8000` devices also open the SSH listener on `-netconf-port`, with a dialect for YANG-Push collectors.
+`huawei_ne8000` and `6wind_vrouter` devices also open the SSH listener on `-netconf-port`, with a dialect for YANG-Push collectors.
 See [YANG-Push over UDP-notif](yang-push-udp-notif.md).
 Other device types never open NETCONF ports.
 The three identity flags are global and apply to the whole fleet.
@@ -514,6 +514,8 @@ The first entry there matters most.
 An admin change on a link-down interface sends a trap and a syslog message but no NETCONF notification, as on the real switch.
 
 The VRP list is in [Huawei NE8000 YANG-Push limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/huawei_ne8000_limitations.md).
+
+The 6WNOS list is in [6WIND vRouter YANG-Push limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/6wind_vrouter_limitations.md).
 
 The Junos list is in [Juniper MX10004 NETCONF limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/juniper_mx10004_limitations.md).
 The main points are these.

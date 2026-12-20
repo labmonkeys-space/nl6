@@ -14,7 +14,7 @@ Each gets its own IP address via Linux TUN interfaces and network namespaces.
 ## Highlights
 
 - **Runs 30,000+ simulated devices on a single host.** See [Scaling](https://nl6.eu/ops/scaling).
-- **31 device types across 9 categories** (core / edge routers, DC and campus switches, firewalls, servers, NVIDIA DGX/HGX GPU servers, enterprise storage, and Ciena Waveserver 5 optical transport). See [Device types](https://nl6.eu/reference/device-types).
+- **32 device types across 9 categories** (core / edge routers, DC and campus switches, firewalls, servers, NVIDIA DGX/HGX GPU servers, enterprise storage, and Ciena Waveserver 5 optical transport). See [Device types](https://nl6.eu/reference/device-types).
 - **Multi-protocol per device:** SNMP v2c/v3 (RFC 3414 USM: MD5/SHA1 authentication, DES/AES128 privacy), SSH with VT100 terminal emulation, and HTTPS REST. See [SNMP reference](https://nl6.eu/reference/snmp) and [Web API](https://nl6.eu/reference/web-api).
 - **Realistic dynamic metrics:** CPU / memory / temperature on 100-point sine waves; full IF-MIB counter cycling (octets plus per-direction unicast / multicast / broadcast packet counts, errors, discards) with per-device error-scenario tuning (`clean` / `typical` / `degraded` / `failing`); per-GPU DCGM metrics. See [SNMP reference → Dynamic IF-MIB counters](https://nl6.eu/reference/snmp#dynamic-if-mib-counters) and [GPU simulation](https://nl6.eu/reference/gpu).
 - **Self-reporting version:** `./nl6 -version`, `GET /api/v1/version`, and a hero-kicker `(vX.Y.Z)` in the web UI all report the running build. You need no source checkout to identify a deployed simulator.
@@ -22,8 +22,8 @@ Each gets its own IP address via Linux TUN interfaces and network namespaces.
 - **Per-device SNMP trap / INFORM export** (v1, v2c, v3 USM) from a catalog, with a central Poisson scheduler and a global rate cap. Configure with `-trap-collector <host:port>`; see [SNMP traps](https://nl6.eu/ops/snmp-traps).
 - **Per-device syslog export** (RFC 5424 / RFC 3164 over UDP, TCP or TLS) from a catalog, with the same scheduler. Configure with `-syslog-collector <host:port>`; see [Syslog export](https://nl6.eu/ops/syslog-export).
 - **gNMI streaming telemetry.** Every device serves a read-only OpenConfig dial-in target (gRPC + TLS on `:9339`, SAMPLE / ON_CHANGE / ONCE). It can also **push** telemetry to a collector via gNMI dial-out (Arista `gNMIReverse`, per-device opt-in, mixed fleets supported). See [gNMI target](https://nl6.eu/reference/gnmi) and [gNMI dial-out](https://nl6.eu/reference/gnmi-dial-out).
-- **NETCONF (opt-in).** `cisco_catalyst_9500` devices serve the IOS XE draft `establish-subscription` over SSH and push on-change interface notifications. `juniper_mx10004` devices serve the Junos dialect over SSH and mutual TLS, and can **call home** to a NETCONF client over SSH (Junos `outbound-ssh`, per-device opt-in). `huawei_ne8000` devices serve the VRP dialect a YANG-Push collector uses to fetch schemas. Enable with `-netconf-enable`; see [NETCONF](https://nl6.eu/reference/netconf).
-- **YANG-Push over UDP-notif (opt-in).** `huawei_ne8000` devices stream interface telemetry as a Huawei NE8000 on VRP does: UDP-notif (draft-ietf-netconf-udp-notif), JSON, notification envelope, segmentation, two periodic and one on-change subscription. Checked end to end against NetCalyx. See [YANG-Push over UDP-notif](https://nl6.eu/reference/yang-push-udp-notif).
+- **NETCONF (opt-in).** `cisco_catalyst_9500` devices serve the IOS XE draft `establish-subscription` over SSH and push on-change interface notifications. `juniper_mx10004` devices serve the Junos dialect over SSH and mutual TLS, and can **call home** to a NETCONF client over SSH (Junos `outbound-ssh`, per-device opt-in). `huawei_ne8000` and `6wind_vrouter` devices serve the dialect a YANG-Push collector uses to fetch schemas. Enable with `-netconf-enable`; see [NETCONF](https://nl6.eu/reference/netconf).
+- **YANG-Push over UDP-notif (opt-in).** `huawei_ne8000` devices stream interface telemetry as a Huawei NE8000 on VRP does: UDP-notif (draft-ietf-netconf-udp-notif), JSON, notification envelope, segmentation, two periodic and one on-change subscription. Checked end to end against NetCalyx. `6wind_vrouter` devices stream interface, hardware, alarm and tracker data in the shape of a public 6WIND vRouter capture, without change notifications and not yet checked against NetCalyx. See [YANG-Push over UDP-notif](https://nl6.eu/reference/yang-push-udp-notif).
 
 ## Status & scale
 
@@ -36,7 +36,7 @@ Each gets its own IP address via Linux TUN interfaces and network namespaces.
 | SNMP traps, syslog | Stable | |
 | gNMI dial-in and dial-out | Stable | Read-only |
 | NETCONF, call home | Stable | Three dialects, opt-in |
-| YANG-Push over UDP-notif | New in v0.40.0 | `huawei_ne8000`, opt-in; follows public captures of a real router, not verified against a live device |
+| YANG-Push over UDP-notif | New in v0.40.0 | `huawei_ne8000` and `6wind_vrouter`, opt-in; follows public captures of a real router, not verified against a live device |
 | TUN per device, `nl6sim` namespace, web UI, REST control plane | Stable | |
 
 **Tested scale:** up to 30,000 concurrent simulated devices on a single host.

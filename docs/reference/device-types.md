@@ -1,11 +1,11 @@
 ---
 sidebar_label: "Device types"
-description: "The 31 simulated device types across 9 categories, with their resource directories and the category filter the REST API uses."
+description: "The 32 simulated device types across 9 categories, with their resource directories and the category filter the REST API uses."
 ---
 
 # Device types
 
-nl6 ships resource files for **31 device types across 9 categories**.
+nl6 ships resource files for **32 device types across 9 categories**.
 The REST API's `category` filter uses a coarser set of five values, shown below.
 Each device type has its own directory under `go/nl6/resources/` containing JSON responses for SNMP OIDs, SSH commands, and (for storage devices) REST API endpoints.
 See [Resource files](resource-files.md) for the JSON format.
@@ -43,6 +43,7 @@ Each interface has a port entity at index 1000 + ifIndex, and `entAliasMappingTa
 |--------|-------|-------------|
 | Juniper MX240 | 24 | Compact modular router. Its `show configuration` carries the three VRFs `show route instance detail` reports (CUSTOMER-A, INTERNET, MGMT) as `routing-instances` stanzas with their own `router-id`, on tagged units of `xe-1/0/0`; the VRF units carry `family inet` and no address, so IP-MIB is unchanged by them. |
 | NEC IX3315 | 48 | Enterprise router |
+| 6WIND vRouter | 11 | Virtual router. Streams YANG-Push over UDP-notif with interface, hardware, alarm and tracker data and serves NETCONF for it, see the [YANG-Push reference](yang-push-udp-notif.md) and the [limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/6wind_vrouter_limitations.md) |
 
 ## Data center switches
 
