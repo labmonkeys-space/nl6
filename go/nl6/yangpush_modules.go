@@ -31,7 +31,9 @@ var vrpYangFS embed.FS
 
 type yangModule struct {
 	Name, Revision, Namespace string
-	Source                    []byte
+	// Prefix is the module's own prefix statement.
+	Prefix string
+	Source []byte
 }
 
 // vrpYangImplemented names the modules the device implements. The rest of the
@@ -101,6 +103,9 @@ var (
 	yangModuleRe    = regexp.MustCompile(`(?m)^\s*module\s+([\w.-]+)\s*\{`)
 	yangRevisionRe  = regexp.MustCompile(`(?m)^\s*revision\s+"?(\d{4}-\d{2}-\d{2})"?`)
 	yangNamespaceRe = regexp.MustCompile(`(?m)^\s*namespace\s+"?([^";\s]+)"?\s*;`)
+	// The module's own prefix precedes every import, so the first prefix
+	// statement is the module's.
+	yangPrefixRe = regexp.MustCompile(`(?m)^\s*prefix\s+"?([\w.-]+)"?\s*;`)
 )
 
 // vrpYangList is the served set, parsed once.
@@ -140,8 +145,11 @@ func loadYangModules(fsys embed.FS, dir string) []yangModule {
 		if g := yangNamespaceRe.FindSubmatch(src); g != nil {
 			m.Namespace = string(g[1])
 		}
-		if m.Name == "" || m.Revision == "" || m.Namespace == "" {
-			panic(fmt.Sprintf("yang file %s: cannot parse name, revision and namespace", e.Name()))
+		if g := yangPrefixRe.FindSubmatch(src); g != nil {
+			m.Prefix = string(g[1])
+		}
+		if m.Name == "" || m.Revision == "" || m.Namespace == "" || m.Prefix == "" {
+			panic(fmt.Sprintf("yang file %s: cannot parse name, revision, namespace and prefix", e.Name()))
 		}
 		if want := m.Name + "@" + m.Revision + ".yang"; want != e.Name() {
 			panic(fmt.Sprintf("yang file %s should be named %s", e.Name(), want))

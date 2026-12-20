@@ -1,0 +1,111 @@
+module vrouter-qos-hub {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/qos-hub";
+  prefix vrouter-qos-hub;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter QoS-hub interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2023-01-20 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity qos-hub {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Intermediate Functional Bloc interface.";
+  }
+
+  grouping qos-hub-config-top {
+    description
+      "Network QoS-hub top config.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping qos-hub-state-top {
+    description
+      "Network QoS-hub top state.";
+    uses vrouter-interface:interface-state;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network QoS-hub configuration.";
+    list qos-hub {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of QoS-hub interfaces on the device.";
+      uses qos-hub-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network QoS-hub operational state data.";
+    list qos-hub {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of QoS-hub interfaces on the device.";
+      uses qos-hub-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network QoS-hub configuration.";
+    list qos-hub {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of QoS-hub interfaces on the device.";
+      uses qos-hub-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network QoS-hub operational state data.";
+    list qos-hub {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of QoS-hub interfaces on the device.";
+      uses qos-hub-state-top;
+    }
+  }
+}

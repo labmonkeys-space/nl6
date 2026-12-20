@@ -1,0 +1,430 @@
+module vrouter-lawful-interception {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/lawful-interception";
+  prefix vrouter-lawful-interception;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-fast-path {
+    prefix vrouter-fast-path;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND Support - <support@6wind.com>";
+  description
+    "Lawful Interception service.";
+
+  revision 2026-09-02 {
+    description
+      "Add max-interceptions configuration limit and cur-interceptions/
+       max-interceptions state, replacing vrouter-fast-path:lawful-interception-max
+       and vrouter-fast-path:lawful-interception-cur.";
+    reference
+      "";
+  }
+  revision 2025-07-31 {
+    description
+      "Initial revision.";
+    reference
+      "TS 103 221-1 and TS 103 221-2 standard";
+  }
+
+  grouping tls-certificates {
+    description
+      "Field to configure VSR TLS certificate and certifcate chains to identify peers.";
+    leaf local-certificate {
+      type vr-types:cert-name;
+      mandatory true;
+      description
+        "Certificate to use for authentication of the local peer.";
+    }
+    container trust {
+      description
+        "Define which CA certificates to trust.";
+      leaf-list certificate-store {
+        type vr-types:cacert-store-name;
+        min-elements 1;
+        description
+          "List of CA certificate stores to trust.";
+      }
+    }
+  }
+
+  grouping lawful-interception {
+    description
+      "Lawful Interception configuration compatible with ETSI standards.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable lawful interception.";
+    }
+    list intercepted-vrf {
+      key "name";
+      description
+        "The VRF list where lawful interception will look for its targets.";
+      leaf name {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        description
+          "The VRF where we want to intercept traffic from.";
+      }
+    }
+    container control {
+      description
+        "X1 configuration to control lawful interception.";
+      leaf source-ipv4 {
+        type vr-inet:ipv4-address;
+        description
+          "The local IPv4 address used to join the ADMF (ADMinistration Function).";
+      }
+      leaf idle-probe-interval {
+        type uint16 {
+          range "1..65535";
+        }
+        units "seconds";
+        default "3600";
+        description
+          "ADMF (ADMinistration Function) session idle time (TIME_P2) triggering a ReportNEIssue
+           probe.";
+      }
+      leaf idle-probe-timeout {
+        type uint16 {
+          range "1..65535";
+        }
+        units "seconds";
+        default "60";
+        description
+          "ADMF (ADMinistration Function) ReportNEIssue probe timeout (TIME_P1) triggering the
+           release of all resources.";
+      }
+      leaf port {
+        type uint16;
+        default "443";
+        description
+          "The ADMF (ADMinistration Function) destination port to receive X1 messages. It is used
+           in both the NE (Network Element) and ADMF.";
+      }
+      leaf identifier {
+        type string;
+        mandatory true;
+        description
+          "NE (Network Element) Identifier for the X1 daemon
+           (must match the certificate common name or subject altname).";
+      }
+      uses tls-certificates;
+    }
+    container delivery {
+      description
+        "X2/X3 configuration, to deliver information or payloads for lawful interception.";
+      leaf source-ipv4 {
+        type vr-inet:ipv4-address;
+        description
+          "The local IPv4 address used to join the MDF (Mediation and Delivery Function).";
+      }
+      leaf keepalive-interval {
+        type uint16 {
+          range "1..65535";
+        }
+        units "seconds";
+        default "60";
+        description
+          "Time between keepalive probes (TIME_P1) destined to the MDF
+           (Mediation and Delivery Function).";
+      }
+      leaf keepalive-timeout {
+        type uint16 {
+          range "1..65535";
+        }
+        units "seconds";
+        default "180";
+        description
+          "Keepalive probe timeout (TIME_P2) triggering a reconnection attempt with the
+           MDF (Mediation and Delivery Function).";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        description
+          "The VRF used for lawful interception delivery.";
+      }
+      leaf l3vrf {
+        type union {
+          type vrouter:l3vrf-name;
+          type enumeration {
+            enum "default" {
+              description
+                "The default l3vrf.";
+            }
+          }
+        }
+        description
+          "The L3VRF used for lawful interception delivery.";
+      }
+      uses tls-certificates;
+    }
+  }
+
+  grouping lawful-interception-limit-conf {
+    description
+      "Lawful Interception configuration limits.";
+    container lawful-interception {
+      vrouter-extensions:change-implies-service-restart;
+      vrouter-extensions:feature "lawful-interception";
+      description
+        "Lawful Interception configuration limits.";
+      leaf max-interceptions {
+        type uint32 {
+          range "0..65535";
+        }
+        description
+          "Maximum number of Lawful Interceptions.";
+      }
+      leaf ring-size {
+        type uint32;
+        description
+          "The size of the ring used to send messages to the lawful interception control thread
+           in the ETSI-based lawful interception.";
+      }
+    }
+  }
+
+  grouping lawful-interception-limit-state {
+    description
+      "Lawful Interception current limits.";
+    container lawful-interception {
+      vrouter-extensions:feature "lawful-interception";
+      description
+        "Lawful Interception current limits.";
+      leaf cur-interceptions {
+        vrouter-extensions:pushed;
+        type uint32;
+        description
+          "Current number of lawful interceptions.";
+      }
+      leaf max-interceptions {
+        vrouter-extensions:pushed;
+        type uint32;
+        description
+          "Maximum number of Lawful Interceptions.";
+      }
+      leaf ring-size {
+        vrouter-extensions:pushed;
+        type uint32;
+        description
+          "The size of the ring used to send messages to the lawful interception control thread
+           in the ETSI-based lawful interception.";
+      }
+    }
+  }
+
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Operational state for Lawful Interception.";
+    container lawful-interception {
+      vrouter-extensions:feature "lawful-interception";
+      presence "Lawful Interception state.";
+      description
+        "Lawful Interception operational state.";
+      uses lawful-interception;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Operational state for Lawful Interception.";
+    container lawful-interception {
+      vrouter-extensions:feature "lawful-interception";
+      presence "Lawful Interception state.";
+      description
+        "Lawful Interception operational state.";
+      uses lawful-interception;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Lawful Interception configuration.";
+    container lawful-interception {
+      vrouter-extensions:feature "lawful-interception";
+      presence "Makes Lawful Interception available.";
+      description
+        "Lawful Interception configuration.";
+      uses lawful-interception {
+        refine "delivery/l3vrf" {
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:config/vrouter:vrf[current()/vrouter-lawful-interception:vrf][vrouter:name=current()/vrouter-lawful-interception:vrf]/vrouter:l3vrf/vrouter:name |
+             /vrouter:config/vrouter:vrf[not(current()/vrouter-lawful-interception:vrf)][vrouter:name=current()/../../vrouter:name]/vrouter:l3vrf/vrouter:name";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Lawful Interception configuration.";
+    container lawful-interception {
+      vrouter-extensions:feature "lawful-interception";
+      presence "Makes Lawful Interception available.";
+      description
+        "Lawful Interception configuration.";
+      uses lawful-interception {
+        refine "delivery/l3vrf" {
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:config/vrouter:vrf[current()/vrouter-lawful-interception:vrf][vrouter:name=current()/vrouter-lawful-interception:vrf]/vrouter:l3vrf/vrouter:name |
+             /vrouter:config/vrouter:vrf[not(current()/vrouter-lawful-interception:vrf)][vrouter:name=current()/../../../vrouter:name]/vrouter:l3vrf/vrouter:name";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Lawful Interception configuration limits.";
+    uses lawful-interception-limit-conf;
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Lawful Interception current limits.";
+    uses lawful-interception-limit-state;
+  }
+
+  rpc show-lawful-interception-admfs {
+    vrouter-extensions:protected;
+    vrouter-extensions:feature "lawful-interception";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "lawful-interception admfs";
+    description
+      "Display currently associated Administration Functions (ADMF).";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which lawful interceptions are running.";
+      }
+    }
+    output {
+      list admf {
+        description
+          "The list of ADMFs.";
+        leaf id {
+          type string;
+          description
+            "The ADMF identifier.";
+        }
+        leaf host {
+          type vr-inet:host;
+          description
+            "Hostname or IP address of the ADMF.";
+        }
+      }
+    }
+  }
+  rpc show-lawful-interception-tasks {
+    vrouter-extensions:protected;
+    vrouter-extensions:feature "lawful-interception";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "lawful-interception tasks";
+    description
+      "Display running lawful interception tasks for a given ADMF.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which lawful interceptions are running.";
+      }
+      leaf admf {
+        type string;
+        mandatory true;
+        description
+          "ADMF identifier.";
+      }
+    }
+    output {
+      list task {
+        description
+          "List of interception tasks for target ADMF.";
+        leaf id {
+          type string;
+          description
+            "Task ID.";
+        }
+        list target-identifier {
+          description
+            "Identifier used to specify which communication should be intercepted.";
+          leaf type {
+            type enumeration {
+              enum "radius-attribute" {
+                description
+                  "Radius Attribute.";
+              }
+            }
+            description
+              "Type of the target identifier.";
+          }
+          leaf value {
+            type string;
+            description
+              "Value for this target identifier type.";
+          }
+        }
+        leaf delivery-type {
+          type enumeration {
+            enum "x2" {
+              description
+                "Transmission of intercept related information (X2).";
+            }
+            enum "x3" {
+              description
+                "Transmission of content of communication only (X3).";
+            }
+            enum "x2x3" {
+              description
+                "Transmission of both content and metadata (X2 and X3).";
+            }
+          }
+          description
+            "Type of the interception data sent to the destination.";
+        }
+        list destination {
+          description
+            "Network location where the interception data is sent.";
+          leaf name {
+            type string;
+            description
+              "Name of the destination.";
+          }
+          leaf host {
+            type vr-inet:host;
+            description
+              "Hostname or IP address of the destination.";
+          }
+          leaf port {
+            type uint16;
+            description
+              "TCP port used in the destination.";
+          }
+        }
+      }
+    }
+  }
+}

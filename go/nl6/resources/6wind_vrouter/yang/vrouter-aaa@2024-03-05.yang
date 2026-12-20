@@ -1,0 +1,520 @@
+module vrouter-aaa {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/system/aaa";
+  prefix vrouter-aaa;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter-auth {
+    prefix vr-auth;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Authentication, Authorization and Accounting management.";
+
+  revision 2024-03-05 {
+    description
+      "Add source IP address to cmd-aaa-query rpc.";
+    reference
+      "";
+  }
+  revision 2022-06-02 {
+    description
+      "Add RADIUS VRF support.";
+    reference
+      "";
+  }
+  revision 2018-11-19 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping aaa-config {
+    description
+      "Authentication, Authorization and Accounting configuration settings.";
+    leaf-list remote-authentication-order {
+      type enumeration {
+        enum "tacacs" {
+          description
+            "TACACS+ servers.";
+        }
+        enum "radius" {
+          description
+            "RADIUS servers.";
+        }
+      }
+      ordered-by user;
+      description
+        "Set the order in which the remote authentication is tried.";
+    }
+    leaf local-authentication {
+      type enumeration {
+        enum "always" {
+          description
+            "Always try local authentication.";
+        }
+        enum "always-for-root" {
+          description
+            "Always do local authentication for root.
+             Try local authentication only if remote servers are unreachable for non root users.";
+        }
+        enum "fallback" {
+          description
+            "Try local authentication only if remote servers are unreachable.";
+        }
+        enum "always-first" {
+          description
+            "Always try local authentication first. If the local authentication is successful,
+             the AAA servers are not queried.";
+        }
+      }
+      description
+        "Tell if the local authentication should be tried anyway when it failed
+         remotely, if it should be tried only if the remote server did not
+         answer or if it should be always done for root and be tried only when
+         the remote server is unreachable for non root users.
+         If unset, default is always.";
+    }
+    container user-role-privilege {
+      ext-cond:unique-values "viewer | admin | role/privilege-level" {
+        error-message
+          "A privilege level cannot be attached to more than one user role.";
+      }
+      vr-api:extension-added "extra-conditions:unique-values 'viewer | admin | role/privilege-level'";
+      must 'admin > viewer' {
+        error-message
+          "The administrator privilege level must be greater than viewer on.";
+      }
+      description
+        "List of user roles with the associated privilege level.";
+      leaf viewer {
+        vr-api:range-added "0..15";
+        type uint8 {
+          range "0..15";
+        }
+        default "5";
+        description
+          "The privilege level associated to the viewer role.";
+      }
+      leaf admin {
+        vr-api:range-added "0..15";
+        type uint8 {
+          range "0..15";
+        }
+        default "15";
+        description
+          "The privilege level associated to the administrator role.";
+      }
+      list role {
+        vr-ext:nc-cli-one-liner;
+        key "name privilege-level";
+        description
+          "List of custom roles with their corresponding privilege value.";
+        leaf name {
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vr-auth:auth/vr-auth:role/vr-auth:name";
+          }
+          description
+            "The user role name.";
+        }
+        leaf privilege-level {
+          type uint8 {
+            range "0..15";
+          }
+          description
+            "The privilege level associated to the user role.";
+        }
+      }
+    }
+    container accounting-events {
+      description
+        "Select the accounting events to log to the TACACS+ server. This has
+         effect only if at least one TACACS+ server is configured.";
+      leaf netconf-rpc {
+        type boolean;
+        default "true";
+        description
+          "Send executed RPCs that modify the system (`cmd` and `flush` RPCs).";
+      }
+      leaf command-line {
+        vr-ext:nc-cli-message
+          "The accounting mode configuration has been changed. All nc-cli
+           clients must be restarted to take it into account.";
+        type boolean;
+        description
+          "Send all nc-cli command lines. RPC executed from another netconf
+           client will be ignored. Be careful with this option as it can slow
+           down the nc-cli.";
+      }
+    }
+    list tacacs {
+      vr-ext:protected;
+      key "order";
+      description
+        "List of tacacs servers on the system.";
+      leaf order {
+        type uint32;
+        must "count(../../*[local-name()='tacacs']/*[local-name()='order']) < 9" {
+          error-message
+            "Cannot specify more than 8 TACACS+ servers.";
+        }
+        description
+          "Order for TACACS+ servers. They will be reached by increasing order value.";
+      }
+      leaf address {
+        type vrouter-inet-types:ip-address;
+        mandatory true;
+        description
+          "TACACS+ server IPv4 or IPv6 address.";
+      }
+      leaf port {
+        type uint16;
+        default "49";
+        description
+          "Port number to reach the TACACS server.";
+      }
+      leaf source {
+        type vrouter-inet-types:ip-address;
+        description
+          "Source address used to reach the TACACS server.";
+      }
+      leaf secret {
+        vr-api:length-added "1..63";
+        vr-api:pattern-added "[^# ]*";
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string {
+            length "1..63";
+            pattern '[^# ]*';
+          }
+        }
+        mandatory true;
+        description
+          "TACACS+ client/server shared secret.
+           The # and space characters are not allowed and the string should not exceed 63 characters.";
+      }
+      leaf timeout {
+        type uint8 {
+          range "1..90";
+        }
+        default "3";
+        description
+          "Timeout before trying to reach another TACACS+ server.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        must 'string(current()) = "main" or /vrouter:config/vrouter:vrf/vrouter:name = string(current())' {
+          error-message
+            "The VRF must exist in configuration.";
+        }
+        default "main";
+        description
+          "The VRF from which the TACACS+ server will be joined.";
+      }
+    }
+    list radius {
+      vr-ext:protected;
+      key "order";
+      description
+        "The list of RADIUS servers.";
+      leaf order {
+        type uint32;
+        must 'count(../../radius/order) <= 8' {
+          error-message
+            "Cannot specify more than 8 RADIUS servers.";
+        }
+        description
+          "Order for RADIUS servers. They will be reached by increasing order value.";
+      }
+      leaf address {
+        type vrouter-inet-types:ip-address;
+        mandatory true;
+        description
+          "RADIUS server IPv4 or IPv6 address.";
+      }
+      leaf port {
+        type uint16;
+        default "1812";
+        description
+          "Port number to reach the RADIUS server.";
+      }
+      leaf secret {
+        vr-ext:nc-cli-hidden-secret;
+        vr-api:pattern-added "[^ ]*";
+        type union {
+          type vr-types:secret;
+          type string {
+            pattern '[^ ]*';
+          }
+        }
+        mandatory true;
+        description
+          "RADIUS client/server shared secret.
+           The space character is not allowed.";
+      }
+      leaf timeout {
+        type uint8 {
+          range "1..90";
+        }
+        default "3";
+        description
+          "Timeout before trying to reach another RADIUS server.";
+      }
+      leaf source {
+        type vrouter-inet-types:ip-address;
+        description
+          "RADIUS IPv4 or IPv6 source address.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        must 'string(current()) = "main" or /vrouter:config/vrouter:vrf/vrouter:name = string(current())' {
+          error-message
+            "The VRF must exist in configuration.";
+        }
+        default "main";
+        description
+          "The VRF from which the RADIUS server will be joined.";
+      }
+    }
+    container authentication-failure-lock {
+      presence "Makes account locking for consecutive authentication failures available.";
+      description
+        "Account locking for consecutive authentication failures.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable account locking for consecutive authentication failures.";
+      }
+    }
+  }
+
+  grouping aaa-query-rpc-input-params {
+    description
+      "The AAA query parameters.";
+    leaf source {
+      type vrouter-inet-types:ip-address;
+      description
+        "The source IP address used to reach the server.";
+    }
+    leaf username {
+      vr-ext:nc-cli-hidden-secret;
+      type string;
+      mandatory true;
+      description
+        "Username to test.";
+    }
+    leaf password {
+      vr-ext:nc-cli-hidden-secret;
+      type string;
+      mandatory true;
+      description
+        "User associated password.";
+    }
+    leaf address {
+      type vrouter-inet-types:ip-address;
+      mandatory true;
+      description
+        "Network Access Server address.";
+    }
+    leaf port {
+      type uint16;
+      description
+        "Network Access Server port.";
+    }
+    leaf secret {
+      vr-ext:nc-cli-hidden-secret;
+      type string;
+      mandatory true;
+      description
+        "Network Access Server secret.";
+    }
+    leaf details {
+      type empty;
+      description
+        "If defined, includes AAA output details.";
+    }
+    leaf vrf {
+      type vrouter:vrf-name;
+      default "main";
+      description
+        "Execute the AAA query on the designated VRF.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Authentication, Authorization and Accounting configuration.";
+    container aaa {
+      presence "Makes AAA configuration available.";
+      description
+        "Authentication, Authorization and Accounting configuration data.";
+      uses aaa-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Authentication, Authorization and Accounting state.";
+    container aaa {
+      presence "Makes AAA state available.";
+      description
+        "Authentication, Authorization and Accounting operational state data.";
+      uses aaa-config;
+    }
+  }
+
+  rpc aaa-query {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-cmd "aaa query";
+    vr-api:internal;
+    description
+      "Query AAA connectivity services.";
+
+    input {
+      choice service {
+        mandatory true;
+        description
+          "AAA service to test.";
+        case radius {
+          container radius {
+            description
+              "Input parameters with Radius default port value.";
+            uses aaa-query-rpc-input-params {
+              refine "port" {
+                default "1812";
+              }
+            }
+          }
+        }
+        case tacacs {
+          container tacacs {
+            description
+              "Input parameters with Tacacs default port value.";
+            uses aaa-query-rpc-input-params {
+              refine "port" {
+                default "49";
+              }
+            }
+          }
+        }
+      }
+    }
+    output {
+      leaf service {
+        type string;
+        description
+          "AAA service name that returned the response.";
+      }
+      leaf username {
+        type string;
+        description
+          "Username returned by the AAA service.";
+      }
+      leaf password {
+        type string;
+        description
+          "Password returned by the AAA service.";
+      }
+      leaf address {
+        type string;
+        description
+          "Network Access Server address returned by the AAA service.";
+      }
+      leaf port {
+        type uint32;
+        description
+          "Network Access Server port returned by the AAA service.";
+      }
+      leaf success {
+        type boolean;
+        mandatory true;
+        description
+          "AAA query success state.";
+      }
+      leaf details {
+        type string;
+        description
+          "AAA query details.";
+      }
+    }
+  }
+  rpc command-accounting {
+    vr-api:internal;
+    description
+      "Send a request for AAA command accounting.";
+
+    input {
+      leaf command {
+        type string;
+        mandatory true;
+        description
+          "The command to account.";
+      }
+      leaf user {
+        vr-ext:nc-cli-hidden-secret;
+        type string;
+        mandatory true;
+        description
+          "The user name who executed the command.";
+      }
+      leaf address {
+        type union {
+          type vrouter-inet-types:ip-address;
+          type enumeration {
+            enum "localhost" {
+              description
+                "The user connection is local to the system.";
+            }
+            enum "unknown" {
+              description
+                "The user connection origin is unknown.";
+            }
+          }
+          type string;
+        }
+        description
+          "The IP address from which the user is logged in.";
+      }
+      leaf timestamp {
+        type uint64;
+        mandatory true;
+        description
+          "The time when the command has been executed in seconds since Epoch.";
+      }
+      leaf error-message {
+        type string;
+        description
+          "The error message containing the reason why the command has failed.
+           If not set, the command must be regarded as successful.";
+      }
+    }
+  }
+}

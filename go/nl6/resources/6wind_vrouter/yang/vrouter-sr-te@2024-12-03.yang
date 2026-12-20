@@ -1,0 +1,1053 @@
+module vrouter-sr-te {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/sr-te";
+  prefix vrouter-sr-te;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+  import vrouter-commands {
+    prefix vrouter-commands;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND.";
+  contact
+    "6WIND support - <support@6wind;com>";
+  description
+    "6WIND vRouter Segment Routing.";
+
+  revision 2024-12-03 {
+    description
+      "Add the 'use-sid-manager' command.";
+    reference
+      "";
+  }
+  revision 2024-02-23 {
+    description
+      "Add binding-ipv6-sid support to policies.";
+    reference
+      "";
+  }
+  revision 2024-02-14 {
+    description
+      "Deprecate mpls-te-database in favor of te-database in config and logging.";
+    reference
+      "";
+  }
+  revision 2022-06-20 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity sr-te {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Define the segment routing and traffic engineering policies.";
+  }
+
+  typedef protocol {
+    type enumeration {
+      enum "isis" {
+        description
+          "Select the IS-IS protocol type.";
+      }
+    }
+    description
+      "The IGP protocol type.";
+  }
+
+  grouping segment-routing-config {
+    description
+      "The segment routing traffic engineering configuration.";
+    container te-database {
+      presence "Makes te-database available.";
+      description
+        "Use the traffic engineering database from the IGP routing protocol
+         in the MPLS or in the SRv6 domain. The database contains information
+         about the topology nodes and the links in one of those domain.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable the traffic engineering database fill from the
+           remote IGP data.";
+      }
+      list import {
+        key "protocol";
+        max-elements 1;
+        description
+          "The list of IGP protocols used for remote data import.";
+        leaf protocol {
+          type protocol;
+          description
+            "Select the IGP protocol for remote data import.";
+        }
+      }
+    }
+    leaf use-sid-manager {
+      type boolean;
+      description
+        "Define if the configured SRv6 binding SIDs are
+         allocated by the centralized IPv6 SID manager. As
+         reminder, the IPv6 SID manager guarantees that a
+         given SID is not used by another routing service.
+         When sid manager is used, a locator must be
+         configured, and the configured binding SID must
+         be in the pool of the available SIDs of the
+         locator.";
+    }
+    container flex-algorithm {
+      description
+        "Import the Flex-Algorithm information from the
+         given routing instance. The segment routing service
+         carries requests to a given routing instance that
+         implements Flex-Algorithm service, by
+         requesting to resolve an LSP path for a given
+         endpoint in a given Flexible-Algorithm number.";
+      list import {
+        key "protocol";
+        max-elements 1;
+        description
+          "The list of IGP protocols to consider when
+           requesting Flexible-Algorithm service.";
+        leaf protocol {
+          type protocol;
+          description
+            "Select the IGP protocol from where the Flex-Algorithm
+             information will be imported.";
+        }
+        leaf instance {
+          when "../protocol = 'isis'";
+          type string;
+          description
+            "Set the IS-IS routing instance.";
+        }
+      }
+    }
+    list segment-list {
+      vrouter-api:must-added
+        "not(segment) or not(segment/ipv6-sid) or
+         (segment/ipv6-sid and not(segment/sid-label) and not(segment/nai))";
+      must
+        "not(segment) or not(segment/ipv6-sid) or
+         (segment/ipv6-sid and not(segment/sid-label) and not(segment/nai))" {
+        error-message
+          "A segment-list cannot include MPLS-based and IPv6-based segments.";
+      }
+      key "name";
+      description
+        "Create the list of segments, each segment represents a
+         specific source-routed path to send traffic, from the headend to
+         to the endpoint of the corresponding segment routing policy.";
+      leaf name {
+        type string {
+          length "1..64";
+          pattern '\S+';
+        }
+        description
+          "The name of the segment list.";
+      }
+      list segment {
+        key "index";
+        description
+          "Configure the segment. The segment stands for the segment identifier
+           SID. It can be expressed either as an MPLS value or as an IPv6 address
+           or as a generic identifier (NAI, IP adjacencies).";
+        leaf index {
+          type uint32;
+          description
+            "Set the segment index to identify the rank and the order
+             of the segment.";
+        }
+        leaf sid-label {
+          type vr-inet:mpls-label;
+          description
+            "The MPLS label that identifies the network segment.";
+        }
+        leaf ipv6-sid {
+          type vr-inet:ipv6-address;
+          description
+            "The SID IPv6 address that identifies the network segment.";
+        }
+        container nai {
+          presence "Makes nai available.";
+          description
+            "The segment node or adjacency identifier.";
+          container adjacency {
+            description
+              "The NAI adjacency configuration. In the network segment
+               the adjacency is defined by the IPs configured on the local
+               and remote interfaces connected to that segment.";
+            leaf source {
+              type vr-inet:ip-address;
+              must ' not(.) or . and ../destination' {
+                error-message
+                  "Both source and destination must be configured if one
+                   is configured.";
+              }
+              description
+                "The adjacency source IP address.";
+            }
+            leaf destination {
+              type vr-inet:ip-address;
+              description
+                "The adjacency destination IP address.";
+            }
+          }
+        }
+      }
+    }
+    container triggered-policies {
+      presence "Makes triggered-policies available.";
+      description
+        "Enable on demand policies from BGP, as defined in RFC9256,
+         chapter 8.5. When BGP receives a colored route with a given
+         next hop, BGP triggers a request to the segment routing
+         traffic engineering service. A policy template matching the
+         incoming colored route will be used to create a dynamic policy.
+         A segment routing policy will be created and made available
+         for the incoming BGP route.";
+      container binding-sid-range {
+        description
+          "The MPLS label range to use for allocating the BSIDs when
+           instantiating segment routing policies triggered by BGP.
+           The label range must not conflict with the SRGB and SRLB
+           ranges chosen by the IGP used. Also, the BSIDs locally
+           configured on the other segment routing policies must not
+           conflict with the configured range.";
+        leaf lower-bound {
+          type uint32 {
+            range "16..16777215";
+          }
+          must '. < ../upper-bound';
+          default "24000";
+          description
+            "The binding segment identifier range lower bound.";
+        }
+        leaf upper-bound {
+          type uint32 {
+            range "16..16777215";
+          }
+          must '. > ../lower-bound';
+          default "25999";
+          description
+            "The binding segment identifier range upper bound.";
+        }
+      }
+      list policy-template {
+        key "color";
+        unique "name";
+        description
+          "Configure the segment routing policy template. It
+           consists of a policy indexed by color that includes
+           a dynamic candidate path. When BGP receives a colored
+           route with a given next hop, and that color matches
+           the color of the policy-template, then a dynamic segment
+           routing policy configured for the next hop and the policy
+           will be created.";
+        leaf color {
+          type uint32;
+          description
+            "The color of the segment routing policy template.";
+        }
+        leaf name {
+          type string {
+            length "1..54";
+            pattern '\S+';
+          }
+          description
+            "The name of the segment routing policy template.";
+        }
+        list candidate-path {
+          key "preference";
+          unique "name";
+          description
+            "The list of candidate paths configured for the template
+             policy. The candidate paths will be used when a request
+             from BGP will match the color of the segment routing
+             template policy.";
+          leaf preference {
+            type uint32;
+            description
+              "Set the preference value for the candidate path.
+               If valid, the candidate-path with the highest preference
+               value will be chosen.";
+          }
+          leaf name {
+            type string {
+              length "1..64";
+              pattern '\S+';
+            }
+            mandatory true;
+            description
+              "The name of the policy template candidate path.";
+          }
+          leaf type {
+            type enumeration {
+              enum "flex-algorithm" {
+                value 1;
+                description
+                  "A Flex-Algorithm candidate path relies on the Flex-Algorithm
+                   implementation that an IGP provides. For a given endpoint,
+                   the IGP provides a segment-list obtained by the constrained
+                   SPF algorithm. The returned segment list dynamically adapts
+                   to routing changes.";
+              }
+            }
+            mandatory true;
+            description
+              "Set the type of the policy template candidate path.";
+          }
+          leaf algorithm {
+            when "../type = 'flex-algorithm'";
+            type uint8 {
+              range "128..255";
+            }
+            mandatory true;
+            description
+              "The Flex-Algorithm identifier of the policy template
+               candidate path.";
+          }
+        }
+      }
+    }
+    list policy {
+      vrouter-extensions:nc-cli-show-key-name;
+      key "color endpoint";
+      unique "binding-sid name";
+      description
+        "Configure the segment routing policy as defined in
+         RFC9256, chapter 2. An SR policy is an instance that
+         defines an LSP path between the local headend, and
+         a given endpoint for a given colored traffic. The
+         routes which share the same endpoint and that are
+         marked with the same color, will follow the segment
+         routing policy LSP path.";
+      leaf color {
+        type uint32;
+        description
+          "The color of the segment routing policy.";
+      }
+      leaf endpoint {
+        type vr-inet:ip-address;
+        description
+          "Indicate the endpoint of the segment routing policy.";
+      }
+      leaf name {
+        type string {
+          length "1..64";
+          pattern '\S+';
+        }
+        description
+          "The name of the segment routing policy.";
+      }
+      leaf binding-sid {
+        type vr-inet:mpls-label;
+        description
+          "The binding segment identifier (BSID) of a segment
+           routing policy, as per RFC9256, chapter 6. If set,
+           this value will be used by the selected active
+           candidate path. In MPLS domain, the value is an MPLS
+           label value, and must not conflict with
+           the SRGB and SRLB pools defined in the segment routing
+           igp.";
+      }
+      leaf-list binding-ipv6-sid {
+        type vr-inet:ipv6-address;
+        max-elements 1;
+        description
+          "The binding segment identifier (BSID) of a segment routing policy, as
+           per RFC9256, chapter 6. If set, this value will be used by the
+           selected active candidate path. In SRv6 domain, the value is an IPv6
+           address.";
+      }
+      list candidate-path {
+        key "preference";
+        unique "name";
+        description
+          "The list of candidate paths. A segment routing policy
+           is associated with a list of one or more candidate paths.
+           Each candidate path provides a segment list to the
+           segment routing policy, which is either explicitly
+           configured, or dynamically obtained via IGP information.";
+        leaf preference {
+          type uint32;
+          description
+            "Set the preference value for the candidate path.
+             If valid, the candidate-path with the highest preference
+             value is chosen.";
+        }
+        leaf name {
+          type string {
+            length "1..64";
+            pattern '\S+';
+          }
+          mandatory true;
+          description
+            "The name of the candidate path.";
+        }
+        leaf type {
+          type enumeration {
+            enum "explicit" {
+              value 1;
+              description
+                "Set the explicit candidate path type which means that the
+                 candidate path is expressed as a segment list.";
+            }
+            enum "flex-algorithm" {
+              value 2;
+              description
+                "A Flex-Algorithm candidate path relies on the Flex-Algorithm
+                 implementation that an IGP provides. For a given endpoint,
+                 the IGP provides a segment-list obtained by the constrained
+                 SPF algorithm. The returned segment list dynamically adapts
+                 to routing changes.";
+            }
+            enum "dynamic" {
+              value 3;
+              description
+                "Establish a dynamic candidate path type by synchronizing candidate
+                 path information with a PCE controller. If configured, the PCE
+                 controller can take over the local PCC device, calculate and override
+                 the candidate path to the router.";
+            }
+          }
+          mandatory true;
+          description
+            "Set the type of the candidate path.";
+        }
+        leaf algorithm {
+          when "../type = 'flex-algorithm'";
+          type uint8 {
+            range "128..255";
+          }
+          mandatory true;
+          description
+            "The Flex-Algorithm identifier for the candidate path.";
+        }
+        leaf segment-list {
+          when "../type = 'explicit'";
+          type leafref {
+            path "../../../segment-list/name";
+          }
+          description
+            "The name of segment list to use as LSP.";
+        }
+        container objective-function {
+          must "../type = 'dynamic'" {
+            error-message
+              "objective-function can only be used if candidate-path type is dynamic.";
+          }
+          presence "Makes objective-function available.";
+          description
+            "An objective function is used by the PCE to process constraints to a path computation
+             request when it computes a path in order to select the 'best' candidate paths. It
+             corresponds to the optimization criteria used for the computation of one or multiple
+             paths.";
+          reference
+            "RFC 4657 - Path Computation Element (PCE) Communication Protocol Generic Requirements, ch.5.1.4.
+             RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+          leaf constraint {
+            type enumeration {
+              enum "minimum-cost-path" {
+                description
+                  "The minimum cost path constraint.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "minimum-load-path" {
+                description
+                  "The minimum load path constraint.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "maximum-residual-bandwith-path" {
+                description
+                  "The maximum residual bandwidth path constraint.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "minimize-aggregate-bandwidth" {
+                description
+                  "Minimize the bandwidth aggregate.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "minimize-cumulative-cost" {
+                description
+                  "Minimize the cumulative cost.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "minimize-loaded-link-load" {
+                description
+                  "Minimize the load of the most loaded link.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.4.";
+              }
+              enum "shortest-path-tree" {
+                description
+                  "The shortest path tree constraint.";
+                reference
+                  "RFC 8306 - Extensions to PCEP for Point to Multi-Point TE LSPs, ch.3.6.1.";
+              }
+              enum "minimum-cost-tree" {
+                description
+                  "The minimum cost tree constraint.";
+                reference
+                  "RFC 8306 - Extensions to PCEP for Point to Multi-Point TE LSPs, ch.3.6.1.";
+              }
+              enum "minimum-packet-loss-path" {
+                description
+                  "The minimum path packet loss constraint.";
+                reference
+                  "RFC 8233 - Extensions to the PCEP to compute Service-Aware LSPs, ch.3.3.";
+              }
+              enum "minimize-transit-domain-number" {
+                description
+                  "Minimize the number of Transit Domains.";
+                reference
+                  "RFC 8685 - PCEP Extensions for the Hierarchical PCE Architecture, ch.3.4.";
+              }
+              enum "minimize-border-domain-number" {
+                description
+                  "Minimize the number of border domains.";
+                reference
+                  "RFC 8685 - PCEP Extensions for the Hierarchical PCE Architecture, ch.3.4.";
+              }
+              enum "minimize-common-transit-domain" {
+                description
+                  "Minimize the number of Common Transit Domains.";
+                reference
+                  "RFC 8685 - PCEP Extensions for the Hierarchical PCE Architecture, ch.3.4.";
+              }
+              enum "minimize-shared-link-number" {
+                description
+                  "Minimize the number of Shared Common Links.";
+                reference
+                  "RFC 8800 - PCEP Extension for LSP Diversity Constraint Signaling, ch.5.3.";
+              }
+              enum "minimize-shared-srlgs-number" {
+                description
+                  "Minimize the number of Shared Risk Links Groups.";
+                reference
+                  "RFC 8800 - PCEP Extension for LSP Diversity Constraint Signaling, ch.5.3.";
+              }
+              enum "minimize-shared-node-number" {
+                description
+                  "Minimize the number of Shared Nodes.";
+                reference
+                  "RFC 8800 - PCEP Extension for LSP Diversity Constraint Signaling, ch.5.3.";
+              }
+            }
+            description
+              "The the objective-function constraint type.";
+          }
+          leaf required {
+            type boolean;
+            default "true";
+            description
+              "Set the constraint as a requirement, by setting the 'P' flag
+               of the objective-function header.";
+            reference
+              "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.2.";
+          }
+        }
+        list metric {
+          must "../type = 'dynamic'" {
+            error-message
+              "metric can only be used if candidate-path type is dynamic.";
+          }
+          key "type";
+          description
+            "The metric information that PCC sends to the PCE controller in PCReq message.
+             It also includes some options to tell if the value should be read as a limit
+             or not ('bound'), processed ('required') or ignored, computed and submitted
+             ('computed') in the forged response.";
+          reference
+            "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+          leaf type {
+            type enumeration {
+              enum "aggregate-bandwidth-consumption" {
+                description
+                  "Aggregate bandwidth consumption.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.5.";
+              }
+              enum "border-node-count" {
+                description
+                  "Border Node Count metric.";
+                reference
+                  "RFC 8685 - PCEP Extensions for the Hierarchical PCE Architecture, ch.3.5.";
+              }
+              enum "domain-count" {
+                description
+                  "The domain count metric.";
+                reference
+                  "RFC 8685 - PCEP Extensions for the Hierarchical PCE Architecture, ch.3.5.";
+              }
+              enum "hop-count" {
+                description
+                  "The hop counts.";
+                reference
+                  "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+              }
+              enum "igp-cost" {
+                description
+                  "The IGP cost.";
+                reference
+                  "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+              }
+              enum "most-loaded-link-load" {
+                description
+                  "The load of the most loaded link.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.5.";
+              }
+              enum "msd" {
+                description
+                  "The maximum SID depth.";
+                reference
+                  "RFC 8664 - PCEP Extensions for Segment-Routing, ch.4.5.";
+              }
+              enum "path-adaptation-number" {
+                description
+                  "The number of adaptations on a path.";
+                reference
+                  "RFC 8282 - Extensions to the PCEP for Inter-Layer MPLS and GMPLS TE, ch.3.4.";
+              }
+              enum "path-layer-number" {
+                description
+                  "The number of layers on a path.";
+                reference
+                  "RFC 8282 - Extensions to the PCEP for Inter-Layer MPLS and GMPLS TE, ch.3.4.";
+              }
+              enum "path-delay" {
+                description
+                  "The path delay metric.";
+                reference
+                  "RFC 8233 - Extensions to the PCEP to compute Service-Aware LSPs, ch.3.1.1.";
+              }
+              enum "path-delay-variation" {
+                description
+                  "The path delay variation metric.";
+                reference
+                  "RFC 8233 - Extensions to the PCEP to compute Service-Aware LSPs, ch.3.1.2.";
+              }
+              enum "path-loss" {
+                description
+                  "The path loss metric.";
+                reference
+                  "RFC 8233 - Extensions to the PCEP to compute Service-Aware LSPs, ch.3.1.3.";
+              }
+              enum "cumulative-igp-cost" {
+                description
+                  "Cumulative IGP cost.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.5.";
+              }
+              enum "cumulative-traffic-engineering-cost" {
+                description
+                  "The cumulative traffic engineering cost.";
+                reference
+                  "RFC 5541 - Encoding of Objective Functions in the PCEP, ch.5.";
+              }
+              enum "traffic-engineering-cost" {
+                description
+                  "The traffic engineering cost metric.";
+                reference
+                  "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+              }
+            }
+            description
+              "The metric type.";
+          }
+          leaf value {
+            type decimal64 {
+              fraction-digits 6;
+            }
+            mandatory true;
+            description
+              "The value of the metric encoded in IEEE floating point format,
+               as defined in IEEE.754.1985.";
+          }
+          leaf required {
+            type boolean;
+            default "true";
+            description
+              "Set the metric as a requirement, by setting the 'P' flag
+               of the metric header.";
+            reference
+              "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.2.";
+          }
+          leaf bound {
+            type boolean;
+            default "false";
+            description
+              "Defines if the value is a bound (a maximum) for the path metric
+               that must not be exceeded.";
+            reference
+              "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+          }
+          leaf computed {
+            type boolean;
+            default "false";
+            description
+              "Defines if the value must be computed and provided by the PCE
+               server, in PCRep messages, as defined in RFC5440, ch.7.8.";
+            reference
+              "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP), ch.7.8.";
+          }
+        }
+      }
+    }
+    container ipv6 {
+      presence "Makes ipv6 available.";
+      description
+        "SRv6 configuration.";
+      uses vr-rt:srv6-encapsulation-behavior;
+    }
+  }
+
+  grouping segment-routing-state {
+    description
+      "The policy operational state data.";
+    uses segment-routing-config {
+      augment "policy" {
+        description
+          "The policy operational state data.";
+        leaf status {
+          type string;
+          description
+            "The status of the traffic engineering policy.
+             An 'active' policy implies that a segment list
+             is available in the segment routing dataplane.
+             The possible values are Active and Inactive.";
+        }
+      }
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "Configure the segment routing traffic engineering logs.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enable the segment routing traffic engineering logs.";
+    }
+    leaf te-database {
+      type boolean;
+      description
+        "Log the traffic engineering database information.";
+    }
+    leaf policy {
+      type boolean;
+      description
+        "Log the segment routing policies.";
+    }
+    leaf policy-template {
+      type boolean;
+      description
+        "Log the segment routing policy template.";
+    }
+    leaf binding-sid {
+      type boolean;
+      description
+        "Log the segment identifier range allocation.";
+    }
+    leaf bgp {
+      type boolean;
+      description
+        "Log the BGP traffic engineering database information.";
+    }
+    leaf flex-algorithm {
+      type boolean;
+      description
+        "Log the segment routing Flex-Algorithm.";
+    }
+  }
+
+  grouping interface-config {
+    description
+      "Traffic engineering link attributes configuration. It includes
+       link related information either related to metrics
+       information, or to constraints.";
+    container delay {
+      description
+        "The configuration of the unidirectional link delay values.
+         The values stand for the link delay between two directly connected
+         IGP neighbors, and are sent with LSP in IGPs. The values are
+         only embedded in LSP when they are needed by a feature that uses
+         it (e.g. draft-ietf-lsr-flex-algo). When the values are needed
+         and not set, it is up to the feature to set or not a default
+         value instead.";
+      leaf average {
+        type uint32 {
+          range "0..16777214";
+        }
+        units "microseconds";
+        must '. < ../maximum and . > ../minimum';
+        description
+          "Set the unidirectional link delay between two directly
+           connected IGP neighbors. This value is encoded in IS-IS
+           as in RFC8570 ch. 4.1, and in OSPF as in RFC7471
+           ch. 4.1.";
+      }
+      leaf minimum {
+        when "../average";
+        type uint32 {
+          range "0..16777213";
+        }
+        units "microseconds";
+        must '. < ../average';
+        description
+          "Set the minimum interface delay between two directly
+           connected IGP neighbors. This value is encoded in IS-IS
+           as in RFC8570 ch. 4.2, and in OSPF as in RFC7471
+           ch. 4.2.";
+      }
+      leaf maximum {
+        when "../average";
+        type uint32 {
+          range "0..16777215";
+        }
+        units "microseconds";
+        must '. > ../average';
+        description
+          "Set the maximum interface delay between two directly
+           connected IGP neighbors. This value is encoded in IS-IS
+           as in RFC8570 ch. 4.2, and in OSPF as in RFC7471
+           ch. 4.2.";
+      }
+    }
+    leaf metric {
+      type uint32 {
+        range "0..4294967295";
+      }
+      description
+        "Set the traffic engineering metric related to the link. The
+         value is sent with LSP in IGPs. The value is only embedded
+         in LSP when it is needed by a feature that uses it (e.g.
+         draft-ietf-lsr-flex-algo). When the values are needed
+         and not set, it is up to the feature to set or not a default
+         value instead. This value is encoded in IS-IS as in RFC5305
+         ch. 3.7, and in OSPF as in RFC3630 ch. 2.5.5.";
+    }
+    leaf-list affinity-map {
+      type leafref {
+        path "/vrouter:config/vr-rt:routing/vr-rt:traffic-engineering/vr-rt:affinity-map/vr-rt:name";
+      }
+      description
+        "Set the given affinity to the link.";
+    }
+  }
+
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Add the segment routing logging.";
+    container segment-routing {
+      vrouter-extensions:feature "segment-routing";
+      presence "Make segment routing common configuration available.";
+      description
+        "Make segment routing common configuration available.";
+      leaf ipv6 {
+        type boolean;
+        description
+          "If true, log SRv6 debug messages.";
+      }
+      container traffic-engineering {
+        description
+          "The traffic engineering logging configuration.";
+        uses logging-common-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging" {
+    description
+      "Add the segment routing logging state.";
+    container segment-routing {
+      vrouter-extensions:feature "segment-routing";
+      presence "Make segment routing common state available.";
+      description
+        "Make segment routing common state available.";
+      leaf ipv6 {
+        type boolean;
+        description
+          "If true, log SRv6 debug messages.";
+      }
+      container traffic-engineering {
+        description
+          "The traffic engineering logging state.";
+        uses logging-common-config;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "Traffic engineering interface configuration.";
+    container traffic-engineering {
+      presence "Make interface traffic engineering available.";
+      description
+        "Set the traffic engineering parameters.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "The route map traffic engineering configuration.";
+    container sr-te {
+      vrouter-extensions:feature "segment-routing";
+      presence "Makes route map segment routing traffic engineering configuration available.";
+      description
+        "Set an SR-TE color to a given prefix.";
+      leaf color {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Set the SR-TE color.";
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "The route map segment routing traffic engineering
+       operational data state.";
+    container sr-te {
+      vrouter-extensions:feature "segment-routing";
+      presence "Makes route map segment routing traffic engineering state available.";
+      description
+        "The SR-TE operational data state .";
+      leaf color {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "The SR-TE routemap rule color identifier.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "Traffic engineering interface configuration.";
+    container traffic-engineering {
+      presence "Makes traffic-engineering available.";
+      description
+        "Set the traffic engineering parameters.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "The segment routing configuration.";
+    container segment-routing {
+      vrouter-extensions:feature "segment-routing";
+      presence "Makes segment routing available";
+      description
+        "The segment routing configuration.";
+      leaf enabled {
+        type boolean;
+        description
+          "Enable the segment routing service.";
+      }
+      container traffic-engineering {
+        description
+          "The traffic engineering configuration.";
+        uses segment-routing-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "Segment routing VRF state.";
+    container segment-routing {
+      vrouter-extensions:feature "segment-routing";
+      presence "Makes segment routing available";
+      description
+        "The segment routing operational state data.";
+      leaf enabled {
+        type boolean;
+        description
+          "The active state of the segment routing service.";
+      }
+      container traffic-engineering {
+        description
+          "The traffic engineering operational state data.";
+        uses segment-routing-state;
+      }
+    }
+  }
+
+  rpc show-segment-routing-te-policies {
+    vrouter-extensions:feature "segment-routing";
+    vrouter-extensions:nc-cli-show "segment-routing te-policies";
+    description
+      "Show the traffic engineering policies information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+      leaf installed {
+        vrouter-extensions:nc-cli-group "show-sr-te-policies-command";
+        type empty;
+        description
+          "Show the installed segment routing policies.";
+      }
+      leaf detail {
+        vrouter-extensions:nc-cli-group "show-sr-te-policies-command";
+        type empty;
+        description
+          "Show the detailed information of the segment routing policies.";
+      }
+    }
+    output {
+      uses vrouter-commands:long-cmd-status;
+      uses vrouter-commands:long-cmd-output;
+    }
+  }
+  rpc show-segment-routing-te-database {
+    vrouter-extensions:feature "segment-routing";
+    vrouter-extensions:nc-cli-show "segment-routing te-database";
+    vrouter-api:internal;
+    description
+      "Show the traffic engineering database information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      uses vrouter-commands:long-cmd-status;
+      uses vrouter-commands:long-cmd-output;
+    }
+  }
+}

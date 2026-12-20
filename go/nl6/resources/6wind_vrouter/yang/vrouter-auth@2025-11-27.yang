@@ -1,0 +1,735 @@
+module vrouter-auth {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/system/auth";
+  prefix vrouter-auth;
+
+  import ietf-netconf-acm {
+    prefix nacm;
+  }
+  import iana-crypt-hash {
+    prefix ianach;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter auth management.";
+
+  revision 2025-11-27 {
+    description
+      "Remove terminal as session list key.";
+    reference
+      "";
+  }
+  revision 2024-03-25 {
+    description
+      "Add the terminal-id field to the show logins rpc.
+       Add the flush logins session RPC.";
+    reference
+      "";
+  }
+  revision 2021-11-18 {
+    description
+      "Enforce the user name to conform with a specific pattern.";
+    reference
+      "";
+  }
+  revision 2018-12-21 {
+    description
+      "Forbid root user configuration.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity system-user-count {
+    base vrouter-types:METRIC;
+    description
+      "The number of logged user sessions.";
+  }
+
+  identity system-users {
+    base vrouter-types:METRIC;
+    description
+      "The list of logged user sessions.";
+  }
+
+  typedef time-filter {
+    type union {
+      type enumeration {
+        enum "today" {
+          description
+            "Today at 00:00:00.";
+        }
+        enum "yesterday" {
+          description
+            "Yesterday at 00:00:00.";
+        }
+        enum "tomorrow" {
+          description
+            "Tomorrow at 00:00:00.";
+        }
+        enum "now" {
+          description
+            "Now.";
+        }
+      }
+      type string {
+        vrouter-extensions:nc-cli-shortdesc "<YYYY-MM-DD>[ <HH:MM:SS>]";
+        pattern '\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?';
+      }
+    }
+    description
+      "A time filter.";
+  }
+
+  typedef user-name {
+    type string {
+      pattern 'root' {
+        modifier invert-match;
+        error-message
+          "The system user root is reserved.";
+      }
+      pattern '[a-zA-Z_@.]([a-zA-Z0-9_@.-]{0,31}|[a-zA-Z0-9_@.-]{0,30}$)';
+    }
+    description
+      "A user name.";
+  }
+
+  typedef data-path {
+    type string {
+      pattern '(/([-_a-zA-Z0-9](\[([-_a-zA-Z0-9])*="([-_a-zA-Z0-9])*"\])?)*)*';
+    }
+    description
+      "A data path.";
+  }
+
+  typedef command-name {
+    type string {
+      vrouter-extensions:nc-cli-shortdesc "*|<module:command>";
+      pattern '\*|([a-zA-Z*][a-zA-Z0-9*-]*:[a-zA-Z*][a-zA-Z0-9*-]*)';
+    }
+    description
+      "A notification or RPC yang name.";
+  }
+
+  grouping auth-rule-config {
+    description
+      "User role rules configuration.";
+    list config {
+      vrouter-extensions:nc-cli-one-liner;
+      key "path";
+      description
+        "Permit/deny read-only or read/write access to a specific configuration
+         path. This rule is also applied to the corresponding state path.";
+      leaf path {
+        type data-path;
+        description
+          "The configuration path on which the rule will be applied.";
+      }
+    }
+    list state {
+      vrouter-extensions:nc-cli-one-liner;
+      key "path";
+      description
+        "Permit/deny read access to a specific state path.";
+      leaf path {
+        type data-path;
+        description
+          "The state path on which the rule will be applied.";
+      }
+    }
+    list rpc {
+      key "name";
+      description
+        "Give execution access to a specific RPC.";
+      leaf name {
+        type command-name;
+        description
+          "The name of the RPC on which the rule will be applied.";
+      }
+      list vrf {
+        vrouter-extensions:nc-cli-one-liner;
+        key "name";
+        description
+          "Apply this rule only for RPCs called with this vrf/l3vrf.";
+        leaf name {
+          type union {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter:name";
+              require-instance false;
+            }
+            type string {
+              pattern '[-_a-zA-Z0-9*]+';
+            }
+          }
+          description
+            "The VRF name.";
+        }
+        leaf-list l3vrf {
+          type union {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter:name";
+              require-instance false;
+            }
+            type string {
+              pattern '[-_a-zA-Z0-9*]{1,15}';
+            }
+          }
+          description
+            "The list of L3VRF name.";
+        }
+      }
+    }
+    list notification {
+      vrouter-extensions:nc-cli-one-liner;
+      key "name";
+      description
+        "Give access to a specific notification.";
+      leaf name {
+        type command-name;
+        description
+          "The name of the notification on which the rule will be applied.";
+      }
+    }
+  }
+
+  grouping auth-role-config {
+    description
+      "The user custom role configuration.";
+    leaf priority {
+      type uint8;
+      default "255";
+      description
+        "The priority of processing for this role. If a user is member of
+         several roles, the role with the lowest priority will be processed
+         first. If two roles have the same priority the order of processing is
+         undefined.";
+    }
+    container deny {
+      presence "Makes deny rules available.";
+      description
+        "Configure deny rules for this role. These rules will be always
+         processed before permit rules.";
+      uses auth-rule-config {
+        augment "config" {
+          description
+            "Make access-permission configurable for deny rules.";
+          leaf access-permission {
+            type enumeration {
+              enum "write" {
+                description
+                  "Deny write access to this path. The user cannot modify any
+                   data in this path.";
+              }
+              enum "read-write" {
+                description
+                  "Deny read/write access to this path. The user have no access
+                   to this path.";
+              }
+            }
+            default "read-write";
+            description
+              "Deny write or read/write access to a specific configuration
+               path.";
+          }
+        }
+      }
+    }
+    container permit {
+      presence "Makes permit rules available.";
+      description
+        "Configure permit rules for this role. These rules will be always
+         processed after deny rules.";
+      uses auth-rule-config {
+        augment "config" {
+          description
+            "Make access-permission configurable for permit rules.";
+          leaf access-permission {
+            type enumeration {
+              enum "read" {
+                description
+                  "Give read only access to this path.";
+              }
+              enum "read-write" {
+                description
+                  "Give read/write access to this path.";
+              }
+            }
+            default "read";
+            description
+              "Permit read or read/write access to a specific configuration
+               path.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping password-quality {
+    description
+      "The password quality grouping.";
+    container password-quality {
+      presence "Makes password-quality available.";
+      description
+        "This context enables the configuration of password quality requirements
+         for users.";
+      leaf min-length {
+        type uint8 {
+          range "6..99";
+        }
+        default "8";
+        description
+          "The minimum password size.";
+      }
+      leaf min-digits {
+        type uint8 {
+          range "0..10";
+        }
+        description
+          "This is the minimum number of digits that must be met for a
+           new password.";
+      }
+      leaf min-upper-case {
+        type uint8 {
+          range "0..10";
+        }
+        description
+          "This is the minimum number of upper case letters that must be
+           met for a new password.";
+      }
+      leaf min-lower-case {
+        type uint8 {
+          range "0..10";
+        }
+        description
+          "This is the minimum number of lower case letters that must be
+           met for a new password.";
+      }
+      leaf min-special-characters {
+        type uint8 {
+          range "0..10";
+        }
+        description
+          "This is the minimum number of other characters that
+           must be met for a new password.";
+      }
+      leaf min-class {
+        type uint8 {
+          range "0..4";
+        }
+        description
+          "The minimum number of required classes of characters for the new password
+           (digits, uppercase, lowercase, others).";
+      }
+    }
+  }
+
+  grouping auth-config {
+    description
+      "Local users configuration.";
+    list role {
+      must 'count(permit/*) >= 1 or count(deny/*) >= 1' {
+        error-message
+          "At least one permit or deny rule must be set.";
+      }
+      key "name";
+      description
+        "The list of user role.";
+      leaf name {
+        type nacm:group-name-type {
+          pattern '(admin)|(viewer)|(nacm-.*)' {
+            modifier invert-match;
+            error-message
+              "Role name admin, viewer or beginning by 'nacm-' are reserved.";
+          }
+        }
+        description
+          "The user role name identifying this entry.";
+      }
+      uses auth-role-config;
+    }
+    list user {
+      key "name";
+      description
+        "List of local users on the system.";
+      leaf name {
+        vr-api:pattern-added "[a-zA-Z_@.]([a-zA-Z0-9_@.-]{0,31}|[a-zA-Z0-9_@.-]{0,30}$)";
+        type user-name;
+        description
+          "The user name string identifying this entry.";
+      }
+      leaf-list role {
+        vr-api:node-type-removed "leaf";
+        vr-api:node-type-added "leaf-list";
+        type union {
+          type leafref {
+            path "../../role/name";
+            require-instance false;
+          }
+          type enumeration {
+            enum "viewer" {
+              description
+                "The user can view configuration and state and run standard
+                 commands. However, he/she cannot edit the configuration,
+                 read protected config/state nodes (such as passwords) nor
+                 run privileged commands (such as reboot, poweroff, etc.).";
+            }
+            enum "admin" {
+              description
+                "The user can view all configuration and state, including
+                 protected nodes (such as password). He/she may edit the
+                 configuration and run any command including privileged ones
+                 (such as reboot, poweroff, etc.).";
+            }
+            enum "nacm-netconf-admin" {
+              description
+                "The user can manage notification subscriptions and has access
+                 to the keystore and the truststore.";
+            }
+            enum "nacm-deny-protected" {
+              description
+                "Deny access to any protected data and sensitive RPCs to this
+                 user. This role can be used to hide secret data in the
+                 configuration or the state and deny execution rights to
+                 sensitive RPC (like reboot, show license, certificate
+                 management, and more).";
+            }
+          }
+        }
+        min-elements 1;
+        description
+          "The role of the user.";
+      }
+      leaf password {
+        vrouter-extensions:protected;
+        vrouter-extensions:nc-cli-hashed-password "sha-256";
+        vrouter-extensions:nc-cli-user-password;
+        type ianach:crypt-hash;
+        description
+          "The user password, supplied as a hashed value
+           using the notation described in the definition of the
+           crypt-hash type.";
+      }
+      leaf ssh-enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable SSH connection for this user.";
+      }
+      leaf-list authorized-key {
+        vr-api:pattern-added "(from=\"[a-zA-Z0-9.,\\*!\\-]*\"\\s+)?(ssh-dss|ssh-rsa|ssh-ed25519|ecdsa-sha2-.+) .+";
+        type string {
+          pattern '(from="[a-zA-Z0-9.,\*!\-]*"\s+)?(ssh-dss|ssh-rsa|ssh-ed25519|ecdsa-sha2-.+) .+' {
+            error-message
+              "Only ssh-dss, ssh-rsa, ssh-ed25519 and ecdsa-sha2-*
+               algorithms are supported. from=\"pattern-list\" can
+               be provided before the algorithm. It expects a comma
+               separated list of pattern.";
+          }
+        }
+        description
+          "A public SSH key for this user in the OpenSSH format.
+           This key is allowed for SSH authentication without a password
+           to both the NETCONF and SSH servers.
+           You may use the ssh-keygen utility to generate a new key-pair and
+           paste the contents of the `*.pub` file (the public key) here.
+           `from=\"pattern-list\"` can be placed on the same line and before
+           the public key. See `man authorized_keys` and `man ssh_config` for
+           more details on `from=\"\"`.";
+      }
+      leaf max-password-age {
+        type uint8 {
+          range "1..180";
+        }
+        units "days";
+        description
+          "After this number of days is elapsed, the user account is
+           automatically disabled. The administrator must change the password
+           to reactivate the user.";
+      }
+    }
+    leaf root-user-enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable root user login.";
+    }
+    uses password-quality;
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Authentication configuration.";
+    container auth {
+      presence "Makes authentication available";
+      description
+        "Configuration data for local users.";
+      uses auth-config {
+        refine "user" {
+          vr-api:must-added "not(count(role) > 1 and (role = 'admin' or role = 'viewer'))";
+          must "not(count(role) > 1 and (role = 'admin' or role = 'viewer'))" {
+            error-message
+              "An administrator or viewer cannot be member of any other groups.";
+          }
+          description
+            "Prevent creating administrator or viewer user with several roles.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Authentication state.";
+    container auth {
+      presence "Makes authentication state available.";
+      description
+        "Operational state data for local users.";
+      uses auth-config {
+        refine "user/name" {
+          vrouter-extensions:pushed;
+        }
+      }
+      leaf session-count {
+        vrouter-extensions:pushed;
+        vrouter-extensions:pushed-state-metric "system-user-count";
+        type uint16;
+        description
+          "The number of running sessions.";
+      }
+      list session {
+        vrouter-extensions:pushed-state-metric "system-users";
+        vr-api:key-removed "terminal";
+        description
+          "The list of logged users on the system.";
+        leaf terminal {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The terminal name.";
+        }
+        leaf user {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The user.";
+        }
+        leaf source {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The host from where the user logged in.";
+        }
+        leaf started {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The date at which the connection was started.";
+        }
+      }
+    }
+  }
+
+  rpc show-logins {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "logins";
+    vr-api:internal;
+    description
+      "Show login events.";
+
+    input {
+      leaf user {
+        type string;
+        description
+          "Show login events for this user.";
+      }
+      leaf since {
+        type time-filter;
+        description
+          "Show login events since that time.";
+      }
+      leaf until {
+        type time-filter;
+        description
+          "Show login events until that time.";
+      }
+      leaf present {
+        type time-filter;
+        description
+          "Show which users were present at that time.";
+      }
+      leaf max-lines {
+        type uint32;
+        description
+          "Limit the number of lines shown.";
+      }
+      leaf status {
+        type enumeration {
+          enum "success" {
+            description
+              "Login succeeded.";
+          }
+          enum "failure" {
+            description
+              "Login failed.";
+          }
+        }
+        description
+          "Show login events with this status.";
+      }
+    }
+    output {
+      list session {
+        vrouter-extensions:nc-cli-sort-by "start-time";
+        key "entry";
+        description
+          "The list of the login events.";
+        leaf entry {
+          type uint32;
+          description
+            "A number to identify the list element.";
+        }
+        leaf terminal-id {
+          type uint32;
+          description
+            "The pseudo terminal id associated to an active session.";
+        }
+        leaf user {
+          type string;
+          description
+            "The user that triggered the event.";
+        }
+        leaf source {
+          type string;
+          description
+            "The source IP used to trigger the event. 'local' means from console.";
+        }
+        leaf start-time {
+          type vrouter-types:date-and-time;
+          description
+            "The time when the user session started.";
+        }
+        leaf end-time {
+          type vrouter-types:date-and-time;
+          description
+            "The time when the user session ended. If omitted, the session is still running.";
+        }
+        leaf status {
+          type enumeration {
+            enum "success" {
+              description
+                "Login succeeded.";
+            }
+            enum "failure" {
+              description
+                "Login failed.";
+            }
+          }
+          description
+            "The status of the login.";
+        }
+      }
+    }
+  }
+  rpc flush-login {
+    vrouter-extensions:nc-cli-flush "login";
+    vrouter-extensions:protected;
+    description
+      "Terminate a login session.";
+
+    input {
+      leaf id {
+        type uint32;
+        mandatory true;
+        description
+          "The id of the login session.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc show-user-permissions {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "user permissions";
+    description
+      "Show permission given to a user.";
+
+    input {
+      leaf user {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-auth:auth/user/name";
+        type user-name;
+        mandatory true;
+        description
+          "The user name.";
+      }
+    }
+    output {
+      list role {
+        ordered-by user;
+        description
+          "The list of user role ordered by processing priority.";
+        leaf name {
+          type nacm:group-name-type;
+          description
+            "The user role name identifying this entry.";
+        }
+        uses auth-role-config;
+      }
+    }
+  }
+  rpc validate-password {
+    vr-api:internal;
+    description
+      "Validate a password.";
+
+    input {
+      leaf password {
+        vrouter-extensions:nc-cli-hidden-secret;
+        type string;
+        mandatory true;
+        description
+          "The password to analyse.";
+      }
+    }
+  }
+  rpc cmd-generate-password {
+    vrouter-extensions:nc-cli-cmd "generate-password";
+    description
+      "Generate a password according to current password contraints.";
+
+    output {
+      leaf password {
+        type string;
+        description
+          "The generated password.";
+      }
+    }
+  }
+}

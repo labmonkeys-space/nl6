@@ -1,0 +1,1196 @@
+module vrouter-dhcp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/dhcp";
+  prefix vrouter-dhcp;
+
+  import ietf-yang-types {
+    prefix ietf-yang-types;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter DHCP server and relay.";
+
+  revision 2025-05-30 {
+    description
+      "Moved host declaration outside subnet configuration.";
+    reference
+      "";
+  }
+  revision 2024-08-30 {
+    description
+      "Add DHCP Relay Agent Information Option.";
+    reference
+      "RFC 3046: DHCP Relay Agent Information Option";
+  }
+  revision 2024-04-22 {
+    description
+      "Add domain-search DHCP option.
+       Add vendor-class-identifier option.";
+    reference
+      "";
+  }
+  revision 2022-06-20 {
+    description
+      "Add relay statistics and leases reporting.";
+    reference
+      "";
+  }
+  revision 2019-02-12 {
+    description
+      "Rework and enable relay.";
+    reference
+      "";
+  }
+  revision 2018-10-29 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity dhcp-server {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "DHCP Server service.";
+  }
+
+  identity dhcp-relay {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "DHCP Relay service.";
+  }
+
+  typedef binding-state {
+    type enumeration {
+      enum "active" {
+        description
+          "The lease is active.";
+      }
+      enum "free" {
+        description
+          "The lease is free.";
+      }
+      enum "abandoned" {
+        description
+          "The lease is abandoned.";
+      }
+    }
+    description
+      "Enumeration for a lease binding state.";
+  }
+
+  grouping dhcp-option {
+    description
+      "DHCP configuration options.";
+    leaf dhcp-server-identifier {
+      type vr-inet:ipv4-address;
+      description
+        "DHCP server identifier (IPv4 address) used in DHCP messages to allow
+         the client to distinguish between lease offers.";
+    }
+    leaf domain-name {
+      type string;
+      description
+        "Name of the domain.";
+    }
+    leaf-list domain-name-server {
+      type vr-inet:ipv4-address;
+      ordered-by user;
+      description
+        "Domain name server (IPv4 address) listed in order of preference.";
+    }
+    leaf-list ntp-server {
+      type vr-inet:ipv4-address;
+      ordered-by user;
+      description
+        "NTP server (IPv4 address) listed in order of preference.";
+    }
+    leaf interface-mtu {
+      type uint16 {
+        range "0..65535";
+      }
+      description
+        "Maximum Transmission Unit (MTU) of the interface.";
+    }
+    leaf-list netbios-name-server {
+      type vr-inet:ip-address;
+      ordered-by user;
+      description
+        "NETBIOS name server listed in order of preference.";
+    }
+    leaf netbios-node-type {
+      type enumeration {
+        enum "B-node" {
+          description
+            "Broadcast - no WINS.";
+        }
+        enum "P-node" {
+          description
+            "Peer - WINS only.";
+        }
+        enum "M-node" {
+          description
+            "Mixed - broadcast, then WINS.";
+        }
+        enum "H-node" {
+          description
+            "Hybrid - WINS, then broadcast.";
+        }
+      }
+      description
+        "NETBIOS node type.";
+    }
+    leaf netbios-scope {
+      type string;
+      description
+        "NETBIOS over TCP/IP scope parameter for the client as specified in RFC
+         1001/1002.";
+    }
+    leaf subnet-mask {
+      type string {
+        vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+        pattern '(((255\.){3}(255|254|252|248|240|224|192|128|0+))|((255\.){2}(255|254|252|248|240|224|192|128|0+)\.0)|((255\.)(255|254|252|248|240|224|192|128|0+)(\.0+){2})|((255|254|252|248|240|224|192|128|0+)(\.0+){3}))' {
+          error-message
+            "Invalid IPv4 subnet mask";
+        }
+      }
+      description
+        "Specify the client's subnet mask as per RFC 950.";
+    }
+    leaf time-offset {
+      type int32;
+      description
+        "Time offset in seconds from UTC.";
+    }
+    list option {
+      key "code";
+      unique "name";
+      description
+        "Specify a custom DHCP option.";
+      leaf code {
+        vr-api:range-added "0..254";
+        type uint8 {
+          range "0..254";
+        }
+        description
+          "DHCP option identifier code.";
+      }
+      leaf name {
+        type string {
+          pattern '[-_0-9a-zA-Z]+';
+        }
+        mandatory true;
+        description
+          "A name to identify the option.";
+      }
+      choice type {
+        description
+          "Choose a type.";
+        case boolean {
+          leaf boolean {
+            type boolean;
+            description
+              "Boolean value.";
+          }
+        }
+        case int8 {
+          leaf int8 {
+            type int8;
+            description
+              "Int8 value.";
+          }
+        }
+        case int16 {
+          leaf int16 {
+            type int16;
+            description
+              "Int16 value.";
+          }
+        }
+        case int32 {
+          leaf int32 {
+            type int32;
+            description
+              "Int32 value.";
+          }
+        }
+        case uint8 {
+          leaf uint8 {
+            type uint8;
+            description
+              "Uint8 value.";
+          }
+        }
+        case uint16 {
+          leaf uint16 {
+            type uint16;
+            description
+              "Uint16 value.";
+          }
+        }
+        case uint32 {
+          leaf uint32 {
+            type uint32;
+            description
+              "Uint32 value.";
+          }
+        }
+        case ipv4-address {
+          leaf ipv4-address {
+            type union {
+              type vr-inet:ipv4-address;
+              type vr-inet:domain-name;
+            }
+            description
+              "IP address or hostname value.";
+          }
+        }
+        case text {
+          leaf text {
+            type string {
+              length "1..254";
+            }
+            description
+              "Text value.";
+          }
+        }
+        case hex {
+          leaf hex {
+            type ietf-yang-types:hex-string {
+              length "1..254";
+            }
+            description
+              "Hexadecimal string value.";
+          }
+        }
+        case array {
+          container array {
+            presence "add an array";
+            description
+              "Array value.";
+            choice array-type {
+              description
+                "Choose an array-type.";
+              case int8 {
+                leaf-list int8 {
+                  type int8;
+                  description
+                    "Array of int8.";
+                }
+              }
+              case int16 {
+                leaf-list int16 {
+                  type int16;
+                  description
+                    "Array of int16.";
+                }
+              }
+              case int32 {
+                leaf-list int32 {
+                  type int32;
+                  description
+                    "Array of int32.";
+                }
+              }
+              case uint8 {
+                leaf-list uint8 {
+                  type uint8;
+                  description
+                    "Array of uint8.";
+                }
+              }
+              case uint16 {
+                leaf-list uint16 {
+                  type uint16;
+                  description
+                    "Array of uint16.";
+                }
+              }
+              case uint32 {
+                leaf-list uint32 {
+                  type uint32;
+                  description
+                    "Array of uint32.";
+                }
+              }
+              case ipv4-address {
+                leaf-list ipv4-address {
+                  type union {
+                    type vr-inet:ipv4-address;
+                    type vr-inet:domain-name;
+                  }
+                  description
+                    "Array of IPv4 addresses or domain name.";
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    leaf-list dns-search-domain-name {
+      type vr-inet:domain-name;
+      ordered-by user;
+      description
+        "Domain names that the DHCP client should use for its DNS search.";
+    }
+    leaf vendor-class-identifier {
+      type string;
+      description
+        "Vendor class identifier sent by the DHCP client to tailor
+         configurations for specific types of devices.";
+    }
+  }
+
+  grouping dhcp-server-config {
+    description
+      "Configuration data for DHCP server.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable DHCP server on this VRF.";
+    }
+    leaf default-lease-time {
+      type uint32 {
+        range "180..31536000";
+      }
+      default "43200";
+      description
+        "Default network address lease time assigned to DHCP clients (in
+         seconds, at least 180s).";
+    }
+    leaf max-lease-time {
+      type uint32 {
+        range "180..31536000";
+      }
+      default "86400";
+      description
+        "Maximum network address lease time assigned to DHCP clients (in
+         seconds, at least 180s or the default-lease value).";
+    }
+    leaf ping-check {
+      type boolean;
+      default "true";
+      description
+        "Enable sending an ICMP Echo request to the picked client address before the DHCP server
+         actually allocates this address to a client.";
+    }
+    container dhcp-options {
+      description
+        "Default DHCP options configuration.";
+      uses dhcp-option;
+    }
+    list host {
+      vrouter-extensions:nc-cli-one-liner;
+      key "hostname";
+      description
+        "Mapping from MAC address to IP address.";
+      leaf hostname {
+        type string;
+        description
+          "Hostname for static MAC to IP address mapping.";
+      }
+      leaf mac-address {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-if:mac-address;
+        mandatory true;
+        description
+          "MAC address of the host.";
+      }
+      leaf address {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-inet:ipv4-address;
+        mandatory true;
+        description
+          "IPv4 address of the host.";
+      }
+    }
+    list subnet {
+      must
+        "(not(default-lease-time) and not(max-lease-time)) or
+                     ((default-lease-time and not(max-lease-time) and default-lease-time <= ../max-lease-time)) or
+                     ((not(default-lease-time) and max-lease-time and ../default-lease-time <= max-lease-time)) or
+                     ((default-lease-time and max-lease-time and default-lease-time <= max-lease-time))" {
+        error-message
+          "Default-lease must be less or equal to max-lease.";
+      }
+      key "prefix";
+      description
+        "Subnet configuration.";
+      leaf prefix {
+        type vr-inet:ipv4-prefix;
+        description
+          "Network prefix of the subnet on which the DHCP server
+           listens.";
+      }
+      leaf-list interface {
+        vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        max-elements 1;
+        description
+          "Interface on which the DHCP server should listen.";
+      }
+      leaf-list default-gateway {
+        type vr-inet:ipv4-address;
+        ordered-by user;
+        description
+          "IPv4 address of the gateway listed in order of preference.";
+      }
+      leaf default-lease-time {
+        type uint32 {
+          range "180..31536000";
+        }
+        description
+          "Default network address lease time assigned to DHCP clients for this
+           subnet (in seconds, at least 180s).";
+      }
+      leaf max-lease-time {
+        type uint32 {
+          range "180..31536000";
+        }
+        description
+          "Maximum network address lease time assigned to DHCP clients for this
+           subnet (in seconds, at least 180s or the default-lease value).";
+      }
+      leaf ping-check {
+        type boolean;
+        default "true";
+        description
+          "Enable sending an ICMP Echo request to the picked client address before the DHCP server
+           actually allocates this address to a client.";
+      }
+      list range {
+        vrouter-extensions:nc-cli-one-liner;
+        key "start-ip end-ip";
+        description
+          "IPv4 range.";
+        leaf start-ip {
+          type vr-inet:ipv4-address;
+          description
+            "Starting IPv4 Address of a range.";
+        }
+        leaf end-ip {
+          type vr-inet:ipv4-address;
+          description
+            "Last IPv4 Address of a range.";
+        }
+      }
+      container dhcp-options {
+        description
+          "DHCP options specific to this subnet.";
+        uses dhcp-option;
+      }
+    }
+  }
+
+  grouping dhcp-server-state {
+    description
+      "State data for DHCP server.";
+    list dhcp-server-leases {
+      key "address";
+      description
+        "State of leases for DHCP server.";
+      leaf address {
+        vrouter-extensions:nc-cli-show-key-name;
+        type vr-inet:ipv4-address;
+        description
+          "Leased IP address.";
+      }
+      leaf starts {
+        type vrouter-types:date-and-time;
+        mandatory true;
+        description
+          "Lease start time.";
+      }
+      leaf ends {
+        type vrouter-types:date-and-time;
+        mandatory true;
+        description
+          "Lease end time.";
+      }
+      leaf hw-mac-address {
+        type vr-if:mac-address;
+        mandatory true;
+        description
+          "MAC address of the network interface on which the lease will be
+           used.";
+      }
+      leaf uid {
+        type string;
+        description
+          "Client identifier used by the client to acquire the lease.";
+      }
+      leaf client-hostname {
+        type string;
+        description
+          "Client host name sent using client-hostname statement.";
+      }
+      leaf binding-state {
+        type binding-state;
+        description
+          "Lease's binding state.";
+      }
+      leaf next-binding-state {
+        type binding-state;
+        description
+          "State the lease will move to when the current state expires.";
+      }
+      leaf option-agent-circuit-id {
+        type string;
+        description
+          "Circuit ID option sent by the relay agent.";
+      }
+      leaf option-agent-remote-id {
+        type string;
+        description
+          "Remote ID option sent by the relay agent.";
+      }
+      leaf vendor-class-identifier {
+        type string;
+        description
+          "Client-supplied Vendor Class Identifier option.";
+      }
+    }
+  }
+
+  grouping dhcp-relay-counters {
+    description
+      "DHCP relay statistics.";
+    container counters {
+      description
+        "Statistics for DHCP relay.";
+      leaf discover {
+        type uint32;
+        description
+          "Number of DHCP discover messages.";
+      }
+      leaf offer {
+        type uint32;
+        description
+          "Number of DHCP offer messages.";
+      }
+      leaf request {
+        type uint32;
+        description
+          "Number of DHCP request messages.";
+      }
+      leaf decline {
+        type uint32;
+        description
+          "Number of DHCP decline messages.";
+      }
+      leaf ack {
+        type uint32;
+        description
+          "Number of DHCP ack messages.";
+      }
+      leaf nack {
+        type uint32;
+        description
+          "Number of DHCP nack messages.";
+      }
+      leaf release {
+        type uint32;
+        description
+          "Number of DHCP release messages.";
+      }
+      leaf inform {
+        type uint32;
+        description
+          "Number of DHCP inform messages.";
+      }
+      leaf boot-request {
+        type uint32;
+        description
+          "Number of BOOTP BOOTREQUEST messages.";
+      }
+      leaf boot-reply {
+        type uint32;
+        description
+          "Number of BOOTP BOOTREPLY messages.";
+      }
+    }
+  }
+
+  grouping dhcp-relay-option {
+    description
+      "DHCP relay options.";
+    leaf drop-unmatched {
+      type boolean;
+      description
+        "If true and agent-information is enabled, drop packets received from
+         DHCP servers containing agent information (option 82) that differs from
+         the configured settings. Since the DHCP server is expected to mirror
+         option 82 from the DHCP request, any mismatch could indicate that the
+         packet was sent in response to a different DHCP relay using the
+         same giaddr or that an attacker has forged a DHCP packet.
+         Override the matching option in root context.";
+    }
+    leaf hop-count {
+      type uint32 {
+        vrouter-extensions:nc-cli-shortdesc "<0-255>";
+        range "0..255";
+      }
+      description
+        "Maximum hop count before packets are discarded. Override the matching
+         option in root context.";
+    }
+    leaf max-size {
+      type uint32 {
+        vrouter-extensions:nc-cli-shortdesc "<64-1400>";
+        range "64..1400";
+      }
+      description
+        "Maximum packet size to send to a DHCPv4 server. If a DHCP packet size
+         surpasses this value it will be forwarded without appending relay agent
+         information. Override the matching option in root context.";
+    }
+  }
+
+  grouping dhcp-relay-agent {
+    description
+      "Configuration for options related to Relay Agent information like the relay address and DHCP options 82.";
+    container agent-information {
+      presence "Makes DHCP Relay Agent information settings including DHCP options 82 available.";
+      description
+        "Configure Relay Agent information parameters like the relay address and DHCP options 82.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable Relay Agent information parameters like the relay address and DHCP options 82.";
+      }
+      leaf circuit-id {
+        type string;
+        description
+          "Custom Agent Circuit ID DHCP Option 82.1 to set when relaying the DHCP packets to the
+           DHCP servers. It identifies the interface towards the DHCP client.";
+      }
+      container remote-id {
+        presence "Makes DHCP relay agent remote id available.";
+        description
+          "Agent Remote ID DHCP Option 82.2 to set when relaying the DHCP packets to the DHCP
+           servers. It identifies the remote end device. If enabled, the Agent Circuit ID DHCP
+           Option 82.1 will also be set and default to the client interface name unless a
+           custom circuit ID name is configured.";
+        leaf global {
+          type string;
+          description
+            "Custom Agent Remote ID DCHP Option 82.2 value to set when relaying DHCP packets to
+             the DHCP servers. Because this value applies globally to all remote devices behind the
+             interface, it does not comply with RFC3046. However, it does ensure compatibility with
+             certain DHCP implementations.";
+        }
+      }
+      leaf link-selection {
+        type union {
+          type enumeration {
+            enum "auto" {
+              description
+                "Automatically set the Link-Selection to an IP address of this interface. If multiple
+                 IP addresses are available, select the first detected IP address that differs from
+                 the configured relay-address value. If only one address exists, the Link-Selection value
+                 will match the relay address (used for giaddr and source IP to servers).";
+            }
+          }
+          type vr-inet:ipv4-address;
+        }
+        description
+          "Sets Link Selection DHCP Option 82.5 to ensure DHCP servers use the
+           appropriate IP for assigning client ranges. Without it, servers rely
+           on giaddr. If multiple IPv4 addresses are configured on the client
+           interface and no relay-address is set, the relay will choose a relay
+           address different from the link-selection. Enabling this also sets
+           Agent Circuit ID Option 82.1, defaulting to the client interface name
+           unless customized.";
+      }
+      leaf trusted-circuit {
+        type boolean;
+        description
+          "Defines if the circuit between the DHCP request source and this relay
+           agent is trusted per RFC3046 section 2.1. A circuit is generally
+           considered trusted if it is managed by the same entity. If true
+           (trusted), all requests are accepted, even those from another relay.
+           If false (untrusted), requests with a giaddr or option 82 are
+           discarded. Override the matching option in root context.";
+        reference
+          "RFC 3046: DHCP Relay Agent Information Option";
+      }
+      leaf relay-address {
+        type vr-inet:ipv4-address;
+        description
+          "Relay Agent Gateway IP Address to communicate with DHCP servers and set in the giaddr
+           DHCP field if this relay is the first in the path. This IP address does not need to
+           belong to the client interface. If not explicitly configured, the relay will
+           automatically select the first available IPv4 address on this interface that differs
+           from the configured link-selection value.";
+      }
+    }
+  }
+
+  grouping dhcp-relay-config {
+    description
+      "Configuration data for DHCP relay.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable DHCP relay on this VRF.";
+    }
+    leaf drop-unmatched {
+      type boolean;
+      default "false";
+      description
+        "If true and agent-information is enabled, drop packets received from
+         DHCP servers containing agent information (option 82) that differs from
+         the configured settings. Since the DHCP server is expected to mirror
+         option 82 from the DHCP request, any mismatch could indicate that the
+         packet was generated in response to a different DHCP relay using the
+         relay IP address (giaddr) or that an attacker has forged a DHCP packet.";
+    }
+    leaf hop-count {
+      type uint32 {
+        vrouter-extensions:nc-cli-shortdesc "<0-255>";
+        range "0..255";
+      }
+      default "10";
+      description
+        "Maximum hop count before packets are discarded.";
+    }
+    leaf max-size {
+      type uint32 {
+        vrouter-extensions:nc-cli-shortdesc "<64-1400>";
+        range "64..1400";
+      }
+      default "576";
+      description
+        "Maximum packet size to send to a DHCPv4 server. If a DHCP packet size
+         surpasses this value it will be forwarded without appending relay agent
+         information.";
+    }
+    list interface {
+      key "name";
+      description
+        "Interface configuration on which to listen to DHCPv4 queries.";
+      leaf name {
+        vrouter-extensions:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        description
+          "The name of the interface to listen to.";
+      }
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable DHCP relay for this interface.";
+      }
+      leaf-list dhcp-server {
+        type vr-inet:ipv4-address;
+        min-elements 1;
+        description
+          "IP address of DHCP server to which DHCP queries should be relayed.";
+      }
+      uses dhcp-relay-option;
+      uses dhcp-relay-agent;
+    }
+    container agent-information {
+      description
+        "Configure Relay Agent Information parameters.";
+      leaf trusted-circuit {
+        type boolean;
+        default "true";
+        description
+          "Defines if the circuit between the DHCP request source and this relay
+           agent is trusted per RFC3046 section 2.1. A circuit is generally
+           considered trusted if it is managed by the same entity. If true
+           (trusted), all requests are accepted, even those from another relay.
+           If false (untrusted), requests with a giaddr or option 82 are
+           discarded.";
+        reference
+          "RFC 3046: DHCP Relay Agent Information Option";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "DHCP server and relay configuration.";
+    container dhcp {
+      vrouter-extensions:feature "product";
+      presence "DHCP server and relay configuration";
+      description
+        "DHCP server and relay configuration.";
+      container server {
+        must 'default-lease-time <= max-lease-time' {
+          error-message
+            "Default-lease must be less or equal to max-lease.";
+        }
+        must "enabled = 'false' or count(subnet) >= 1" {
+          error-message
+            "At least one subnet must be defined!";
+        }
+        presence "DHCP server configuration";
+        description
+          "DHCP server configuration.";
+        uses dhcp-server-config;
+      }
+      container relay {
+        presence "DHCP relay configuration";
+        description
+          "DHCP relay configuration.";
+        uses dhcp-relay-config {
+          refine "interface/agent-information/relay-address" {
+            must 'not(. = ../../../interface[name!=current()/../../name]/agent-information/relay-address)' {
+              error-message
+                "The relay-address must be unique for each interface.";
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DHCP server and relay configuration.";
+    container dhcp {
+      vrouter-extensions:feature "product";
+      presence "DHCP server and relay configuration";
+      description
+        "DHCP server and relay L3VRF configuration.";
+      container server {
+        must 'default-lease-time <= max-lease-time' {
+          error-message
+            "Default-lease must be less or equal to max-lease.";
+        }
+        must "enabled = 'false' or count(subnet) >= 1" {
+          error-message
+            "At least one subnet must be defined!";
+        }
+        presence "DHCP server configuration";
+        description
+          "DHCP server configuration.";
+        uses dhcp-server-config;
+      }
+      container relay {
+        presence "DHCP relay configuration";
+        description
+          "DHCP relay configuration.";
+        uses dhcp-relay-config {
+          refine "interface/agent-information/relay-address" {
+            must 'not(. = ../../../interface[name!=current()/../../name]/agent-information/relay-address)' {
+              error-message
+                "The relay-address must be unique for each interface.";
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "DHCP server and relay operational state data.";
+    container dhcp {
+      vrouter-extensions:feature "product";
+      presence "DHCP server and relay operational state data.";
+      description
+        "DHCP server and relay operational state data.";
+      container server {
+        presence "DHCP server operational state data.";
+        description
+          "DHCP server operational state data.";
+        uses dhcp-server-config {
+          refine "enabled" {
+            vrouter-extensions:pushed;
+          }
+          augment "subnet" {
+            description
+              "Augment subnet with state leaf.";
+            leaf state {
+              type enumeration {
+                enum "active" {
+                  description
+                    "The subnet is active.";
+                }
+                enum "wait-interface-up" {
+                  description
+                    "The subnet is inactive (the interface is down).";
+                }
+                enum "wait-ip" {
+                  description
+                    "The subnet is inactive (No IP address corresponding for
+                     this subnet was found).";
+                }
+              }
+              description
+                "Subnet state.";
+            }
+          }
+        }
+        uses dhcp-server-state;
+      }
+      container relay {
+        presence "DHCP relay operational state data.";
+        description
+          "DHCP relay operational state data.";
+        uses dhcp-relay-config {
+          refine "enabled" {
+            vrouter-extensions:pushed;
+          }
+          augment "interface" {
+            description
+              "Add per client interface DHCP relay counters and leases.";
+            uses dhcp-relay-counters;
+            uses dhcp-server-state;
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DHCP server and relay operational state data.";
+    container dhcp {
+      vrouter-extensions:feature "product";
+      presence "DHCP server and relay operational state data.";
+      description
+        "DHCP server and relay operational state data.";
+      container server {
+        presence "DHCP server operational state data.";
+        description
+          "DHCP server L3VRF operational state data.";
+        uses dhcp-server-config {
+          refine "enabled" {
+            vrouter-extensions:pushed;
+          }
+          augment "subnet" {
+            description
+              "Augment subnet with state leaf.";
+            leaf state {
+              type enumeration {
+                enum "active" {
+                  description
+                    "The subnet is active.";
+                }
+                enum "wait-interface-up" {
+                  description
+                    "The subnet is inactive (the interface is down).";
+                }
+                enum "wait-ip" {
+                  description
+                    "The subnet is inactive (No IP address corresponding for
+                     this subnet was found).";
+                }
+              }
+              description
+                "Subnet state.";
+            }
+          }
+        }
+        uses dhcp-server-state;
+      }
+      container relay {
+        presence "DHCP relay operational state data.";
+        description
+          "DHCP relay operational state data.";
+        uses dhcp-relay-config {
+          refine "enabled" {
+            vrouter-extensions:pushed;
+          }
+          augment "interface" {
+            description
+              "Add per client interface DHCP relay counters and leases.";
+            uses dhcp-relay-counters;
+            uses dhcp-server-state;
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-dhcp-server {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "dhcp-server";
+    vr-api:internal;
+    description
+      "Show DHCP server leases.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      list dhcp-lease {
+        key "address start-date binding-state";
+        description
+          "DHCP server lease information.";
+        leaf address {
+          type vr-inet:ipv4-address;
+          description
+            "Client IP address.";
+        }
+        leaf mac-address {
+          type vr-if:mac-address;
+          description
+            "Client MAC address.";
+        }
+        leaf start-date {
+          type string;
+          description
+            "DHCP lease start date.";
+        }
+        leaf end-date {
+          type string;
+          description
+            "DHCP lease end date.";
+        }
+        leaf binding-state {
+          type binding-state;
+          description
+            "Lease's binding state.";
+        }
+      }
+    }
+  }
+  rpc flush-dhcp-server-lease {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "dhcp-server lease";
+    vr-api:internal;
+    description
+      "Flush DHCP server lease(s), this command restarts
+       the associated DHCP service.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+      leaf interface {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        description
+          "Specify the interface.";
+      }
+      leaf ip-address {
+        type vr-inet:ip-address;
+        description
+          "Specify the ip address (ipv4 or ipv6).";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc show-dhcp-relay {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "dhcp-relay";
+    description
+      "Show DHCP relay statistics and leases.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+      leaf interface {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-dhcp:dhcp/relay/interface/name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-dhcp:dhcp/relay/interface/name |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)][not(current()/l3vrf)]/vrouter-dhcp:dhcp/relay/interface/name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)][not(current()/l3vrf)]/vrouter-dhcp:dhcp/relay/interface/name";
+        type vrouter-types:ifname;
+        description
+          "Interface on which to listen to DHCPv4 queries.";
+      }
+      leaf type {
+        vrouter-extensions:nc-cli-no-name;
+        type enumeration {
+          enum "statistics" {
+            description
+              "Show DHCP relay statistics.";
+          }
+          enum "leases" {
+            description
+              "Show DHCP relay leases.";
+          }
+        }
+        default "statistics";
+        description
+          "Information to show.";
+      }
+    }
+    output {
+      list interface {
+        description
+          "DHCP relay operational state.";
+        leaf name {
+          type vrouter-types:ifname;
+          description
+            "The interface name on which DHCPv4 queries are listened to.";
+        }
+        uses dhcp-server-state;
+        uses dhcp-relay-counters;
+      }
+    }
+  }
+}

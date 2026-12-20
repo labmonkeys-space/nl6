@@ -1,0 +1,280 @@
+module vrouter-kpi {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/kpi";
+  prefix vrouter-kpi;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter KPIs.";
+
+  revision 2024-01-26 {
+    description
+      "Deprecate system kpi in favor of telegraf metrics.";
+    reference
+      "";
+  }
+  revision 2024-01-25 {
+    description
+      "Add DDoS protection stats.";
+    reference
+      "revision 2024-01-25";
+  }
+  revision 2023-11-07 {
+    description
+      "Add firewall and conntrack stats.";
+    reference
+      "revision 2023-11-07";
+  }
+  revision 2022-12-16 {
+    description
+      "Add TWAMP stats.";
+    reference
+      "revision 2022-12-09";
+  }
+  revision 2020-11-12 {
+    description
+      "Per vrf enabled and service nodes are now removed.";
+    reference
+      "revision 2020-11-12";
+  }
+  revision 2019-12-06 {
+    description
+      "Per vrf enabled and service nodes are now obsolete.";
+    reference
+      "revision 2019-01-22";
+  }
+  revision 2019-01-22 {
+    description
+      "Move enabled and service in system/kpi.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity kpi {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "KPIs service.";
+  }
+
+  typedef kpi-service {
+    type enumeration {
+      enum "fp-bridge-stats" {
+        description
+          "Fast path bridge statistics.";
+      }
+      enum "fp-conntrack-stats" {
+        description
+          "Fast path conntracks statistics.";
+      }
+      enum "fp-event-stats" {
+        description
+          "Fast path log and HA events statistics.";
+      }
+      enum "fp-context-switch-stats" {
+        description
+          "Fast path cores context switch statistics.";
+      }
+      enum "fp-cp-protect-stats" {
+        description
+          "Fast path control plane protection statistics.";
+      }
+      enum "fp-cpu-usage" {
+        description
+          "Fast path cpu usage.";
+      }
+      enum "fp-ddos-stats" {
+        description
+          "Fast path DDoS protection statistics.";
+      }
+      enum "fp-ebtables-stats" {
+        description
+          "Fast path Ethernet filtering statistics.";
+      }
+      enum "fp-exception-queue-stats" {
+        description
+          "Fast path exception queues statistics.";
+      }
+      enum "fp-exceptions-stats" {
+        description
+          "Fast path exceptions statistics.";
+      }
+      enum "fp-filling" {
+        description
+          "Fast path tables filling.";
+      }
+      enum "fp-filling-cg-nat" {
+        description
+          "Fast path tables filling for cg-nat module.";
+      }
+      enum "fp-firewall-stats" {
+        description
+          "Fast path firewall statistics.";
+      }
+      enum "fp-global-stats" {
+        description
+          "Fast path global statistics.";
+      }
+      enum "fp-gre-stats" {
+        description
+          "Fast path GRE statistics.";
+      }
+      enum "fp-gtp-stats" {
+        description
+          "Fast path GTP statistics.";
+      }
+      enum "fp-gro-stats" {
+        description
+          "Fast path GRO statistics.";
+      }
+      enum "fp-ip-stats" {
+        description
+          "Fast path IPv4 statistics.";
+      }
+      enum "fp-ip6-stats" {
+        description
+          "Fast path IPv6 statistics.";
+      }
+      enum "fp-ipsec-stats" {
+        description
+          "Fast path IPSec statistics.";
+      }
+      enum "fp-ipsec6-stats" {
+        description
+          "Fast path IPSecv6 statistics.";
+      }
+      enum "fp-npf-stats" {
+        description
+          "Fast path standalone filtering statistics (deprecated, use fp-cg-nat-stats instead).";
+      }
+      enum "fp-cg-nat-stats" {
+        description
+          "Fast path CG-NAT statistics.";
+      }
+      enum "ha-fp-conntrack-stats" {
+        description
+          "Fast path CG-NAT and firewall High Availability statistics.";
+      }
+      enum "fp-ports-stats" {
+        description
+          "Fast path ports statistics.";
+      }
+      enum "fp-status" {
+        description
+          "Fast path status.";
+      }
+      enum "fp-vlan-stats" {
+        description
+          "Fast path VLAN statistics.";
+      }
+      enum "fp-vxlan-stats" {
+        description
+          "Fast path VXLAN statistics.";
+      }
+      enum "network-nic-eth-stats" {
+        description
+          "NICs hardware counters.";
+      }
+      enum "network-nic-hw-info" {
+        description
+          "NICs hardware informations.";
+      }
+      enum "network-nic-traffic-stats" {
+        description
+          "NICs traffic statistics.";
+      }
+      enum "network-twamp-stats" {
+        description
+          "TWAMP session statistics.";
+      }
+      enum "product-license" {
+        description
+          "Product license status.";
+      }
+      enum "product-version" {
+        description
+          "Product version.";
+      }
+      enum "system-cpu-times" {
+        description
+          "Operating system cpu times.";
+      }
+      enum "system-cpu-usage" {
+        description
+          "Operating system cpu usage.";
+      }
+      enum "system-disk-usage" {
+        description
+          "Operating system disk usage.";
+      }
+      enum "system-memory" {
+        description
+          "Operating system memory usage.";
+      }
+      enum "system-numa-stats" {
+        description
+          "Operating system NUMA usage.";
+      }
+      enum "system-processes" {
+        description
+          "Operating system process list and load.";
+      }
+      enum "system-soft-interrupts-stats" {
+        description
+          "Operating system software interrupts.";
+      }
+      enum "system-uptime" {
+        description
+          "Operating system uptime.";
+      }
+      enum "system-user-count" {
+        description
+          "Operating system user currently logged count.";
+      }
+      enum "system-users" {
+        description
+          "Operating system user currently logged list.";
+      }
+    }
+    description
+      "KPIs available services.";
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "KPIs configuration.";
+    container kpi {
+      vr-ext:feature "product";
+      presence "Makes kpi available";
+      description
+        "KPI configuration for interface and telegraf agent.";
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "KPIs state.";
+    container kpi {
+      vr-ext:feature "product";
+      description
+        "Additional parameters for KPIs.";
+    }
+  }
+}

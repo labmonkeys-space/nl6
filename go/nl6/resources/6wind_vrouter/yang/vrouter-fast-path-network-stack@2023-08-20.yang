@@ -1,0 +1,504 @@
+module vrouter-fast-path-network-stack {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/fast-path-network-stack";
+  prefix vrouter-fast-path-network-stack;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter fast path network stack model.";
+
+  revision 2023-08-20 {
+    description
+      "Add conntrack options.";
+    reference
+      "";
+  }
+  revision 2023-08-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef tcp-options-t {
+    type enumeration {
+      enum "tcp-window-check" {
+        description
+          "TCP window check.";
+      }
+      enum "tcp-rst-strict-order" {
+        description
+          "TCP rst strict order.";
+      }
+    }
+    description
+      "Conntrack specific TCP options.";
+  }
+
+  typedef common-conntrack-state-t {
+    type enumeration {
+      enum "new" {
+        description
+          "State NEW.";
+      }
+      enum "established" {
+        description
+          "State ESTABLISHED.";
+      }
+    }
+    description
+      "Conntrack state for ICMP, UDP or GRE-PPTP.";
+  }
+
+  typedef tcp-conntrack-state-t {
+    type enumeration {
+      enum "syn-sent" {
+        description
+          "State SYN-SENT.";
+      }
+      enum "simsyn-sent" {
+        description
+          "State SIMSYN-SENT.";
+      }
+      enum "syn-received" {
+        description
+          "State SYN-RECEIVED.";
+      }
+      enum "established" {
+        description
+          "State ESTABLISHED.";
+      }
+      enum "fin-sent" {
+        description
+          "State FIN-SENT.";
+      }
+      enum "fin-received" {
+        description
+          "State FIN-RECEIVED.";
+      }
+      enum "closed" {
+        description
+          "State CLOSED.";
+      }
+      enum "close-wait" {
+        description
+          "State CLOSE-WAIT.";
+      }
+      enum "fin-wait" {
+        description
+          "State FIN-WAIT.";
+      }
+      enum "last-ack" {
+        description
+          "State LAST-ACK.";
+      }
+      enum "time-wait" {
+        description
+          "State TIME-WAIT.";
+      }
+      enum "undefined" {
+        description
+          "State UNDEFINED, used only on HA backup node.";
+      }
+    }
+    description
+      "Conntrack state for TCP.";
+  }
+
+  typedef conntrack-delay-t {
+    type enumeration {
+      enum "undefined-grace-period" {
+        description
+          "Grace period for conntracks in undefined state after failover.";
+      }
+      enum "synchronization" {
+        description
+          "Delay before synchronizing a conntrack, connections shorter than this
+           delay will not be synchronized.";
+      }
+    }
+    description
+      "Conntrack delays.";
+  }
+
+  grouping fast-path-alg {
+    description
+      "Fast path ALG configuration.";
+    list alg {
+      key "name";
+      description
+        "Set Application-level gateway (ALG) configuration.";
+      leaf name {
+        type enumeration {
+          enum "ftp" {
+            description
+              "Set FTP ALG.";
+          }
+          enum "h323_ras" {
+            description
+              "Set H323 RAS ALG.";
+          }
+          enum "h323_q931" {
+            description
+              "Set H323 Q931 ALG.";
+          }
+          enum "pptp" {
+            description
+              "Set PPTP ALG.";
+          }
+          enum "rtsp" {
+            description
+              "Set RTSP ALG.";
+          }
+          enum "sip-tcp" {
+            description
+              "Set SIP on TCP ALG.";
+          }
+          enum "sip-udp" {
+            description
+              "Set SIP on UDP ALG.";
+          }
+          enum "tftp" {
+            description
+              "Set TFTP ALG.";
+          }
+          enum "dns" {
+            description
+              "Set DNS ALG.";
+          }
+        }
+        description
+          "Set ALG type.";
+      }
+      leaf port {
+        type uint16;
+        description
+          "Set ALG port.";
+      }
+      leaf session-timeout {
+        type uint32;
+        description
+          "Set ALG session timeout.";
+      }
+    }
+  }
+
+  grouping fast-path-conntrack {
+    description
+      "Conntrack options.";
+    container conntrack {
+      presence "Conntrack options.";
+      description
+        "Conntrack options.";
+      list behavior {
+        vr-ext:nc-cli-one-liner;
+        key "tcp-options";
+        description
+          "Specific TCP options.";
+        leaf tcp-options {
+          type tcp-options-t;
+          description
+            "Conntrack TCP options.";
+        }
+        leaf enabled {
+          type boolean;
+          mandatory true;
+          description
+            "Enable option.";
+        }
+      }
+      container timeouts {
+        description
+          "Timeouts for the different events/protocols.";
+        list icmp {
+          vr-ext:nc-cli-one-liner;
+          key "state";
+          description
+            "Conntrack options for ICMP.";
+          leaf state {
+            type common-conntrack-state-t;
+            description
+              "Conntrack state.";
+          }
+          leaf timeout {
+            vr-ext:nc-cli-no-name;
+            type uint32;
+            mandatory true;
+            description
+              "Timeout in seconds.";
+          }
+        }
+        list udp {
+          vr-ext:nc-cli-one-liner;
+          key "state";
+          description
+            "Conntrack options for UDP.";
+          leaf state {
+            type common-conntrack-state-t;
+            description
+              "Conntrack state.";
+          }
+          leaf timeout {
+            vr-ext:nc-cli-no-name;
+            type uint32;
+            mandatory true;
+            description
+              "Timeout in seconds.";
+          }
+        }
+        list gre-pptp {
+          vr-ext:nc-cli-one-liner;
+          key "state";
+          description
+            "Conntrack options for GRE-PPTP.";
+          leaf state {
+            type common-conntrack-state-t;
+            description
+              "Conntrack state.";
+          }
+          leaf timeout {
+            vr-ext:nc-cli-no-name;
+            type uint32;
+            mandatory true;
+            description
+              "Timeout in seconds.";
+          }
+        }
+        list tcp {
+          vr-ext:nc-cli-one-liner;
+          key "state";
+          description
+            "Conntrack options for TCP.";
+          leaf state {
+            type tcp-conntrack-state-t;
+            description
+              "TCP conntrack state.";
+          }
+          leaf timeout {
+            vr-ext:nc-cli-no-name;
+            type uint32;
+            mandatory true;
+            description
+              "Timeout in seconds.";
+          }
+        }
+      }
+      container ha-delays {
+        description
+          "High Availability delays for the different events/protocols.";
+        list icmp {
+          vr-ext:nc-cli-one-liner;
+          key "name";
+          description
+            "Delays for ICMP conntracks.";
+          leaf name {
+            type conntrack-delay-t;
+            description
+              "Conntrack delay type.";
+          }
+          leaf delay {
+            vr-ext:nc-cli-no-name;
+            type uint16 {
+              range "0..65534";
+            }
+            mandatory true;
+            description
+              "Delay in seconds.";
+          }
+        }
+        list udp {
+          vr-ext:nc-cli-one-liner;
+          key "name";
+          description
+            "Delays for UDP conntracks.";
+          leaf name {
+            type conntrack-delay-t;
+            description
+              "Conntrack delay type.";
+          }
+          leaf delay {
+            vr-ext:nc-cli-no-name;
+            type uint16 {
+              range "0..65534";
+            }
+            mandatory true;
+            description
+              "Delay in seconds.";
+          }
+        }
+        list tcp {
+          vr-ext:nc-cli-one-liner;
+          key "name";
+          description
+            "Delays for TCP conntracks.";
+          leaf name {
+            type conntrack-delay-t;
+            description
+              "Conntrack delay type.";
+          }
+          leaf delay {
+            vr-ext:nc-cli-no-name;
+            type uint16 {
+              range "0..65534";
+            }
+            mandatory true;
+            description
+              "Delay in seconds.";
+          }
+        }
+      }
+      container nat64 {
+        description
+          "NAT64 conntrack options.";
+        list option {
+          vr-ext:nc-cli-one-liner;
+          key "option";
+          description
+            "Specific NAT64 options.";
+          leaf option {
+            vr-ext:nc-cli-no-name;
+            type enumeration {
+              enum "update-tcp-mss" {
+                description
+                  "Enable/Disable TCP MSS update.";
+              }
+              enum "drop-udp-zero-checksum" {
+                description
+                  "Enable/Disable UDP null checksum packet drops.";
+              }
+              enum "force-frag-ipv4" {
+                description
+                  "Fragment IPv4 packets (with DF flag) if the MTU is
+                   too small.";
+              }
+              enum "force-frag-ipv6" {
+                description
+                  "Fragment IPv6 packets if the MTU is too small.";
+              }
+            }
+            description
+              "Enable/Disable a NAT64 option.";
+          }
+          leaf enabled {
+            vr-ext:nc-cli-no-name;
+            type boolean;
+            mandatory true;
+            description
+              "Option state.";
+          }
+        }
+        list mtu {
+          vr-ext:nc-cli-one-liner;
+          key "option";
+          description
+            "NAT64 lowest IPv6 mtu configuration.";
+          leaf option {
+            vr-ext:nc-cli-no-name;
+            type enumeration {
+              enum "lowest-ipv6" {
+                description
+                  "Set lowest IPv6 MTU.";
+              }
+            }
+            description
+              "NAT64 lowest IPv6 MTU option.";
+          }
+          leaf value {
+            vr-ext:nc-cli-no-name;
+            type uint16;
+            mandatory true;
+            description
+              "MTU (0 to fragment packet according to the MTU of the output
+               interface).";
+          }
+        }
+      }
+      container ds-lite {
+        description
+          "Dual Stack Lite conntrack options.";
+        list option {
+          vr-ext:nc-cli-one-liner;
+          key "option";
+          description
+            "Specific Dual Stack Lite options.";
+          leaf option {
+            vr-ext:nc-cli-no-name;
+            type enumeration {
+              enum "adjust-tcp-mss" {
+                description
+                  "Adjust TCP MSS update (0 to disable).";
+              }
+            }
+            description
+              "Set a Dual Stack Lite option.";
+          }
+          leaf value {
+            vr-ext:nc-cli-no-name;
+            type uint16;
+            mandatory true;
+            description
+              "Option state.";
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system/vrouter-system:network-stack" {
+    description
+      "Fast path network global configuration.";
+    container fast-path {
+      presence "Fast path network global configuration.";
+      description
+        "Fast path network global configuration.";
+      uses fast-path-alg;
+      uses fast-path-conntrack;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-system:network-stack" {
+    description
+      "Fast path network global state.";
+    container fast-path {
+      presence "Fast path network global state.";
+      description
+        "Fast path network global state.";
+      uses fast-path-alg;
+      uses fast-path-conntrack;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter-system:network-stack" {
+    description
+      "Fast path network per-vrf configuration.";
+    container fast-path {
+      presence "Fast path network per-vrf configuration.";
+      description
+        "Fast path network per-vrf configuration.";
+      uses fast-path-alg;
+      uses fast-path-conntrack;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-system:network-stack" {
+    description
+      "Fast path network per-vrf state.";
+    container fast-path {
+      presence "Fast path network per-vrf state.";
+      description
+        "Fast path network perf-vrf state.";
+      uses fast-path-alg;
+      uses fast-path-conntrack;
+    }
+  }
+}

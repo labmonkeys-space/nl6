@@ -34,10 +34,6 @@ var sixwindPublisher = ypPublisher{
 // the observation timestamp: nanoseconds and an explicit +00:00 offset.
 const sixwindTimestampLayout = "2006-01-02T15:04:05.000000000+00:00"
 
-// sixwindContentID is the captured yang-library content-id 0x3980436b, which
-// the device writes in decimal.
-const sixwindContentID = "964707179"
-
 // sixwindSubs lists subscriptions 100 to 104 and 106 as the captured device
 // configures them. The periodic ones fire 0 s (101), 4 s (106) and 6 s (103)
 // after the anchor-aligned minute, the offsets of the capture's first cycle.

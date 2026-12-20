@@ -1,0 +1,99 @@
+module vrouter-netconf-snmp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/netconf-snmp";
+  prefix vrouter-netconf-snmp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter netconf-snmp daemon config.";
+
+  revision 2024-04-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity netconf-snmp {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "NETCONF-SNMP's service.";
+  }
+
+  grouping netconf-snmp-configuration {
+    description
+      "Netconf-snmpd configuration.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enable or disable the netconf-snmp daemon.";
+    }
+    leaf trap-on-alarms {
+      type boolean;
+      description
+        "Trigger traps upon netconf alarms.";
+    }
+    leaf trap-on-config-change {
+      type boolean;
+      description
+        "Trigger traps upon netconf configuration change (commit).";
+    }
+    leaf trap-on-session-start {
+      type boolean;
+      description
+        "Trigger traps when netconf sessions starts.";
+    }
+    leaf trap-on-session-end {
+      type boolean;
+      description
+        "Trigger traps when netconf sessions.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Netconf-snmp daemon configuration.
+       This daemon forwards netconf notifications, such as alarms, into SNMP traps.";
+    container netconf-snmp {
+      vr-ext:feature "product";
+      presence "Makes netconf-snmp daemon available.";
+      description
+        "Configuration data for netconf-snmpd.";
+      uses netconf-snmp-configuration {
+        refine "enabled" {
+          default "true";
+        }
+        refine "trap-on-alarms" {
+          default "true";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Netconf-snmp daemon state.";
+    container netconf-snmp {
+      vr-ext:feature "product";
+      vr-ext:pushed;
+      description
+        "Operational state for netconf-snmpd.";
+      uses netconf-snmp-configuration;
+    }
+  }
+}

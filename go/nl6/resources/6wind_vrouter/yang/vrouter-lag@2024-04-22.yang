@@ -1,0 +1,589 @@
+module vrouter-lag {
+  namespace "urn:6wind:vrouter/lag";
+  prefix vrouter-lag;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Link AGgregation.";
+
+  revision 2024-04-22 {
+    description
+      "Move ddos-protection outside of interface-config and interface-state.";
+    reference
+      "";
+  }
+  revision 2022-03-08 {
+    description
+      "Add ARP monitoring for bonding.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity bond {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "LAG interface.";
+  }
+
+  identity bond-slave {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "LAG slave interface.";
+  }
+
+  typedef lag-mode-config {
+    type enumeration {
+      enum "round-robin" {
+        description
+          "Outgoing traffic is distributed sequentially on each slave.";
+      }
+      enum "xor" {
+        description
+          "Outgoing traffic is distributed according to a configurable policy
+           (see policy for details).";
+      }
+      enum "active-backup" {
+        description
+          "Only one link in the link aggregation will be used at a time.";
+      }
+      enum "lacp" {
+        description
+          "Full LACP support.";
+      }
+    }
+    description
+      "LAG mode for outgoing traffic.";
+  }
+
+  typedef lag-mode-state-only {
+    type enumeration {
+      enum "broadcast" {
+        description
+          "Outgoing traffic is broadcast on all links.";
+      }
+      enum "tlb" {
+        description
+          "Adaptive transmit load balancing. Outgoing traffic is distributed
+           according to the current load on each slave.";
+      }
+      enum "alb" {
+        description
+          "Adaptive load balancing. Outgoing traffic is distributed according
+           to the current load on each slave, incoming traffic is balancing by
+           ARP resolution.";
+      }
+      enum "unknown" {
+        description
+          "Unknown mode.";
+      }
+    }
+    description
+      "Additional LAG mode for outgoing traffic.";
+  }
+
+  typedef lag-policy {
+    type enumeration {
+      enum "layer2" {
+        description
+          "Hash L2 headers.";
+      }
+      enum "layer2+3" {
+        description
+          "Hash L2 and L3 headers.";
+      }
+      enum "layer3+4" {
+        description
+          "Hash L3 and L4 headers.";
+      }
+      enum "encap2+3" {
+        description
+          "Hash most inner L2 and L3 headers.";
+      }
+      enum "encap3+4" {
+        description
+          "Hash most inner L3 and L4 headers.";
+      }
+    }
+    description
+      "LAG xmit hash policy.";
+  }
+
+  typedef lag-policy-state-only {
+    type enumeration {
+      enum "unknown" {
+        description
+          "Unknown policy.";
+      }
+    }
+    description
+      "Additional LAG xmit hash policy.";
+  }
+
+  typedef rate {
+    type enumeration {
+      enum "slow" {
+        description
+          "In lacp mode, transmit LACPDU packets every 30 seconds.";
+      }
+      enum "fast" {
+        description
+          "In lacp mode, transmit LACPDU packets every seconds.";
+      }
+    }
+    description
+      "LACP rate transmission.";
+  }
+
+  typedef rate-state-only {
+    type enumeration {
+      enum "unknown" {
+        description
+          "Unknown rate.";
+      }
+    }
+    description
+      "Additional LAG rate transmission.";
+  }
+
+  grouping lag-config {
+    description
+      "Configuration for LAG.";
+    leaf mode {
+      type lag-mode-config;
+      must "(. != 'lacp' and . != 'xor') or ../xmit-hash-policy" {
+        error-message
+          "xmit-hash-policy must be defined in 'lacp' or 'xor' mode";
+      }
+      must ". != 'lacp' or ../lacp-rate" {
+        error-message
+          "lacp-rate must be defined in 'lacp' mode";
+      }
+      mandatory true;
+      description
+        "LAG mode.";
+    }
+    leaf xmit-hash-policy {
+      type lag-policy;
+      must "../mode = 'xor' or ../mode = 'lacp'" {
+        error-message
+          "xmit-hash-policy has meanings only for 'lacp' or 'xor' mode";
+      }
+      description
+        "LAG xmit hash policy to use for slave selection in xor or lacp modes.";
+    }
+    leaf minimum-links {
+      type uint16;
+      must "../mode = 'lacp'" {
+        error-message
+          "minimum-links is relevent only for 'lacp' mode";
+      }
+      description
+        "Minimum number of links in an aggregator that must be active to assert
+         carrier. 0 means disabled.";
+    }
+    leaf lacp-rate {
+      type rate;
+      must "../mode = 'lacp'" {
+        error-message
+          "lacp-rate has meanings only for 'lacp' mode";
+      }
+      description
+        "LACP rate transmission.";
+    }
+    leaf mii-link-monitoring {
+      type uint32;
+      default "100";
+      description
+        "Define the MII link monitoring frequency in milliseconds.";
+    }
+    leaf arp-interval {
+      type uint32;
+      must '../mii-link-monitoring = 0 or . = 0' {
+        error-message
+          "mii-link-monitoring and arp-interval cannot be both not null.";
+      }
+      must '. = 0 or count(../arp-ip-target) > 0' {
+        error-message
+          "If arp monitoring is activated, i.e. arp-interval > 0, then, at least
+           one arp-ip-target must be given.";
+      }
+      must '. > 0 or count(../arp-ip-target) = 0' {
+        error-message
+          "If arp monitoring is not activated, i.e. arp-interval = 0, then, no
+           arp-ip-target can be given.";
+      }
+      must "../mode != 'lacp' or . = 0" {
+        error-message
+          "If LACP mode is chosen (mode = 'lacp'), then, ARP monitoring can't be
+           configured (arp-interval must be default value 0).";
+      }
+      default "0";
+      description
+        "Define the ARP link monitoring frequency in milliseconds.";
+    }
+    leaf-list arp-ip-target {
+      type vr-inet:ipv4-address;
+      max-elements 16;
+      description
+        "The IP addresses to use as ARP monitoring peers.";
+    }
+    leaf failover-mac {
+      type enumeration {
+        enum "none" {
+          description
+            "All slaves use the same MAC address (default). Bonding sets all
+             slaves to the bond's MAC address at enslavement.";
+        }
+        enum "active" {
+          description
+            "Bond MAC address follows the currently active slave. Slaves keep
+             their original MAC addresses. Useful for devices that cannot change
+             MAC or reject broadcasts with their own source MAC. Gratuitous ARP
+             updates are sent on failover.";
+        }
+        enum "follow" {
+          description
+            "Bond MAC is set normally, but backup slaves keep their original
+             MAC addresses. Only the active slave gets the bond's MAC address.
+             Useful for multiport devices with MAC address conflicts.";
+        }
+      }
+      must "../mode = 'active-backup'" {
+        error-message
+          "failover-mac is only available with active-backup mode.";
+      }
+      description
+        "Define how active-backup mode should set the slaves mac addresses.";
+    }
+    list link-interface {
+      vrouter-extensions:nc-cli-one-liner;
+      key "slave";
+      description
+        "Set this interface as slave of this LAG.";
+      leaf slave {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:config/vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/
+             vrouter-interface:interface/*[.!=current()]/*[local-name()='ethernet']/../*[local-name()='name'] |
+           /vrouter:state/vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/
+             vrouter-interface:interface/*[.!=current()]/*[local-name()='ethernet']/../*[local-name()='name']";
+        type vrouter-types:ifname;
+        must '. != ../../name' {
+          error-message
+            "Cannot bind our own interface";
+        }
+        must "count(../../../*[local-name()='bridge']/*[local-name()='link-interface']/*[local-name()='slave'][text()=current()]) = 0" {
+          error-message
+            "Cannot bind an interface already bound to a bridge";
+        }
+        must 'count(../../../lag/link-interface/slave[text()=current()]) = 1' {
+          error-message
+            "Cannot bind an interface already bound to another LAG";
+        }
+        must "count(../../../*/*[local-name()='name'][text()=current()]/../*[local-name()='ethernet']/*[local-name()='mac-address']) = 0" {
+          error-message
+            "Cannot bind an interface that has a specified MAC address as the LAG can change it.";
+        }
+        description
+          "Set this interface as slave of this LAG.";
+      }
+    }
+    container primary {
+      vrouter-extensions:nc-cli-one-liner;
+      when "../mode = 'active-backup'" {
+        description
+          "This option is available only for the active-backup mode.";
+      }
+      presence "Enable configuring primary interface.";
+      description
+        "Configure primary interface for the active-backup mode.";
+      leaf interface {
+        vrouter-extensions:nc-cli-completion-xpath "../../slave";
+        type vrouter-types:ifname;
+        mandatory true;
+        description
+          "Lag primary interface. After recovery, this interface become the
+           active interface according to the reselect policy.";
+      }
+      leaf reselect-policy {
+        type enumeration {
+          enum "always" {
+            description
+              "The primary interface becomes active whenever it comes back up.";
+          }
+          enum "better" {
+            description
+              "The primary interface becomes active when it comes back up, if
+               its speed and duplex is better than the speed and duplex of the
+               current active slave.";
+          }
+          enum "failure" {
+            description
+              "The primary interface becomes active only if it is up and the
+               current active interface fails.";
+          }
+        }
+        default "always";
+        description
+          "Specifies the reselection policy for the primary interface. This
+           affects how the primary interface is chosen to become active when
+           failure of the current active interface or recovery of the primary
+           interface occurs.";
+      }
+    }
+  }
+
+  grouping lag-state {
+    description
+      "State for LAG.";
+    leaf mode {
+      type union {
+        type lag-mode-config;
+        type lag-mode-state-only;
+      }
+      mandatory true;
+      description
+        "LAG mode.";
+    }
+    leaf xmit-hash-policy {
+      type union {
+        type lag-policy;
+        type lag-policy-state-only;
+      }
+      description
+        "LAG xmit hash policy to use for slave selection in xor or lacp modes.";
+    }
+    leaf minimum-links {
+      type uint16;
+      description
+        "Minimum number of links in an aggregator that must be active to assert
+         carrier. 0 means disabled.";
+    }
+    leaf lacp-rate {
+      type union {
+        type rate;
+        type rate-state-only;
+      }
+      description
+        "LACP rate transmission.";
+    }
+    leaf mii-link-monitoring {
+      type uint32;
+      description
+        "Define the MII link monitoring frequency in milliseconds.";
+    }
+    leaf arp-interval {
+      type uint32;
+      description
+        "Define the ARP link monitoring frequency in milliseconds.";
+    }
+    leaf failover-mac {
+      type enumeration {
+        enum "none" {
+          description
+            "All slaves use the same MAC address (default). Bonding sets all
+             slaves to the bond's MAC address at enslavement.";
+        }
+        enum "active" {
+          description
+            "Bond MAC address follows the currently active slave. Slaves keep
+             their original MAC addresses. Useful for devices that cannot change
+             MAC or reject broadcasts with their own source MAC. Gratuitous ARP
+             updates are sent on failover.";
+        }
+        enum "follow" {
+          description
+            "Bond MAC is set normally, but backup slaves keep their original
+             MAC addresses. Only the active slave gets the bond's MAC address.
+             Useful for multiport devices with MAC address conflicts.";
+        }
+      }
+      description
+        "How active-backup mode should set the slaves mac addresses.";
+    }
+    leaf-list arp-ip-target {
+      type vr-inet:ipv4-address;
+      description
+        "The IP addresses to use as ARP monitoring peers.";
+    }
+    list link-interface {
+      vrouter-extensions:nc-cli-one-liner;
+      key "slave";
+      description
+        "Slave interface of this LAG.";
+      leaf slave {
+        type vrouter-types:ifname;
+        description
+          "Slave interface of this LAG.";
+      }
+      leaf state {
+        type enumeration {
+          enum "active" {
+            description
+              "This slave is active.";
+          }
+          enum "backup" {
+            description
+              "This slave is backup.";
+          }
+        }
+        description
+          "Slave state.";
+      }
+      leaf link {
+        type enumeration {
+          enum "up" {
+            description
+              "This slave is up.";
+          }
+          enum "going-down" {
+            description
+              "This slave is going down.";
+          }
+          enum "down" {
+            description
+              "This slave is down.";
+          }
+          enum "going-up" {
+            description
+              "This slave is going up.";
+          }
+          enum "unknown" {
+            description
+              "Unknown status.";
+          }
+        }
+        description
+          "Slave MII link monitoring status.";
+      }
+      leaf failure-count {
+        type uint32;
+        description
+          "Slave failure count.";
+      }
+    }
+    container primary {
+      vrouter-extensions:nc-cli-one-liner;
+      presence "State of the primary interface.";
+      description
+        "State of the primary interface for the active-backup mode.";
+      leaf interface {
+        type vrouter-types:ifname;
+        description
+          "Lag primary interface name. After recovery, this interface become the
+           active interface according to the reselect policy.";
+      }
+      leaf reselect-policy {
+        type string;
+        description
+          "The reselection policy for the primary interface. This affects how
+           the primary interface is chosen to become active when failure of the
+           current active interface or recovery of the primary interface
+           occurs.";
+      }
+    }
+  }
+
+  grouping lag-config-top {
+    description
+      "Network LAG top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-interface:ddos-interface-config;
+    uses vrouter-interface:eth-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses lag-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping lag-state-top {
+    description
+      "Network LAG top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-interface:ddos-interface-state;
+    uses vrouter-interface:eth-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses lag-state;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network LAG configuration.";
+    list lag {
+      key "name";
+      description
+        "The list of LAG interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses lag-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network LAG operational state data.";
+    list lag {
+      key "name";
+      description
+        "The list of LAG interfaces on the device.";
+      uses lag-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network LAG configuration.";
+    list lag {
+      key "name";
+      description
+        "The list of LAG interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses lag-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network LAG operational state data.";
+    list lag {
+      key "name";
+      description
+        "The list of LAG interfaces on the device.";
+      uses lag-state-top;
+    }
+  }
+}

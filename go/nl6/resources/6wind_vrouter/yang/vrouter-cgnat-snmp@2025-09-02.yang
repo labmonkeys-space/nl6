@@ -1,0 +1,72 @@
+module vrouter-cgnat-snmp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/cgnat-snmp";
+  prefix vrouter-cgnat-snmp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter snmp-cgnat agent config.";
+
+  revision 2025-09-02 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity snmp-cgnat {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "SNMP-CGNAT's service.";
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "SNMP-cgnat agent configuration.
+       This agent gives access to fastpath cgnat statistics through SNMP requests.";
+    container cg-nat-snmp {
+      vr-ext:feature "cgnat";
+      presence "Makes snmp-cgnat agent available.";
+      description
+        "Configuration data for snmp-cgnat agent.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable the CG-NAT SNMP agent.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "SNMP-cgnat agent state.";
+    container cg-nat-snmp {
+      vr-ext:feature "cgnat";
+      presence "Makes snmp-cgnat agent available.";
+      description
+        "Operational state for snmp-cgnat agent.";
+      leaf enabled {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "Enable the CG-NAT SNMP agent.";
+      }
+    }
+  }
+}

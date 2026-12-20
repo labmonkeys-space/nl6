@@ -1,0 +1,271 @@
+module vrouter-gre {
+  namespace "urn:6wind:vrouter/gre";
+  prefix vrouter-gre;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-tunnel {
+    prefix vrouter-tunnel;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter GRE tunnel interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2019-08-13 {
+    description
+      "Remove unicity condition on GRE parameters. The rules are actually more
+       complex and should include the input key.
+       Fix online help for key commands.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity gre {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "GRE interface.";
+  }
+
+  typedef type-gre-key {
+    type union {
+      type vr-types:secret;
+      type uint32;
+      type vrouter-inet-types:ipv4-address;
+    }
+    description
+      "GRE key type.";
+  }
+
+  grouping gre-checksum {
+    description
+      "GRE checksum.";
+    leaf checksum {
+      type enumeration {
+        enum "input" {
+          description
+            "Verify checksum for all input packets.";
+        }
+        enum "output" {
+          description
+            "Calculate checksum for outgoing packets.";
+        }
+        enum "both" {
+          description
+            "Calculate checksum for outgoing packets, and verify
+             it for all input packets.";
+        }
+      }
+      description
+        "Enable checksum features for this tunnel.";
+    }
+  }
+
+  grouping gre-sequence-number-config {
+    description
+      "Configuration for GRE sequence number.";
+    leaf sequence-number {
+      type enumeration {
+        enum "input" {
+          description
+            "All input packet must be serialized.";
+        }
+        enum "output" {
+          description
+            "Enable sequencing of outgoing packets.";
+        }
+        enum "both" {
+          description
+            "Enable sequencing of outgoing packet and check serialization of all
+             input packets.";
+        }
+      }
+      description
+        "Enable sequence number for this tunnel.";
+    }
+  }
+
+  grouping gre-key {
+    description
+      "GRE key as defined in RFC2890.";
+    container key {
+      vr-ext:protected;
+      description
+        "Set the value of the GRE key for this interface.";
+      leaf input {
+        vr-ext:nc-cli-hidden-secret;
+        type type-gre-key;
+        description
+          "GRE key of incoming packets (overrides the value specified in both).";
+      }
+      leaf output {
+        vr-ext:nc-cli-hidden-secret;
+        type type-gre-key;
+        description
+          "GRE key for outgoing packets (overrides the value specified in both).";
+      }
+      leaf both {
+        vr-ext:nc-cli-hidden-secret;
+        type type-gre-key;
+        description
+          "GRE key for incoming and outgoing packets.";
+      }
+    }
+  }
+
+  grouping gre-tunnel {
+    description
+      "GRE tunnel information, multipooint if remote is not set.";
+    leaf local {
+      type vrouter-inet-types:ip-address;
+      mandatory true;
+      description
+        "The source address that should be used for the
+         tunnel.";
+    }
+    leaf remote {
+      vr-api:must-added "contains(., \":\") = contains(../local, \":\")";
+      type vrouter-inet-types:ip-address;
+      must 'contains(., ":") = contains(../local, ":")' {
+        error-message
+          "Ip version of local and remote must be the same";
+      }
+      description
+        "The destination address that should be used for the
+         tunnel.";
+    }
+  }
+
+  grouping gre-config {
+    description
+      "Configuration for GRE.";
+    uses gre-tunnel;
+    uses gre-checksum;
+    uses gre-sequence-number-config;
+    uses gre-key;
+  }
+
+  grouping gre-config-top {
+    description
+      "Network GRE top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-ip:vrouter-ipv4-ptm-config;
+    uses vrouter-ip:vrouter-ipv6-ptm-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-tunnel:tunnel-common-config;
+    uses gre-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping gre-state-top {
+    description
+      "Network GRE top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-ip:vrouter-ipv4-ptm-state;
+    uses vrouter-ip:vrouter-ipv6-ptm-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-tunnel:tunnel-common-config;
+    uses gre-config;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network GRE configuration.";
+    list gre {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf key/input key/both" {
+        error-message
+          "The (local, remote, link-vrf, key/input, key/both) tuple must be unique.";
+      }
+      vr-api:extension-added "extra-conditions:unique-tuple 'local remote link-vrf key/input key/both'";
+      key "name";
+      description
+        "The list of GRE interfaces on the device.";
+      uses gre-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network GRE operational state data.";
+    list gre {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of GRE interfaces on the device.";
+      uses gre-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network GRE L3vrf configuration.";
+    list gre {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf key/input key/both" {
+        error-message
+          "The (local, remote, link-vrf, key/input, key/both) tuple must be unique.";
+      }
+      vr-api:extension-added "extra-conditions:unique-tuple 'local remote link-vrf key/input key/both'";
+      key "name";
+      description
+        "The list of GRE interfaces on the device.";
+      uses gre-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network GRE L3vrf operational state data.";
+    list gre {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of GRE interfaces on the device.";
+      uses gre-state-top;
+    }
+  }
+}

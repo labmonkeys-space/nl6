@@ -1,0 +1,931 @@
+module vrouter-pfcp {
+  namespace "urn:6wind:vrouter/upf";
+  prefix vrouter-pfcp;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter UPF PFCP service.";
+
+  revision 2026-08-10 {
+    description
+      "Rename peer-restart statistics in show-pfcp-statistics RPC as
+       association-dropped.";
+    reference
+      "";
+  }
+  revision 2024-06-18 {
+    description
+      "Add PFCP association and session statistics.";
+    reference
+      "";
+  }
+  revision 2024-04-17 {
+    description
+      "Add RPC for PFCP statistics.";
+    reference
+      "";
+  }
+  revision 2024-04-11 {
+    description
+      "Add RPC for SMF state.";
+    reference
+      "";
+  }
+  revision 2024-02-19 {
+    description
+      "Hide PFCP configuration if GTP feature is not present in license.";
+    reference
+      "";
+  }
+  revision 2023-07-28 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity pfcp {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "PFCP service.";
+  }
+
+  identity upf-pfcp-stats {
+    vr-ext:feature "gtp";
+    base vrouter-types:METRIC;
+    description
+      "The PFCP statistics (requires GTP license).";
+  }
+
+  grouping pfcp-instance-config {
+    vr-api:tree-removed "network-instance";
+    description
+      "PFCP service configuration instance.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable the PFCP service.";
+    }
+    leaf install-user-equipment-route {
+      type boolean;
+      default "false";
+      description
+        "Install route toward user equipement on session anchor UPF.";
+    }
+    leaf replace-existing-session {
+      type boolean;
+      default "false";
+      description
+        "Replace sessions when a request contains a CP-F-SEID
+         (Control Plane fully qualified sessions id) matching an existing one.";
+    }
+    container logging {
+      description
+        "PFCP logging configuration.";
+      leaf level {
+        type vrouter-types:log-level;
+        default "error";
+        description
+          "Set minimal logging level.";
+      }
+      leaf verbose {
+        type boolean;
+        description
+          "Launch service with verbose mode enabled.
+           Provides additional details in the system log journal
+           that are not available for standard log levels.";
+      }
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "The IP address of the interface to listen on. The PFCP
+         service will listen on all interfaces if no value is
+         specified.";
+    }
+    leaf heartbeat-period {
+      vr-api:range-added "1..60";
+      type uint32 {
+        range "1..60";
+      }
+      units "seconds";
+      must '../heartbeat-grace-period' {
+        error-message
+          "heartbeat-grace-period must be set.";
+      }
+      description
+        "Time between two heartbeats consecutively sent to any SMF associated with
+         the PFCP service.";
+    }
+    leaf heartbeat-grace-period {
+      vr-api:range-added "1..180";
+      type uint32 {
+        range "1..180";
+      }
+      units "seconds";
+      must '../heartbeat-period and ../heartbeat-period * 3 <= current()' {
+        error-message
+          "heartbeat-period must be set and heartbeat-grace-period must be greater or
+           equal to 3 times heartbeat-period.";
+      }
+      description
+        "PFCP peers are regarded as inactive if no heartbeats are received during this period.
+         Recovery of sessions managed by that peer will then be attempted.";
+    }
+    container gtp-interface {
+      vr-ext:nc-cli-one-liner;
+      description
+        "GTP interface configured when received PFCP request.";
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-pfcp:vrf)]/vrouter-interface:interface/vrouter-gtp:gtp/vrouter-gtp:name |
+           /vrouter:config/vrouter:vrf[vrouter:name=string(current()/../../vrouter:name)][not(current()/vrouter-pfcp:vrf)]/vrouter-interface:interface/vrouter-gtp:gtp/vrouter-gtp:name";
+        type vrouter-types:ifname;
+        mandatory true;
+        description
+          "The name of the default GTP interface.";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        description
+          "The VRF of the default GTP interface.";
+      }
+    }
+    container ethernet-pdu {
+      presence "Makes ethernet PDU specific configuration available.";
+      description
+        "Specific configuration for ethernet PDU tunneling.";
+      list network-instance {
+        ext-cond:unique-tuple "interface vrf" {
+          error-message
+            "A network instance already exist for this interface";
+        }
+        vr-ext:nc-cli-one-liner;
+        key "name";
+        description
+          "Network instances usable by SMF for PFCP Ethernet PDU sessions.";
+        leaf name {
+          type string;
+          mandatory true;
+          description
+            "The name of the ethernet network instance.";
+        }
+        leaf interface {
+          vr-ext:nc-cli-completion-xpath
+            "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-pfcp:vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-pfcp:vrf)]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=string(current()/../../../vrouter:name)][not(current()/vrouter-pfcp:vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=string(current()/../../../vrouter:name)][not(current()/vrouter-pfcp:vrf)]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          mandatory true;
+          description
+            "The name of the network instance interface.";
+        }
+        leaf vrf {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter:name";
+          }
+          description
+            "The VRF of the network instance interface.";
+        }
+      }
+    }
+    container ueip {
+      ext-cond:unique-values "ipv4-pool/identity/prefix" {
+        error-message
+          "Prefixes must be unique among IPv4 pool identities.";
+      }
+      ext-cond:unique-values "ipv6-pool/identity/prefix" {
+        error-message
+          "Prefixes must be unique among IPv6 pool identities.";
+      }
+      presence "Makes PFCP User Equipment IP (UEIP) allocation specific configuration available.";
+      description
+        "Specific configuration for User Equipment IP (UEIP) allocation.";
+      list ipv4-pool {
+        key "dnn";
+        description
+          "Pools of IPv4 addresses used for allocation of User Equipment (UE) IPs to PDU sessions.";
+        leaf dnn {
+          type string;
+          description
+            "The name of the Data Network Name (DNN) to match with the pools.";
+        }
+        list identity {
+          key "name";
+          description
+            "Pools of IP addresses associated to a DNN.";
+          leaf name {
+            type string;
+            description
+              "The name of the pool.";
+          }
+          leaf prefix {
+            type vr-inet:ipv4-prefix {
+              vr-ext:nc-cli-shortdesc "<ipv4-prefix>";
+            }
+            mandatory true;
+            description
+              "The IPv4 address prefix associated with the pool.";
+          }
+        }
+      }
+      list ipv6-pool {
+        key "dnn";
+        description
+          "Pools of IPv6 addresses used for allocation of User Equipment (UE) IPs to PDU sessions.";
+        leaf dnn {
+          type string;
+          description
+            "The name of the Data Network Name (DNN) to match with the pools.";
+        }
+        list identity {
+          key "name";
+          description
+            "Pools of IP addresses associated to a DNN.";
+          leaf name {
+            type string;
+            description
+              "The name of the pool.";
+          }
+          leaf prefix {
+            type vr-inet:ipv6-prefix {
+              vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+            }
+            mandatory true;
+            description
+              "The IPv6 address prefix associated with the pool.";
+          }
+        }
+      }
+    }
+    leaf-list n3-address {
+      type vr-inet:ip-address;
+      description
+        "Add a local N3 interface IPv4/v6 address to allocate F-TEIDs with.";
+    }
+    leaf-list n9-address {
+      type vr-inet:ip-address;
+      description
+        "Add a local N9 interface IPv4/v6 address to allocate F-TEIDs with.";
+    }
+    container gtp-path-monitoring {
+      presence "Makes GTP path monitoring configuration available.";
+      description
+        "Configure GTP path monitoring for N3 and N9 interfaces.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable GTP path monitoring.";
+      }
+      leaf period {
+        type uint32 {
+          range "1..600";
+        }
+        units "seconds";
+        default "60";
+        description
+          "Period between echo requests to individual GTP peers.";
+      }
+      leaf echo-reply-timeout {
+        type uint32 {
+          range "1..10";
+        }
+        units "seconds";
+        default "1";
+        description
+          "Retransmission timeout between GTP echo attempts (T3-RESPONSE).";
+      }
+      leaf max-echo-retries {
+        type uint32 {
+          range "3..10";
+        }
+        default "3";
+        description
+          "Number of GTP echo attempts before considering a path down (N3-REQUESTS).";
+      }
+    }
+  }
+
+  grouping pfcp-statistics-output {
+    description
+      "PFCP service packet statistics output.";
+    leaf rx-packets {
+      type uint64;
+      description
+        "Number of PFCP packets received.";
+    }
+    leaf cp-f-seid-collisions {
+      type uint64;
+      description
+        "Number of PFCP requests where CP-F-SEID (Control Plane fully qualified sessions id)
+         collided with existing sessions.";
+    }
+    leaf rx-unsupported-packets {
+      type uint64;
+      description
+        "Number of unsupported PFCP requests received.";
+    }
+    leaf rx-error-indication {
+      type uint64;
+      description
+        "Number of error indication notifications received.";
+    }
+    leaf rx-threshold {
+      type uint64;
+      description
+        "Number of threshold notifications received.";
+    }
+    leaf rx-quota {
+      type uint64;
+      description
+        "Number of quota notifications received.";
+    }
+    leaf rx-buffering {
+      type uint64;
+      description
+        "Number of control plane buffering notifications received.";
+    }
+    leaf rx-report-errors {
+      type uint64;
+      description
+        "Number of session report responses received with an unsuccessful cause.";
+    }
+    leaf tx-packets {
+      type uint64;
+      description
+        "Number of PFCP packets sent.";
+    }
+    leaf tx-errors {
+      type uint64;
+      description
+        "Number of PFCP packets that failed to be sent.";
+    }
+    leaf tx-first-report {
+      type uint64;
+      description
+        "Number of initial PFCP session reports sent for a given notification.";
+    }
+    leaf tx-report-resend {
+      type uint64;
+      description
+        "Number of PFCP session reports resent.";
+    }
+    leaf tx-report-unacked {
+      type uint64;
+      description
+        "Number of unacknowledged PFCP session reports.";
+    }
+    leaf rpc-errors {
+      type uint64;
+      description
+        "Number of RPC failures.";
+    }
+    leaf association-dropped {
+      type uint64;
+      description
+        "Number of times a remote peer restart is detected. Association is considered broken and sessions
+         associated with the remote peer are cleared.";
+    }
+    leaf tx-heartbeat-requests {
+      type uint64;
+      description
+        "Number of heartbeat requests sent by UPF.";
+    }
+    leaf rx-heartbeat-responses {
+      type uint64;
+      description
+        "Number of heartbeat responses received by UPF.";
+    }
+    leaf heartbeat-inactive-peer {
+      type uint64;
+      description
+        "Counter incremented when a remote PFCP peer did not respond to a heartbeat sent by UPF
+         before the grace period expires.";
+    }
+    leaf no-association {
+      type uint64;
+      description
+        "Number of PFCP requests rejected from lack of a valid SMF association.";
+    }
+    leaf association-created {
+      type uint64;
+      description
+        "Number of successful SMF associations with UPF.";
+    }
+    leaf association-released {
+      type uint64;
+      description
+        "Number of successful SMF disassociations from UPF.";
+    }
+    leaf association-updated {
+      type uint64;
+      description
+        "Number of successful SMF association update.";
+    }
+    leaf association-renewal {
+      type uint64;
+      description
+        "Counter incremented when an existing PFCP association is about to be
+         overwritten.";
+    }
+    leaf active-association {
+      type uint64;
+      description
+        "Number of active SMF associations.";
+    }
+    leaf alternative-smf-selected {
+      type uint64;
+      description
+        "Number of alternative SMF selected.";
+    }
+    leaf redirection-requested {
+      type uint64;
+      description
+        "Number of redirection requested.";
+    }
+    leaf session-created {
+      type uint64;
+      description
+        "Number of successful PFCP session creations.";
+    }
+    leaf rx-session-creation-requests {
+      type uint64;
+      description
+        "Number of PFCP session creation requests received.";
+    }
+    leaf rx-session-creation-request-errors {
+      type uint64;
+      description
+        "Number of PFCP session creation requests received that failed to be processed by UPF.";
+    }
+    leaf tx-session-creation-responses {
+      type uint64;
+      description
+        "Number of PFCP session creation responses with a successful cause.";
+    }
+    leaf tx-session-creation-response-errors {
+      type uint64;
+      description
+        "Number of PFCP session creation responses with a failing cause.";
+    }
+    leaf session-modified {
+      type uint64;
+      description
+        "Number of successful PFCP session modifications.";
+    }
+    leaf rx-session-modification-requests {
+      type uint64;
+      description
+        "Number of PFCP session modification requests received.";
+    }
+    leaf rx-session-modification-request-errors {
+      type uint64;
+      description
+        "Number of PFCP session modification requests received that failed to be processed by UPF.";
+    }
+    leaf tx-session-modification-responses {
+      type uint64;
+      description
+        "Number of PFCP session modification responses sent with a successful cause.";
+    }
+    leaf tx-session-modification-response-errors {
+      type uint64;
+      description
+        "Number of PFCP session modification responses with a failing cause.";
+    }
+    leaf session-deleted {
+      type uint64;
+      description
+        "Number of successful PFCP session deletions.";
+    }
+    leaf rx-session-deletion-requests {
+      type uint64;
+      description
+        "Number of PFCP session deletion requests received.";
+    }
+    leaf rx-session-deletion-request-errors {
+      type uint64;
+      description
+        "Number of PFCP session deletion requests received that failed to be processed by UPF.";
+    }
+    leaf tx-session-deletion-responses {
+      type uint64;
+      description
+        "Number of PFCP session deletion responses with a successful cause.";
+    }
+    leaf tx-session-deletion-response-errors {
+      type uint64;
+      description
+        "Number of PFCP session deletion responses with a failing cause.";
+    }
+    leaf active-session {
+      type uint64;
+      description
+        "Number of active PFCP sessions.";
+    }
+    leaf rx-echo-requests {
+      type uint64;
+      description
+        "Number of GTP-U echo requests received.";
+    }
+    leaf rx-echo-request-errors {
+      type uint64;
+      description
+        "Number of bad GTP-U echo requests ignored.";
+    }
+    leaf tx-echo-responses {
+      type uint64;
+      description
+        "Number of GTP-U echo responses sent.";
+    }
+    leaf tx-echo-response-errors {
+      type uint64;
+      description
+        "Number of GTP-U echo response transmission failures.";
+    }
+    leaf tx-echo-requests {
+      type uint64;
+      description
+        "Number of GTP-U echo requests sent.";
+    }
+    leaf tx-echo-request-errors {
+      type uint64;
+      description
+        "Number of GTP-U echo request transmission failures.";
+    }
+    leaf rx-echo-responses {
+      type uint64;
+      description
+        "Number of GTP-U echo responses received.";
+    }
+    leaf rx-echo-response-errors {
+      type uint64;
+      description
+        "Number of bad GTP-U echo responses ignored.";
+    }
+    leaf rx-echo-response-timeouts {
+      type uint64;
+      description
+        "Number of GTP-U echo requests that timed out without response.";
+    }
+    leaf tx-node-reports {
+      type uint64;
+      description
+        "Number of PFCP node report requests sent.";
+    }
+    leaf rx-node-report-errors {
+      type uint64;
+      description
+        "Number of PFCP node report responses received with an unsuccessful cause.";
+    }
+    leaf online-smfs {
+      type uint32;
+      description
+        "Number of online SMFs.";
+    }
+    leaf offline-smfs {
+      type uint32;
+      description
+        "Number of offline SMFs.";
+    }
+    leaf online-peers {
+      type uint32;
+      description
+        "Number of online PFCP peers.";
+    }
+    leaf offline-peers {
+      type uint32;
+      description
+        "Number of offline PFCP peers.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "PFCP service configuration.";
+    container pfcp {
+      vr-ext:feature "gtp";
+      must "count(/vrouter:config/vrouter:vrf/vrouter-pfcp:pfcp/enabled[text() = 'true']) <= 1" {
+        error-message
+          "PFCP service must exactly have one instance across all network namespaces.";
+      }
+      presence "Makes PFCP service available.";
+      description
+        "PFCP service configuration.";
+      uses pfcp-instance-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "PFCP service state.";
+    container pfcp {
+      vr-ext:feature "gtp";
+      presence "Makes PFCP service available.";
+      description
+        "PFCP service state.";
+      uses pfcp-instance-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      leaf status {
+        type union {
+          type string;
+          type enumeration {
+            enum "waiting-fastpath" {
+              description
+                "Waiting for fastpath startup.";
+            }
+            enum "waiting-interfaces" {
+              description
+                "Waiting availability of needed interfaces.";
+            }
+            enum "waiting-local-address" {
+              description
+                "Waiting availability of configured local address.";
+            }
+            enum "running" {
+              description
+                "Daemon is started.";
+            }
+          }
+        }
+        description
+          "Current status of the PFCPD.";
+      }
+    }
+  }
+
+  rpc show-pfcp-smf {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "pfcp smf";
+    vr-ext:feature "gtp";
+    description
+      "Retrieve and display SMF entities associated with PFCP service.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      list smf {
+        vr-api:key-added "address";
+        key "address";
+        description
+          "State of a SMF associated with PFCP instance.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "The remote peer IP address of the SMF.";
+        }
+        leaf start {
+          type vrouter-types:date-and-time;
+          description
+            "The starting date and time of the SMF.";
+        }
+        leaf-list feature {
+          type string;
+          description
+            "The features supported by the SMF.";
+        }
+        leaf set-id {
+          type string {
+            length "0..255";
+          }
+          description
+            "Identifier relating the SMF to a given set of SMFs.";
+        }
+        leaf latest-heartbeat {
+          type uint64;
+          units "seconds";
+          description
+            "The number of seconds elapsed since the latest heartbeat received.";
+        }
+        leaf-list backup-address {
+          type string;
+          description
+            "The IP addresses of the alternative SMFs that the PFCP service
+             can contact in case this specific SMF is not reachable.";
+        }
+        leaf status {
+          type enumeration {
+            enum "down" {
+              description
+                "SMF is unreachable.";
+            }
+            enum "up" {
+              description
+                "SMF is online.";
+            }
+            enum "unknown" {
+              description
+                "Status of the SMF is unknown.";
+            }
+          }
+          description
+            "Connection status of the SMF.";
+        }
+      }
+    }
+  }
+  rpc show-pfcp-peer {
+    vr-api:child-removed "output/peer/associated";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "pfcp peer";
+    vr-ext:feature "gtp";
+    description
+      "Display PFCP entities in contact with the PFCP service.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      list peer {
+        vr-api:key-added "address";
+        key "address";
+        description
+          "State of a peer communicating with the PFCP service.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "The IP address of the peer.";
+        }
+        leaf start {
+          type vrouter-types:date-and-time;
+          description
+            "The starting date and time of the peer.";
+        }
+        leaf latest-heartbeat {
+          type uint64;
+          units "seconds";
+          description
+            "The number of seconds elapsed since the latest heartbeat received.";
+        }
+        leaf status {
+          type enumeration {
+            enum "down" {
+              description
+                "Peer is unreachable.";
+            }
+            enum "up" {
+              description
+                "Peer is online.";
+            }
+            enum "unknown" {
+              description
+                "Status of the peer is unknown.";
+            }
+          }
+          description
+            "Connection status of the peer.";
+        }
+      }
+    }
+  }
+  rpc show-pfcp-gtp-peer {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "pfcp gtp-peer";
+    vr-ext:feature "gtp";
+    description
+      "Retrieve information about current GTP peers.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      list gtp-peer {
+        vr-api:key-added "address";
+        key "address";
+        description
+          "Information about GTP peers.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "Peer address.";
+        }
+        leaf age {
+          type uint64;
+          units "seconds";
+          description
+            "Elapsed time since peer creation.";
+        }
+        leaf last-peer-echo-handled {
+          type uint64;
+          units "seconds";
+          description
+            "Elapsed time since last echo request handled from this peer.";
+        }
+        leaf last-echo-request-sent {
+          type uint64;
+          units "seconds";
+          description
+            "Elapsed time since last echo request sent to this peer.";
+        }
+        leaf current-echo-request-attempts {
+          type uint64;
+          description
+            "Number of retransmissions of current echo request to this peer.";
+        }
+        leaf completed-echo-requests {
+          type uint64;
+          description
+            "Number of completed echo requests with this peer.";
+        }
+        leaf failed-echo-requests {
+          type uint64;
+          description
+            "Number of failed echo requests with this peer.";
+        }
+      }
+    }
+  }
+  rpc show-pfcp-statistics {
+    vr-ext:nc-cli-show "pfcp statistics";
+    vr-ext:feature "gtp";
+    description
+      "Retrieve PFCP service packet statistics.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      uses pfcp-statistics-output;
+      leaf peer-restart {
+        type uint64;
+        status deprecated {
+          vr-ext:status-obsoleted-release "27q1";
+          vr-ext:status-deprecated-revision "2026-08-10";
+          vr-ext:status-description "Renamed to 'association-dropped'.";
+          vr-ext:status-replacement "association-dropped";
+        }
+        description
+          "Number of remote peer restarts detected.";
+      }
+    }
+  }
+  rpc show-metric-pfcp-statistics {
+    vr-ext:rpc-metric "upf-pfcp-stats";
+    vr-ext:feature "gtp";
+    vr-api:internal;
+    description
+      "Show metrics for PFCP packet statistics.";
+
+    output {
+      uses pfcp-statistics-output;
+    }
+  }
+}

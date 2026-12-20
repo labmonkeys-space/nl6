@@ -1,0 +1,1716 @@
+module vrouter-bgp-rpc-output {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/bgp-rpc-output";
+  prefix vrouter-bgp-rpc-output;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-routing {
+    prefix vrouter-routing;
+  }
+  import vrouter-routing-types {
+    prefix vrouter-routing-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing BGP rpc output.";
+
+  revision 2024-11-28 {
+    description
+      "Initial version with show BGP ipv4/6 rpc output.";
+    reference
+      "";
+  }
+
+  typedef bgp-path-selection-reason {
+    type union {
+      type enumeration {
+        enum "nothing-to-select" {
+          description
+            "No paths were available or eligible for BGP best path selection.";
+        }
+        enum "first-path-received" {
+          description
+            "The first path received was selected, typically due to limited options.";
+        }
+        enum "evpn-sticky-mac" {
+          description
+            "Selected based on EVPN Sticky MAC address to maintain consistent forwarding.";
+        }
+        enum "evpn-sequence-number" {
+          description
+            "Preference given to paths with the highest EVPN sequence number for route consistency.";
+        }
+        enum "evpn-lower-ip" {
+          description
+            "Choose the path with the lowest IP address in EVPN for deterministic tie-breaking.";
+        }
+        enum "evpn-local-es-path" {
+          description
+            "Path selected due to being local to the Ethernet Segment (ES) in EVPN.";
+        }
+        enum "evpn-non-proxy" {
+          description
+            "Non-proxy paths in EVPN were preferred over proxy paths for direct reachability.";
+        }
+        enum "weight" {
+          description
+            "Selected based on the highest BGP weight, typically a local preference mechanism.";
+        }
+        enum "local-preference" {
+          description
+            "Choose the path with the highest local preference within the AS.";
+        }
+        enum "local-route" {
+          description
+            "Preference given to locally originated routes over externally received ones.";
+        }
+        enum "confederation-based-as-path" {
+          description
+            "Choose the path with the shortest AS path within the BGP confederation boundaries.";
+        }
+        enum "as-path" {
+          description
+            "Preference based on the shortest AS path length for external paths.";
+        }
+        enum "origin" {
+          description
+            "Path selected based on BGP origin type; IGP > EGP > Incomplete.";
+        }
+        enum "med" {
+          description
+            "Choose the path with the lowest Multi-Exit Discriminator (MED) for external route prioritization.";
+        }
+        enum "peer-type" {
+          description
+            "Preference given to paths based on BGP peer type (e.g., internal over external).";
+        }
+        enum "confederation-peer-type" {
+          description
+            "Path selection influenced by peer type within a BGP confederation.";
+        }
+        enum "igp-metric" {
+          description
+            "Selected path with the lowest IGP metric to the next-hop.";
+        }
+        enum "older-path" {
+          description
+            "Preference given to the older path to maintain stability in routing.";
+        }
+        enum "router-id" {
+          description
+            "Path chosen based on the lowest originating router identifier as a tie-breaker.";
+        }
+        enum "cluster-length" {
+          description
+            "Choose the path with the shortest BGP cluster list length for route reflectors.";
+        }
+        enum "path-staleness" {
+          description
+            "Preference given to the freshest (non-stale) BGP path.";
+        }
+        enum "locally-configured-route" {
+          description
+            "Locally configured static routes were prioritized over dynamically learned ones.";
+        }
+        enum "neighbor-ip" {
+          description
+            "Path selected based on the lowest BGP neighbor IP address as a tie-breaker.";
+        }
+        enum "nothing-left-to-compare" {
+          description
+            "Final selection occurred when no other criteria differentiated the paths.";
+        }
+      }
+      type string;
+    }
+    description
+      "The reason why this BGP path has been selected over another one.";
+  }
+
+  typedef bgp-session-state {
+    type union {
+      type enumeration {
+        enum "idle" {
+          description
+            "Initial state; no connection yet.";
+        }
+        enum "connect" {
+          description
+            "Attempting TCP connection.";
+        }
+        enum "active" {
+          description
+            "Waiting for neighbor connection retry.";
+        }
+        enum "open-sent" {
+          description
+            "OPEN message sent; awaiting reply.";
+        }
+        enum "open-confirm" {
+          description
+            "OPEN message received; awaiting KEEPALIVE or NOTIFICATION message.";
+        }
+        enum "established" {
+          description
+            "Session established and operational.";
+        }
+      }
+      type string;
+    }
+    description
+      "BGP session finite-state machine, including administrative statuses.";
+  }
+
+  typedef bgp-id-type {
+    type union {
+      type enumeration {
+        enum "ipv4" {
+          description
+            "Neighbor identified by IPv4 address.";
+        }
+        enum "ipv6" {
+          description
+            "Neighbor identified by IPv6 address.";
+        }
+        enum "interface" {
+          description
+            "Neighbor identified by local interface (BGP unnumbered).";
+        }
+        enum "hostname" {
+          description
+            "Neighbor identified by hostname.";
+        }
+      }
+      type string;
+    }
+    description
+      "Type of identifier used for BGP neighbor.";
+  }
+
+  typedef bgp-bestpath-aspath {
+    type union {
+      type enumeration {
+        enum "confed" {
+          description
+            "Compare AS paths considering BGP confederations.";
+        }
+        enum "strict" {
+          description
+            "Compare AS paths strictly, ignoring confederation rules.";
+        }
+      }
+      type string;
+    }
+    description
+      "AS path comparison policy for BGP best path selection.";
+  }
+
+  typedef bgp-bestpath-multipath-relax {
+    type union {
+      type enumeration {
+        enum "as-set" {
+          description
+            "Allow multipath even if AS paths differ (AS-SETs allowed).";
+        }
+        enum "false" {
+          description
+            "Strict multipath; only identical AS paths allowed.";
+        }
+      }
+      type string;
+    }
+    description
+      "Multipath relaxation policy in BGP best path selection.";
+  }
+
+  typedef bgp-bestpath-med {
+    type union {
+      type enumeration {
+        enum "missing-as-worst" {
+          description
+            "Treat missing MED as the worst possible value.";
+        }
+        enum "missing-as-best" {
+          description
+            "Treat missing MED as the best possible value.";
+        }
+      }
+      type string;
+    }
+    description
+      "Behavior when comparing MED values in BGP best path selection.";
+  }
+
+  typedef afi-type {
+    type union {
+      type enumeration {
+        enum "ipv4" {
+          description
+            "IPv4 address family.";
+        }
+        enum "ipv6" {
+          description
+            "IPv6 address family.";
+        }
+        enum "l2vpn" {
+          description
+            "Layer 2 VPN address family.";
+        }
+      }
+      type string;
+    }
+    description
+      "Represents the Address Family Identifier (AFI) used in BGP.
+       It specifies the type of addresses associated with the route.";
+  }
+
+  typedef ipv6-scope {
+    type union {
+      type enumeration {
+        enum "global" {
+          description
+            "Global scope address.";
+        }
+        enum "site-local" {
+          description
+            "Site-local scope address (deprecated but still possible).";
+        }
+        enum "link-local" {
+          description
+            "Link-local scope address, typically used for on-link communication.";
+        }
+        enum "node-local" {
+          description
+            "Node-local scope address, restricted to the local node.";
+        }
+      }
+      type string;
+    }
+    description
+      "Represents the scope of an IPv6 address. The scope determines
+       the reachability and routing behavior of the address.";
+  }
+
+  typedef safi-type {
+    type union {
+      type enumeration {
+        enum "unicast" {
+          description
+            "Unicast sub-address family.";
+        }
+        enum "multicast" {
+          description
+            "Multicast sub-address family.";
+        }
+        enum "labeled-unicast" {
+          description
+            "Labeled unicast sub-address family.";
+        }
+        enum "flowspec" {
+          description
+            "Flowspec sub-address family.";
+        }
+        enum "vpn" {
+          description
+            "VPN sub-address family.";
+        }
+        enum "evpn" {
+          description
+            "EVPN sub-address family.";
+        }
+      }
+      type string;
+    }
+    description
+      "Represents the Subsequent Address Family Identifier (SAFI) used in BGP.
+       It specifies the type of network layer reachability information.";
+  }
+
+  grouping bgp-nexthop {
+    description
+      "BGP nexthop.";
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "The address of the next hop.";
+    }
+    leaf host-name {
+      type string;
+      description
+        "The host-name of the next hop.";
+    }
+    leaf address-family {
+      type union {
+        type enumeration {
+          enum "ipv4" {
+            description
+              "IPv4.";
+          }
+          enum "ipv6" {
+            description
+              "IPv6.";
+          }
+        }
+        type string;
+      }
+      description
+        "The address family of the next hop.";
+    }
+    leaf metric {
+      type uint32;
+      description
+        "The metric of the next hop.";
+    }
+    leaf-list flags {
+      type enumeration {
+        enum "is-accessible" {
+          description
+            "The next hop is accessible.";
+        }
+        enum "is-used" {
+          description
+            "The next hop is used.";
+        }
+        enum "is-import-check-enabled" {
+          description
+            "The import check is enabled.";
+        }
+      }
+      description
+        "The flags of the next hop.";
+    }
+    leaf scope {
+      type union {
+        type enumeration {
+          enum "global" {
+            description
+              "An ipv6 global address.";
+          }
+          enum "link-local" {
+            description
+              "An ipv6 link-local address.";
+          }
+        }
+        type string;
+      }
+      description
+        "The scope of the next hop.";
+    }
+  }
+
+  grouping bgp-path-common {
+    description
+      "BGP ipv4/6 path selection origin.";
+    list as-path-segment {
+      description
+        "The AS path segments.";
+      leaf type {
+        type union {
+          type enumeration {
+            enum "invalid" {
+              description
+                "The AS path is invalid.";
+            }
+            enum "set" {
+              description
+                "The AS path is a set.";
+            }
+            enum "sequence" {
+              description
+                "The AS path is a sequence.";
+            }
+            enum "confederation-sequence" {
+              description
+                "The AS path is a confederation sequence.";
+            }
+            enum "confederation-set" {
+              description
+                "The AS path is a confederation set.";
+            }
+          }
+          type string;
+        }
+        description
+          "The type of the AS path segment.";
+      }
+      leaf-list sequence {
+        type union {
+          type vr-inet:as-number;
+          type string;
+        }
+        description
+          "The AS path segment list.";
+      }
+    }
+    leaf metric {
+      type uint32;
+      description
+        "The metric of the route.";
+    }
+    leaf local-preference {
+      type uint32;
+      description
+        "The local preference of the route.";
+    }
+    leaf weight {
+      type uint32;
+      description
+        "The weight of the route.";
+    }
+    leaf-list flags {
+      type enumeration {
+        enum "is-valid" {
+          description
+            "The route is valid.";
+        }
+        enum "is-removed" {
+          description
+            "The route is removed.";
+        }
+        enum "is-stale" {
+          description
+            "The route is stale.";
+        }
+        enum "is-suppressed" {
+          description
+            "The route is suppressed.";
+        }
+        enum "is-history" {
+          description
+            "The route is withdrawn but kept as historical in a dampening context.";
+        }
+        enum "is-damped" {
+          description
+            "The route is damped.";
+        }
+        enum "is-multipath" {
+          description
+            "The route is multipath.";
+        }
+        enum "is-sourced" {
+          description
+            "The route is locally sourced.";
+        }
+        enum "is-local" {
+          description
+            "The route is local.";
+        }
+        enum "is-bestpath" {
+          description
+            "The route is the bestpath.";
+        }
+        enum "is-registered-for-label" {
+          description
+            "The route is registered for label.";
+        }
+        enum "is-aggregated" {
+          description
+            "The route is aggregated.";
+        }
+        enum "is-atomic-aggregated" {
+          description
+            "The route is atomic aggregated.";
+        }
+      }
+      description
+        "The flags of the route.";
+    }
+    leaf origin {
+      type union {
+        type vrouter-routing:bgp-origin;
+        type string;
+      }
+      description
+        "The origin of the route.";
+    }
+    container nexthop-details {
+      description
+        "The next hop details.";
+      leaf announce-itself {
+        type boolean;
+        description
+          "Indicates if the router announces itself as the next hop for routes
+            sent to BGP peers.";
+      }
+      container l3vrf {
+        description
+          "The next hop l3vrf details.";
+        leaf name {
+          type vrouter:vrf-name;
+          description
+            "The next hop l3vrf name.";
+        }
+        leaf id {
+          vr-api:base-type-removed "uint32";
+          type int64;
+          description
+            "The next hop BGP l3vrf identifier.";
+        }
+      }
+    }
+    leaf bestpath-selection-reason {
+      type bgp-path-selection-reason;
+      description
+        "The path selection reason.";
+    }
+    leaf-list community {
+      type union {
+        type enumeration {
+          enum "internet" {
+            description
+              "Advertise the prefix to all BGP neighbors (INTERNET).";
+          }
+          enum "graceful-shutdown" {
+            description
+              "Gracefully shutdown paths that a router might use
+               when its peer is about to be intentionally shut down
+               (GRACEFUL_SHUTDOWN).";
+          }
+          enum "accept-own" {
+            description
+              "The router may accept a route whose origin matches
+               the receiving speaker (ACCEPT_OWN).";
+          }
+          enum "route-filter-ipv4" {
+            description
+              "Route Targets are attached as-is for VPNv4 route filtering
+               (ROUTE_FILTER_V4).";
+          }
+          enum "route-filter-ipv6" {
+            description
+              "Route Targets are attached as-is for VPNv6 route filtering
+               (ROUTE_FILTER_V6).";
+          }
+          enum "route-filter-translated-ipv4" {
+            description
+              "Translated Route Targets are attached for VPNv4 route filtering
+               (ROUTE_FILTER_TRANSLATED_V4).";
+          }
+          enum "route-filter-translated-ipv6" {
+            description
+              "Translated Route Targets are attached for VPNv6 route filtering
+               (ROUTE_FILTER_TRANSLATED_V6).";
+          }
+          enum "long-lived-graceful-restart-stale" {
+            description
+              "The route retained for a longer period of time (LLGR_STALE).";
+          }
+          enum "no-long-lived-graceful-restart" {
+            description
+              "The BGP speaker will not treat this route according to the
+               LLGR procedure (NO_LLGR).";
+          }
+          enum "accept-own-nexthop" {
+            description
+              "The router may accept a route whose nexthop matches
+               the receiving speaker (ACCEPT_OWN_NEXTHOP).";
+          }
+          enum "blackhole" {
+            description
+              "The router can discard any traffic sent towards this prefix (BLACKHOLE).";
+          }
+          enum "no-export" {
+            description
+              "Prevents the route from being advertised outside the local AS,
+               it remains within the AS and is not shared with external peers
+               (NO_EXPORT).";
+          }
+          enum "no-advertise" {
+            description
+              "Restricts the route from being advertised to any peers,
+               internal or external (NO_ADVERTISE).";
+          }
+          enum "local-as" {
+            description
+              "Ensures the route is shared only within confederation sub-AS but not with
+               external AS (LOCAL_AS).";
+          }
+          enum "no-peer" {
+            description
+              "The route is not advertised to any peer (NO_PEER).";
+          }
+        }
+        type string;
+      }
+      description
+        "The BGP communities of the route.";
+    }
+    leaf-list large-community {
+      type string;
+      description
+        "The large BGP communities of the route.";
+    }
+    leaf-list extended-community {
+      type string;
+      description
+        "The extended BGP communities of the route.";
+    }
+    list nexthop {
+      description
+        "The next hops of the route.";
+      uses bgp-nexthop;
+    }
+    container peer {
+      description
+        "The peer of the route.";
+      leaf id {
+        type union {
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "(unspec)" {
+              description
+                "Unspecified id.";
+            }
+          }
+        }
+        description
+          "The peer identifier.";
+      }
+      leaf router-id {
+        type vr-inet:ip-address;
+        description
+          "The peer router identifier.";
+      }
+      leaf host-name {
+        type string;
+        description
+          "The peer host-name.";
+      }
+      leaf interface {
+        type string;
+        description
+          "The interface used to communicate with the peer.";
+      }
+      leaf domain-name {
+        type string;
+        description
+          "The peer domain name.";
+      }
+      leaf type {
+        type union {
+          type enumeration {
+            enum "internal" {
+              description
+                "Internal.";
+            }
+            enum "confederation-internal" {
+              description
+                "Confederation internal.";
+            }
+            enum "external" {
+              description
+                "External.";
+            }
+            enum "confederation-external" {
+              description
+                "Confederation external.";
+            }
+          }
+          type string;
+        }
+        description
+          "The peer type.";
+      }
+    }
+    leaf rpki-state {
+      type union {
+        type enumeration {
+          enum "not-found" {
+            description
+              "The RPKI is not found.";
+          }
+          enum "not-used" {
+            description
+              "The RPKI is not used.";
+          }
+          enum "valid" {
+            description
+              "The RPKI is valid.";
+          }
+          enum "invalid" {
+            description
+              "The RPKI is invalid.";
+          }
+        }
+        type string;
+      }
+      description
+        "The RPKI state.";
+    }
+  }
+
+  grouping bgp-ip-default-output {
+    description
+      "BGP ipv4/6 default output.";
+    container l3vrf {
+      description
+        "The l3vrf details.";
+      leaf id {
+        vr-api:base-type-removed "uint32";
+        type int64;
+        description
+          "The BGP l3vrf identifier.";
+      }
+      leaf name {
+        type string;
+        description
+          "The l3vrf name.";
+      }
+    }
+    leaf table-version {
+      type uint32;
+      description
+        "The BGP table version counter, representing each time the BGP
+         routing table is updated.";
+    }
+    leaf router-id {
+      type vr-inet:ip-address;
+      description
+        "The router identifier.";
+    }
+    leaf default-local-preference {
+      type uint32;
+      description
+        "The default local preference value used by AS to select a preferred path;
+         higher values indicate preferred path.";
+    }
+    leaf local-as {
+      type vr-inet:as-number;
+      description
+        "The local autonomous system number.";
+    }
+  }
+
+  grouping bgp-ip-route {
+    description
+      "BGP ipv4/6 route.";
+    leaf prefix {
+      type vr-inet:ip-prefix;
+      description
+        "The network ip prefix of the BGP route.";
+    }
+    leaf version {
+      type uint32;
+      description
+        "The version of the route.";
+    }
+    leaf local-label {
+      type uint32;
+      description
+        "The local label of the route.";
+    }
+    leaf route-distinguisher {
+      type string;
+      description
+        "The route distinguisher.";
+    }
+    list advertised-to {
+      description
+        "The neighbors to which the route is advertised.";
+      leaf link {
+        type union {
+          type vrouter-types:ifname;
+          type vr-inet:ip-address;
+          type string;
+        }
+        description
+          "The link used to advertise the route.";
+      }
+      leaf host-name {
+        type string;
+        description
+          "The host-name of the neighbor.";
+      }
+    }
+    list path {
+      description
+        "The paths of this route.";
+      uses bgp-path-common;
+      leaf originator-id {
+        type vr-inet:ip-address;
+        description
+          "The router identifier of the router that created the BGP update.";
+      }
+      leaf tag {
+        type uint32;
+        description
+          "The tag of the route.";
+      }
+      leaf imported-from {
+        type union {
+          type vr-inet:ip-address;
+          type string;
+        }
+        description
+          "The IP address from which the route was imported.";
+      }
+      leaf remote-label {
+        type uint32;
+        description
+          "The remote label of this path.";
+      }
+      leaf remote-sid {
+        type vr-inet:ip-address;
+        description
+          "The remote segment identifier of this path.";
+      }
+      container remote-sid-structure {
+        description
+          "The remote sid structure information.";
+        leaf locator-block-length {
+          type uint8;
+          units "bits";
+          description
+            "The locator block length.";
+        }
+        leaf locator-node-length {
+          type uint8;
+          units "bits";
+          description
+            "The SID locator node length.";
+        }
+        leaf function-length {
+          type uint8;
+          units "bits";
+          description
+            "The locator function length used to allocate the SID.";
+        }
+        leaf argument-length {
+          type uint8;
+          units "bits";
+          description
+            "The locator argument length used to allocate the SID.";
+        }
+        leaf transposition-length {
+          type uint8;
+          units "bits";
+          description
+            "The transposition length used to encode the SID.";
+        }
+        leaf transposition-offset {
+          type uint8;
+          units "bits";
+          description
+            "The transposition offset used to encode the SID.";
+        }
+      }
+      leaf-list cluster {
+        type vr-inet:ip-address;
+        description
+          "The cluster list.";
+      }
+      container aggregator {
+        description
+          "The aggregator information.";
+        leaf as {
+          type vr-inet:as-number;
+          description
+            "The aggregator AS.";
+        }
+        leaf id {
+          type vr-inet:ip-address;
+          description
+            "The aggregator identifier.";
+        }
+      }
+      leaf received-from {
+        type union {
+          type enumeration {
+            enum "reflector-client" {
+              description
+                "The route is received from a route reflector client.";
+            }
+            enum "server-client" {
+              description
+                "The route is received from a route server client.";
+            }
+          }
+          type string;
+        }
+        description
+          "Whether the route is received from a route reflector or route server client.";
+      }
+      leaf-list dampening-flag {
+        type union {
+          type enumeration {
+            enum "have-history" {
+              description
+                "The route have a dampening history.";
+            }
+            enum "is-suppressed" {
+              description
+                "The route is suppressed.";
+            }
+          }
+          type string;
+        }
+        description
+          "The dampening information.";
+      }
+      leaf last-update {
+        type vrouter-types:date-and-time;
+        description
+          "The last update of the route.";
+      }
+    }
+  }
+
+  grouping bgp-ip-neighbor-route {
+    description
+      "BGP ipv4/6 neighbor route.";
+    uses bgp-ip-default-output;
+    uses bgp-path-common;
+    leaf network {
+      type vr-inet:ip-prefix;
+      description
+        "The network prefix ip of the BGP route.";
+    }
+    leaf prefix {
+      type vr-inet:ip-address;
+      description
+        "The network ip prefix (without the prefix-length) of the BGP route.";
+    }
+    leaf prefix-length {
+      type uint32;
+      description
+        "The network ip prefix length of the BGP route.";
+    }
+    leaf version {
+      type uint32;
+      description
+        "The version of the route.";
+    }
+  }
+
+  grouping bgp-address-family-rtfilter-route {
+    description
+      "BGP ipv4 route target filter route.";
+    uses bgp-ip-default-output;
+    uses bgp-path-common;
+    leaf network {
+      type vrouter-routing-types:rtc-target;
+      description
+        "The RTC target of the BGP route.";
+    }
+    leaf prefix {
+      type vrouter-routing-types:rtc-prefix;
+      description
+        "The RTC prefix.";
+    }
+    leaf prefix-length {
+      type uint32;
+      description
+        "The network ip prefix length of the BGP route.";
+    }
+    leaf version {
+      type uint32;
+      description
+        "The version of the route.";
+    }
+  }
+
+  grouping neighbor-information {
+    description
+      "BGP peer attributes.";
+    leaf remote-as {
+      type vr-inet:as-number;
+      description
+        "Remote AS number of the BGP neighbor.";
+    }
+    leaf local-as {
+      type vr-inet:as-number;
+      description
+        "Local AS number used to peer with the remote neighbor.";
+    }
+    leaf version {
+      type uint8;
+      description
+        "BGP version used for the session.";
+    }
+    leaf messages-received {
+      type uint32;
+      description
+        "Total number of messages received from the neighbor.";
+    }
+    leaf messages-sent {
+      type uint32;
+      description
+        "Total number of messages sent to the neighbor.";
+    }
+    leaf table-version {
+      type uint32;
+      description
+        "Routing table version exchanged with the neighbor.";
+    }
+    leaf out-queue {
+      type uint32;
+      description
+        "Number of messages in the outbound queue.";
+    }
+    leaf in-queue {
+      type uint32;
+      description
+        "Number of messages in the inbound queue.";
+    }
+    leaf uptime {
+      type uint64;
+      units "milliseconds";
+      description
+        "Peer uptime in milliseconds.";
+    }
+    leaf prefixes-received {
+      type uint32;
+      description
+        "Number of prefixes received from the neighbor.";
+    }
+    leaf prefixes-sent {
+      type uint32;
+      description
+        "Number of prefixes sent to the neighbor.";
+    }
+    leaf state {
+      type bgp-session-state;
+      description
+        "State of the BGP neighbor.";
+    }
+    leaf connections-established {
+      type uint32;
+      description
+        "Number of successful BGP session establishments.";
+    }
+    leaf connections-dropped {
+      type uint32;
+      description
+        "Number of dropped BGP connections.";
+    }
+    leaf description {
+      type string;
+      description
+        "Peer description.";
+    }
+    leaf id-type {
+      type bgp-id-type;
+      description
+        "Type of neighbor identifier.";
+    }
+  }
+
+  grouping best-path-options {
+    description
+      "Best path selection configuration and behavior.";
+    leaf as-path {
+      type bgp-bestpath-aspath;
+      description
+        "AS path comparison mode.";
+    }
+    leaf multi-path-relax {
+      type bgp-bestpath-multipath-relax;
+      description
+        "Multi-path relax behavior.";
+    }
+    leaf compare-router-id {
+      type boolean;
+      description
+        "Whether to compare router IDs during best path selection.";
+    }
+    leaf med {
+      type bgp-bestpath-med;
+      description
+        "MED comparison behavior.";
+    }
+  }
+
+  grouping rtfilter-detail-route {
+    description
+      "RTFilter routes.";
+    leaf prefix {
+      type string;
+      description
+        "Route prefix (e.g., 64512:1:2:192.0.2.1:100/96).";
+    }
+    leaf-list advertised-to {
+      type vr-inet:ip-address;
+      description
+        "The peers that have already received this RT filter..";
+    }
+    list path {
+      key "version";
+      description
+        "All paths available for the given route prefix.";
+      leaf origin {
+        type union {
+          type vrouter-routing:bgp-origin;
+          type string;
+        }
+        description
+          "The origin type of the path.";
+      }
+      leaf metric {
+        type uint32;
+        description
+          "The MED (multi-exit discriminator) value of the path.";
+      }
+      leaf local-preference {
+        type uint32;
+        description
+          "The local preference associated with the path.";
+      }
+      leaf weight {
+        type uint32;
+        description
+          "Weight value assigned to the path (local-only attribute).";
+      }
+      leaf valid {
+        type boolean;
+        description
+          "Whether this path is considered valid by the BGP decision process.";
+      }
+      leaf version {
+        type uint32;
+        description
+          "The internal BGP version number for this path.";
+      }
+      leaf sourced {
+        type boolean;
+        description
+          "Indicates whether the route is sourced locally.";
+      }
+      leaf local {
+        type boolean;
+        description
+          "Indicates whether the route is internal to the local AS.";
+      }
+      container bestpath {
+        description
+          "Best path selection status and rationale.";
+        leaf overall {
+          type boolean;
+          description
+            "True if this path is selected as the overall best path.";
+        }
+        leaf selection-reason {
+          type bgp-path-selection-reason;
+          description
+            "Explanation of why this path was selected as best.";
+        }
+      }
+      leaf-list community {
+        type string;
+        description
+          "List of community strings (standard or extended).";
+      }
+      container last-update {
+        description
+          "Timestamp of the last update for this path.";
+        leaf string {
+          type string;
+          description
+            "Human-readable representation of the update time.";
+        }
+        leaf timestamp {
+          type uint64;
+          units "seconds";
+          description
+            "The timestamp of the last update since Epoch.";
+        }
+      }
+      container as-path {
+        description
+          "AS-path information associated with this path.";
+        leaf string {
+          type string;
+          description
+            "Full AS path string.";
+        }
+        leaf length {
+          type uint32;
+          description
+            "Length (number of ASes) of the AS path.";
+        }
+        list segment {
+          key "index";
+          description
+            "Individual segments of the AS path (optional).";
+          leaf index {
+            type uint32;
+            description
+              "Segment index.";
+          }
+          leaf value {
+            type string;
+            description
+              "AS or confederation segment value.";
+          }
+        }
+      }
+      container neighbor {
+        description
+          "Neighbor from which the path was learned.";
+        leaf id {
+          type string;
+          description
+            "Identifier of the neighbor (may be IP or internal ID).";
+        }
+        leaf router-id {
+          type vr-inet:ip-address;
+          description
+            "Router ID of the neighbor.";
+        }
+      }
+      list nexthop {
+        key "ip";
+        description
+          "List of nexthops for this path.";
+        leaf ip {
+          type vr-inet:ip-address;
+          description
+            "IP address of the nexthop (IPv4 or IPv6).";
+        }
+        leaf hostname {
+          type string;
+          description
+            "Resolved hostname of the nexthop, if available.";
+        }
+        leaf afi {
+          type afi-type;
+          description
+            "Address Family Identifier.";
+        }
+        leaf scope {
+          type ipv6-scope;
+          description
+            "Scope of the nexthop address.";
+        }
+        leaf metric {
+          type uint32;
+          description
+            "Metric associated with this nexthop.";
+        }
+        leaf accessible {
+          type boolean;
+          description
+            "True if the nexthop is currently reachable.";
+        }
+        leaf used {
+          type boolean;
+          description
+            "True if this nexthop is used for forwarding.";
+        }
+      }
+    }
+  }
+
+  grouping rtfilter-statistics-output {
+    description
+      "Route target filter statistics output.";
+    leaf total-advertisements {
+      type uint32;
+      description
+        "Total number of BGP advertisements.";
+    }
+    leaf total-prefixes {
+      type uint32;
+      description
+        "Total number of prefixes.";
+    }
+    leaf average-prefix-length {
+      type decimal64 {
+        fraction-digits 2;
+      }
+      description
+        "Average prefix length.";
+    }
+    leaf unaggregateable-prefixes {
+      type uint32;
+      description
+        "Number of prefixes that cannot be aggregated.";
+    }
+    leaf maximum-aggregateable-prefixes {
+      type uint32;
+      description
+        "Maximum number of prefixes that can be aggregated.";
+    }
+    leaf bgp-aggregate-advertisements {
+      type uint32;
+      description
+        "Number of BGP aggregate advertisements.";
+    }
+    leaf address-space-advertised {
+      type union {
+        type decimal64 {
+          fraction-digits 2;
+        }
+        type string {
+          pattern 'Infinity';
+        }
+      }
+      description
+        "Advertised address space (can be 'Infinity').";
+    }
+    leaf percent-announced {
+      type union {
+        type decimal64 {
+          fraction-digits 2;
+        }
+      }
+      description
+        "Percentage of address space announced.";
+    }
+    leaf slash-8-equivalent {
+      type union {
+        type decimal64 {
+          fraction-digits 2;
+        }
+        type string {
+          pattern 'Infinity';
+        }
+      }
+      description
+        "Equivalent address space size expressed in /8 blocks.
+         This value represents the size of the IP prefix filter range,
+         normalized to an equivalent number of /8 IPv4 blocks (each covering 16,777,216 addresses).
+         The special string value 'Infinity' indicates an unbounded or unlimited filter range.";
+    }
+    leaf slash-24-equivalent {
+      type union {
+        type decimal64 {
+          fraction-digits 2;
+        }
+        type string {
+          pattern 'Infinity';
+        }
+      }
+      description
+        "Equivalent address space size expressed in /24 blocks.
+         This value quantifies the size of the IP prefix filter range,
+         normalized to the number of /24 IPv4 blocks (each covering 256 addresses).
+         The special string value 'Infinity' indicates an unbounded or unlimited filter range.";
+    }
+    leaf advertisements-with-paths {
+      type uint32;
+      description
+        "Number of advertisements with AS paths.";
+    }
+    leaf longest-as-path {
+      type uint32;
+      units "hops";
+      description
+        "Longest AS path in hops.";
+    }
+    leaf average-as-path-length {
+      type decimal64 {
+        fraction-digits 1;
+      }
+      units "hops";
+      description
+        "Average AS path length in hops.";
+    }
+    leaf largest-as-path {
+      type uint32;
+      units "bytes";
+      description
+        "Largest AS path in bytes.";
+    }
+    leaf average-as-path-size {
+      type decimal64 {
+        fraction-digits 1;
+      }
+      units "bytes";
+      description
+        "Average AS path size in bytes.";
+    }
+    leaf highest-public-asn {
+      type uint32;
+      description
+        "Highest public ASN encountered.";
+    }
+    list prefix-length {
+      key "length";
+      description
+        "Distribution of prefix lengths.";
+      leaf length {
+        type uint8 {
+          range "0..32";
+        }
+        description
+          "Prefix length.";
+      }
+      leaf count {
+        type uint32;
+        description
+          "Number of prefixes with this length.";
+      }
+    }
+  }
+
+  grouping rtfilter-summary-output {
+    description
+      "Route target filter summary output.";
+    leaf router-id {
+      type vr-inet:ipv4-address;
+      description
+        "Router ID of the BGP instance.";
+    }
+    leaf as {
+      type vr-inet:as-number;
+      description
+        "Local autonomous system number.";
+    }
+    leaf update-delay-limit {
+      type uint32;
+      units "milliseconds";
+      description
+        "Delay limit before establishing sessions.";
+    }
+    leaf update-delay-establish-wait {
+      type uint32;
+      units "milliseconds";
+      description
+        "Estimated delay wait for session establishment.";
+    }
+    leaf table-version {
+      type uint32;
+      description
+        "Global BGP table version.";
+    }
+    leaf rib-count {
+      type uint32;
+      description
+        "Number of entries in the RIB (Routing Information Base).";
+    }
+    leaf rib-memory {
+      type uint32;
+      units "bytes";
+      description
+        "Memory used for the RIB (Routing Information Base).";
+    }
+    list neighbor {
+      key "address";
+      description
+        "BGP neighbor information.";
+      leaf address {
+        type vr-inet:ipv4-address;
+        description
+          "IP address of the neighbor.";
+      }
+      uses neighbor-information;
+    }
+    container neighbor-statistics {
+      description
+        "Neighbor statistics.";
+      leaf failed {
+        type uint32;
+        description
+          "Number of neighbors in failed state.";
+      }
+      leaf displayed {
+        type uint32;
+        description
+          "Number of neighbors shown in this summary.";
+      }
+      leaf total {
+        type uint32;
+        description
+          "Total number of neighbors managed by the BGP instance.";
+      }
+      leaf dynamic {
+        type uint32;
+        description
+          "Number of dynamic neighbors.";
+      }
+      leaf count {
+        type uint32;
+        description
+          "Total number of configured BGP neighbors.";
+      }
+      leaf memory {
+        type uint32;
+        units "bytes";
+        description
+          "Memory used for neighbors.";
+      }
+    }
+    container neighbor-group-statistics {
+      description
+        "Neighbor group statistics.";
+      leaf count {
+        type uint32;
+        description
+          "Total number of configured BGP neighbor groups.";
+      }
+      leaf memory {
+        type uint32;
+        units "bytes";
+        description
+          "Memory used for neighbor groups.";
+      }
+    }
+    container best-path {
+      description
+        "Best path selection configuration.";
+      uses best-path-options;
+    }
+  }
+
+  grouping rtfilter-detail-output {
+    description
+      "Route target filter detail output.";
+    leaf router-id {
+      type vr-inet:ip-address;
+      description
+        "The local router ID used by BGP.";
+    }
+    leaf local-as {
+      type vr-inet:as-number;
+      description
+        "The local BGP Autonomous System number.";
+    }
+    leaf table-version {
+      type uint32;
+      description
+        "Current version number of the BGP routing table.";
+    }
+    leaf default-local-preference {
+      type uint32;
+      description
+        "Default local preference value used for BGP path selection.";
+    }
+    leaf total-routes {
+      type uint32;
+      description
+        "Total number of routes present in the BGP routing table.";
+    }
+    leaf total-paths {
+      type uint32;
+      description
+        "Total number of available paths across all routes.";
+    }
+    list route {
+      key "prefix";
+      description
+        "BGP route entries, grouped by prefix.";
+      uses rtfilter-detail-route;
+    }
+  }
+
+  grouping srv6-locator-route-map-output {
+    description
+      "SRv6 locator route-map output.";
+    list locator {
+      description
+        "SRv6 locator route-map entries.";
+      leaf afi {
+        type afi-type;
+        description
+          "Address Family Identifier.";
+      }
+      leaf name {
+        type string;
+        description
+          "Locator name.";
+      }
+      leaf prefix {
+        type vr-inet:ipv6-prefix;
+        description
+          "SRv6 locator prefix.";
+      }
+      leaf path-count {
+        type uint32;
+        description
+          "Number of paths using this locator.";
+      }
+      leaf last-update {
+        type vrouter-types:date-and-time;
+        description
+          "Timestamp of the last update.";
+      }
+      leaf sid {
+        type vr-inet:ipv6-address;
+        description
+          "SRv6 SID allocated for this locator.";
+      }
+      leaf label {
+        type uint32;
+        description
+          "MPLS label value.";
+      }
+      list path {
+        description
+          "List of paths using this locator (detail mode).";
+        leaf afi {
+          type afi-type;
+          description
+            "Address Family Identifier.";
+        }
+        leaf safi {
+          type safi-type;
+          description
+            "Sub-address family identifier of the path.";
+        }
+        leaf prefix {
+          type vr-inet:ip-prefix;
+          description
+            "Network prefix of the path.";
+        }
+        leaf l3vrf {
+          type string;
+          description
+            "L3VRF instance name.";
+        }
+        leaf flags {
+          type string;
+          description
+            "Path flags.";
+        }
+      }
+    }
+  }
+
+  grouping rtfilter-prefix-list-output {
+    description
+      "Route target filter detail output.";
+    leaf counter {
+      type uint32;
+      description
+        "Number of prefixes in the list.";
+    }
+    leaf name {
+      type vr-inet:ip-address;
+      description
+        "Name of the prefix-list (usually the neighbor address).";
+    }
+    list prefix-list {
+      key "prefix";
+      description
+        "Prefix list with origin AS values.";
+      leaf prefix {
+        type union {
+          type vrouter-routing-types:rtc-prefix;
+          type string;
+        }
+        description
+          "Route-target prefix.";
+      }
+      leaf-list origin-as {
+        type vr-inet:as-number;
+        description
+          "Origin AS numbers associated with this route-target prefix.";
+      }
+    }
+  }
+}

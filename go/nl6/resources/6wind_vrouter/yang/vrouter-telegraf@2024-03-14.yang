@@ -1,0 +1,1065 @@
+module vrouter-telegraf {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/kpi/telegraf";
+  prefix vrouter-telegraf;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-kpi {
+    prefix vrouter-kpi;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter telegraf.";
+
+  revision 2024-03-14 {
+    description
+      "Add a new RPC `show kpi telegraf metrics` that shows the last metrics
+       when KPIs are enabled with `vrf <vrf_name> telegraf metrics`.";
+    reference
+      "";
+  }
+  revision 2024-03-10 {
+    description
+      "Add STS (Security Token Service) authentication strategy for Amazon
+       CloudWatch.
+       Add EC2 instance profile authentication strategy.";
+    reference
+      "";
+  }
+  revision 2024-02-28 {
+    description
+      "Move authenticate in a choice.
+       Create a new authentication container.
+       Create a new container for the only so far supported explicit credentials
+       authentication strategy.
+       Support Amazon CloudWatch security token for explicit authentication.";
+    reference
+      "";
+  }
+  revision 2024-02-16 {
+    description
+      "Rename metric tool list descriptions.
+       Add support Amazon CloudWatch.";
+    reference
+      "";
+  }
+  revision 2024-02-01 {
+    description
+      "Add metric filters.";
+    reference
+      "";
+  }
+  revision 2023-10-30 {
+    description
+      "Add Graphite support.";
+    reference
+      "";
+  }
+  revision 2023-09-19 {
+    description
+      "Add Elasticsearch support.";
+    reference
+      "";
+  }
+  revision 2023-08-16 {
+    description
+      "Move certificate state in a 'pki' container:
+       /state/certificate -> /state/pki/certificate.";
+    reference
+      "";
+  }
+  revision 2023-07-26 {
+    description
+      "Remove useless mandatory statements.
+       Make a grouping of each monitoring tool.
+       Remove one-line extension.
+       Move the vrouter-extension under the description.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity telegraf {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Telegraf service.";
+  }
+
+  typedef host-port {
+    type string {
+      vr-ext:nc-cli-shortdesc "host:port";
+      pattern '[^/:]+:[0-9]+';
+    }
+    description
+      "A host port tuple.";
+  }
+
+  typedef udp4-url {
+    type string {
+      vr-ext:nc-cli-shortdesc "<udp://host[:port]>";
+      pattern 'udp://[^/:]+(:[0-9]+)?';
+    }
+    description
+      "An UDP URL.";
+  }
+
+  typedef udp6-url {
+    type string {
+      vr-ext:nc-cli-shortdesc "<udp://[host6][:port]>";
+      pattern 'udp://\[[a-fA-F0-9:]+\](:[0-9]+)?';
+    }
+    description
+      "An IPv6 UDP URL.";
+  }
+
+  typedef udp-url {
+    type union {
+      type udp4-url;
+      type udp6-url;
+    }
+    description
+      "An UDP URL.";
+  }
+
+  typedef http4-url {
+    type string {
+      vr-ext:nc-cli-shortdesc "<http[s]://host[:port][/path]>";
+      pattern 'https?://[^/:]+(:([0-9]+))?(/.*)?';
+    }
+    description
+      "An HTTP(S) URL with optional path.";
+  }
+
+  typedef http6-url {
+    type string {
+      vr-ext:nc-cli-shortdesc "<http[s]://[host6][:port][/path]>";
+      pattern 'https?://\[[a-fA-F0-9:]+\](:[0-9]+)?(/.*)?';
+    }
+    description
+      "An IPv6 HTTP(S) URL with optional path.";
+  }
+
+  typedef http-url {
+    type union {
+      type http4-url;
+      type http6-url;
+    }
+    description
+      "An HTTP(S) URL.";
+  }
+
+  typedef endpoint-path {
+    type string {
+      vr-ext:nc-cli-shortdesc "path";
+      pattern '(/[-a-zA-Z0-9]+)+';
+    }
+    description
+      "An endpoint path (ex: /<seq1>/<seq2>/...).";
+  }
+
+  typedef metric-glob-pattern {
+    type string {
+      vr-ext:nc-cli-shortdesc "<a-z0-9> | -*?{},[]!()?+@";
+      length "1..max";
+      pattern '[a-z0-9\-\*\?\{\},\[\]!\(\)\?\+@]*';
+    }
+    description
+      "A glob pattern for metric filtering.";
+  }
+
+  grouping metric-filter-grouping {
+    description
+      "Metric filter grouping.";
+    leaf-list metric-pass-filter {
+      type metric-glob-pattern;
+      description
+        "KPI services with names matching this filter are passed.
+         For example, fp-* will make all fast-path related metrics pass.";
+    }
+    leaf-list metric-drop-filter {
+      type metric-glob-pattern;
+      description
+        "KPI services with names matching this filter are dropped.
+         For example, fp-* will make all fast-path related metrics drop.";
+    }
+  }
+
+  grouping amazon-cloudwatch-grouping {
+    description
+      "Amazon CloudWatch grouping.";
+    list amazon-cloudwatch-output {
+      vr-ext:nc-cli-show-key-name;
+      key "namespace region";
+      description
+        "Amazon CloudWatch connection options.";
+      leaf namespace {
+        type string;
+        description
+          "The namespace for CloudWatch metrics.";
+      }
+      leaf region {
+        type enumeration {
+          enum "af-south-1" {
+            description
+              "Africa (Cape Town).";
+          }
+          enum "ap-east-1" {
+            description
+              "Asia Pacific (Hong Kong).";
+          }
+          enum "ap-south-2" {
+            description
+              "Asia Pacific (Hyderabad).";
+          }
+          enum "ap-southeast-3" {
+            description
+              "Asia Pacific (Jakarta).";
+          }
+          enum "ap-southeast-4" {
+            description
+              "Asia Pacific (Melbourne).";
+          }
+          enum "eu-south-1" {
+            description
+              "Europe (Milan).";
+          }
+          enum "eu-south-2" {
+            description
+              "Europe (Spain).";
+          }
+          enum "eu-central-2" {
+            description
+              "Europe (Zurich).";
+          }
+          enum "me-south-1" {
+            description
+              "Middle East (Bahrain).";
+          }
+          enum "me-central-1" {
+            description
+              "Middle East (UAE).";
+          }
+          enum "us-east-2" {
+            description
+              "US East (Ohio).";
+          }
+          enum "us-east-1" {
+            description
+              "US East (North Virginia).";
+          }
+          enum "us-west-1" {
+            description
+              "US West (North California).";
+          }
+          enum "us-west-2" {
+            description
+              "US West (Oregon).";
+          }
+          enum "ap-south-1" {
+            description
+              "Asia Pacific (Mumbai).";
+          }
+          enum "ap-northeast-3" {
+            description
+              "Asia Pacific (Osaka).";
+          }
+          enum "ap-northeast-2" {
+            description
+              "Asia Pacific (Seoul).";
+          }
+          enum "ap-southeast-1" {
+            description
+              "Asia Pacific (Singapore).";
+          }
+          enum "ap-southeast-2" {
+            description
+              "Asia Pacific (Sydney).";
+          }
+          enum "ap-northeast-1" {
+            description
+              "Asia Pacific (Tokyo).";
+          }
+          enum "ca-central-1" {
+            description
+              "Canada (Central).";
+          }
+          enum "eu-central-1" {
+            description
+              "Europe (Frankfurt).";
+          }
+          enum "eu-west-1" {
+            description
+              "Europe (Ireland).";
+          }
+          enum "eu-west-2" {
+            description
+              "Europe (London).";
+          }
+          enum "eu-west-3" {
+            description
+              "Europe (Paris).";
+          }
+          enum "eu-north-1" {
+            description
+              "Europe (Stockholm).";
+          }
+          enum "sa-east-1" {
+            description
+              "South America (São Paulo).";
+          }
+        }
+        description
+          "The Amazon region for CloudWatch. From
+           https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-InternetMonitor.Regions.html.";
+      }
+      container authentication {
+        description
+          "Amazon Cloudwatch authentication strategies.";
+        choice authentication {
+          mandatory true;
+          description
+            "The authentication strategy to connect to Amazon CloudWatch.";
+          case explicit-credentials {
+            container explicit-credentials {
+              presence "Authenticate with explicit credentials.";
+              description
+                "Explicit Credentials.";
+              leaf access-key {
+                type string;
+                mandatory true;
+                description
+                  "The AWS access key identifier.";
+              }
+              leaf secret-key {
+                vr-ext:protected;
+                vr-ext:nc-cli-hidden-secret;
+                type union {
+                  type vr-types:secret;
+                  type string;
+                }
+                mandatory true;
+                description
+                  "The AWS secret access key.";
+              }
+              leaf security-token {
+                vr-ext:protected;
+                vr-ext:nc-cli-hidden-secret;
+                type union {
+                  type vr-types:secret;
+                  type string;
+                }
+                description
+                  "The security token for temporary credentials.";
+              }
+            }
+          }
+          case sts-credentials {
+            container sts-credentials {
+              presence "Authenticate with STS (Security Token Service) credentials.";
+              description
+                "Security Token Service credentials.";
+              leaf arn-role {
+                type string {
+                  pattern 'arn:aws:iam::[0-9]{12}:role/[-A-Za-z0-9+=,.@]+';
+                }
+                mandatory true;
+                description
+                  "The IAM (Identity and Access Management role assigned to an
+                   ARN (Amazon Resource Name).";
+              }
+              leaf session-name {
+                type string;
+                description
+                  "STS (Security Token Service) session name useful to identify
+                   the source of the request.";
+              }
+              leaf web-identity-token {
+                type string;
+                description
+                  "A web identity token content in JSON format.";
+              }
+            }
+          }
+          case ec2-instance-profile {
+            leaf ec2-authorized {
+              type empty;
+              description
+                "The EC2 instance on which the product is running is is assigned
+                 an appropriate IAM role out of the product.";
+            }
+          }
+        }
+      }
+      leaf write-statistics {
+        type boolean;
+        description
+          "Send statistic values instead of raw metrics.";
+      }
+      leaf high-resolution-metrics {
+        type boolean;
+        description
+          "Enable high resolution metrics of 1 second. If not enabled, standard
+           resolution are of 60 seconds precision.";
+      }
+    }
+  }
+
+  grouping elasticsearch-grouping {
+    description
+      "Elasticsearch grouping.";
+    list elasticsearch-output {
+      vr-ext:nc-cli-show-key-name;
+      key "url";
+      description
+        "Elasticsearch connection options.";
+      leaf url {
+        type union {
+          type udp-url;
+          type http-url;
+        }
+        description
+          "The full HTTP URL for your Elasticsearch instance. Usually
+           http://X.X.X.X:9200.";
+      }
+      leaf index-name {
+        type string;
+        default "telegraf-%Y.%m.%d";
+        description
+          "The target index of the metrics
+           Usually <static_index_name> or <dynamic_index_name>-%Y.%m.%d
+           Refer to: https://github.com/influxdata/telegraf/blob/master/plugins/outputs/elasticsearch/README.md#configuration
+           for more information.";
+      }
+      leaf tls-ca-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        description
+          "The CA certificate to enable TLS.";
+      }
+      leaf tls-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        description
+          "The certificate to enable TLS.";
+      }
+      leaf insecure-skip-verify {
+        type empty;
+        description
+          "Use SSL but skip chain and host verification.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping graphite-grouping {
+    description
+      "Graphite grouping.";
+    list graphite-output {
+      vr-ext:nc-cli-show-key-name;
+      key "server";
+      description
+        "Graphite connection options.";
+      leaf server {
+        type host-port;
+        description
+          "The host and port for the TCP endpoint of the Graphite instance
+           separated by ':'. Usually X.X.X.X:2003.";
+      }
+      leaf prefix {
+        type string;
+        description
+          "The prefix metrics name.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping influxdb-grouping {
+    description
+      "InfluxDB grouping.";
+    list influxdb-output {
+      vr-ext:nc-cli-show-key-name;
+      key "url";
+      description
+        "InfluxDB v1.x connection options.";
+      leaf url {
+        vr-api:pattern-added "udp://\\[[a-fA-F0-9:]+\\](:[0-9]+)?";
+        vr-api:pattern-added "https?://\\[[a-fA-F0-9:]+\\](:[0-9]+)?";
+        type union {
+          type udp-url;
+          type http-url;
+        }
+        description
+          "The full HTTP or UDP URL for your InfluxDB instance.
+           Usually http://X.X.X.X:8086.";
+      }
+      leaf database {
+        type string;
+        mandatory true;
+        description
+          "The target database for metrics (telegraf will create it if not
+           exists).";
+      }
+      leaf username {
+        type string;
+        description
+          "The username to connect to InfluxDB.";
+      }
+      leaf password {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "The password to connect to InfluxDB.";
+      }
+      leaf insecure-skip-verify {
+        type empty;
+        description
+          "Use SSL but skip chain and host verification.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping influxdbv2-grouping {
+    description
+      "InfluxDB v2 grouping.";
+    list influxdbv2-output {
+      vr-ext:nc-cli-show-key-name;
+      key "url";
+      description
+        "InfluxDB v2 connection options.";
+      leaf url {
+        vr-api:pattern-added "udp://\\[[a-fA-F0-9:]+\\](:[0-9]+)?";
+        vr-api:pattern-added "https?://\\[[a-fA-F0-9:]+\\](:[0-9]+)?";
+        type union {
+          type udp-url;
+          type http-url;
+        }
+        description
+          "The full HTTP or UDP URL for your InfluxDB instance.
+           Usually http://X.X.X.X:8086.";
+      }
+      leaf token {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "The InfluxDB v2 token. See
+           https://docs.influxdata.com/influxdb/v2.0/security/tokens/view-tokens.";
+      }
+      leaf organization {
+        type string;
+        mandatory true;
+        description
+          "The name of the organization that owns the target bucket.";
+      }
+      leaf bucket {
+        type string;
+        mandatory true;
+        description
+          "The name of the bucket to write data to.";
+      }
+      leaf insecure-skip-verify {
+        type empty;
+        description
+          "Use SSL but skip chain and host verification.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping influxdbv3-grouping {
+    description
+      "InfluxDB v3 grouping.";
+    list influxdbv3-output {
+      vr-ext:nc-cli-show-key-name;
+      key "url";
+      description
+        "InfluxDB v3 connection options.";
+      leaf url {
+        type http-url;
+        description
+          "The full HTTP URL for your InfluxDB v3 instance.";
+      }
+      leaf token {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "The token used to authenticate to InfluxDB v3.";
+      }
+      leaf database {
+        type string;
+        mandatory true;
+        description
+          "The destination database to write into (created if it does not
+           exist).";
+      }
+      leaf insecure-skip-verify {
+        type empty;
+        description
+          "Use SSL but skip chain and host verification.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping prometheus-grouping {
+    description
+      "Prometheus grouping.";
+    list prometheus-client-output {
+      vr-ext:nc-cli-show-key-name;
+      key "address port";
+      description
+        "Prometheus client connection options.";
+      leaf address {
+        type vrouter-inet-types:ip-address;
+        description
+          "The address to listen.";
+      }
+      leaf port {
+        type vrouter-inet-types:port-number;
+        description
+          "The port to listen.";
+      }
+      leaf metric-version {
+        type uint8 {
+          range "1..2";
+        }
+        description
+          "The metric version that controls the mapping from Prometheus metrics into
+           Telegraf metrics. Refer to
+           https://github.com/influxdata/telegraf/tree/master/plugins/inputs/prometheus.";
+      }
+      leaf basic-username {
+        type string;
+        description
+          "The username for HTTP Basic Authentication.";
+      }
+      leaf basic-password {
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "The password for HTTP Basic Authentication.";
+      }
+      leaf expiration-interval {
+        type union {
+          type uint32;
+          type enumeration {
+            enum "none" {
+              value 0;
+              description
+                "The expiration interval is unset. There is no expiration.";
+            }
+          }
+        }
+        units "seconds";
+        description
+          "Expiration interval for each metric. When set to 0, no expiration.";
+      }
+      leaf path {
+        type endpoint-path;
+        description
+          "The path to publish the metrics on.";
+      }
+      leaf string-as-label {
+        type boolean;
+        description
+          "Send string metrics as Prometheus labels.";
+      }
+      leaf tls-certificate-name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        description
+          "The certificate to enable TLS.";
+      }
+      leaf-list tls-allowed-ca-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        ordered-by user;
+        description
+          "The client CA certificates to enable mutually authenticated TLS
+           connections.";
+      }
+      leaf export-timestamp {
+        type boolean;
+        description
+          "Export metric collection time.";
+      }
+      leaf-list ip-range {
+        type union {
+          type vrouter-inet-types:ipv4-prefix;
+          type vrouter-inet-types:ipv6-prefix;
+        }
+        description
+          "IP ranges allowed to access metrics.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping kafka-grouping {
+    description
+      "Kafka grouping.";
+    list kafka-output {
+      vr-ext:nc-cli-show-key-name;
+      key "broker";
+      description
+        "Kafka connection options.";
+      leaf broker {
+        type host-port;
+        description
+          "The host and port for your Kafka broker separated by ':'. Usually
+           X.X.X.X:9092.";
+      }
+      leaf topic {
+        type string;
+        default "telegraf";
+        description
+          "The Kafka topic.";
+      }
+      leaf data-format {
+        type enumeration {
+          enum "influx" {
+            description
+              "The Influx data format.";
+          }
+          enum "json" {
+            description
+              "The JSON data format.";
+          }
+        }
+        default "json";
+        description
+          "The data format to output.";
+      }
+      leaf tls-ca-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        description
+          "The CA certificate to enable TLS.";
+      }
+      leaf tls-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type string;
+        description
+          "The certificate to enable TLS.";
+      }
+      leaf insecure-skip-verify {
+        type empty;
+        description
+          "Use SSL but skip chain and host verification.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping newrelic-grouping {
+    description
+      "New Relic grouping.";
+    list newrelic-output {
+      vr-ext:nc-cli-show-key-name;
+      key "url";
+      description
+        "New Relic connection options.";
+      leaf url {
+        type http-url;
+        description
+          "The New Relic Metrics API endpoint URL.
+           US: https://metric-api.newrelic.com/metric/v1.
+           EU: https://metric-api.eu.newrelic.com/metric/v1.";
+      }
+      leaf ingest-key {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "The New Relic License Key (ingest key) for authentication.";
+      }
+      leaf metric-prefix {
+        type string;
+        description
+          "Optional prefix to add to all metric names.";
+      }
+      uses metric-filter-grouping;
+    }
+  }
+
+  grouping metric-config {
+    description
+      "The configuration of standard metric.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enabled if true, else disabled.";
+    }
+    leaf period {
+      type uint16;
+      description
+        "The period for this metric.";
+    }
+  }
+
+  grouping metrics {
+    description
+      "The configuration / state for metric service.";
+    list monitored-interface {
+      vr-ext:nc-cli-show-key-name;
+      vr-ext:nc-cli-one-liner;
+      key "vrf name";
+      description
+        "The list of interface that are monitored by network-nic-hw-info and
+         network-nic-traffic-stats. If unset, the fast path ports are
+         monitored.";
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type string;
+        description
+          "The interface name.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "The interface vrf.";
+      }
+    }
+    leaf template {
+      type enumeration {
+        enum "none" {
+          description
+            "Disable all metrics.";
+        }
+        enum "default" {
+          description
+            "Enable recommended metrics.";
+        }
+        enum "all" {
+          description
+            "Enable all licensed metrics.";
+        }
+      }
+      default "default";
+      description
+        "A template telling which metrics should be enabled by default.";
+    }
+    list metric {
+      vr-ext:nc-cli-one-liner;
+      key "name";
+      description
+        "The configured metrics, overriding the template.";
+      leaf name {
+        type identityref {
+          base vr-types:METRIC;
+        }
+        description
+          "The metric name.";
+      }
+      uses metric-config;
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-kpi:kpi" {
+    description
+      "Telegraf configuration.";
+    container telegraf {
+      vr-ext:feature "product";
+      must "count(/vrouter:config/vrouter:vrf/vrouter-kpi:kpi/vrouter-telegraf:telegraf/enabled[text() = 'true']) <= 1" {
+        error-message
+          "telegraf cannot be enabled in more than one vrf.";
+      }
+      presence "Makes telegraf available";
+      description
+        "Telegraf configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable telegraf.";
+      }
+      list tag {
+        key "name";
+        description
+          "Add tags that are included in the sent metrics.";
+        leaf name {
+          type union {
+            type string {
+              pattern '[-_a-zA-Z0-9]{1,16}';
+            }
+            type enumeration {
+              enum "cluster" {
+                description
+                  "The cluster tag (needed for the cluster dashboard).";
+              }
+            }
+          }
+          description
+            "The tag name.";
+        }
+        leaf value {
+          type string {
+            pattern '[@-_a-zA-Z0-9]{1,64}';
+          }
+          description
+            "The tag value.";
+        }
+      }
+      container metrics {
+        presence "Makes metrics available";
+        description
+          "Telemetry exported metrics configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable the metrics daemon.";
+        }
+        uses metrics;
+      }
+      leaf interval {
+        vr-api:range-added "2..65535";
+        type uint16 {
+          range "2..65535";
+        }
+        units "seconds";
+        default "10";
+        description
+          "Default data collection interval in seconds.";
+      }
+      uses amazon-cloudwatch-grouping;
+      uses elasticsearch-grouping;
+      uses graphite-grouping;
+      uses influxdb-grouping;
+      uses influxdbv2-grouping;
+      uses influxdbv3-grouping;
+      uses kafka-grouping;
+      uses prometheus-grouping;
+      uses newrelic-grouping;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-kpi:kpi" {
+    description
+      "Telegraf state.";
+    container telegraf {
+      vr-ext:feature "product";
+      vr-ext:pushed;
+      description
+        "Additional parameters for telegraf.";
+      leaf enabled {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "Telegraf service state.";
+      }
+      list tag {
+        key "name";
+        description
+          "The tags that are included in the sent metrics.";
+        leaf name {
+          type union {
+            type string {
+              pattern '[@-_a-zA-Z0-9]{1,32}';
+            }
+            type enumeration {
+              enum "cluster" {
+                description
+                  "The cluster tag (needed for the cluster dashboard).";
+              }
+            }
+          }
+          description
+            "The tag name.";
+        }
+        leaf value {
+          type string {
+            pattern '[@-_a-zA-Z0-9]{1,32}';
+          }
+          description
+            "The tag value.";
+        }
+      }
+      container metrics {
+        description
+          "State for the metrics service.";
+        leaf enabled {
+          type boolean;
+          description
+            "Metrics service state.";
+        }
+        uses metrics;
+      }
+      leaf interval {
+        type uint16;
+        units "seconds";
+        description
+          "Default data collection interval in seconds.";
+      }
+      uses amazon-cloudwatch-grouping;
+      uses elasticsearch-grouping;
+      uses graphite-grouping;
+      uses influxdb-grouping;
+      uses influxdbv2-grouping;
+      uses influxdbv3-grouping;
+      uses kafka-grouping;
+      uses prometheus-grouping;
+      uses newrelic-grouping;
+    }
+  }
+
+  rpc show-kpi-telegraf-metrics {
+    vr-ext:nc-cli-show "kpi telegraf metrics";
+    vr-api:internal;
+    description
+      "Fetch and show the last batch of metrics.";
+
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

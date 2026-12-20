@@ -1,0 +1,234 @@
+module vrouter-trigger {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/trigger";
+  prefix vrouter-trigger;
+
+  import ietf-alarms {
+    prefix al;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-alarm {
+    prefix vrouter-alarm;
+  }
+  import vrouter-auth {
+    prefix vrouter-auth;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter trigger service.";
+
+  revision 2025-03-01 {
+    description
+      "Allow on-alarm trigger to reference any alarm type.";
+    reference
+      "";
+  }
+  revision 2024-03-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity trigger {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Trigger service.";
+  }
+
+  grouping event-config {
+    description
+      "Configuration for an event.";
+    leaf name {
+      type string {
+        pattern '[^\s]*';
+      }
+      description
+        "Set the name of the event.";
+    }
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable the event.";
+    }
+    leaf log {
+      type boolean;
+      default "false";
+      description
+        "Log the event when it is triggered.";
+    }
+    leaf user {
+      type vrouter-auth:user-name;
+      description
+        "Set the user executing the commands.";
+    }
+    leaf commands {
+      type string;
+      mandatory true;
+      description
+        "Set the cli commands that will be run when the event is triggered.";
+    }
+    leaf execution-delay {
+      type uint16;
+      units "seconds";
+      default "0";
+      description
+        "Set the delay in seconds before executing the trigger commands.
+         After the delay, the system re-verifies that the triggering condition
+         is still met before executing. If the alarm is cleared before the
+         delay expires, the task is cancelled and the commands are not
+         executed. A value of 0 means immediate execution.";
+    }
+  }
+
+  grouping trigger-config {
+    description
+      "Triggers configuration grouping.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the triggers.";
+    }
+    list event {
+      key "name";
+      description
+        "Set an event to trigger either on alarm, on resource, or on cron.";
+      uses event-config;
+      choice event-type {
+        description
+          "Choose an event type.";
+        case on-alarm {
+          container on-alarm {
+            description
+              "Trigger an event when an alarm is raised.";
+            leaf alarm {
+              vr-ext:nc-cli-completion-xpath
+                "/vrouter:state/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:capacity-alarm/vrouter-alarm:alarm-type-qualifier |
+                 /vrouter:state/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:service-alarm/vrouter-alarm:alarm-type-qualifier |
+                 /vrouter:state/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:link-alarm/vrouter-alarm:alarm-type-qualifier |
+                 /vrouter:state/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:cpu-alarm/vrouter-alarm:alarm-type-qualifier |
+                 /vrouter:state/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:coredump-alarm/vrouter-alarm:alarm-type-qualifier";
+              type union {
+                type leafref {
+                  path "/vrouter:config/vrouter-system:system/vrouter-alarm:alarm/vrouter-alarm:user-alarm/vrouter-alarm:alarm-type-qualifier";
+                }
+                type al:alarm-type-qualifier;
+              }
+              description
+                "Set the name of the alarm that will trigger the event.
+                 Both user alarms and system alarms can be used.";
+            }
+            leaf severity-level {
+              type al:severity;
+              description
+                "Set the severity that will trigger the event when reached.";
+            }
+          }
+        }
+        case on-resource {
+          container on-resource {
+            description
+              "Trigger an event when a pushed state leaf is updated.";
+            leaf resource {
+              type al:resource-match;
+              mandatory true;
+              description
+                "Set the resource of the trigger. The resource must be pushed state with the /state
+                 prefix. Example: /system/troubleshooting-report.";
+            }
+            uses vrouter-alarm:user-alarm-operation-config;
+          }
+        }
+        case on-cron {
+          container on-cron {
+            description
+              "Trigger an event periodically.";
+            leaf cron {
+              type string {
+                vr-ext:nc-cli-shortdesc "m h dom mon dow";
+                pattern '(@(annually|yearly|monthly|weekly|daily|hourly|reboot))|(@every (\d+(ns|us|µs|ms|s|m|h))+)|((((\d+,)+\d+|(\d+(/|-)\d+)|\d+|\*) ?){5,7})';
+              }
+              description
+                "Set the cron format of the event. Example: \"* 3 * * *\" (every day at 3 AM).";
+            }
+          }
+        }
+        case on-commit {
+          leaf on-commit {
+            type empty;
+            description
+              "Trigger an event after a config is committed.";
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Triggers configuration.";
+    container trigger {
+      presence "Makes trigger available";
+      description
+        "Top-lever container for trigger.";
+      uses trigger-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Triggers state.";
+    container trigger {
+      presence "Makes trigger available";
+      description
+        "Top-lever container for trigger.";
+      uses trigger-config;
+    }
+  }
+
+  rpc trigger-event {
+    vr-ext:nc-cli-cmd "trigger event";
+    vr-api:internal;
+    description
+      "Manually trigger an event.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-system:system/vrouter-trigger:trigger/vrouter-trigger:event/vrouter-trigger:name";
+        type string;
+        description
+          "Name of the event to trigger.";
+      }
+      leaf force {
+        type boolean;
+        description
+          "Trigger the event even if it is disabled.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+}

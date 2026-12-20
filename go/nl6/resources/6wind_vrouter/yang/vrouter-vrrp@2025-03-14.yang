@@ -1,0 +1,795 @@
+module vrouter-vrrp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/vrrp";
+  prefix vrouter-vrrp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-ha {
+    prefix vrouter-ha;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-tracker {
+    prefix vrouter-tracker;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter VRRP.";
+
+  revision 2025-03-14 {
+    description
+      "Add fault-init-linger-delay to vrrp-instance.";
+    reference
+      "";
+  }
+  revision 2024-12-13 {
+    description
+      "Add snmp-enabled option to enable only VRRP SNMP.";
+    reference
+      "RFC 2787: Definitions of Managed Objects for the Virtual Router Redundancy Protocol.
+       RFC 6527: Definitions of Managed Objects for the Virtual Router Redundancy Protocol Version 3 (VRRPv3)";
+  }
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2023-03-01 {
+    description
+      "Add drop-traffic-on-backup option to configure whether filtering
+       rules must be added to drop undesirable traffic accidentally received,
+       forwarded or sent by the local equipment when it is backup.";
+    reference
+      "";
+  }
+  revision 2022-02-25 {
+    description
+      "Add a constraint on vrrp-startup-delay when ike service is
+       registered to ha group managed by vrrp service.
+       Add a constraint on vrrp-startup-delay when ha-conntrack service is
+       registered to ha group managed by vrrp service.";
+    reference
+      "";
+  }
+  revision 2021-04-30 {
+    description
+      "Clarify garp-delay.";
+    reference
+      "revision 2021-04-30";
+  }
+  revision 2021-04-20 {
+    description
+      "Clarify preempt-delay description.";
+    reference
+      "revision 2021-04-20";
+  }
+  revision 2021-04-08 {
+    description
+      "Consistency of track leaves description.";
+    reference
+      "revision 2021-04-08";
+  }
+  revision 2021-04-07 {
+    description
+      "Add interface command track-link-interface.";
+    reference
+      "revision 2021-04-07";
+  }
+  revision 2021-03-31 {
+    description
+      "Add must to forbid IPv4 and IPv6 on the same vrrp interface.";
+    reference
+      "revision 2021-03-31";
+  }
+  revision 2021-03-22 {
+    description
+      "Add must to restrict advertisement-interval of being
+       less than 1000 in vrrp v2.";
+    reference
+      "revision 2021-03-22";
+  }
+  revision 2021-02-26 {
+    description
+      "VRRPv3 description change to support IPv4.";
+    reference
+      "revision 2021-02-26";
+  }
+  revision 2021-02-25 {
+    description
+      "Forbid not working notify-ha-group configuration.";
+    reference
+      "revision 2021-02-25";
+  }
+  revision 2021-02-24 {
+    description
+      "Forbid VRRP instance in several group.";
+    reference
+      "revision 2021-02-24";
+  }
+  revision 2020-12-08 {
+    description
+      "Forbid incompatible vmac parameters.";
+    reference
+      "revision 2020-12-08";
+  }
+  revision 2020-12-07 {
+    description
+      "Add vrrp-startup-delay.";
+    reference
+      "revision 2020-12-07";
+  }
+  revision 2020-11-12 {
+    description
+      "Track-ip is now removed.";
+    reference
+      "revision 2020-11-12";
+  }
+  revision 2019-06-07 {
+    description
+      "Use generic tracker objects.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity vrrp {
+    base vrouter-types:SERVICE_LOG_ID;
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "VRRP.";
+  }
+
+  grouping group-config {
+    description
+      "VRRP group configuration.";
+    leaf name {
+      type string;
+      description
+        "VRRP group name.";
+    }
+    leaf-list instance {
+      vr-api:must-added "count(../../group[instance=current()]) < 2";
+      vr-api:must-added
+        "(../../../vrouter-interface:interface/vrouter-vrrp:vrrp[name=current()/../instance[1]]/
+         priority < 255 and ../../../vrouter-interface:interface/
+         vrouter-vrrp:vrrp[name=current()]/priority < 255) or
+         (../../../vrouter-interface:interface/vrouter-vrrp:vrrp[name=current()/../
+         instance[1]]/priority=../../../vrouter-interface:interface/
+         vrouter-vrrp:vrrp[name=current()]/priority and not(current()/../notify-ha-group))";
+      type leafref {
+        path "../../../vrouter-interface:interface/vrouter-vrrp:vrrp/vrouter-vrrp:name";
+      }
+      must 'count(../../group[instance=current()]) < 2' {
+        error-message
+          "Instance cannot be associated with more than one VRRP group";
+      }
+      must
+        "(../../../vrouter-interface:interface/vrouter-vrrp:vrrp[name=current()/../instance[1]]/
+         priority < 255 and ../../../vrouter-interface:interface/
+         vrouter-vrrp:vrrp[name=current()]/priority < 255) or
+         (../../../vrouter-interface:interface/vrouter-vrrp:vrrp[name=current()/../
+         instance[1]]/priority=../../../vrouter-interface:interface/
+         vrouter-vrrp:vrrp[name=current()]/priority and not(current()/../notify-ha-group))" {
+        error-message
+          "When a priority value of 255 is configured, all other VRRP group instances must
+           also be configured with the 255 value and unset notify-ha-group";
+      }
+      description
+        "List of VRRP instances in this group.
+          All instances of a same group share their state.";
+    }
+    leaf notify-ha-group {
+      vr-api:must-added
+        "count(../../../vrouter-interface:interface/vrouter-vrrp:vrrp[priority < 255]) =
+         count(../instance) and count(../../group) = 1";
+      vr-api:must-added "count(../../../*[local-name()='ha-conntrack']/*[local-name()='listen-ha-group'][text()=current()]) = 0 or ../../../vrouter-vrrp:vrrp/vrouter-vrrp:vrrp-startup-delay >= 30";
+      type leafref {
+        path "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+      }
+      must
+        "count(../../../vrouter-interface:interface/vrouter-vrrp:vrrp[priority < 255]) =
+         count(../instance) and count(../../group) = 1" {
+        error-message
+          "Association with a ha group requires all VRRP instances
+           to be in a unique VRRP group.
+           The priority value of 255 is a special value that is not
+           compatible with the ha feature.";
+      }
+      must "count(../../../*[local-name()='ha-conntrack']/*[local-name()='listen-ha-group'][text()=current()]) = 0 or ../../../vrouter-vrrp:vrrp/vrouter-vrrp:vrrp-startup-delay >= 30" {
+        error-message
+          "The vrrp-startup-delay must be at least 30s when
+           ha-conntrack service is registered to ha group managed by vrrp service.";
+      }
+      description
+        "Associate the VRRP group to a high-availability group to notify VRRP state.";
+    }
+    list track-group {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-show-key-name;
+      key "group vrf";
+      description
+        "Track a group in another vrf and reduce our priority when
+         the tracked group is in fault state.";
+      leaf group {
+        type string;
+        description
+          "The name of the VRRP group to track.";
+      }
+      leaf vrf {
+        type union {
+          type vrouter:vrf-name;
+          type enumeration {
+            enum "all" {
+              description
+                "All the vrfs where this group is found (except the current one).";
+            }
+          }
+        }
+        description
+          "The vrf where to find this group.";
+      }
+      leaf priority-penalty {
+        type uint8 {
+          range "1..253";
+        }
+        default "253";
+        description
+          "The value that will be deduced from our priority when this group
+           is in fault state. Choose this value so that
+           (master priority - value) < backup priority.";
+      }
+    }
+  }
+
+  grouping group-state {
+    description
+      "VRRP group state.";
+    leaf state {
+      type enumeration {
+        enum "master" {
+          description
+            "Master state: the router functions as the
+               forwarding router (rfc5798#6.4.3).";
+        }
+        enum "backup" {
+          description
+            "Backup state: monitor the availability and
+               state of the Master Router (rfc5798#6.4.2).";
+        }
+        enum "fault" {
+          description
+            "Fault state: bound or tracked interface is down.";
+        }
+        enum "unknown" {
+          description
+            "Unknown state.";
+        }
+      }
+      description
+        "VRRP group state.";
+    }
+  }
+
+  grouping global-common {
+    description
+      "VRRP global common.";
+    leaf router-id {
+      type string;
+      default "router";
+      description
+        "String identifying the machine.";
+    }
+    leaf snmp-enabled {
+      type boolean;
+      description
+        "Enable or disable SNMP.";
+    }
+    leaf traps-enabled {
+      type boolean;
+      default "false";
+      description
+        "Enable or disable SNMP traps. It also enables ../snmp-enabled if unset.";
+    }
+    leaf vrrp-startup-delay {
+      type uint16 {
+        range "0..255";
+      }
+      units "seconds";
+      default "0";
+      description
+        "Delay in seconds before vrrp instances start up after keepalived starts.
+         Recommended value is 30 when at least one of the vrrp instance runs on
+         top of lag interfaces.";
+    }
+    leaf drop-traffic-on-backup {
+      type boolean;
+      default "true";
+      description
+        "If VRRP controls an ha group (notify-ha-group command), drop
+         undesirable traffic accidentally received, forwarded or sent when the
+         equipment is backup, to avoid issues such as long-lasting traffic
+         rejection due to IPsec anti-replay mechanism.";
+    }
+  }
+
+  grouping global-config {
+    description
+      "VRRP global configuration.";
+    uses global-common;
+    list group {
+      key "name";
+      description
+        "Group of VRRP instances that change state together.";
+      uses group-config;
+    }
+  }
+
+  grouping global-state {
+    description
+      "VRRP global state.";
+    uses global-common;
+    list group {
+      key "name";
+      description
+        "Group of VRRP instances that change state together.";
+      uses group-config;
+      uses group-state;
+    }
+  }
+
+  grouping vrrp-instance-config {
+    description
+      "VRRP instance configuration.";
+    leaf version {
+      type uint8 {
+        range "2..3";
+      }
+      must '.=2 or count(../virtual-address) >= 1' {
+        error-message
+          "At least one virtual-address must be specified with VRRPv3";
+      }
+      default "2";
+      description
+        "VRRP version 2 for IPv4, 3 for IPv4 or IPv6.";
+    }
+    leaf link-interface {
+      vrouter-extensions:nc-cli-completion-xpath "../*/*[local-name()='ethernet']/../*[local-name()='name']";
+      type vrouter-types:ifname;
+      must '. != ../name' {
+        error-message
+          "Cannot bind our own interface";
+      }
+      mandatory true;
+      description
+        "The interface bound by VRRP.";
+    }
+    leaf garp-delay {
+      type uint16;
+      default "5";
+      description
+        "Delay for the second set of gratuitous ARP after transition to master
+         state.";
+    }
+    leaf use-vmac {
+      type boolean;
+      default "true";
+      description
+        "If true, create and associate the virtual address to a vmac interface
+         for this VRRP instance with a VRRP standard MAC address.";
+    }
+    leaf vmac-xmit-base {
+      vr-api:must-added "(. = 'true' and ../use-vmac = 'true') or . = 'false'";
+      type boolean;
+      must "(. = 'true' and ../use-vmac = 'true') or . = 'false'" {
+        error-message
+          "Enabling vmac-xmit-base needs use-vmac to true.";
+      }
+      default "false";
+      description
+        "If true, send and receive VRRP messages from bound interface instead of
+         VMAC interface. It requires use-vmac to be set to true.";
+    }
+    leaf vrid {
+      type uint8 {
+        range "1..255";
+      }
+      mandatory true;
+      description
+        "Virtual router identifier, used to differentiate
+         multiple VRRP instances bound to the same interface.";
+    }
+    leaf priority {
+      vr-api:range-added "1..255";
+      vr-api:must-added
+        ". < 255 or (. = 255 and ../vmac-xmit-base = 'false' and ../use-vmac = 'true'
+         and not(../notify-ha-group))";
+      type uint8 {
+        range "1..255";
+      }
+      must
+        ". < 255 or (. = 255 and ../vmac-xmit-base = 'false' and ../use-vmac = 'true'
+         and not(../notify-ha-group))" {
+        error-message
+          "The priority value of 255 is a special value that can only be set
+           when the virtual-address IP and the link-interface IP address are identical.
+           It means that the router on which the priority 255 is set switches to the `master`
+           state when the router comes up.
+           In this mode, set use-vmac to true, vmac-xmit-base to false and do not configure
+           notify-ha-group";
+      }
+      default "100";
+      description
+        "Specifies the sending VRRP interface's priority
+         for the virtual router. The higher value among interfaces
+         with the same router id will be elected as master.";
+    }
+    leaf init-state {
+      type enumeration {
+        enum "master" {
+          description
+            "Master state: the router functions as the
+               forwarding router (rfc5798#6.4.3).";
+        }
+        enum "backup" {
+          description
+            "Backup state: monitor the availability and
+               state of the Master Router (rfc5798#6.4.2).";
+        }
+      }
+      default "backup";
+      description
+        "Initial VRRP state.";
+    }
+    leaf preempt {
+      type boolean;
+      default "true";
+      description
+        "If true, the VRRP instance becomes master when lower priority
+         advertisements are received from the other router.
+         For this to work, the initial state of this entry must be backup.";
+    }
+    leaf preempt-delay {
+      type uint16 {
+        range "0..1000";
+      }
+      units "seconds";
+      default "0";
+      description
+        "Additional delay the router waits before preempting the master state
+         after receiving a lower priority advertisements from another node.
+         A value of 0 does not mean immediate switchover, as it is still delayed
+         by Master_Down_Interval.";
+    }
+    leaf fault-init-linger-delay {
+      type uint16 {
+        range "0..1000";
+      }
+      units "seconds";
+      default "0";
+      description
+        "Delay in seconds before the vrrp instance takes part in the election
+         process after leaving the FAULT or INIT state. This is typically used
+         to give routing protocols the time to converge in geo-redundancy use
+         cases (remote virtual routers using unicast advertisements over a routed
+         network).";
+    }
+    leaf advertisement-interval {
+      vr-api:must-added "../version=3 or (../version=2 and .>=1000)";
+      type uint16 {
+        range "100..50000";
+      }
+      units "milliseconds";
+      must '../version=3 or (../version=2 and .>=1000)' {
+        error-message
+          "The option can't be configured less than 1000
+           milliseconds in vrrp v2.";
+      }
+      default "1000";
+      description
+        "Interval between successive VRRP advertisements in milliseconds.";
+    }
+    leaf track-link-interface {
+      type boolean;
+      must "(. = 'false' and count(../virtual-address/ip[contains(., ':')]) = 0) or . = 'true'" {
+        error-message
+          "The option cannot be disabled on an IPv6 instance.";
+      }
+      default "true";
+      description
+        "If false, the VRRP instance (and its group if any) does not go to fault
+         state if the link-interface state goes down. Set to false to prevent a
+         broken ha link from causing a fault state on both nodes.";
+    }
+    container authentication {
+      description
+        "Authentication parameters.";
+      leaf auth-type {
+        type enumeration {
+          enum "pass" {
+            description
+              "Password.";
+          }
+          enum "ah" {
+            description
+              "AH.";
+          }
+        }
+        description
+          "Authentication type: password or IPsec. Authentication
+           is disabled if unset.";
+      }
+      leaf auth-pass {
+        vrouter-extensions:protected;
+        vrouter-extensions:nc-cli-hidden-secret;
+        type union {
+          type vrouter-types:secret;
+          type string;
+        }
+        must '../auth-type' {
+          error-message
+            "Missing authentication type 'auth-type'.";
+        }
+        description
+          "VRRP password. It should be the same on all VRRP instances.";
+      }
+    }
+    leaf-list track-interface {
+      vrouter-extensions:nc-cli-completion-xpath "../*[.!=current()]/*/../*[local-name()='name']";
+      type vrouter-types:ifname;
+      must '. != ../name' {
+        error-message
+          "Cannot bind our own interface";
+      }
+      description
+        "List of tracked interfaces. The VRRP instance (and its group if any) goes
+         to fault state if one of the tracked interfaces goes down.";
+    }
+    leaf-list track {
+      vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrouter-tracker:tracker/*/*[local-name()='name']";
+      type vrouter-tracker:tracker-name;
+      description
+        "A tracker name. The VRRP instance (and its group if any) goes to fault
+         state if the tracker is down.";
+    }
+    leaf track-fast-path {
+      type boolean;
+      default "false";
+      description
+        "If true, the VRRP instance (and its group if any) goes to fault
+         state if fast path state does not match the configuration.";
+    }
+    list unicast-peer {
+      vr-api:must-added
+        "../use-vmac = 'false'
+         or (../use-vmac = 'true' and ../vmac-xmit-base = 'true')";
+      vrouter-extensions:nc-cli-one-liner;
+      must
+        "../use-vmac = 'false'
+         or (../use-vmac = 'true' and ../vmac-xmit-base = 'true')" {
+        error-message
+          "unicast-peer can be used with use-vmac only if vmac-xmit-base is
+           enabled as well. Please disable use-vmac or enable vmac-xmit-base
+           with use-vmac enabled.";
+      }
+      key "ip";
+      description
+        "IP addresses of unicast peers. If the list is not empty,
+         do not send VRRP advertisements over a VRRP multicast group
+         but to this list of peers.";
+      leaf ip {
+        type vrouter-inet-types:ip-address;
+        description
+          "Address of unicast peer.";
+      }
+    }
+    list virtual-address {
+      vrouter-extensions:nc-cli-one-liner;
+      key "ip";
+      description
+        "IP addresses added on master switch and deleted on backup switch.";
+      leaf ip {
+        vr-api:must-added
+          "count(../../virtual-address/ip[contains(., \".\")]) = 0
+           or count(../../virtual-address/ip[contains(., \":\")]) = 0";
+        type vrouter-inet-types:masked-ip-address;
+        must
+          "count(../../virtual-address/ip[contains(., \".\")]) = 0
+           or count(../../virtual-address/ip[contains(., \":\")]) = 0" {
+          error-message
+            "IPv4 and IPv6 cannot coexist on the same VRRP interface.
+             Consider adding another VRRP interface with the same link-interface.";
+        }
+        description
+          "Virtual address and mask.";
+      }
+      leaf interface {
+        type vrouter-types:ifname;
+        description
+          "Interface on which the vip will be added. The interface will
+           be tracked, unless no-track is set.";
+      }
+      leaf no-track {
+        when "../interface";
+        type boolean;
+        description
+          "Do not track the interface on which the virtual address is
+           set.";
+      }
+    }
+    list virtual-route {
+      vrouter-extensions:nc-cli-one-liner;
+      key "ip";
+      description
+        "Routes added on master switch and deleted on backup switch.";
+      leaf ip {
+        type vrouter-inet-types:ip-prefix;
+        description
+          "Route destination IP.";
+      }
+      leaf interface {
+        type string;
+        description
+          "Out device.";
+      }
+      leaf gw {
+        type vrouter-inet-types:ip-address;
+        description
+          "Gateway IP.";
+      }
+    }
+    leaf notify-ha-group {
+      vr-api:must-added "count(../../vrouter-vrrp:vrrp) = 1";
+      vr-api:must-added "count(../../../*[local-name()='ha-conntrack']/*[local-name()='listen-ha-group'][text()=current()]) = 0 or ../../../vrouter-vrrp:vrrp/vrouter-vrrp:vrrp-startup-delay >= 30";
+      type leafref {
+        path "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+      }
+      must 'count(../../vrouter-vrrp:vrrp) = 1' {
+        error-message
+          "Having more than one VRRP instance requires a VRRP group
+           when associating to ha group";
+      }
+      must "count(../../../*[local-name()='ha-conntrack']/*[local-name()='listen-ha-group'][text()=current()]) = 0 or ../../../vrouter-vrrp:vrrp/vrouter-vrrp:vrrp-startup-delay >= 30" {
+        error-message
+          "The vrrp-startup-delay must be at least 30s when
+           ha-conntrack service is registered to ha group managed by vrrp service.";
+      }
+      description
+        "Associate the VRRP instance to a high-availability group to notify VRRP state.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "VRRP global configuration data.";
+    container vrrp {
+      vrouter-extensions:feature "product";
+      presence "Makes vrrp available.";
+      description
+        "Virtual Router Redundancy Protocol service.";
+      leaf enabled {
+        vr-api:must-added ". = 'false' or count(/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-vrrp:vrrp) > 0";
+        type boolean;
+        must ". = 'false' or count(/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-vrrp:vrrp) > 0" {
+          error-message
+            "At least one VRRP interface is required";
+        }
+        default "true";
+        description
+          "Enable or disable the VRRP service.";
+      }
+      uses global-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "VRRP global state data.";
+    container vrrp {
+      vrouter-extensions:feature "product";
+      description
+        "Virtual Router Redundancy Protocol service.";
+      leaf enabled {
+        vrouter-extensions:pushed;
+        type boolean;
+        description
+          "VRRP service state.";
+      }
+      uses global-state;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "VRRP interfaces configuration data.";
+    list vrrp {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of VRRP interfaces on the device.";
+      uses vrouter-interface:interface-config;
+      uses vrouter-ip:vrouter-network-stack-parameters;
+      uses vrrp-instance-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "VRRP interfaces operational state data.";
+    list vrrp {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of VRRP interfaces on the device.";
+      uses vrouter-interface:interface-state;
+      uses vr-if:interface-common-state;
+      uses vr-if:interface-counters-state;
+      uses vrouter-ip:vrouter-ipv4-state;
+      uses vrouter-ip:vrouter-ipv6-state;
+      uses vrouter-ip:vrouter-network-stack-parameters;
+      uses vrouter-interface:eth-state;
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Master state: the router functions as the
+               forwarding router (rfc5798#6.4.3).";
+          }
+          enum "backup" {
+            description
+              "Backup state: monitor the availability and
+               state of the Master Router (rfc5798#6.4.2).";
+          }
+          enum "init" {
+            description
+              "Init state: wait for a startup event
+               (rfc5798#6.4.1).";
+          }
+          enum "fault" {
+            description
+              "Fault state: bound or tracked interface is down.";
+          }
+          enum "wait_bound_iface" {
+            description
+              "Bound or tracked interface does not exist, or
+               bound interface has no IP.";
+          }
+          enum "unknown" {
+            description
+              "Unknown state.";
+          }
+        }
+        description
+          "Current VRRP state.";
+      }
+      uses vrrp-instance-config;
+    }
+  }
+}

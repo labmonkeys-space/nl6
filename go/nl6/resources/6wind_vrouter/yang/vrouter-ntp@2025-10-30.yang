@@ -1,0 +1,888 @@
+module vrouter-ntp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ntp";
+  prefix vrouter-ntp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter NTP.";
+
+  revision 2025-10-30 {
+    description
+      "Update NTP authentication key model to forbid unsupported ASCII key values, allow for MAC
+       algorithm selection and allow for keys to be entered in hexadecimal form.";
+    reference
+      "";
+  }
+  revision 2020-09-23 {
+    description
+      "Chrony update.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ntp {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "NTP service.";
+  }
+
+  grouping system-ntp-config {
+    description
+      "Configuration data for system-wide NTP operation.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the NTP protocol and indicates that the system should
+         attempt to synchronize the system clock with an NTP server from the
+         servers defined in the 'ntp/server' list.";
+    }
+    leaf ntp-source-address {
+      type vr-inet:ip-address;
+      description
+        "Source address to use on outgoing NTP packets.";
+    }
+  }
+
+  grouping system-ntp-server-config {
+    description
+      "Configuration data for NTP servers.";
+    leaf address {
+      type vr-inet:host;
+      description
+        "The address or hostname of the NTP server.";
+    }
+    leaf version {
+      type uint8 {
+        range "1..4";
+      }
+      description
+        "Version number to put in outgoing NTP packets.";
+    }
+    leaf association-type {
+      type enumeration {
+        enum "SERVER" {
+          description
+            "Use client association mode.  This device
+             will not provide synchronization to the
+             configured NTP server.";
+        }
+        enum "PEER" {
+          description
+            "Use symmetric active association mode.
+             This device may provide synchronization
+             to the configured NTP server.";
+        }
+        enum "POOL" {
+          description
+            "Use client association mode with one or
+             more of the NTP servers found by DNS
+             resolution of the domain name given by
+             the 'address' leaf.  This device will not
+             provide synchronization to the servers.";
+        }
+      }
+      description
+        "The desired association type for this NTP server.";
+    }
+    leaf iburst {
+      type boolean;
+      description
+        "Indicates whether this server should enable burst
+         synchronization or not.";
+    }
+    leaf prefer {
+      type boolean;
+      description
+        "Indicates whether this server should be preferred
+         or not.";
+    }
+  }
+
+  grouping system-ntp-server-config-for-state {
+    description
+      "Configuration data for NTP servers.";
+    leaf address {
+      type vr-inet:host;
+      description
+        "The address or hostname of the NTP server.";
+    }
+    leaf version {
+      type uint8 {
+        range "1..4";
+      }
+      description
+        "Version number to put in outgoing NTP packets.";
+    }
+    leaf association-type {
+      type enumeration {
+        enum "SERVER" {
+          description
+            "Use client association mode.  This device
+             will not provide synchronization to the
+             configured NTP server.";
+        }
+        enum "PEER" {
+          description
+            "Use symmetric active association mode.
+             This device may provide synchronization
+             to the configured NTP server.";
+        }
+        enum "POOL" {
+          description
+            "Use client association mode with one or
+             more of the NTP servers found by DNS
+             resolution of the domain name given by
+             the 'address' leaf.  This device will not
+             provide synchronization to the servers.";
+        }
+        enum "LOCAL-CLOCK" {
+          description
+            "Use a local reference clock.";
+        }
+        enum "INVALID" {
+          description
+            "Invalid use of the client/symmetric active
+             association mode. This device can not be synchronized
+             or provide synchronization to the servers.";
+        }
+      }
+      description
+        "The desired association type for this NTP server.";
+    }
+    leaf iburst {
+      type boolean;
+      description
+        "Indicates whether this server should enable burst
+         synchronization or not.";
+    }
+    leaf prefer {
+      type boolean;
+      description
+        "Indicates whether this server should be preferred
+         or not.";
+    }
+  }
+
+  grouping system-ntp-server-state {
+    description
+      "Operational state data for NTP servers.";
+    leaf stratum {
+      type uint8;
+      description
+        "Indicates the level of the server in the NTP hierarchy. As
+         stratum number increases, the accuracy is degraded.  Primary
+         servers are stratum while a maximum value of 16 indicates
+         unsynchronized.  The values have the following specific
+         semantics:
+
+         | 0      | unspecified or invalid
+         | 1      | primary server (e.g., equipped with a GPS receiver)
+         | 2-15   | secondary server (via NTP)
+         | 16     | unsynchronized
+         | 17-255 | reserved.";
+      reference
+        "RFC 5905 - Network Time Protocol Version 4: Protocol and
+         Algorithms Specification";
+    }
+    leaf root-delay {
+      type uint32;
+      units "milliseconds";
+      description
+        "The round-trip delay to the server, in milliseconds.";
+      reference
+        "RFC 5905 - Network Time Protocol Version 4: Protocol and
+         Algorithms Specification";
+    }
+    leaf root-dispersion {
+      type uint64;
+      units "milliseconds";
+      description
+        "Dispersion (epsilon) represents the maximum error inherent
+         in the measurement.";
+      reference
+        "RFC 5905 - Network Time Protocol Version 4: Protocol and
+         Algorithms Specification";
+    }
+    leaf offset {
+      type uint64;
+      units "milliseconds";
+      description
+        "Estimate of the current time offset from the peer.  This is
+         the time difference between the local and reference clock.";
+    }
+    leaf poll-interval {
+      type uint32;
+      units "seconds";
+      description
+        "Polling interval of the peer.";
+    }
+  }
+
+  grouping system-ntp-auth-keys-config {
+    description
+      "Configuration data .";
+    leaf key-id {
+      vr-ext:protected;
+      type uint16;
+      description
+        "Integer identifier used by the client and server to
+         designate a secret key.  The client and server must use
+         the same key id.";
+    }
+    choice key-format {
+      description
+        "NTP authentication key value format choice.";
+      case key-value {
+        leaf key-value {
+          vr-ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string;
+          }
+          status obsolete {
+            vr-ext:status-obsoleted-release "26q3";
+            vr-ext:status-deprecated-revision "2025-10-30";
+            vr-ext:status-description "Replaced by the 'secret' configuration option.";
+            vr-ext:status-replacement "../secret";
+          }
+          description
+            "NTP authentication key value.";
+        }
+      }
+      case secret {
+        leaf secret {
+          vr-ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string {
+              pattern '[!-~]+';
+            }
+          }
+          description
+            "ASCII NTP authentication key value.";
+        }
+      }
+      case secret-hex {
+        leaf secret-hex {
+          vr-ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string {
+              pattern '([a-fA-F0-9]{2})+';
+            }
+          }
+          description
+            "NTP authentication key value in hexadecimal form.";
+        }
+      }
+    }
+    leaf cryptographic-algorithm {
+      type enumeration {
+        enum "md5" {
+          description
+            "Use the MD5 algorithm in the manner specified by RFC5905.";
+        }
+        enum "sha1" {
+          description
+            "Use the SHA1 algorithm, similary to how MD5 is used in RFC5905.";
+        }
+        enum "sha256" {
+          description
+            "Use the SHA256 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha384" {
+          description
+            "Use the SHA384 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha512" {
+          description
+            "Use the SHA512 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha3-224" {
+          description
+            "Use the SHA3-224 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha3-256" {
+          description
+            "Use the SHA3-256 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha3-384" {
+          description
+            "Use the SHA3-384 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "sha3-512" {
+          description
+            "Use the SHA3-512 algorithm, similarly to how MD5 is used in RFC5905.";
+        }
+        enum "aes128-cmac" {
+          description
+            "Use the AES128-CMAC algorithm in the manner specified by RFC8573.";
+        }
+        enum "aes256-cmac" {
+          description
+            "Use the AES256-CMAC algorithm, similarly to how AES128-CMAC is used in RFC8573.";
+        }
+      }
+      default "md5";
+      description
+        "Algorithm used alongside the key to generate and verify the Message Authentication Code
+         (MAC).";
+    }
+  }
+
+  grouping ntp-makestep {
+    description
+      "Correct the system clock by slowing down or speeding up the clock as required.";
+    leaf threshold {
+      type uint32;
+      units "milliseconds";
+      default "1000";
+      description
+        "Step the system clock if the adjustment is larger this threshold value.";
+    }
+    leaf limit {
+      type union {
+        type uint16;
+        type enumeration {
+          enum "disabled" {
+            description
+              "Disable makestep.";
+          }
+        }
+      }
+      default "3";
+      description
+        "Limit the step adjustment to this value.";
+    }
+  }
+
+  grouping ntp-config-top {
+    description
+      "NTP config container.";
+    uses system-ntp-config;
+    list auth-key {
+      vr-api:must-added "cryptographic-algorithm != 'aes128-cmac' or (string-length(secret) = 16 or string-length(secret-hex) = 32)";
+      vr-api:must-added "cryptographic-algorithm != 'aes256-cmac' or (string-length(secret) = 32 or string-length(secret-hex) = 64)";
+      must "cryptographic-algorithm != 'aes128-cmac' or (string-length(secret) = 16 or string-length(secret-hex) = 32)" {
+        error-message
+          "aes128-cmac requires a secret that is exactly 16 bytes (128 bits) long.";
+      }
+      must "cryptographic-algorithm != 'aes256-cmac' or (string-length(secret) = 32 or string-length(secret-hex) = 64)" {
+        error-message
+          "aes256-cmac requires a secret that is exactly 32 bytes (256 bits) long.";
+      }
+      key "key-id";
+      description
+        "List of NTP authentication keys.";
+      uses system-ntp-auth-keys-config;
+    }
+    list server-subnet {
+      vr-ext:nc-cli-one-liner;
+      key "num";
+      description
+        "Allow / deny NTP clients to connect to this instance.";
+      leaf num {
+        type uint16;
+        description
+          "List sequence.";
+      }
+      leaf allow {
+        type union {
+          type vr-inet:ip-prefix;
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "all" {
+              description
+                "Allow all connections.";
+            }
+          }
+        }
+        description
+          "Allow NTP clients on this subnet to request synchronization.";
+      }
+      leaf deny {
+        type union {
+          type vr-inet:ip-prefix;
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "all" {
+              description
+                "Allow all connections.";
+            }
+          }
+        }
+        description
+          "Deny NTP clients on this subnet to request synchronization.";
+      }
+    }
+  }
+
+  grouping ntp-state-top {
+    description
+      "NTP top state grouping.";
+    uses system-ntp-config;
+    list auth-key {
+      key "key-id";
+      description
+        "List of NTP authentication keys.";
+      uses system-ntp-auth-keys-config;
+    }
+    list server-subnet {
+      vr-ext:nc-cli-one-liner;
+      key "num";
+      description
+        "The list of allowed/denied NTP clients.";
+      leaf num {
+        type uint16;
+        description
+          "A subnet identifier.";
+      }
+      leaf allow {
+        type union {
+          type vr-inet:ip-prefix;
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "all" {
+              description
+                "All connections are allowed.";
+            }
+          }
+        }
+        description
+          "Subnet where NTP clients allowed to request synchronization.";
+      }
+      leaf deny {
+        type union {
+          type vr-inet:ip-prefix;
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "all" {
+              description
+                "All connections are denied.";
+            }
+          }
+        }
+        description
+          "Subnet where NTP clients denied to request synchronization.";
+      }
+    }
+    list server {
+      key "address";
+      description
+        "List of NTP servers to use for system clock
+         synchronization.  If '/system/ntp/enabled'
+         is 'true', then the system will attempt to
+         contact and utilize the specified NTP servers.";
+      uses system-ntp-server-config-for-state;
+      uses system-ntp-server-state;
+      leaf synchronized {
+        type boolean;
+        description
+          "True if we are synchronized with this server.";
+      }
+      leaf state {
+        vr-api:enum-removed "selected";
+        vr-api:enum-removed "pulse-per-second-peer";
+        vr-api:enum-removed "outlyer";
+        vr-api:enum-removed "excess";
+        type enumeration {
+          enum "rejected" {
+            description
+              "Not synchronized. Indicates sources to which connectivity
+               has been lost or whose packets do not pass all tests.";
+          }
+          enum "falsetick" {
+            description
+              "Not synchronized. Indicates a clock which chronyd thinks
+               is a falseticker (i.e. its time is inconsistent with a
+               majority of other sources).";
+          }
+          enum "candidate" {
+            description
+              "Not synchronized. Indicates acceptable sources which are
+               combined with the selected source.";
+          }
+          enum "system-peer" {
+            description
+              "Synchronized. Indicates the source to which chronyd is
+               currently synchronized.";
+          }
+          enum "excluded" {
+            description
+              "Not synchronized. Indicates acceptable sources which are
+               excluded by the combining algorithm.";
+          }
+          enum "inconsistent" {
+            description
+              "Not synchronized. Indicates a source whose time appears
+               to have too much variability.";
+          }
+        }
+        description
+          "The server status in the clock selection process.";
+      }
+      leaf auth-key-id {
+        type uint16;
+        description
+          "Integer identifier used by the client and server to
+           designate a secret key.  The client and server must use
+           the same key id.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "NTP configuration.";
+    container ntp {
+      presence "Makes ntp available";
+      description
+        "Top-level container for NTP configuration.";
+      uses ntp-config-top;
+      container time-sources {
+        description
+          "List of servers.";
+        container makestep {
+          description
+            "Correct the system clock by slowing down or speeding up the clock as required.";
+          uses ntp-makestep;
+        }
+        list server {
+          vr-api:must-added
+            "not(/vrouter:config/vrouter:vrf[vrouter:name !=
+             current()/../../../vrouter:name]/vrouter-ntp:ntp/time-sources/server)";
+          must
+            "not(/vrouter:config/vrouter:vrf[vrouter:name !=
+             current()/../../../vrouter:name]/vrouter-ntp:ntp/time-sources/server)" {
+            error-message
+              "Only one enabled ntp client is permitted at a time.";
+          }
+          key "address";
+          description
+            "List of NTP servers to use for system clock
+             synchronization. If '/system/ntp/enabled'
+             is 'true', then the system will attempt to
+             contact and utilize the specified NTP servers.";
+          uses system-ntp-server-config {
+            refine "version" {
+              default "4";
+            }
+            refine "association-type" {
+              default "SERVER";
+            }
+            refine "iburst" {
+              default "false";
+            }
+            refine "prefer" {
+              default "false";
+            }
+          }
+          leaf auth-key-id {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter-ntp:ntp/vrouter-ntp:auth-key/vrouter-ntp:key-id";
+            }
+            description
+              "Integer identifier used by the client and server to
+               designate a secret key. The client and server must use
+               the same key id.";
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "NTP configuration.";
+    container ntp {
+      presence "Makes ntp available";
+      description
+        "Top-level container for NTP configuration.";
+      uses ntp-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "NTP operational state.";
+    container ntp {
+      presence "Makes ntp state available.";
+      description
+        "Top-level container for NTP state.";
+      uses ntp-state-top {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      container time-sources {
+        description
+          "List of servers.";
+        container makestep {
+          description
+            "Correct the system clock by slowing down or speeding up the clock as required.";
+          uses ntp-makestep;
+        }
+        list server {
+          key "address";
+          description
+            "List of NTP servers to use for system clock
+             synchronization. If '/system/ntp/enabled'
+             is 'true', then the system will attempt to
+             contact and utilize the specified NTP servers.";
+          uses system-ntp-server-config-for-state;
+          uses system-ntp-server-state;
+          leaf synchronized {
+            type boolean;
+            description
+              "True if we are synchronized with this server.";
+          }
+          leaf state {
+            type enumeration {
+              enum "rejected" {
+                description
+                  "Not synchronized. Indicates sources to which connectivity
+                   has been lost or whose packets do not pass all tests.";
+              }
+              enum "falsetick" {
+                description
+                  "Not synchronized. Indicates a clock which chronyd thinks
+                   is a falseticker (i.e. its time is inconsistent with a
+                   majority of other sources).";
+              }
+              enum "candidate" {
+                description
+                  "Not synchronized. Indicates acceptable sources which are
+                   combined with the selected source.";
+              }
+              enum "system-peer" {
+                description
+                  "Synchronized. Indicates the source to which chronyd is
+                   currently synchronized.";
+              }
+              enum "excluded" {
+                description
+                  "Not synchronized. Indicates acceptable sources which are
+                   excluded by the combining algorithm.";
+              }
+              enum "inconsistent" {
+                description
+                  "Not synchronized. Indicates a source whose time appears
+                   to have too much variability.";
+              }
+            }
+            description
+              "The server status in the clock selection process.";
+          }
+          leaf auth-key-id {
+            type uint16;
+            description
+              "Integer identifier used by the client and server to
+               designate a secret key. The client and server must use
+               the same key id.";
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "NTP operational state.";
+    container ntp {
+      presence "Makes ntp state available.";
+      description
+        "Top-level container for NTP state.";
+      uses ntp-state-top {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+
+  rpc show-ntp {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ntp";
+    vr-api:internal;
+    description
+      "Show NTP information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf details {
+        type empty;
+        description
+          "Show per server details.";
+      }
+    }
+    output {
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable the NTP protocol and indicates that the system should
+           attempt to synchronize the system clock with an NTP server from the
+           servers defined in the 'ntp/server' list.";
+      }
+      list server {
+        key "address";
+        description
+          "List of NTP servers to use for system clock
+           synchronization.  If '/system/ntp/enabled'
+           is 'true', then the system will attempt to
+           contact and utilize the specified NTP servers.";
+        uses system-ntp-server-config-for-state;
+        uses system-ntp-server-state;
+        leaf synchronized {
+          type boolean;
+          description
+            "True if we are synchronized with this server.";
+        }
+        leaf state {
+          type enumeration {
+            enum "rejected" {
+              description
+                "Not synchronized. Indicates sources to which connectivity
+                 has been lost or whose packets do not pass all tests.";
+            }
+            enum "falsetick" {
+              description
+                "Not synchronized. Indicates a clock which chronyd thinks
+                 is a falseticker (i.e. its time is inconsistent with a
+                 majority of other sources).";
+            }
+            enum "candidate" {
+              description
+                "Not synchronized. Indicates acceptable sources which are
+                 combined with the selected source.";
+            }
+            enum "system-peer" {
+              description
+                "Synchronized. Indicates the source to which chronyd is
+                 currently synchronized.";
+            }
+            enum "excluded" {
+              description
+                "Not synchronized. Indicates acceptable sources which are
+                 excluded by the combining algorithm.";
+            }
+            enum "inconsistent" {
+              description
+                "Not synchronized. Indicates a source whose time appears
+                 to have too much variability.";
+            }
+          }
+          description
+            "The server status in the clock selection process.";
+        }
+        leaf auth-key-id {
+          type uint16;
+          description
+            "Integer identifier used by the client and server to
+             designate a secret key.  The client and server must use
+             the same key id.";
+        }
+      }
+    }
+  }
+  rpc show-ntp-clients {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ntp clients";
+    vr-api:internal;
+    description
+      "Show connected NTP clients.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ntp:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ntp:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        default "default";
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      list client {
+        key "host";
+        description
+          "NTP client records.";
+        leaf host {
+          type vr-inet:host;
+          description
+            "Client host.";
+        }
+        leaf ntp-packets {
+          type uint32;
+          description
+            "Number of NTP packets sent to the server.";
+        }
+        leaf dropped-ntp-packets {
+          type uint32;
+          description
+            "Number of dropped NTP packets to limit response rate.";
+        }
+        leaf last-ntp-packet-time {
+          type uint32;
+          units "seconds";
+          description
+            "Time since the last NTP packet was received.";
+        }
+        leaf cmd-packets {
+          type uint32;
+          description
+            "Number of command packets received from the client.";
+        }
+        leaf dropped-cmd-packets {
+          type uint32;
+          description
+            "Number of command packets dropped to limit response rate.";
+        }
+        leaf last-cmd-packet-time {
+          type uint32;
+          units "seconds";
+          description
+            "Time since the last command packet was received.";
+        }
+      }
+    }
+  }
+}

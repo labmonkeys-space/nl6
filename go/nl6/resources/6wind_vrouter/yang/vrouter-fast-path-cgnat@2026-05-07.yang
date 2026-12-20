@@ -1,0 +1,315 @@
+module vrouter-fast-path-cgnat {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/fast-path-cgnat";
+  prefix vrouter-fast-path-cgnat;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-fast-path {
+    prefix vrouter-fast-path;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND CG-NAT.";
+
+  revision 2026-05-07 {
+    description
+      "Deprecate max-port-translation-ips and max-block-translation-ips
+       because it is replaced by max-translation-ips / max-translation-portmaps.
+       Deprecate cur-port-translation-ips and cur-block-translation-ips
+       because it is replaced by cur-translation-ips / max-translation-portmaps.";
+    reference
+      "";
+  }
+  revision 2023-10-27 {
+    description
+      "Deprecate max-conntracks because it is moved to / system fast-path limits.
+       Rename max-nat-entries to max-nat.";
+    reference
+      "";
+  }
+  revision 2019-06-19 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping fp-cgnat-cur-state {
+    description
+      "Fast path cg-nat current limits.";
+    leaf cur-nat {
+      vr-ext:metric-alias "cgnat-nats-current";
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of NAT translations.";
+    }
+    leaf cur-users {
+      vr-ext:metric-alias "cgnat-users-current";
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of users.";
+    }
+    leaf cur-blocks {
+      vr-ext:metric-alias "cgnat-blocks-current";
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of blocks.";
+    }
+    leaf cur-pools {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of pools.";
+    }
+    leaf cur-rules {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of rules.";
+    }
+    leaf cur-block-translation-ips {
+      vr-ext:pushed;
+      type uint32;
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-05-07";
+        vr-ext:status-description "The cur block translation ips is now configured in ../cur-translation-ips and ../cur-translation-portmaps.";
+        vr-ext:status-replacement "../cur-translation-ips | ../cur-translation-portmaps";
+      }
+      description
+        "Current number IPs translation for block allocation mode.";
+    }
+    leaf cur-port-translation-ips {
+      vr-ext:pushed;
+      type uint32;
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-05-07";
+        vr-ext:status-description "The cur port translation ips is now configured in ../cur-translation-ips and ../cur-translation-portmaps.";
+        vr-ext:status-replacement "../cur-translation-ips | ../cur-translation-portmaps";
+      }
+      description
+        "Current number IPs translation for port allocation mode.";
+    }
+    leaf cur-translation-ips {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of IPs translation in total.";
+    }
+    leaf cur-translation-portmaps {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of port maps translation in total.";
+    }
+  }
+
+  grouping fp-cgnat-config {
+    description
+      "Fast path cg-nat configuration.";
+    container cg-nat {
+      vr-ext:change-implies-service-restart;
+      description
+        "Fast path cg-nat configuration.";
+      leaf max-nat {
+        vr-ext:metric-alias "cgnat-nats-max";
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Maximum number of NAT translations.";
+      }
+      leaf max-users {
+        vr-ext:metric-alias "cgnat-users-max";
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Maximum number of users.";
+      }
+      leaf max-blocks {
+        vr-ext:metric-alias "cgnat-blocks-max";
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Maximum number of blocks.";
+      }
+      leaf min-block-size {
+        vr-api:must-added
+          "(../max-block-size and . < ../max-block-size)
+           or (not(../max-block-size) and . < 8192)";
+        type uint32 {
+          range "8..65535";
+        }
+        must
+          "(../max-block-size and . < ../max-block-size)
+           or (not(../max-block-size) and . < 8192)" {
+          error-message
+            "min-block-size should be strictly inferior to max-block-size";
+        }
+        description
+          "Minimun number of ports per block.";
+      }
+      leaf max-block-size {
+        vr-api:range-added "1..65535";
+        type uint32 {
+          range "1..65535";
+        }
+        description
+          "Maximum number of ports per block.";
+      }
+      leaf max-pools {
+        type uint32;
+        description
+          "Maximum number of pools.";
+      }
+      leaf max-rules {
+        type uint32;
+        description
+          "Maximum number of rules.";
+      }
+      leaf max-block-translation-ips {
+        type uint32;
+        status deprecated {
+          vr-ext:status-obsoleted-release "27q1";
+          vr-ext:status-deprecated-revision "2026-05-07";
+          vr-ext:status-description "The max block translation ips is now configured in ../max-translation-ips and  ../max-translation-portmaps.";
+          vr-ext:status-replacement "../max-translation-ips | ../max-translation-portmaps";
+        }
+        description
+          "Maximum number of IPs translation for block allocation mode.";
+      }
+      leaf max-port-translation-ips {
+        type uint32;
+        status deprecated {
+          vr-ext:status-obsoleted-release "27q1";
+          vr-ext:status-deprecated-revision "2026-05-07";
+          vr-ext:status-description "The max port translation ips is now configured in ../max-translation-ips and  ../max-translation-portmaps.";
+          vr-ext:status-replacement "../max-translation-ips | ../max-translation-portmaps";
+        }
+        description
+          "Maximum number of IPs translation for port allocation mode.";
+      }
+      leaf max-translation-ips {
+        type uint32;
+        description
+          "Maximum number of IPs translation in total.";
+      }
+      leaf max-translation-portmaps {
+        type uint32;
+        description
+          "Maximum number of port maps translation in total.";
+      }
+      leaf max-port-overloading-factor {
+        type enumeration {
+          enum "1" {
+            description
+              "Port factor is not supported.";
+          }
+          enum "2" {
+            description
+              "Maximal port factor of 2.";
+          }
+          enum "4" {
+            description
+              "Maximal port factor of 4.";
+          }
+          enum "8" {
+            description
+              "Maximal port factor of 8.";
+          }
+          enum "16" {
+            description
+              "Maximal port factor of 16.";
+          }
+          enum "32" {
+            description
+              "Maximal port factor of 32.";
+          }
+          enum "64" {
+            description
+              "Maximal port factor of 64.";
+          }
+          enum "128" {
+            description
+              "Maximal port factor of 128.";
+          }
+        }
+        description
+          "Maximum port factor multiplier supported.";
+      }
+      leaf nb-event-threads {
+        type uint8 {
+          range "1..16";
+        }
+        description
+          "Number of logging threads. These threads collect events and send logs to the servers.
+           Increasing this number allows more logs to be processed per second.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path cg-nat configuration.";
+    uses fp-cgnat-config;
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path cg-nat configuration.";
+    uses fp-cgnat-config {
+      refine "cg-nat/max-nat" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-users" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-blocks" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-pools" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-rules" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-block-translation-ips" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-port-translation-ips" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-translation-ips" {
+        vr-ext:pushed;
+      }
+      refine "cg-nat/max-translation-portmaps" {
+        vr-ext:pushed;
+      }
+      augment "cg-nat" {
+        description
+          "Fast path cg-nat state.";
+        uses fp-cgnat-cur-state;
+      }
+    }
+  }
+}

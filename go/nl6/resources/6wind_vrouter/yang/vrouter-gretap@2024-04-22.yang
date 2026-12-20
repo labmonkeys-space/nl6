@@ -1,0 +1,151 @@
+module vrouter-gretap {
+  namespace "urn:6wind:vrouter/gretap";
+  prefix vrouter-gretap;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-gre {
+    prefix vr-gre;
+  }
+  import vrouter-tunnel {
+    prefix vrouter-tunnel;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Ethernet over GRE tunnel interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2023-01-16 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity gretap {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "Ethernet over GRE interface.";
+  }
+
+  grouping gretap-config {
+    description
+      "Configuration for Ethernet over GRE.";
+    uses vr-gre:gre-tunnel;
+    uses vr-gre:gre-checksum;
+    uses vr-gre:gre-sequence-number-config;
+    uses vr-gre:gre-key;
+  }
+
+  grouping gretap-config-top {
+    description
+      "Ethernet over GRE top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-ip:vrouter-ipv4-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-interface:eth-config;
+    uses vrouter-tunnel:tunnel-common-config;
+    uses gretap-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping gretap-state-top {
+    description
+      "Ethernet over GRE top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-interface:eth-state;
+    uses vrouter-tunnel:tunnel-common-config;
+    uses gretap-config;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Ethernet over GRE configuration.";
+    list gretap {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf key/input key/both" {
+        error-message
+          "The (local, remote, link-vrf, key/input, key/both) tuple must be unique.";
+      }
+      key "name";
+      description
+        "The list of Ethernet over GRE interfaces on the device.";
+      uses gretap-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Ethernet over GRE operational state data.";
+    list gretap {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of Ethernet over GRE interfaces on the device.";
+      uses gretap-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Ethernet over GRE L3vrf configuration.";
+    list gretap {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf key/input key/both" {
+        error-message
+          "The (local, remote, link-vrf, key/input, key/both) tuple must be unique.";
+      }
+      key "name";
+      description
+        "The list of Ethernet over GRE interfaces on the device.";
+      uses gretap-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Ethernet over GRE L3vrf operational state data.";
+    list gretap {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of Ethernet over GRE interfaces on the device.";
+      uses gretap-state-top;
+    }
+  }
+}

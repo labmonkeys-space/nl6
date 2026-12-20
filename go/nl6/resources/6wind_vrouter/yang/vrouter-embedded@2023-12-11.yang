@@ -1,0 +1,619 @@
+module vrouter-embedded {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/embedded";
+  prefix vrouter-embedded;
+
+  import vrouter {
+    prefix vr;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-auth {
+    prefix vr-auth;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vr-sys;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter embedded editions.";
+
+  revision 2023-12-11 {
+    description
+      "Add a confirm-pending option to the system installed-image state to know
+       if a reboot is scheduled.";
+    reference
+      "";
+  }
+  revision 2023-11-29 {
+    description
+      "Add a reboot-timeout option to the system-image import command in order to
+       reboot automatically unless a system-image set-default command is done.";
+    reference
+      "";
+  }
+  revision 2022-03-04 {
+    description
+      "Add 'image-management' feature.";
+    reference
+      "";
+  }
+  revision 2021-12-09 {
+    description
+      "Add the option of adding an md5 file to system-image import command in
+       order to check the integrity of the imported update file.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  feature image-management {
+    description
+      "The product is installable and bootable.";
+  }
+
+  feature uboot {
+    description
+      "The product makes use of u-boot.";
+  }
+
+  grouping boot-params {
+    description
+      "Kernel boot parameters.";
+    leaf intel-iommu {
+      type boolean;
+      description
+        "Enable intel iommu driver. Control intel_iommu=on|off kernel option.";
+    }
+    leaf iommu-passthrough {
+      type boolean;
+      description
+        "Bypass the (default) DMA translation normally performed and instead pass DMA requests
+         directly to the hardware IOMMU (I/O Memory Management Unit).";
+    }
+    leaf iommu-allow-unsafe-interrupts {
+      type boolean;
+      description
+        "Enable PCI passthrough on hardware that does not support interrupt
+         remapping, when VM are trusted. Control vfio_iommu_type1.allow_unsafe_interrupts=0|1
+         kernel option.";
+    }
+    leaf ixgbe-allow-unsupported-sfp {
+      type boolean;
+      description
+        "Bypass SFPs types restrictions on Intel ixgbe NICs.
+         Control ixgbe.allow_unsupported_sfp=0|1 kernel option.";
+    }
+    leaf isolate-cpus {
+      type union {
+        type vr-types:coremask;
+        type enumeration {
+          enum "none" {
+            description
+              "Unset the coremask.";
+          }
+        }
+      }
+      description
+        "Isolate cpus from kernel threads, rcu callbacks, and reduce the scheduler ticks.
+         A good value for this parameter is the fast path coremask.";
+    }
+    container hugepages {
+      description
+        "Huge pages boot configuration.";
+      choice mode {
+        description
+          "Choose between custom huge page settings and the system defaults.";
+        case custom {
+          leaf size {
+            type enumeration {
+              enum "normal" {
+                description
+                  "Use the smallest supported huge page size. With an Intel
+                   processor, the typical normal huge page size is 2M.";
+              }
+              enum "large" {
+                description
+                  "Use the largest supported huge page size. With an Intel
+                   processor, the typical large huge page size is 1G.";
+              }
+            }
+            description
+              "Select the default huge page size, through the default_hugepagesz
+               kernel option.";
+          }
+          leaf count {
+            type uint32;
+            description
+              "Number of huge pages of the default size to allocate at boot,
+               through the hugepagesz and hugepages kernel options.";
+          }
+        }
+        case default {
+          leaf default {
+            type empty;
+            description
+              "Remove every huge page option and let the system use its own
+               default huge page settings.";
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vr:state/vr-sys:system" {
+    if-feature "image-management or uboot";
+    description
+      "Installed images.";
+    list installed-image {
+      vr-api:key-removed "version";
+      vr-api:key-added "name";
+      key "name";
+      description
+        "The list of installed images.";
+      leaf version {
+        type string;
+        description
+          "The version of the image.";
+      }
+      leaf name {
+        type string;
+        description
+          "The name of the image.";
+      }
+      leaf current {
+        type boolean;
+        description
+          "The image is currently booted.";
+      }
+      leaf default {
+        type boolean;
+        description
+          "The image is booted by default.";
+      }
+      leaf next {
+        type boolean;
+        description
+          "The next reboot will use this image.";
+      }
+      leaf confirm-pending {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "The system will reboot on the default image, unless the user executes
+           a cmd system-image set-default command.";
+      }
+    }
+  }
+  augment "/vr:config/vr-sys:system/vr-auth:auth" {
+    description
+      "Authentication configuration.";
+    leaf default-users-enabled {
+      vr-api:must-added
+        "(. = 'true' and (../vrouter-auth:user[vrouter-auth:name='admin'] and
+                          count(../vrouter-auth:user[vrouter-auth:role='admin']) > 0 or
+                          not(../vrouter-auth:user[vrouter-auth:name='admin'])))
+         or (. = 'false' and (../vrouter-auth:user[vrouter-auth:role='admin'] and
+                              count(../vrouter-auth:user[vrouter-auth:password or vrouter-auth:authorized-key]) > 0))";
+      type boolean;
+      must
+        "(. = 'true' and (../vr-auth:user[vr-auth:name='admin'] and
+                          count(../vr-auth:user[vr-auth:role='admin']) > 0 or
+                          not(../vr-auth:user[vr-auth:name='admin'])))
+         or (. = 'false' and (../vr-auth:user[vr-auth:role='admin'] and
+                              count(../vr-auth:user[vr-auth:password or vr-auth:authorized-key]) > 0))" {
+        error-message
+          "At least one user with admin role must be specified if default users are disabled.";
+      }
+      default "true";
+      description
+        "Create the default admin & viewer accounts with their default
+         passwords. If you changed the admin/viewer account passwords,
+         they will be preserved.
+
+         ATTENTION: If you disable this, you MUST configure at least one
+         user with the 'admin' role to avoid losing access to the machine.";
+    }
+  }
+  augment "/vr:state/vr-sys:system/vr-auth:auth" {
+    description
+      "Authentication configuration.";
+    leaf default-users-enabled {
+      type boolean;
+      description
+        "Enabled if the default admin & viewer accounts with their default
+         passwords are defined.";
+    }
+  }
+
+  rpc set-next-boot-params {
+    vr-ext:nc-cli-cmd "set-next-boot-params";
+    vr-ext:protected;
+    if-feature "image-management or uboot";
+    description
+      "Set boot parameters, taking effect at next reboot. Image must be
+       installed on disk.";
+
+    input {
+      uses boot-params;
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer {
+        description
+          "Ask the user to reboot.";
+      }
+    }
+  }
+  rpc show-boot-params {
+    vr-ext:nc-cli-show "boot-params";
+    if-feature "image-management or uboot";
+    description
+      "Show boot parameters. Image must be installed on disk.";
+
+    output {
+      container current {
+        presence "makes current available";
+        description
+          "Current boot parameters.";
+        uses boot-params;
+      }
+      container next {
+        presence "makes next available";
+        description
+          "Next boot parameters.";
+        uses boot-params;
+      }
+    }
+  }
+  rpc system-image {
+    vr-ext:nc-cli-cmd "system-image";
+    vr-ext:nc-cli-command-no-pager;
+    vr-ext:protected;
+    vr-api:internal;
+    if-feature "image-management or uboot";
+    description
+      "Manage system images.";
+
+    input {
+      vr-ext:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "One (and only one) action must be specified.";
+      }
+      container install-on-disk {
+        presence "makes install-on-disk available";
+        description
+          "Install the system on a specific device.";
+        leaf backup-url {
+          vr-ext:nc-cli-hidden-credentials-url;
+          if-feature "not uboot";
+          type union {
+            type vr-types:sftp-url;
+            type vr-types:scp-url;
+            type vr-types:ftp-url;
+            type vr-types:tftp-url;
+            type vr-types:http-url;
+          }
+          description
+            "The URL where the backup files are stored.";
+        }
+        uses vr-types:url-user-password;
+        leaf device {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-linux:linux/vrouter-linux:disk-usage/vrouter-linux:name";
+          vr-ext:nc-cli-no-name;
+          if-feature "not uboot";
+          type string {
+            vr-ext:nc-cli-shortdesc "<device>";
+            pattern '[-_0-9a-zA-Z]*';
+          }
+          mandatory true;
+          description
+            "The device on which to install the currently booted image (example: sda).";
+        }
+      }
+      container import {
+        presence "makes import available";
+        description
+          "Import a new system .update image from a remote URL.";
+        leaf name {
+          type string {
+            vr-ext:nc-cli-shortdesc "<name>";
+          }
+          description
+            "The custom name to assign of the .update image.";
+        }
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type string;
+          default "main";
+          description
+            "The VRF in which remote access is done.
+             By default, they are sent in the 'main' vrf.";
+        }
+        leaf source {
+          type vr-inet:ip-address;
+          description
+            "The source address used to reach the remote machine.";
+        }
+        uses vr-types:url-user-password;
+        leaf url {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:http-url {
+              vr-ext:nc-cli-shortdesc "<http[s]://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:sftp-url {
+              vr-ext:nc-cli-shortdesc "<sftp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:scp-url {
+              vr-ext:nc-cli-shortdesc "<scp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:ftp-url {
+              vr-ext:nc-cli-shortdesc "<ftp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:tftp-url {
+              vr-ext:nc-cli-shortdesc "<tftp://host[:port]/path/to/file.update>";
+            }
+          }
+          mandatory true;
+          description
+            "The URL from which to download the .update image.";
+        }
+        leaf md5 {
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:http-url {
+              vr-ext:nc-cli-shortdesc "<http[s]://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:sftp-url {
+              vr-ext:nc-cli-shortdesc "<sftp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:scp-url {
+              vr-ext:nc-cli-shortdesc "<scp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:ftp-url {
+              vr-ext:nc-cli-shortdesc "<ftp://[user[:passwd]@]host[:port]/path/to/file.update>";
+            }
+            type vr-types:tftp-url {
+              vr-ext:nc-cli-shortdesc "<tftp://host[:port]/path/to/file.update>";
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "<md5-hex-digest>";
+              length "32";
+              pattern '[A-Za-z0-9]+';
+            }
+          }
+          description
+            "The md5 hexadecimal digest or its URL.";
+        }
+        leaf sha256 {
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:http-url {
+              vr-ext:nc-cli-shortdesc "<http[s]://[user[:passwd]@]host[:port]/path/to/update.sha256>";
+            }
+            type vr-types:sftp-url {
+              vr-ext:nc-cli-shortdesc "<sftp://[user[:passwd]@]host[:port]/path/to/update.sha256>";
+            }
+            type vr-types:scp-url {
+              vr-ext:nc-cli-shortdesc "<scp://[user[:passwd]@]host[:port]/path/to/update.sha256>";
+            }
+            type vr-types:ftp-url {
+              vr-ext:nc-cli-shortdesc "<ftp://[user[:passwd]@]host[:port]/path/to/update.sha256>";
+            }
+            type vr-types:tftp-url {
+              vr-ext:nc-cli-shortdesc "<tftp://host[:port]/path/to/update.sha256>";
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "<sha256-hex-digest>";
+              length "64";
+              pattern '[A-Za-z0-9]+';
+            }
+          }
+          description
+            "The sha256 hexadecimal digest or its URL.";
+        }
+        leaf force {
+          type empty;
+          description
+            "If defined, force system-import even if startup configuration is different
+             than running configuration.";
+        }
+        leaf timeout {
+          type uint32;
+          units "seconds";
+          description
+            "At the end of this timeout period, the system will reboot to the
+             default image, unless the user sets the default image with
+             'cmd system-image set-default <image>'. 0 means no timeout.";
+        }
+      }
+      container delete {
+        presence "makes delete available";
+        description
+          "Delete an imported image.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-embedded:installed-image/vrouter-embedded:name";
+          type string {
+            vr-ext:nc-cli-shortdesc "<name>";
+          }
+          mandatory true;
+          description
+            "The name of the image to delete.";
+        }
+      }
+      leaf list {
+        type empty;
+        description
+          "Display a list of imported images.";
+      }
+      container rename {
+        presence "makes rename available";
+        description
+          "Rename an image.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-embedded:installed-image/vrouter-embedded:name";
+          type string {
+            vr-ext:nc-cli-shortdesc "<name>";
+          }
+          mandatory true;
+          description
+            "The current name of the image.";
+        }
+        leaf new-name {
+          type string;
+          mandatory true;
+          description
+            "The new name of the image.";
+        }
+      }
+      container set-default {
+        presence "makes set-default available";
+        description
+          "Set a system image as default boot image.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-embedded:installed-image/vrouter-embedded:name";
+          type string {
+            vr-ext:nc-cli-shortdesc "<name>";
+          }
+          description
+            "The name of the image to set as default.";
+        }
+      }
+      container set-next {
+        presence "makes set-next available";
+        description
+          "Set a system image as next boot image. If it does not boot, the
+           system will reboot to the default image. This option is not available
+           for LVM disks.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-embedded:installed-image/vrouter-embedded:name";
+          type string {
+            vr-ext:nc-cli-shortdesc "<name>";
+          }
+          description
+            "The name of the image to set as next.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc backup {
+    vr-ext:protected;
+    vr-ext:nc-cli-command-no-pager;
+    vr-ext:nc-cli-cmd "backup";
+    vr-api:internal;
+    if-feature "image-management";
+    description
+      "Import/export backup archives containing configurations, keys,
+       certificates, licenses.";
+
+    input {
+      vr-ext:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "One (and only one) action must be specified.";
+      }
+      container import {
+        presence "makes import available";
+        description
+          "Import backup archive from a remote server. WARNING: it will
+           overwrite current configurations.";
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type string;
+          default "main";
+          description
+            "The VRF in which remote access is done.
+             By default, they are sent in the 'main' vrf.";
+        }
+        leaf url {
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:sftp-url;
+            type vr-types:scp-url;
+            type vr-types:ftp-url;
+            type vr-types:tftp-url;
+            type vr-types:http-url;
+          }
+          mandatory true;
+          description
+            "The source URL.";
+        }
+        leaf source {
+          type vr-inet:ip-address;
+          description
+            "The source address used to reach the remote machine.";
+        }
+        uses vr-types:url-user-password;
+      }
+      container export {
+        presence "makes export available";
+        description
+          "Export backup archive to a remote server.";
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type string;
+          default "main";
+          description
+            "The VRF in which remote access is done.
+             By default, they are sent in the 'main' vrf.";
+        }
+        leaf url {
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:sftp-url;
+            type vr-types:scp-url;
+            type vr-types:smtp-url;
+            type vr-types:ftp-url;
+            type vr-types:tftp-url;
+            type vr-types:http-url;
+          }
+          mandatory true;
+          description
+            "The destination URL.";
+        }
+        leaf source {
+          type vr-inet:ip-address;
+          description
+            "The source address used to reach the remote machine.";
+        }
+        uses vr-types:url-user-password;
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

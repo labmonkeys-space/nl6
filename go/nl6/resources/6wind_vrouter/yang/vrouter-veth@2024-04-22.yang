@@ -1,0 +1,214 @@
+module vrouter-veth {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/veth";
+  prefix vrouter-veth;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter veth interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Move ddos-protection outside of interface-config and interface-state.";
+    reference
+      "";
+  }
+  revision 2022-07-20 {
+    description
+      "Add support for l3vrf.";
+    reference
+      "";
+  }
+  revision 2019-04-05 {
+    description
+      "Add qos context.";
+    reference
+      "";
+  }
+  revision 2018-12-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity veth {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Veth interface.";
+  }
+
+  grouping veth-config {
+    description
+      "Veth configuration container.";
+    leaf link-interface {
+      type union {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-veth:veth/vrouter-veth:name";
+          require-instance false;
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth/vrouter-veth:name";
+          require-instance false;
+        }
+      }
+      mandatory true;
+      description
+        "The other endpoint of the Veth pair.";
+    }
+    leaf link-vrf {
+      vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      vr-api:must-added ". = /vrouter:config/vrouter:vrf/vrouter:name";
+      type string;
+      must '. = /vrouter:config/vrouter:vrf/vrouter:name' {
+        error-message
+          "link-vrf must reference an existing vrf.";
+      }
+      mandatory true;
+      description
+        "The link vrf name.";
+    }
+  }
+
+  grouping veth-config-top {
+    description
+      "Network veth top config.";
+    uses vrouter-interface:interface-config {
+      refine "name" {
+        must 'not(starts-with(string(.),"xvrf"))' {
+          error-message
+            "interface name xvrf* are reserved.";
+        }
+      }
+    }
+    uses vrouter-interface:ddos-interface-config;
+    uses vrouter-ip:vrouter-ipv4-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-interface:eth-config;
+    uses veth-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping veth-state-top {
+    description
+      "Network veth top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-interface:ddos-interface-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-interface:eth-state;
+    uses veth-config;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network veth configuration.";
+    list veth {
+      vr-api:must-added "count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0";
+      vr-api:must-added "count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../vrouter:name]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../vrouter:name]) != 0";
+      must 'count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0' {
+        error-message
+          "Veth endpoint does not exist.";
+      }
+      must 'count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../vrouter:name]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../vrouter:name]) != 0' {
+        error-message
+          "Veth endpoints should bind each other.";
+      }
+      key "name";
+      description
+        "The list of veth interfaces on the device.";
+      uses veth-config-top {
+        refine "link-interface" {
+          must '. != ../name or ../link-vrf != ../../../vrouter:name' {
+            error-message
+              "Cannot bind our own interface";
+          }
+          description
+            "Avoid binding our own interface.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network veth configuration.";
+    list veth {
+      must 'count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface]) != 0' {
+        error-message
+          "Veth endpoint does not exist.";
+      }
+      must 'count(vrouter-veth:link-interface) = 0 or count(vrouter-veth:link-vrf) = 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter:l3vrf/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../../vrouter:name]) != 0 or count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-veth:link-vrf]/vrouter-interface:interface/vrouter-veth:veth[vrouter-veth:name=current()/vrouter-veth:link-interface][vrouter-veth:link-interface=current()/vrouter-veth:name][vrouter-veth:link-vrf=current()/../../../vrouter:name]) != 0' {
+        error-message
+          "Veth endpoints should bind each other.";
+      }
+      key "name";
+      description
+        "The list of veth interfaces on the device.";
+      uses veth-config-top {
+        refine "link-interface" {
+          must '. != ../name or ../link-vrf != ../../../../vrouter:name' {
+            error-message
+              "Cannot bind our own interface";
+          }
+          description
+            "Avoid binding our own interface.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network veth operational state data.";
+    list veth {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of veth interfaces on the device.";
+      uses veth-state-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network veth operational state data.";
+    list veth {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of veth interfaces on the device.";
+      uses veth-state-top;
+    }
+  }
+}

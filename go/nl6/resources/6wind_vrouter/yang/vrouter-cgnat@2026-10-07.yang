@@ -1,0 +1,3484 @@
+module vrouter-cgnat {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/cgnat";
+  prefix vrouter-cgnat;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-commands {
+    prefix vr-commands;
+  }
+  import vrouter-ipip {
+    prefix vrouter-ipip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-logging {
+    prefix vrouter-logging;
+  }
+  import vrouter-application {
+    prefix vrouter-application;
+  }
+  import vrouter-group {
+    prefix vrouter-group;
+  }
+  import vrouter-firewall-types {
+    prefix vr-fwt;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND CG-NAT.";
+
+  revision 2026-10-07 {
+    description
+      "Deprecate the show-mempool-usage RPC.";
+    reference
+      "";
+  }
+  revision 2025-12-16 {
+    description
+      "Deprecate NAT64 out-of-prefix statistic that have been renamed in the FP.";
+    reference
+      "";
+  }
+  revision 2025-09-04 {
+    description
+      "Deprecate source address list in a separate source container and replace it by a
+       source-address list.";
+    reference
+      "";
+  }
+  revision 2025-07-22 {
+    description
+      "Deprecate cgnat event logging global configuration and replace it by new per logging method
+       configuration.";
+    reference
+      "";
+  }
+  revision 2025-03-20 {
+    description
+      "Deprecate rsyslog-server configuration per vrf and replace it by new global configuration.";
+    reference
+      "";
+  }
+  revision 2024-05-30 {
+    description
+      "Deprecate ipv6-address and ipv4-address in match and translate-to for snat64 and dnat46
+       static rules because they are replaced by ipv6-range and ipv4-range.";
+    reference
+      "";
+  }
+  revision 2024-05-27 {
+    description
+      "Deprecate ipv4-address in match and translate-to for nat44 static rules
+       because they are replaced by ipv4-range.";
+    reference
+      "";
+  }
+  revision 2024-01-24 {
+    description
+      "Deprecate block-allocation-mode options because it is replaced by allocation-mode.";
+    reference
+      "";
+  }
+  revision 2023-08-20 {
+    description
+      "Deprecate conntrack options because it is moved to /vrf/network-stack/fast-path/conntrack.";
+    reference
+      "";
+  }
+  revision 2023-08-01 {
+    description
+      "Deprecate alg because it is moved to /vrf/network-stack/fast-path/alg.";
+    reference
+      "";
+  }
+  revision 2022-01-19 {
+    description
+      "Add a must statement in deterministic-snat44 and deterministic-snat64
+       containers.";
+    reference
+      "";
+  }
+  revision 2019-05-24 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity cgnat {
+    vr-ext:nc-cli-identity-name "cg-nat";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "CG-NAT service.";
+  }
+
+  identity fp-cg-nat-stats {
+    vr-ext:feature "cgnat";
+    base vr-types:METRIC;
+    description
+      "The fast path CG-NAT statistics (requires CG-NAT license).";
+  }
+
+  typedef date-and-time {
+    type string {
+      pattern '\d{4}-(0?\d|1[0-2])-([0-2]?\d|3[0-1]) ([0-1]?\d|2[0-3]):[0-5]?\d:[0-5]?\d( [\w/]+)?';
+    }
+    description
+      "The date-and-time format is the following one YYYY-MM-DD HH:MM:SS [TIMEZONE].";
+  }
+
+  typedef ipv4-address-prefix-range {
+    type union {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-address>";
+      }
+      type vr-inet:ipv4-prefix {
+        vr-ext:nc-cli-shortdesc "<ipv4-prefix>";
+      }
+      type vr-inet:ipv4-range {
+        vr-ext:nc-cli-shortdesc "<ipv4-range>";
+      }
+    }
+    description
+      "An IPv4 address, addresses range or subnet.";
+  }
+
+  typedef ipv4-address-range {
+    type union {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-address>";
+      }
+      type vr-inet:ipv4-range {
+        vr-ext:nc-cli-shortdesc "<ipv4-range>";
+      }
+    }
+    description
+      "An IPv4 address or addresses range.";
+  }
+
+  typedef ipv6-address-range {
+    type union {
+      type vr-inet:ipv6-address {
+        vr-ext:nc-cli-shortdesc "<ipv6-address>";
+      }
+      type vr-inet:ipv6-range {
+        vr-ext:nc-cli-shortdesc "<ipv6-range>";
+      }
+    }
+    description
+      "An IPv6 address or addresses range.";
+  }
+
+  typedef protocol {
+    type enumeration {
+      enum "tcp" {
+        description
+          "Transmission Control Protocol.";
+      }
+      enum "udp" {
+        description
+          "User Datagram Protocol.";
+      }
+      enum "icmp" {
+        description
+          "Internet Control Message Protocol.";
+      }
+      enum "gre-pptp" {
+        description
+          "Generic Routing Encapsulation for Point-to-Point Tunneling Protocol.";
+      }
+    }
+    description
+      "Layer 4 protocol.";
+  }
+
+  typedef port-algo-t {
+    type enumeration {
+      enum "parity" {
+        description
+          "Select the first available port and preserve the parity: an even port will be
+           mapped to an even port,and an odd port will be mapped to an odd port.";
+      }
+      enum "random" {
+        description
+          "Select the port randomly without parity preservation.";
+      }
+      enum "parity-random" {
+        description
+          "Select the port randomly and preserve the parity.";
+      }
+      enum "first-available" {
+        description
+          "Select the first available port without parity preservation.";
+      }
+    }
+    description
+      "Port allocation algorithm for new mappings.";
+  }
+
+  typedef collector-group-name {
+    type string {
+      length "1..64";
+      pattern '[a-zA-Z_][a-zA-Z_0-9-]*';
+      pattern '_internal_collector_group_.*' {
+        modifier invert-match;
+      }
+    }
+    description
+      "The name of the collector group.";
+  }
+
+  typedef application-name {
+    type union {
+      type leafref {
+        path "/vrouter:config/vrouter:vrf/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+      }
+      type leafref {
+        path "/vrouter:config/vrouter-system:system/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+      }
+    }
+    description
+      "The name of the application.";
+  }
+
+  grouping pool-block-size {
+    description
+      "Block-size.";
+    leaf block-size {
+      vr-api:range-added "1..65535";
+      type uint32 {
+        range "1..65535";
+      }
+      description
+        "Number of ports that will be assigned to a given user.";
+    }
+  }
+
+  grouping port-algo {
+    description
+      "NAT Port algo parameters.";
+    leaf port-algo {
+      type port-algo-t;
+      description
+        "Port allocation algorithm for new mappings.";
+    }
+  }
+
+  grouping port-overloading {
+    description
+      "NAT Port overloading parameters.";
+    container port-overloading {
+      presence "Makes port overloading available.";
+      description
+        "Enable configuring port overloading.";
+      leaf unique-destination {
+        type enumeration {
+          enum "address" {
+            description
+              "Overload a port only when the destination address is unique.";
+          }
+          enum "address-and-port" {
+            description
+              "Overload a port when the destination address and port pair is unique.";
+          }
+        }
+        description
+          "Overload a port only when the destination address is unique or
+           destination address and port pair is unique.";
+      }
+      leaf protocol {
+        type enumeration {
+          enum "tcp" {
+            description
+              "Transmission Control Protocol.";
+          }
+          enum "udp" {
+            description
+              "User Datagram Protocol.";
+          }
+          enum "both" {
+            description
+              "Transmission Control Protocol and User Datagram Protocol.";
+          }
+        }
+        default "both";
+        description
+          "Enable port overloading for protocol TCP, UDP or both.";
+      }
+      leaf factor {
+        type enumeration {
+          enum "2" {
+            description
+              "Port factor of 2.";
+          }
+          enum "4" {
+            description
+              "Port factor of 4.";
+          }
+          enum "8" {
+            description
+              "Port factor of 8.";
+          }
+          enum "16" {
+            description
+              "Port factor of 16.";
+          }
+          enum "32" {
+            description
+              "Port factor of 32.";
+          }
+          enum "64" {
+            description
+              "Port factor of 64.";
+          }
+          enum "128" {
+            description
+              "Port factor of 128.";
+          }
+        }
+        description
+          "Select port factor multiplier. For example, with a port range of 64512 and
+           a port factor of 2, the maximum port capacity will be 129024.";
+      }
+    }
+  }
+
+  grouping pool-parameters {
+    description
+      "Parameters of the CG-NAT pool addresses.";
+    leaf-list address {
+      type ipv4-address-prefix-range;
+      min-elements 1;
+      description
+        "IPv4 addresses in the pool.";
+    }
+    container allocation-mode {
+      vr-api:mandatory-added;
+      description
+        "Set the way to allocate IP resources.";
+      choice allocation-mode {
+        mandatory true;
+        description
+          "Set the way to allocate IP resources.";
+        case dynamic {
+          container dynamic {
+            presence "Makes dynamic available.";
+            description
+              "Addresses are allocated dynamically.";
+            leaf address-algo {
+              type enumeration {
+                enum "round-robin" {
+                  description
+                    "Select an address on a round-robin basis.";
+                }
+                enum "ip-hash" {
+                  description
+                    "Select an address based on a hash of the original source and
+                     destination addresses.";
+                }
+              }
+              default "round-robin";
+              description
+                "Select the address selection algorithm.";
+            }
+          }
+        }
+        case dynamic-block {
+          container dynamic-block {
+            presence "Makes dynamic-block available.";
+            description
+              "Blocks are allocated dynamically to any user.";
+            uses pool-block-size {
+              refine "block-size" {
+                mandatory true;
+              }
+            }
+          }
+        }
+        case deterministic-block {
+          container deterministic-block {
+            presence "Makes deterministic-block available.";
+            description
+              "Blocks are allocated deterministically. It means the same block is always allocated to the same user.";
+            uses pool-block-size;
+          }
+        }
+        case dynamic-port {
+          container dynamic-port {
+            presence "Makes dynamic-port available.";
+            description
+              "Ports are allocated dynamically to any user.";
+            uses port-algo;
+            uses port-overloading;
+          }
+        }
+      }
+    }
+    container port-range {
+      vr-ext:nc-cli-one-liner;
+      vr-api:must-added "not(../allocation-mode/dynamic)";
+      must 'not(../allocation-mode/dynamic)' {
+        error-message
+          "port-range can not be set with dynamic allocation-mode.";
+      }
+      presence "port-range.";
+      description
+        "Range of ports used for each address of the pool.";
+      leaf start {
+        vr-api:range-added "1..65535";
+        vr-ext:nc-cli-no-name;
+        type uint16 {
+          range "1..65535";
+        }
+        must 'count(../end) = 1' {
+          error-message
+            "port-range requires a start and an end port.";
+        }
+        description
+          "Port range start.";
+      }
+      leaf end {
+        vr-ext:nc-cli-no-name;
+        vr-api:range-added "1..65535";
+        type uint16 {
+          range "1..65535";
+        }
+        description
+          "Port range end.";
+      }
+    }
+  }
+
+  grouping static-protocol {
+    description
+      "Protocol and port range match for static snat.";
+    container protocol {
+      presence "Make protocol configuration available.";
+      description
+        "Match on protocol and source port range.";
+      choice protocol {
+        mandatory true;
+        description
+          "Choose the protocol to match.";
+        container tcp {
+          presence "Make TCP configuration available.";
+          description
+            "Match TCP protocol and source ports.";
+          leaf source-port {
+            type union {
+              type uint16 {
+                range "1..65535";
+              }
+              type vr-inet:port-range;
+            }
+            description
+              "Match on a source port or port range.";
+          }
+          leaf destination-port {
+            type union {
+              type uint16 {
+                range "1..65535";
+              }
+              type vr-inet:port-range;
+            }
+            description
+              "Match on a destination port or port range.";
+          }
+        }
+        container udp {
+          presence "Make UDP configuration available.";
+          description
+            "Match UDP protocol and source ports.";
+          leaf source-port {
+            type union {
+              type uint16 {
+                range "1..65535";
+              }
+              type vr-inet:port-range;
+            }
+            description
+              "Match on a source port or port range.";
+          }
+          leaf destination-port {
+            type union {
+              type uint16 {
+                range "1..65535";
+              }
+              type vr-inet:port-range;
+            }
+            description
+              "Match on a destination port or port range.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping outbound-interface {
+    description
+      "Interface match.";
+    leaf outbound-interface {
+      vr-ext:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      mandatory true;
+      description
+        "Interface to match on outbound.";
+    }
+  }
+
+  grouping inbound-interface {
+    description
+      "Interface match.";
+    leaf inbound-interface {
+      vr-ext:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      mandatory true;
+      description
+        "Interface to match on inbound.";
+    }
+  }
+
+  grouping rule-static-dest-ipv4-match {
+    description
+      "Match for destination nat rule.";
+    container match {
+      description
+        "Match parameters.";
+      container source {
+        description
+          "Match on source address or address range.";
+        leaf-list ipv4-range {
+          vr-api:node-type-removed "leaf";
+          vr-api:node-type-added "leaf-list";
+          type ipv4-address-range;
+          description
+            "Match on source address or address range.";
+        }
+      }
+      container destination {
+        description
+          "Match on destination address or address range.";
+        leaf ipv4-range {
+          vr-api:mandatory-added;
+          type ipv4-address-range;
+          mandatory true;
+          description
+            "Match on destination address or address range.";
+        }
+      }
+      uses static-protocol;
+      uses inbound-interface;
+    }
+  }
+
+  grouping mark-match {
+    description
+      "Mark match parameters.";
+    container mark {
+      vr-ext:nc-cli-one-liner;
+      presence "Match only this mark.";
+      description
+        "Match only this mark.";
+      leaf not {
+        vr-ext:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type union {
+          type string {
+            vr-ext:nc-cli-shortdesc "0x<0-F>";
+            pattern '0[xX][0-9a-fA-F]+';
+          }
+          type uint32;
+        }
+        mandatory true;
+        description
+          "The mark value to match.";
+      }
+    }
+  }
+
+  grouping ds-lite-match {
+    description
+      "Dual Stack Lite match parameters.";
+    container ds-lite {
+      presence "Makes Dual Stack Lite available.";
+      description
+        "Enable Dual Stack Lite. It uses IPv4-in-IPv6 tunneling,
+         with the tunnel endpoints (softwire address) for the NAT mapping,
+         allowing overlap of the IPv4 source address spaces.
+         An ipip tunnel interface with the option 'ds-lite-aftr' enabled is necessary.";
+      leaf-list softwire-address {
+        type vr-inet:ipv6-prefix;
+        description
+          "Match on softwire address.";
+      }
+    }
+  }
+
+  grouping rule-source-ipv4-ds-lite-match {
+    description
+      "Match for source nat rule.";
+    container match {
+      description
+        "Match parameters.";
+      container source {
+        description
+          "Match on source address.";
+        leaf-list ipv4-address {
+          type vr-inet:ipv4-prefix;
+          min-elements 1;
+          description
+            "Match on source address.";
+        }
+      }
+      uses ds-lite-match;
+      uses outbound-interface;
+    }
+  }
+
+  grouping port-flow {
+    description
+      "Match on source or destination port.";
+    container source-port {
+      vr-ext:nc-cli-one-liner;
+      presence "Source port match.";
+      description
+        "Source port match.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:port-ranges;
+        mandatory true;
+        description
+          "The ports or port ranges to match.";
+      }
+    }
+    container destination-port {
+      vr-ext:nc-cli-one-liner;
+      presence "Destination port match.";
+      description
+        "Destination port match.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:port-ranges;
+        mandatory true;
+        description
+          "The ports or port ranges to match.";
+      }
+    }
+  }
+
+  grouping ipv4-match-flow {
+    description
+      "Match on an IPv4 address or network not in the exclude list.";
+    leaf-list address {
+      vr-ext:nc-cli-no-name;
+      type union {
+        type vr-inet:ipv4-address;
+        type vr-inet:ipv4-prefix;
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv4/vrouter-group:address-group/vrouter-group:name";
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv4/vrouter-group:network-group/vrouter-group:name";
+        }
+      }
+      description
+        "The address, network, address-group or network-group to match.";
+    }
+    leaf-list not {
+      type union {
+        type vr-inet:ipv4-address;
+        type vr-inet:ipv4-prefix;
+      }
+      must "contains(../address, '.')" {
+        error-message
+          "exclude can only be set on an IP address or prefix.";
+      }
+      description
+        "Excluded address or network from the match.";
+    }
+  }
+
+  grouping ipv6-match-flow {
+    description
+      "Match on an IPv6 address or network not in the exclude list.";
+    leaf-list address {
+      vr-ext:nc-cli-no-name;
+      type union {
+        type vr-inet:ipv6-address;
+        type vr-inet:ipv6-prefix;
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv6/vrouter-group:address-group/vrouter-group:name";
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv6/vrouter-group:network-group/vrouter-group:name";
+        }
+      }
+      description
+        "The address, network, address-group or network-group to match.";
+    }
+    leaf-list not {
+      type union {
+        type vr-inet:ipv6-address;
+        type vr-inet:ipv6-prefix;
+      }
+      must "contains(../address, ':')" {
+        error-message
+          "exclude can only be set on an IP address or prefix.";
+      }
+      description
+        "Excluded address or network from the match.";
+    }
+  }
+
+  grouping rule-dynamic-dnat44-match {
+    description
+      "Match for dynamic destination nat44 rule.";
+    container match {
+      must '(count(source-address/address[contains(., ".")]) = count(source-address/address)) or (count(source-address/address[contains(., ".")]) = 0)' {
+        error-message
+          "All source-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(source-address/address[not(contains(., "."))]) <= 8' {
+        error-message
+          "No more than 8 addresses are allowed.";
+      }
+      must '(count(destination-address/address[contains(., ".")]) = count(destination-address/address)) or (count(destination-address/address[contains(., ".")]) = 0)' {
+        error-message
+          "All destination-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(destination-address/address[not(contains(., "."))]) <= 8' {
+        error-message
+          "No more than 8 addresses are allowed.";
+      }
+      description
+        "Match parameters.";
+      container source-address {
+        description
+          "Match on source address.";
+        uses ipv4-match-flow;
+      }
+      container destination-address {
+        description
+          "Match on destination address.";
+        uses ipv4-match-flow {
+          refine "address" {
+            min-elements 1;
+          }
+        }
+      }
+      choice proto-application {
+        description
+          "Choose between protocol, source-application or destination-application.";
+        case protocol {
+          container protocol {
+            presence "Make protocol configuration available.";
+            description
+              "Select protocol to match.";
+            choice protocol {
+              description
+                "Choose a protocol.";
+              case tcp {
+                container tcp {
+                  presence "Make TCP protocol available.";
+                  description
+                    "Match the TCP protocol.";
+                  uses port-flow;
+                }
+              }
+              case udp {
+                container udp {
+                  presence "Make UDP protocol available.";
+                  description
+                    "Match the UDP protocol.";
+                  uses port-flow;
+                }
+              }
+            }
+          }
+        }
+        case source-application {
+          leaf source-application {
+            type application-name;
+            description
+              "The source application to match.";
+          }
+        }
+        case destination-application {
+          leaf destination-application {
+            type application-name;
+            description
+              "The destination application to match.";
+          }
+        }
+      }
+      uses mark-match;
+      uses inbound-interface;
+    }
+  }
+
+  grouping rule-dynamic-snat44-match {
+    description
+      "Match for dynamic source nat44 rule.";
+    container match {
+      vr-api:must-added '(count(source-address/address[contains(., ".")]) = count(source-address/address)) or (count(source-address/address[contains(., ".")]) = 0)';
+      vr-api:must-added "count(source-address/address[not(contains(., \".\"))]) <= 8";
+      vr-api:must-added '(count(destination-address/address[contains(., ".")]) = count(destination-address/address)) or (count(destination-address/address[contains(., ".")]) = 0)';
+      vr-api:must-added "count(destination-address/address[not(contains(., \".\"))]) <= 8";
+      must '(count(source-address/address[contains(., ".")]) = count(source-address/address)) or (count(source-address/address[contains(., ".")]) = 0)' {
+        error-message
+          "All source-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(source-address/address[not(contains(., "."))]) <= 8' {
+        error-message
+          "No more than 8 address or network groups are allowed.";
+      }
+      must '(count(destination-address/address[contains(., ".")]) = count(destination-address/address)) or (count(destination-address/address[contains(., ".")]) = 0)' {
+        error-message
+          "All destination-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(destination-address/address[not(contains(., "."))]) <= 8' {
+        error-message
+          "No more than 8 address or network groups are allowed.";
+      }
+      description
+        "Match parameters.";
+      choice source-or-source-address {
+        mandatory true;
+        description
+          "Match on source IPs.";
+        case source {
+          container source {
+            presence "Make source address configuration available.";
+            status obsolete {
+              vr-ext:status-obsoleted-release "26q3";
+              vr-ext:status-deprecated-revision "2025-09-04";
+              vr-ext:status-description "The source addresses are now configured in ../source-address.";
+              vr-ext:status-replacement "../source-address";
+            }
+            description
+              "Match on source address.";
+            leaf-list ipv4-address {
+              type vr-inet:ipv4-prefix;
+              description
+                "Match on source address.";
+            }
+          }
+        }
+        case source-address {
+          container source-address {
+            description
+              "Match on source address.";
+            uses ipv4-match-flow;
+          }
+        }
+      }
+      container destination-address {
+        description
+          "Match on destination address.";
+        uses ipv4-match-flow;
+      }
+      choice proto-app {
+        description
+          "Choose between protocol, source-application or destination-application.";
+        case protocol {
+          container protocol {
+            presence "Select protocol to match.";
+            description
+              "Select protocol to match.";
+            choice protocol {
+              description
+                "Choose a protocol.";
+              case tcp {
+                container tcp {
+                  presence "Match TCP protocol.";
+                  description
+                    "Match TCP protocol.";
+                  uses port-flow;
+                }
+              }
+              case udp {
+                container udp {
+                  presence "Match UDP protocol.";
+                  description
+                    "Match UDP protocol.";
+                  uses port-flow;
+                }
+              }
+              case icmp {
+                container icmp {
+                  presence "Match ICMP protocol.";
+                  description
+                    "Match ICMP protocol.";
+                  container icmp-type {
+                    vr-ext:nc-cli-one-liner;
+                    presence "Match ICMP message type.";
+                    description
+                      "Match ICMP message type.";
+                    leaf not {
+                      vr-ext:nc-cli-order "1";
+                      type empty;
+                      description
+                        "Invert the match.";
+                    }
+                    leaf value {
+                      vr-ext:nc-cli-no-name;
+                      type union {
+                        type vr-fwt:icmp-types;
+                        type string {
+                          vr-ext:nc-cli-shortdesc "<0-255>[/<0-255>]";
+                          pattern '(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2})(/(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}))?';
+                        }
+                      }
+                      mandatory true;
+                      description
+                        "The ICMP message type value to match.";
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        case source-application {
+          leaf source-application {
+            type application-name;
+            description
+              "The source application to match.";
+          }
+        }
+        case destination-application {
+          leaf destination-application {
+            type application-name;
+            description
+              "The destination application to match.";
+          }
+        }
+      }
+      uses mark-match;
+      uses ds-lite-match;
+      uses outbound-interface;
+    }
+  }
+
+  grouping rule-dynamic-snat64-match {
+    description
+      "Match for dynamic source nat64 rule.";
+    container match {
+      vr-api:must-added '(count(source-address/address[contains(., ":")]) = count(source-address/address)) or (count(source-address/address[contains(., ":")]) = 0)';
+      vr-api:must-added "count(source-address/address[not(contains(., \":\"))]) <= 8";
+      vr-api:must-added '(count(destination-address/address[contains(., ":")]) = count(destination-address/address)) or (count(destination-address/address[contains(., ":")]) = 0)';
+      vr-api:must-added "count(destination-address/address[not(contains(., \":\"))]) <= 8";
+      must '(count(source-address/address[contains(., ":")]) = count(source-address/address)) or (count(source-address/address[contains(., ":")]) = 0)' {
+        error-message
+          "All source-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(source-address/address[not(contains(., ":"))]) <= 8' {
+        error-message
+          "No more than 8 address or network groups are allowed.";
+      }
+      must '(count(destination-address/address[contains(., ":")]) = count(destination-address/address)) or (count(destination-address/address[contains(., ":")]) = 0)' {
+        error-message
+          "All destination-address must be either all IPs or all network or address groups.";
+      }
+      must 'count(destination-address/address[not(contains(., ":"))]) <= 8' {
+        error-message
+          "No more than 8 address or network groups are allowed.";
+      }
+      description
+        "Match parameters.";
+      choice source-or-source-address {
+        mandatory true;
+        description
+          "Match on source IPs.";
+        case source {
+          container source {
+            status obsolete {
+              vr-ext:status-obsoleted-release "26q3";
+              vr-ext:status-deprecated-revision "2025-09-04";
+              vr-ext:status-description "The source addresses are now configured in ../source-address.";
+              vr-ext:status-replacement "../source-address";
+            }
+            description
+              "Match on source address.";
+            leaf-list ipv6-address {
+              type vr-inet:ipv6-prefix;
+              min-elements 1;
+              description
+                "Match on source address.";
+            }
+          }
+        }
+        case source-address {
+          container source-address {
+            description
+              "Match on source address.";
+            uses ipv6-match-flow;
+          }
+        }
+      }
+      container destination-address {
+        description
+          "Match on destination address.";
+        uses ipv6-match-flow;
+      }
+      choice proto-app {
+        description
+          "Choose between protocol, source-application or destination-application.";
+        case protocol {
+          container protocol {
+            presence "Select protocol to match.";
+            description
+              "Select protocol to match.";
+            choice protocol {
+              description
+                "Choose a protocol.";
+              case tcp {
+                container tcp {
+                  presence "Match TCP protocol.";
+                  description
+                    "Match TCP protocol.";
+                  uses port-flow;
+                }
+              }
+              case udp {
+                container udp {
+                  presence "Match UDP protocol.";
+                  description
+                    "Match UDP protocol.";
+                  uses port-flow;
+                }
+              }
+              case icmpv6 {
+                container icmpv6 {
+                  presence "Match ICMPv6 protocol.";
+                  description
+                    "Match ICMPv6 protocol.";
+                  container icmp-type {
+                    vr-ext:nc-cli-one-liner;
+                    presence "Match ICMPv6 message type.";
+                    description
+                      "Match ICMPv6 message type.";
+                    leaf not {
+                      vr-ext:nc-cli-order "1";
+                      type empty;
+                      description
+                        "Invert the match.";
+                    }
+                    leaf value {
+                      vr-ext:nc-cli-no-name;
+                      type union {
+                        type vr-fwt:icmp6-types;
+                        type string {
+                          vr-ext:nc-cli-shortdesc "<0-255>[/<0-255>]";
+                          pattern '(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2})(/(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}))?';
+                        }
+                      }
+                      mandatory true;
+                      description
+                        "The ICMPv6 message type value to match.";
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        case source-application {
+          leaf source-application {
+            type application-name;
+            description
+              "The source application to match.";
+          }
+        }
+        case destination-application {
+          leaf destination-application {
+            type application-name;
+            description
+              "The destination application to match.";
+          }
+        }
+      }
+      uses mark-match;
+      uses ds-lite-match;
+      uses outbound-interface;
+    }
+  }
+
+  grouping rule-static-source-ipv4-match {
+    description
+      "Match for source nat rule.";
+    container match {
+      description
+        "Match parameters.";
+      container source {
+        description
+          "Match on source address or address range.";
+        leaf ipv4-range {
+          vr-api:mandatory-added;
+          type ipv4-address-range;
+          mandatory true;
+          description
+            "Match on source address or address range.";
+        }
+      }
+      container destination {
+        description
+          "Match on destination address or address range.";
+        leaf-list ipv4-range {
+          vr-api:node-type-removed "leaf";
+          vr-api:node-type-added "leaf-list";
+          type ipv4-address-range;
+          description
+            "Match on destination address or address range.";
+        }
+      }
+      uses static-protocol;
+      uses outbound-interface;
+    }
+  }
+
+  grouping rule-source-ipv6-match {
+    description
+      "Match for source nat rule.";
+    container match {
+      description
+        "Match parameters.";
+      container source {
+        description
+          "Match on source address.";
+        leaf-list ipv6-address {
+          vr-api:pattern-added ".*/(8[0-9]|9[0-9]|1[0-1][0-9]|12[0-8])";
+          type vr-inet:ipv6-prefix {
+            pattern '.*/(8[0-9]|9[0-9]|1[0-1][0-9]|12[0-8])';
+          }
+          min-elements 1;
+          description
+            "Match on source address. Minimum prefix length is /80.";
+        }
+      }
+      uses outbound-interface;
+    }
+  }
+
+  grouping rule-static-source-ipv6-match {
+    description
+      "Match for source nat rule.";
+    container match {
+      description
+        "Match parameters.";
+      container source {
+        description
+          "Match on source address or address range.";
+        leaf ipv6-range {
+          vr-api:mandatory-added;
+          type ipv6-address-range;
+          mandatory true;
+          description
+            "Match on source address or address range.";
+        }
+      }
+      container destination {
+        description
+          "Match on destination address or address range.";
+        leaf-list ipv6-range {
+          vr-api:node-type-removed "leaf";
+          vr-api:node-type-added "leaf-list";
+          type ipv6-address-range;
+          description
+            "Match on destination address or address range.";
+        }
+      }
+      uses static-protocol;
+      uses outbound-interface;
+    }
+  }
+
+  grouping nat-parameters {
+    description
+      "NAT parameters.";
+    leaf max-conntracks-per-user {
+      type uint32;
+      description
+        "Maximum number of conntracks assigned to a user. When set to 0, the
+         number of conntracks is not limited.";
+    }
+    leaf endpoint-mapping {
+      type enumeration {
+        enum "dependent" {
+          description
+            "Reuse port mapping for subsequent packets sent from the same
+             internal IP address and port to the same external IP address and
+             port.";
+        }
+        enum "independent" {
+          description
+            "Reuse the port mapping for subsequent packets sent from the same
+             internal IP address and port to any external IP address and port.";
+        }
+      }
+      description
+        "NAT endpoint mapping behavior.";
+    }
+    leaf endpoint-filtering {
+      type enumeration {
+        enum "dependent" {
+          description
+            "Inbound packets from external endpoints are filtered out if they
+             don't fully match an existing mapping (IP/port src/dst).";
+        }
+        enum "independent" {
+          description
+            "Inbound packets from external endpoints are filtered out only if
+             their destination IP address and port don't match an existing
+             mapping (IP/port src can differ).";
+        }
+      }
+      description
+        "NAT endpoint filtering behavior.";
+    }
+    leaf hairpinning {
+      type boolean;
+      description
+        "Enable communication between two hosts on the internal network, using
+         their mapped endpoint.";
+    }
+  }
+
+  grouping pba-parameters {
+    description
+      "Port Block Allocation Parameters.";
+    leaf max-blocks-per-user {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Maximum number of port blocks assigned to a user.";
+    }
+    leaf block-algo {
+      type enumeration {
+        enum "allocate-new" {
+          description
+            "Allocate a new block to the user if max-blocks-per-user is
+             not reached, reducing the port prediction.";
+        }
+        enum "reuse-existing" {
+          description
+            "Reuse an existing user block with available port, reducing the number of
+             blocks per user and the number of block event logs.";
+        }
+      }
+      description
+        "Select the block allocation algorithm when the active block is full.";
+    }
+    leaf active-block-timeout {
+      type uint16;
+      units "seconds";
+      description
+        "Interval during which the the current block is used to allocate
+         sessions. When set to 0, the current block is always used.";
+    }
+    leaf address-pooling {
+      type enumeration {
+        enum "paired" {
+          description
+            "In paired mode, the same IP of the pool is used to translate all the sessions
+             originating from the same CPE.";
+        }
+        enum "no-paired" {
+          description
+            "In no-paired mode, different IPs of the pool can be used to translate different
+             sessions originating from the same CPE.";
+        }
+      }
+      description
+        "CG-NAT Address Pooling mode.";
+    }
+  }
+
+  grouping user-nat-parameters {
+    description
+      "User NAT Parameters.";
+    leaf user-timeout {
+      type uint16 {
+        range "1..65535";
+      }
+      units "seconds";
+      description
+        "Interval during which the current user remains active after all user
+         flows have expired.";
+    }
+  }
+
+  grouping ctbr-parameters {
+    description
+      "Conntrack-based routing parameters.";
+    leaf conntrack-based-routing {
+      type boolean;
+      description
+        "Toggle conntrack-based routing. When enabled, steer reply traffic
+         using conntrack information about its origin (source interface,
+         MAC address) instead of relying on standard route lookup and
+         neighbor discovery mechanisms. This allows it to get through even
+         if host is otherwise unreachable (e.g. due to a missing route).";
+    }
+  }
+
+  grouping dynamic-block-translate-parameters {
+    description
+      "Dynamic Block Translation Parameters.";
+    leaf pool-name {
+      vr-api:must-added
+        "(not(../../../../pool[name=current()]/allocation-mode) or
+         ../../../../pool[name=current()]/allocation-mode/dynamic-block)";
+      type leafref {
+        path "../../../../pool/name";
+      }
+      must
+        "(not(../../../../pool[name=current()]/allocation-mode) or
+         ../../../../pool[name=current()]/allocation-mode/dynamic-block)" {
+        error-message
+          "Pool allocation-mode must be dynamic-block.";
+      }
+      mandatory true;
+      description
+        "Name of IP address pool used for translation.";
+    }
+    uses pba-parameters;
+    uses user-nat-parameters;
+    uses port-algo;
+    uses port-overloading;
+    uses nat-parameters;
+    uses ctbr-parameters;
+  }
+
+  grouping dynamic-port-translate-parameters {
+    vr-api:child-removed "address-pooling";
+    description
+      "Dynamic Port Translation Parameters.";
+    leaf pool-name {
+      type leafref {
+        path "../../../../pool/name";
+      }
+      must '(../../../../pool[name=current()]/allocation-mode/dynamic-port)' {
+        error-message
+          "Pool allocation-mode must be dynamic-port.";
+      }
+      mandatory true;
+      description
+        "Name of IP address pool used for translation.";
+    }
+    leaf max-ports-per-user {
+      type uint16;
+      description
+        "Maximum number of ports assigned to a user. When set to 0, the
+         number of ports is not limited.";
+    }
+    uses user-nat-parameters;
+    uses nat-parameters;
+    uses ctbr-parameters;
+  }
+
+  grouping deterministic-translate-parameters {
+    vr-api:child-removed "address-pooling";
+    description
+      "Deterministic Translation Parameters.";
+    leaf pool-name {
+      vr-api:must-added
+        "(not(../../../../pool[name=current()]/allocation-mode) or
+         ../../../../pool[name=current()]/allocation-mode/deterministic-block)";
+      type leafref {
+        path "../../../../pool/name";
+      }
+      must
+        "(not(../../../../pool[name=current()]/allocation-mode) or
+         ../../../../pool[name=current()]/allocation-mode/deterministic-block)";
+      mandatory true;
+      description
+        "Name of IP address pool used for translation.";
+    }
+    uses port-algo;
+    uses port-overloading;
+    uses nat-parameters;
+    uses ctbr-parameters;
+  }
+
+  grouping dynamic-translate-parameters {
+    description
+      "Dynamic Block Translation Parameters.";
+    leaf pool-name {
+      type leafref {
+        path "../../../../pool/name";
+      }
+      must '../../../../pool[name=current()]/allocation-mode/dynamic' {
+        error-message
+          "Pool allocation-mode must be dynamic.";
+      }
+      mandatory true;
+      description
+        "Name of the IP address pool used for translation.";
+    }
+  }
+
+  grouping static-translate-parameters {
+    description
+      "Parameters for static translation.";
+    leaf ipv4-range {
+      vr-api:mandatory-added;
+      type ipv4-address-range;
+      mandatory true;
+      description
+        "Translate to an address or address range.";
+    }
+    uses ctbr-parameters;
+  }
+
+  grouping logging-conf {
+    description
+      "Global CG-NAT log export parameters.";
+    container ipfix {
+      presence "Makes IPFIX collector groups available.";
+      description
+        "IPFIX CG-NAT log export parameters and collectors.";
+      leaf observation-domain {
+        type uint32;
+        default "0";
+        description
+          "IPFIX ID to uniquely identifies a specific exporting process.";
+      }
+      list collector-group {
+        key "name";
+        description
+          "IPFIX collector groups with load-balanced message distribution across collectors within each group.";
+        leaf name {
+          type collector-group-name;
+          description
+            "The name of the collector group.";
+        }
+        list collector {
+          key "address";
+          min-elements 1;
+          max-elements 16;
+          description
+            "List of remote collectors receiving IPFIX-formatted CG-NAT logs.";
+          leaf address {
+            type vr-inet:ip-address;
+            description
+              "IP address of the remote log collector.";
+          }
+          leaf port {
+            vr-api:range-added "1..65535";
+            type uint16 {
+              range "1..65535";
+            }
+            default "4739";
+            description
+              "Port number of the remote log collector.";
+          }
+          leaf vrf {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter:name";
+            }
+            default "main";
+            description
+              "The VRF from which to access the remote collector.";
+          }
+          leaf source {
+            type vr-inet:ip-address;
+            description
+              "The IPv4/IPv6 source address used to reach the logging collector.";
+          }
+        }
+      }
+    }
+    container rsyslog {
+      presence "Makes rsyslog collector groups available.";
+      description
+        "Rsyslog CG-NAT log export parameters and collectors.";
+      list collector-group {
+        key "name";
+        description
+          "Rsyslog collector groups with load-balanced message distribution across collectors within each group.";
+        leaf name {
+          type collector-group-name;
+          description
+            "The name of the collector group.";
+        }
+        leaf framing-method {
+          type enumeration {
+            enum "non-transparent-framing" {
+              description
+                "Use delimiter-based non-transparent framing to separate log messages.";
+            }
+            enum "octet-counting" {
+              description
+                "Use octet-counting framing for precise log message delimitation.";
+            }
+          }
+          default "non-transparent-framing";
+          description
+            "Method used to separate and encapsulate individual rsyslog messages.";
+        }
+        leaf protocol {
+          type enumeration {
+            enum "tcp" {
+              description
+                "Transmission Control Protocol.";
+            }
+            enum "udp" {
+              description
+                "User Datagram Protocol.";
+            }
+          }
+          default "tcp";
+          description
+            "Protocol used to reach the remote log collectors.";
+        }
+        list collector {
+          key "address";
+          min-elements 1;
+          max-elements 16;
+          description
+            "List of remote collectors receiving Rsyslog-formatted CG-NAT logs.";
+          leaf address {
+            type vr-inet:ip-address;
+            description
+              "IP address of the remote log collector.";
+          }
+          leaf port {
+            vr-api:range-added "1..65535";
+            type uint16 {
+              range "1..65535";
+            }
+            default "514";
+            description
+              "The destination port number for log messages to the collector.";
+          }
+          leaf vrf {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter:name";
+            }
+            default "main";
+            description
+              "The VRF from which to access the remote collector.";
+          }
+          leaf source {
+            type vr-inet:ip-address;
+            description
+              "The IPv4/IPv6 source address used to reach the logging collector.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping per-rule-log-conf {
+    description
+      "Per rule logging configuration.";
+    list group {
+      must "name != 'default' or rules/all" {
+        error-message
+          "A group named 'default' must use 'rules all'.";
+      }
+      key "name";
+      description
+        "Groups of rules to log identically.";
+      leaf name {
+        type string {
+          length "1..63";
+          pattern '[a-zA-Z][a-zA-Z0-9_-]*';
+        }
+        description
+          "The name of the group of rules.";
+      }
+      leaf mute {
+        type empty;
+        description
+          "Do not log events for this rule group.";
+      }
+      container rules {
+        vr-ext:nc-cli-one-liner;
+        description
+          "The rules to log.";
+        choice selection {
+          mandatory true;
+          description
+            "Select specific rule IDs or all rules.";
+          case rule-id {
+            leaf-list id {
+              vr-ext:nc-cli-no-name;
+              vr-ext:nc-cli-completion-xpath "../../../../vrouter-cgnat:rule[vrouter-cgnat:dynamic-snat44 or vrouter-cgnat:dynamic-port-snat44 or vrouter-cgnat:dynamic-snat64 or vrouter-cgnat:dynamic-port-snat64]/vrouter-cgnat:id";
+              type uint32;
+              must '../../../../../rule[id = current()]/dynamic-snat44 or ../../../../../rule[id = current()]/dynamic-port-snat44 or ../../../../../rule[id = current()]/dynamic-snat64 or ../../../../../rule[id = current()]/dynamic-port-snat64' {
+                error-message
+                  "The rule ID must point to an existing dynamic rule.";
+              }
+              description
+                "The IDs of the rules to log.";
+            }
+          }
+          case all {
+            leaf all {
+              type empty;
+              description
+                "Log all rules.";
+            }
+          }
+        }
+      }
+    }
+  }
+
+  grouping cgnat-config {
+    description
+      "CG-NAT configuration.";
+    container cg-nat {
+      vr-ext:feature "cgnat";
+      presence "Makes CG-NAT available.";
+      description
+        "CG-NAT configuration.";
+      leaf enabled {
+        type boolean;
+        must "../enabled = 'false' or count(../rule) >= 1" {
+          error-message
+            "At least one rule must be defined.";
+        }
+        default "true";
+        description
+          "Enable/disable CG-NAT in this VRF.";
+      }
+      list pool {
+        key "name";
+        description
+          "Pools of IP addresses for the CG-NAT rules.";
+        leaf name {
+          vr-api:length-added "1..63";
+          vr-api:pattern-added "[a-zA-Z_][a-zA-Z_0-9-]*";
+          type string {
+            length "1..63";
+            pattern '[a-zA-Z_][a-zA-Z_0-9-]*';
+          }
+          description
+            "Pool name.";
+        }
+        uses pool-parameters;
+      }
+      list rule {
+        vr-ext:nc-cli-sort-by "id";
+        vr-api:must-added "count(./dynamic-snat44) + count(./dynamic-snat64) + count(./static-snat44) + count(./static-dnat44) + count(./static-snat64) + count(./static-dnat46) <= 1";
+        must 'count(./dynamic-snat44) + count(./dynamic-snat64) + count(./static-snat44) + count(./static-dnat44) + count(./static-snat64) + count(./static-dnat46) <= 1' {
+          error-message
+            "Only one type of translation can be configured for a rule.";
+        }
+        key "id";
+        description
+          "List of CG-NAT rules.";
+        leaf id {
+          vr-api:base-type-removed "uint16";
+          type uint32;
+          description
+            "Id and priority of the rule. Higher number means lower priority.";
+        }
+        container deterministic-snat44 {
+          presence "deterministic-snat44.";
+          description
+            "Deterministic source NAT44 translation.";
+          uses rule-source-ipv4-ds-lite-match {
+            refine "match/source/ipv4-address" {
+              max-elements 1;
+            }
+            refine "match/ds-lite/softwire-address" {
+              min-elements 1;
+              max-elements 1;
+            }
+          }
+          container translate-to {
+            vr-api:must-added
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses deterministic-translate-parameters;
+          }
+        }
+        container deterministic-snat64 {
+          presence "deterministic-snat64.";
+          description
+            "Deterministic source NAT64 translation.";
+          uses rule-source-ipv6-match {
+            refine "match/source/ipv6-address" {
+              max-elements 1;
+            }
+          }
+          container translate-to {
+            vr-api:must-added
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses deterministic-translate-parameters;
+            leaf destination-prefix {
+              vr-api:pattern-added ".*/(32|40|48|56|64|96)";
+              type vr-inet:ipv6-prefix {
+                vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+                pattern '.*/(32|40|48|56|64|96)';
+              }
+              description
+                "NAT64 destination prefix. Allowed prefix lengths are 32, 40, 48, 56, 64, and 96.";
+            }
+          }
+        }
+        container dynamic-snat44 {
+          presence "dynamic-snat44.";
+          description
+            "Dynamic source NAT44 translation.";
+          uses rule-dynamic-snat44-match;
+          container translate-to {
+            vr-api:must-added
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses dynamic-block-translate-parameters;
+          }
+        }
+        container dynamic-port-snat44 {
+          presence "Makes dynamic-port-snat44 available.";
+          description
+            "Dynamic source NAT44 translation.";
+          uses rule-dynamic-snat44-match;
+          container translate-to {
+            vr-api:must-added
+              "not(deref(pool-name)/../allocation-mode/dynamic-port/port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(deref(pool-name)/../allocation-mode/dynamic-port/port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses dynamic-port-translate-parameters;
+          }
+        }
+        container dynamic-snat64 {
+          presence "dynamic-snat64.";
+          description
+            "Dynamic source NAT64 translation.";
+          uses rule-dynamic-snat64-match;
+          container translate-to {
+            vr-api:must-added
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses dynamic-block-translate-parameters;
+            leaf destination-prefix {
+              vr-api:pattern-added ".*/(32|40|48|56|64|96)";
+              type vr-inet:ipv6-prefix {
+                vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+                pattern '.*/(32|40|48|56|64|96)';
+              }
+              description
+                "NAT64 destination prefix. Allowed prefix lengths are 32, 40, 48, 56, 64, and 96.";
+            }
+          }
+        }
+        container dynamic-port-snat64 {
+          presence "Makes dynamic-port-snat64 available.";
+          description
+            "Dynamic source NAT64 translation.";
+          uses rule-dynamic-snat64-match;
+          container translate-to {
+            vr-api:must-added
+              "not(deref(pool-name)/../allocation-mode/dynamic-port/port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))";
+            must
+              "not(deref(pool-name)/../allocation-mode/dynamic-port/port-overloading/protocol = 'both'
+               and (endpoint-mapping = 'independent' or endpoint-filtering = 'independent' or hairpinning = 'true'))" {
+              error-message
+                "Port overloading for both protocols can't be enabled with endpoint-filtering/endpoint-mapping set to independent or hairpinning enabled.";
+            }
+            description
+              "Translate to.";
+            uses dynamic-port-translate-parameters;
+            leaf destination-prefix {
+              vr-api:pattern-added ".*/(32|40|48|56|64|96)";
+              type vr-inet:ipv6-prefix {
+                vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+                pattern '.*/(32|40|48|56|64|96)';
+              }
+              description
+                "NAT64 destination prefix. Allowed prefix lengths are 32, 40, 48, 56, 64, and 96.";
+            }
+          }
+        }
+        container dynamic-dnat44 {
+          presence "dynamic-dnat44.";
+          description
+            "Dynamic destination NAT44 translation.";
+          uses rule-dynamic-dnat44-match;
+          container translate-to {
+            description
+              "Translate to an IP address pool.";
+            leaf destination-port {
+              type union {
+                type uint16 {
+                  range "1..65535";
+                }
+                type vr-inet:port-range;
+              }
+              must '../../match/protocol/*/destination-port' {
+                error-message
+                  "This option requires setting 'protocol/destination-port' in matching filters.";
+              }
+              description
+                "Translate to a port or port range.";
+            }
+            uses dynamic-translate-parameters;
+          }
+        }
+        container static-dnat44 {
+          presence "static-dnat44.";
+          description
+            "Static destination NAT44 translation.";
+          uses rule-static-dest-ipv4-match;
+          container translate-to {
+            description
+              "Translate to.";
+            leaf destination-port {
+              type union {
+                type uint16 {
+                  range "1..65535";
+                }
+                type vr-inet:port-range;
+              }
+              must '../../match/protocol/*/destination-port' {
+                error-message
+                  "This option requires setting 'protocol/destination-port' in matching filters.";
+              }
+              description
+                "Translate to a port or port range.";
+            }
+            uses static-translate-parameters;
+          }
+        }
+        container static-dnat46 {
+          presence "static-dnat46.";
+          description
+            "Static destination NAT46 translation.";
+          uses rule-static-dest-ipv4-match;
+          container translate-to {
+            description
+              "Translate to.";
+            leaf ipv6-range {
+              vr-api:mandatory-added;
+              type ipv6-address-range;
+              mandatory true;
+              description
+                "Translated Address or Address range.";
+            }
+            leaf destination-port {
+              type union {
+                type uint16 {
+                  range "1..65535";
+                }
+                type vr-inet:port-range;
+              }
+              must '../../match/protocol/*/destination-port' {
+                error-message
+                  "This option requires setting 'protocol/destination-port' in matching filters.";
+              }
+              description
+                "Translate to a port or port range.";
+            }
+            leaf source-prefix {
+              vr-api:pattern-added ".*/(32|40|48|56|64|96)";
+              type vr-inet:ipv6-prefix {
+                vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+                pattern '.*/(32|40|48|56|64|96)';
+              }
+              description
+                "NAT46 source prefix. Allowed prefix lengths are 32, 40, 48, 56, 64, and 96.";
+            }
+            uses ctbr-parameters;
+          }
+        }
+        container static-snat44 {
+          presence "static-snat44.";
+          description
+            "Static source NAT44 translation.";
+          uses rule-static-source-ipv4-match;
+          container translate-to {
+            description
+              "Translate to.";
+            leaf source-port {
+              type union {
+                type uint16 {
+                  range "1..65535";
+                }
+                type vr-inet:port-range;
+              }
+              must '../../match/protocol/*/source-port' {
+                error-message
+                  "This option requires setting 'protocol/source-port' in matching filters.";
+              }
+              description
+                "Translate to a port or port range.";
+            }
+            uses static-translate-parameters;
+          }
+        }
+        container static-snat64 {
+          presence "static-snat64.";
+          description
+            "Static source NAT64 translation.";
+          uses rule-static-source-ipv6-match;
+          container translate-to {
+            description
+              "Translate to.";
+            uses static-translate-parameters;
+            leaf source-port {
+              type union {
+                type uint16 {
+                  range "1..65535";
+                }
+                type vr-inet:port-range;
+              }
+              must '../../match/protocol/*/source-port' {
+                error-message
+                  "This option requires setting 'protocol/source-port' in matching filters.";
+              }
+              description
+                "Translate to a port or port range.";
+            }
+            leaf destination-prefix {
+              vr-api:pattern-added ".*/(32|40|48|56|64|96)";
+              type vr-inet:ipv6-prefix {
+                vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+                pattern '.*/(32|40|48|56|64|96)';
+              }
+              description
+                "NAT64 destination prefix. Allowed prefix lengths are 32, 40, 48, 56, 64, and 96.";
+            }
+          }
+        }
+      }
+      container logging {
+        vr-api:must-added "count(ipfix/collector-group) + count(rsyslog/collector-group) <= 4";
+        must 'count(ipfix/collector-group) + count(rsyslog/collector-group) <= 4' {
+          error-message
+            "Up to 4 active collector groups are allowed.";
+        }
+        presence "Makes CG-NAT logging available.";
+        description
+          "CG-NAT log configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable log.";
+        }
+        leaf local {
+          type boolean;
+          description
+            "Generate log locally.";
+        }
+        container ipfix {
+          ext-cond:unique-values "group/rules/id" {
+            error-message
+              "A rule ID cannot belong to more than one group.";
+          }
+          vr-api:extension-added "extra-conditions:unique-values 'group/rules/id'";
+          ext-cond:unique-values "group/rules/all" {
+            error-message
+              "Only one group can match all rules.";
+          }
+          vr-api:extension-added "extra-conditions:unique-values 'group/rules/all'";
+          description
+            "Configuration for IPFIX message logging. When multiple collector groups
+             are configured, log messages will be duplicated to all collector groups.";
+          leaf events {
+            type bits {
+              bit conntrack {
+                description
+                  "Log conntrack allocation and destroy event.";
+              }
+              bit port-block {
+                description
+                  "Log port-block allocation and destroy event.";
+              }
+            }
+            description
+              "Events to log in IPFIX format.";
+          }
+          list collector-group {
+            key "name";
+            description
+              "List of IPFIX collector groups that all receive duplicate logs.";
+            leaf name {
+              type leafref {
+                path "/vrouter:config/vrouter-system:system/vrouter-logging:logging/fast-path/cg-nat/ipfix/collector-group/name";
+              }
+              description
+                "The name of the collector group defined in the global configuration.";
+            }
+          }
+          uses per-rule-log-conf;
+        }
+        container rsyslog {
+          ext-cond:unique-values "group/rules/id" {
+            error-message
+              "A rule ID cannot belong to more than one group.";
+          }
+          vr-api:extension-added "extra-conditions:unique-values 'group/rules/id'";
+          ext-cond:unique-values "group/rules/all" {
+            error-message
+              "Only one group can match all rules.";
+          }
+          vr-api:extension-added "extra-conditions:unique-values 'group/rules/all'";
+          description
+            "Configuration for rsyslog message logging. When multiple collector groups
+             are configured, log messages will be duplicated to all collector groups.";
+          leaf events {
+            type bits {
+              bit conntrack {
+                description
+                  "Log conntrack allocation and destroy event.";
+              }
+              bit port-block {
+                description
+                  "Log port-block allocation and destroy event.";
+              }
+            }
+            description
+              "Events to log in rsyslog format.";
+          }
+          list collector-group {
+            key "name";
+            description
+              "List of rsyslog collector groups that all receive duplicate logs.";
+            leaf name {
+              type leafref {
+                path "/vrouter:config/vrouter-system:system/vrouter-logging:logging/fast-path/cg-nat/rsyslog/collector-group/name";
+              }
+              description
+                "The name of the collector group defined in the global configuration.";
+            }
+          }
+          uses per-rule-log-conf {
+            augment "group" {
+              description
+                "The rsyslog specific prefix.";
+              leaf prefix {
+                type string {
+                  length "1..63";
+                  pattern '[a-zA-Z][a-zA-Z0-9_-]*';
+                }
+                description
+                  "The log prefix used for the rules of the group.";
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  grouping rule-id {
+    description
+      "Rule id.";
+    leaf rule-id {
+      vr-api:base-type-removed "uint16";
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-cgnat:vrf)]/vrouter-cgnat:cg-nat/vrouter-cgnat:rule/vrouter-cgnat:id |
+         /vrouter:config/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-cgnat:vrf)]/vrouter-cgnat:cg-nat/vrouter-cgnat:rule/vrouter-cgnat:id";
+      type uint32;
+      description
+        "Rule id.";
+    }
+  }
+
+  grouping vrf {
+    description
+      "VRF.";
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+      type string;
+      default "main";
+      description
+        "VRF.";
+    }
+  }
+
+  grouping pool-name {
+    description
+      "IP address pool name.";
+    leaf pool-name {
+      vr-api:length-added "1..63";
+      vr-api:pattern-added "[^\"]*";
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-cgnat:vrf)]/vrouter-cgnat:cg-nat/pool/vrouter-cgnat:name |
+         /vrouter:config/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-cgnat:vrf)]/vrouter-cgnat:cg-nat/vrouter-cgnat:pool/vrouter-cgnat:name";
+      type string {
+        length "1..63";
+        pattern '[^"]*';
+      }
+      mandatory true;
+      description
+        "IP address pool name.";
+    }
+  }
+
+  grouping user-filter-criteria {
+    description
+      "Option to select a or several specific users.";
+    leaf user-address {
+      vr-api:pattern-added "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))";
+      type vr-inet:ip-address {
+        vr-ext:nc-cli-shortdesc "<ip-address>";
+      }
+      description
+        "User IP address.";
+    }
+    leaf threshold-errors {
+      type uint32;
+      must 'count(../user-address) = 0' {
+        error-message
+          "threshold-errors and user-address parameters are exclusive.";
+      }
+      description
+        "Users having more errors than a given threshold.";
+    }
+    leaf usage-min {
+      type uint8 {
+        range "1..100";
+      }
+      must 'count(../user-address) = 0' {
+        error-message
+          "usage-min and user-address parameters are exclusive.";
+      }
+      must 'count(../threshold-errors) = 0' {
+        error-message
+          "usage-min and threshold-errors parameters are exclusive.";
+      }
+      description
+        "Users usage by at least the given rate.";
+    }
+  }
+
+  grouping log-connection-state {
+    description
+      "The state of the log connection to the remote server.";
+    container statistics {
+      description
+        "The statistics for this server.";
+      leaf transmit {
+        type uint64;
+        description
+          "The number of logs transmitted to this server.";
+      }
+      leaf transmit-error {
+        type uint64;
+        description
+          "The number of logs that have not been transmitted to this server.";
+      }
+      leaf build-error {
+        type uint64;
+        description
+          "The number of logs that have not been built to this server.";
+      }
+    }
+    leaf connection-status {
+      type enumeration {
+        enum "error" {
+          description
+            "Connection Unusable (Internal error).";
+        }
+        enum "not-connected" {
+          description
+            "No connection.";
+        }
+        enum "connecting" {
+          description
+            "Connecting.";
+        }
+        enum "established" {
+          description
+            "Connection established.";
+        }
+        enum "unknown" {
+          description
+            "Connection state unknown.";
+        }
+      }
+      description
+        "Connection status.";
+    }
+  }
+
+  grouping log-collectors-rpc-output {
+    description
+      "The log collector groups state.";
+    leaf name {
+      type string;
+      description
+        "The name of the collector group.";
+    }
+    list collector {
+      key "address";
+      description
+        "List of remote collectors receiving CG-NAT logs.";
+      leaf address {
+        type vr-inet:ip-address;
+        description
+          "IP address of the remote log collector.";
+      }
+      leaf port {
+        vr-api:range-added "1..65535";
+        type uint16 {
+          range "1..65535";
+        }
+        description
+          "The destination port number for log messages to the collector.";
+      }
+      leaf source {
+        type vr-inet:ip-address;
+        description
+          "The IPv4/IPv6 source address used to reach the log collector.";
+      }
+      leaf vrf {
+        type string;
+        description
+          "The VRF from which to access the log collector.";
+      }
+      list client {
+        key "name";
+        description
+          "Connection state and statistics per event thread.";
+        leaf name {
+          type string;
+          description
+            "Name of the log client.";
+        }
+        uses log-connection-state;
+      }
+    }
+  }
+
+  grouping cmd-pool-address {
+    description
+      "Enable or disable an IP of a pool.";
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+      type vrouter:vrf-name;
+      default "main";
+      description
+        "The VRF where the pool is configured.";
+    }
+    uses pool-name;
+    leaf address {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ip-address>";
+      }
+      mandatory true;
+      description
+        "User IP address.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system/vrouter-logging:logging" {
+    description
+      "Global logging configuration.";
+    container fast-path {
+      vr-ext:feature "cgnat";
+      presence "Makes fast-path global logging configuration available.";
+      description
+        "Fast-path global logging configuration.";
+      container cg-nat {
+        must 'count(*/collector-group) <= 64' {
+          error-message
+            "Up to 64 collector groups are allowed.";
+        }
+        description
+          "Global CG-NAT logging parameters.";
+        uses logging-conf;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-logging:logging" {
+    description
+      "Global logging configuration.";
+    container fast-path {
+      vr-ext:feature "cgnat";
+      presence "Makes fast-path global logging configuration available.";
+      description
+        "Fast-path global logging configuration.";
+      container cg-nat {
+        description
+          "Global CG-NAT logging parameters.";
+        uses logging-conf;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-ipip:ipip" {
+    description
+      "Dual Stack Lite AFTR ipip interface config.";
+    leaf ds-lite-aftr {
+      type boolean;
+      description
+        "Set this interface for using Dual Stack Lite
+         Address Family Transition Router (AFTR).
+         This option is available only for 4in6 tunnels.";
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface/vrouter-ipip:ipip" {
+    description
+      "Dual Stack Lite AFTR ipip interface config.";
+    leaf ds-lite-aftr {
+      type boolean;
+      description
+        "Set this interface for using Dual Stack Lite
+         Address Family Transition Router (AFTR).
+         This option is available only for 4in6 tunnels.";
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface/vrouter-ipip:ipip" {
+    description
+      "Dual Stack Lite AFTR ipip interface state.";
+    leaf ds-lite-aftr {
+      type boolean;
+      description
+        "Set this interface for using Dual Stack Lite
+         Address Family Transition Router (AFTR).
+         This option is available only for 4in6 tunnels.";
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface/vrouter-ipip:ipip" {
+    description
+      "Dual Stack Lite AFTR ipip interface state.";
+    leaf ds-lite-aftr {
+      type boolean;
+      description
+        "Set this interface for using Dual Stack Lite
+         Address Family Transition Router (AFTR).
+         This option is available only for 4in6 tunnels.";
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "CG-NAT config.";
+    uses cgnat-config;
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "CG-NAT state.";
+    uses cgnat-config {
+      augment "cg-nat/pool" {
+        description
+          "Add pool disabled addresses and usage in the state.";
+        leaf-list disabled-address {
+          type vr-inet:ipv4-address;
+          description
+            "Disabled IPv4 addresses in the pool.";
+        }
+        container usage {
+          description
+            "Usage of the pool.";
+          list protocol {
+            key "name";
+            description
+              "Usage of the pool for a protocol.";
+            leaf name {
+              vr-ext:pushed;
+              type union {
+                type protocol;
+                type string;
+              }
+              description
+                "Protocol name.";
+            }
+            leaf used {
+              vr-ext:pushed;
+              type uint64;
+              description
+                "Number of blocks reserved in the pool for this protocol, or of ports for a
+                 dynamic port pool.";
+            }
+            leaf total {
+              vr-ext:pushed;
+              type uint64;
+              description
+                "Maximum number of blocks that can be reserved in the pool for this protocol,
+                 or of ports for a dynamic port pool.";
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "CG-NAT system state.";
+    container cg-nat {
+      vr-ext:feature "cgnat";
+      presence "makes CG-NAT system state available";
+      description
+        "CG-NAT system state.";
+      leaf-list deterministic-mappings {
+        vr-ext:pushed;
+        type string;
+        description
+          "The existing deterministic mappings descriptions available on the system.";
+      }
+    }
+  }
+
+  rpc show-pool-address {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat pool-address";
+    vr-api:internal;
+    description
+      "Show address of a CG-NAT pool.";
+
+    input {
+      uses vrf;
+      uses pool-name;
+      leaf address {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        description
+          "IP address in the pool.";
+      }
+      leaf usage-min {
+        type uint8 {
+          range "1..100";
+        }
+        must 'count(../address) = 0' {
+          error-message
+            "usage-min and address parameters are exclusive.";
+        }
+        description
+          "Address usage by at least the given rate.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-pool-address-count {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat pool-address-count";
+    vr-api:internal;
+    description
+      "Get the number of address of a CG-NAT pool.";
+
+    input {
+      uses vrf;
+      uses pool-name;
+      leaf address {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        description
+          "IP address in the pool.";
+      }
+      leaf usage-min {
+        type uint8 {
+          range "1..100";
+        }
+        must 'count(../address) = 0' {
+          error-message
+            "usage-min and address parameters are exclusive.";
+        }
+        description
+          "Address usage by at least the given rate.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-pool-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat pool-statistics";
+    vr-api:internal;
+    description
+      "Show pool usage statistics of a CG-NAT pool.";
+
+    input {
+      uses vrf;
+      uses pool-name;
+      leaf protocol {
+        type protocol;
+        description
+          "Protocol.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-pool-usage {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat pool-usage";
+    vr-api:internal;
+    description
+      "Show address usage of a CG-NAT pool.";
+
+    input {
+      uses vrf;
+      uses pool-name;
+      leaf address {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        description
+          "IP address in the pool.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-translation-usage {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat translation-usage";
+    vr-api:internal;
+    description
+      "Show translation usage of a CG-NAT user of dynamic or deterministic rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      leaf user-address {
+        vr-api:pattern-added "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))";
+        type vr-inet:ip-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        mandatory true;
+        description
+          "User IP address.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-user-count {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat user-count";
+    vr-api:internal;
+    description
+      "Get the number of user(s) for dynamic or deterministic CG-NAT rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      uses user-filter-criteria;
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-user {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat user";
+    vr-api:internal;
+    description
+      "Show user(s) of dynamic or deterministic CG-NAT rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      uses user-filter-criteria;
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-blocks {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat blocks";
+    vr-api:internal;
+    description
+      "Show blocks of a CG-NAT user of dynamic or deterministic rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      leaf user-address {
+        vr-api:pattern-added "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))";
+        type vr-inet:ip-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        mandatory true;
+        description
+          "User IP address.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-conntracks {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat conntracks";
+    vr-api:internal;
+    description
+      "Show conntracks of a CG-NAT user of dynamic or deterministic rules.";
+
+    input {
+      must 'not(forward and backward)' {
+        error-message
+          "forward and backward filters cannot be set at the same time.";
+      }
+      uses vrf;
+      uses rule-id;
+      leaf user-address {
+        vr-api:pattern-added "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))";
+        type vr-inet:ip-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        mandatory true;
+        description
+          "User IP address.";
+      }
+      container forward {
+        vr-ext:nc-cli-group "fwd-back";
+        presence "Filter by IP and/or port using the forward tuple.";
+        description
+          "Filter by IP and/or port using the forward tuple (the default).";
+        leaf peer-address {
+          type vr-inet:ip-address;
+          description
+            "Forward peer IPv4/IPv6 address.";
+        }
+      }
+      container backward {
+        vr-ext:nc-cli-group "fwd-back";
+        presence "Filter by IP and/or port using the backward tuple.";
+        description
+          "Filter by IP and/or port using the backward tuple.";
+        leaf peer-address {
+          type vr-inet:ipv4-address;
+          description
+            "Backward peer IPv4 address.";
+        }
+      }
+      container protocol {
+        vr-ext:nc-cli-exclusive;
+        must 'count(*) = 1' {
+          error-message
+            "A protocol must be chosen.";
+        }
+        presence "Enable filtering per protocol.";
+        description
+          "Filter contracks per protocol.";
+        container tcp {
+          vr-api:range-added "1..65535";
+          presence "Enable filtering per TCP protocol.";
+          description
+            "Show only conntracks using the TCP protocol.";
+          leaf peer-port {
+            type uint16 {
+              range "1..65535";
+            }
+            description
+              "Peer port.";
+          }
+        }
+        container udp {
+          vr-api:range-added "1..65535";
+          presence "Enable filtering per UDP protocol.";
+          description
+            "Show only conntracks using the UDP protocol.";
+          leaf peer-port {
+            type uint16 {
+              range "1..65535";
+            }
+            description
+              "Peer port.";
+          }
+        }
+        container icmp {
+          presence "Enable filtering per ICMP protocol.";
+          description
+            "Show only conntracks using the ICMP protocol.";
+          leaf peer-id {
+            type uint16;
+            description
+              "ICMP peer identifier.";
+          }
+        }
+        container icmpv6 {
+          presence "Enable filtering per ICMPv6 protocol.";
+          description
+            "Show only conntracks using the ICMPv6 protocol.";
+          leaf peer-id {
+            type uint16;
+            description
+              "ICMPv6 peer identifier.";
+          }
+        }
+        container gre-pptp {
+          presence "Enable filtering per GRE-PPTP protocol.";
+          description
+            "Show only conntracks using the GRE-PPTP protocol.";
+          leaf key {
+            type uint16;
+            description
+              "GRE key.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-translation-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat translation-statistics";
+    vr-api:internal;
+    description
+      "Show translation usage statistics of dynamic or deterministic CG-NAT rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      leaf protocol {
+        type protocol;
+        mandatory true;
+        description
+          "Protocol.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-conntrack-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat conntrack-statistics";
+    vr-api:internal;
+    description
+      "Show conntracks usage statistics of dynamic or deterministic CG-NAT rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-block-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat block-statistics";
+    vr-api:internal;
+    description
+      "Show block usage statistics of dynamic or deterministic CG-NAT rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      leaf protocol {
+        type protocol;
+        mandatory true;
+        description
+          "Protocol.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-hash-table-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat hash-table-statistics";
+    vr-api:internal;
+    description
+      "Show hash table statistics.";
+
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-mempool-usage {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat mempool-usage";
+    vr-api:internal;
+    status deprecated {
+      vr-ext:status-obsoleted-release "27q1";
+      vr-ext:status-deprecated-revision "2026-10-07";
+      vr-ext:status-description
+        "Use 'show state / system fast-path limits cg-nat' or
+         'show fast-path table-usage' instead.";
+      vr-ext:status-replacement "/system/fast-path/limits/cg-nat";
+    }
+    description
+      "Show memory pool usage.";
+
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat statistics";
+    vr-ext:rpc-metric "fp-cg-nat-stats";
+    description
+      "Show CG-NAT statistics.";
+
+    output {
+      container hairpinning {
+        description
+          "Hairpinning statistics.";
+        leaf hairpinned-packets {
+          vr-ext:metric-alias "hairpinned-packets";
+          type uint64;
+          description
+            "Number of packets forwarded between two hosts under the same NAT device.
+             The two hosts communicate with each other using their external IP address.";
+        }
+        leaf loop-hairpin-dropped-packets {
+          vr-ext:metric-alias "loop-hairpin-dropped-packets";
+          type uint64;
+          description
+            "Number of hairpinned packets dropped due to the detection of a routing loop.";
+        }
+        leaf self-hairpin-dropped-packets {
+          vr-ext:metric-alias "self-hairpin-dropped-packets";
+          type uint64;
+          description
+            "Number of hairpinned packets dropped due to a host attempting to send packets to its
+             own NATed address.";
+        }
+      }
+      container nat {
+        description
+          "NAT statistics.";
+        leaf allocations {
+          type uint64;
+          description
+            "Number of NAT allocations.";
+        }
+        leaf destructions {
+          type uint64;
+          description
+            "Number of NAT destructions.";
+        }
+        leaf allocation-failures {
+          type uint64;
+          description
+            "Number of NAT allocation failures.";
+        }
+        leaf association-races {
+          type uint64;
+          description
+            "Number of NAT association races. This race occurs when a CPU attempts to associate a
+             NAT object with a conntrack object that has already been associated by another CPU in
+             the meantime.";
+        }
+        leaf ip-allocation-failures {
+          type uint64;
+          description
+            "Number of NAT IP allocation failures.";
+        }
+        leaf port-allocation-failures {
+          type uint64;
+          description
+            "Number of NAT port allocation failures.";
+        }
+        leaf port-overloading-allocations {
+          type uint64;
+          description
+            "Number of NAT port overloaded allocations.";
+        }
+        leaf port-overloading-destructions {
+          type uint64;
+          description
+            "Number of NAT port overloaded destructions.";
+        }
+        leaf nat64-udp-null-checksum-dropped-packets {
+          vr-ext:metric-alias "nat64-udp-null-checksum-dropped-packets";
+          type uint64;
+          description
+            "Number of dropped IPv4 UDP packets with null checksums. While in IPv6, null checksums
+             are not allowed for UDP. When nating from IPv4 to IPv6, if the UDP checksum is NULL, it
+             cannot be modified. In this case, the packet is dropped. It is possible to compute
+             a full checksum by setting an option for NAT64.";
+        }
+        leaf nat64-out-of-prefix-dropped-packets {
+          vr-ext:metric-alias "nat64-out-of-prefix-dropped-packets";
+          type uint64;
+          status obsolete {
+            vr-ext:status-obsoleted-release "26q3";
+            vr-ext:status-deprecated-revision "2025-12-16";
+            vr-ext:status-description "The statistic is now shown in ../nat64-destination-prefix-strip-errors";
+            vr-ext:status-replacement "../nat64-destination-prefix-strip-errors";
+          }
+          description
+            "Number of packets dropped when extracting the
+             IPv4-embedded address from an IPv6 packet that does not
+             match the configured NAT64 prefix.";
+        }
+        leaf nat64-destination-prefix-strip-errors {
+          vr-ext:metric-alias "nat64-destination-prefix-strip-errors";
+          type uint64;
+          description
+            "Number of packets dropped when extracting the
+             IPv4-embedded address from an IPv6 packet that does not
+             match the configured NAT64 prefix.";
+        }
+      }
+      container block {
+        description
+          "Block statistics.";
+        leaf allocations {
+          type uint64;
+          description
+            "Number of block allocations.";
+        }
+        leaf destructions {
+          type uint64;
+          description
+            "Number of block destructions.";
+        }
+        leaf allocation-failures {
+          type uint64;
+          description
+            "Number of block allocation failures. It happens when there are no
+             blocks available in the pool.";
+        }
+      }
+      container user {
+        description
+          "User statistics.";
+        leaf allocations {
+          type uint64;
+          description
+            "Number of user allocations.";
+        }
+        leaf destructions {
+          type uint64;
+          description
+            "Number of user destructions.";
+        }
+        leaf allocation-failures {
+          type uint64;
+          description
+            "Number of user allocation failures.";
+        }
+        leaf duplicate-races {
+          type uint64;
+          description
+            "Number of attempts to create a duplicate user. This race occurs when a CPU attempts to
+             create a new user that has already been created by another CPU in the meantime.";
+        }
+        leaf association-races {
+          type uint64;
+          description
+            "Number of user association races. This race occurs when a CPU attempts to associate a
+             NAT object with a user object, indicating that the user object has already been
+             released by another CPU.";
+        }
+        leaf too-many-conntracks {
+          type uint64;
+          description
+            "Number of times a user attempts to create more conntracks than the maximum allowed
+             (i.e. max-conntracks-per-user in the cgnat rule).";
+        }
+        leaf no-public-ip-errors {
+          type uint64;
+          description
+            "Number of user allocation failures due the depletion of all available public IPs.";
+        }
+        leaf full-public-ip-errors {
+          type uint64;
+          description
+            "Number of block allocation failures due to the unavailability of port blocks in
+             the user's public IP.";
+        }
+      }
+      container logging {
+        description
+          "Logging statistics.";
+        leaf build-failures {
+          vr-ext:metric-alias "log-build-failures";
+          type uint64;
+          description
+            "Number of log generation failures.";
+        }
+        container local-server {
+          description
+            "Local server statistics.";
+          leaf transmit {
+            vr-ext:metric-alias "log-transmit-to-local-server";
+            type uint64;
+            description
+              "Number of logs successfully transmitted to the local server.";
+          }
+          leaf transmit-errors {
+            vr-ext:metric-alias "log-transmit-errors-to-local-server";
+            type uint64;
+            description
+              "Number of logs failed to transmit to the local server.";
+          }
+        }
+        container remote-servers {
+          description
+            "Remote servers statistics.";
+          leaf transmit {
+            vr-ext:metric-alias "log-transmit-to-remote-server";
+            type uint64;
+            description
+              "Number of logs successfully transmitted to the remote servers.";
+          }
+          leaf transmit-errors {
+            vr-ext:metric-alias "log-transmit-errors-to-remote-server";
+            type uint64;
+            description
+              "Number of logs failed to transmit to the remote servers.";
+          }
+        }
+      }
+    }
+  }
+  rpc show-deterministic-mappings {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat deterministic-mappings";
+    vr-api:internal;
+    description
+      "Show deterministic mappings.";
+
+    input {
+      uses vrf;
+      leaf date-and-time {
+        type date-and-time;
+        description
+          "Date and time we want to show deterministic mappings.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-deterministic-public-block {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat deterministic-public-block";
+    vr-api:internal;
+    description
+      "Show public blocks used by a user.";
+
+    input {
+      uses vrf;
+      leaf user-address {
+        type vr-inet:ip-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        mandatory true;
+        description
+          "User IP address.";
+      }
+      leaf date-and-time {
+        type date-and-time;
+        description
+          "Date and time we want to show public blocks used by a user.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc show-deterministic-user-address {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat deterministic-user-address";
+    vr-api:internal;
+    description
+      "Show IP user using the public address and port provided.";
+
+    input {
+      uses vrf;
+      leaf public-address {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        mandatory true;
+        description
+          "User IP address.";
+      }
+      leaf public-port {
+        vr-api:range-added "1..65535";
+        type uint16 {
+          range "1..65535";
+        }
+        mandatory true;
+        description
+          "Public port.";
+      }
+      leaf date-and-time {
+        type date-and-time;
+        description
+          "Date and time we want to show IP user using the public address and port provided.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc flush-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-flush "cg-nat statistics";
+    description
+      "Reset statistics.";
+  }
+
+  rpc flush-user {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-flush "cg-nat user";
+    description
+      "Flush one of all CG-NAT users of dynamic or deterministic rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      leaf user-address {
+        vr-api:pattern-added "(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))";
+        type vr-inet:ip-address {
+          vr-ext:nc-cli-shortdesc "<ip-address>";
+        }
+        description
+          "User IP address.";
+      }
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc flush-user-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-flush "cg-nat user-statistics";
+    description
+      "Flush statistics of one or all CG-NAT users of dynamic or deterministic rules.";
+
+    input {
+      uses vrf;
+      uses rule-id;
+      uses user-filter-criteria;
+    }
+    output {
+      uses vr-commands:cmd-output-buffer;
+    }
+  }
+  rpc cmd-pool-address-disable {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat pool-address disable";
+    description
+      "Disable an IP address of a pool.";
+
+    input {
+      uses cmd-pool-address;
+    }
+  }
+  rpc cmd-pool-address-enable {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat pool-address enable";
+    description
+      "Enable an IP address of a pool.";
+
+    input {
+      uses cmd-pool-address;
+    }
+  }
+  rpc cmd-deterministic-mappings-new {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings new";
+    description
+      "Save deterministic mappings in a file. This command may generate large files,
+       depending on configuration.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF where deterministic mappings are listed.";
+      }
+      leaf name {
+        type string {
+          vr-ext:nc-cli-shortdesc "<name>";
+          pattern '[-A-Za-z0-9._@]+';
+        }
+        description
+          "The name of the deterministic mappings file. If not set a unique name will be
+           automatically chosen, otherwise, if the file already exists it will be overwritten.";
+      }
+    }
+  }
+  rpc cmd-deterministic-mappings-list {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings list";
+    description
+      "List the saved deterministic mappings.";
+
+    output {
+      list deterministic-mappings {
+        description
+          "Deterministic mappings file.";
+        leaf filename {
+          type string {
+            pattern '[-A-Za-z0-9._@]+';
+          }
+          description
+            "The name of the deterministic mappings file.";
+        }
+        leaf date {
+          type vr-types:date-and-time;
+          description
+            "The creation date of the deterministic mappings file.";
+        }
+        leaf size {
+          type uint64;
+          description
+            "The size of the deterministic mappings file.";
+        }
+      }
+    }
+  }
+  rpc cmd-deterministic-mappings-checksum {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings checksum";
+    description
+      "Compute checksum of a deterministic mappings file.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-cgnat:cg-nat/deterministic-mappings";
+        type string {
+          vr-ext:nc-cli-shortdesc "<name>";
+          pattern '[-A-Za-z0-9._@]+';
+        }
+        mandatory true;
+        description
+          "The name of the deterministic mappings file to checksum.";
+      }
+      leaf sum {
+        type enumeration {
+          enum "md5" {
+            description
+              "MD5 checksum.";
+          }
+          enum "sha1" {
+            description
+              "SHA1 checksum.";
+          }
+          enum "sha224" {
+            description
+              "SHA224 checksum.";
+          }
+          enum "sha256" {
+            description
+              "SHA256 checksum.";
+          }
+          enum "sha384" {
+            description
+              "SHA384 checksum.";
+          }
+          enum "sha512" {
+            description
+              "SHA512 checksum.";
+          }
+        }
+        default "md5";
+        description
+          "The type of checksum to compute.";
+      }
+    }
+    output {
+      leaf checksum {
+        type string {
+          pattern '[0-9a-fA-F]+';
+        }
+        description
+          "The file checksum.";
+      }
+    }
+  }
+  rpc cmd-deterministic-mappings-flush {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings flush";
+    description
+      "Flush all deterministic mappings.";
+  }
+
+  rpc cmd-deterministic-mappings-delete {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings delete";
+    description
+      "Delete a deterministic mappings file.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-cgnat:cg-nat/deterministic-mappings";
+        type string {
+          vr-ext:nc-cli-shortdesc "<name>";
+          pattern '[-A-Za-z0-9._@]+';
+        }
+        mandatory true;
+        description
+          "The name of the deterministic mappings to delete.";
+      }
+    }
+  }
+  rpc cmd-deterministic-mappings-export {
+    vr-ext:protected;
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-cmd "cg-nat deterministic-mappings export";
+    description
+      "Export a deterministic mappings file.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF in which remote access is done.";
+      }
+      leaf url {
+        vr-ext:nc-cli-hidden-credentials-url;
+        type union {
+          type vr-types:sftp-url;
+          type vr-types:scp-url;
+          type vr-types:smtp-url;
+          type vr-types:ftp-url;
+          type vr-types:tftp-url;
+          type vr-types:http-url;
+        }
+        mandatory true;
+        description
+          "The destination URL.";
+      }
+      leaf source {
+        type vr-inet:ip-address;
+        description
+          "The source address used to reach the remote machine.";
+      }
+      uses vr-types:url-user-password;
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-cgnat:cg-nat/deterministic-mappings";
+        type string {
+          vr-ext:nc-cli-shortdesc "<name>";
+          pattern '[-A-Za-z0-9._@]+';
+        }
+        mandatory true;
+        description
+          "The name of the deterministic mappings to export.";
+      }
+    }
+  }
+  rpc show-log-collectors {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-show "cg-nat log-collectors";
+    vr-api:internal;
+    description
+      "Show log collectors on a given vrf.";
+
+    input {
+      uses vrf;
+    }
+    output {
+      list rsyslog-group {
+        key "name";
+        description
+          "Configured groups of remote rsyslog collectors and their associated log messages transmission statistics.";
+        uses log-collectors-rpc-output;
+      }
+      list ipfix-group {
+        key "name";
+        description
+          "Configured groups of remote IPFIX collectors and their associated log messages transmission statistics.";
+        uses log-collectors-rpc-output;
+      }
+    }
+  }
+  rpc flush-log-collectors-statistics {
+    vr-ext:feature "cgnat";
+    vr-ext:nc-cli-flush "cg-nat log-collectors statistics";
+    vr-api:internal;
+    description
+      "Flush log collectors statistics on a given vrf.";
+
+    input {
+      uses vrf;
+    }
+  }
+}

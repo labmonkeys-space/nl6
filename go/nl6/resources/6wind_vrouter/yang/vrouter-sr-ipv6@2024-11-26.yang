@@ -1,0 +1,934 @@
+module vrouter-sr-ipv6 {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/sr-ipv6";
+  prefix vrouter-sr-ipv6;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-routing-types {
+    prefix vr-rt-types;
+  }
+  import vrouter-sr-te {
+    prefix vr-sr-te;
+  }
+  import vrouter-bgp {
+    prefix vr-bgp;
+  }
+
+  organization
+    "6WIND.";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Segment Routing IPv6.";
+
+  revision 2024-11-26 {
+    description
+      "Add the 'encapsulation-source' leaf under routing segment-routing ipv6.
+       Add the 'show segment-routing ipv6 sids' command.";
+    reference
+      "";
+  }
+  revision 2022-06-16 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef locator-name {
+    type string {
+      length "1..255";
+      pattern '[0-9a-zA-Z_-]+';
+    }
+    description
+      "Name format of an SRv6 locator.";
+  }
+
+  grouping segment-routing-ipv6-locator-config {
+    description
+      "SRv6 locator configuration options.";
+    leaf name {
+      type locator-name;
+      description
+        "Configure the name that will identify the locator.";
+    }
+    leaf prefix {
+      type vr-inet:ipv6-prefix;
+      mandatory true;
+      description
+        "Configure the locator prefix.";
+    }
+    leaf block-length {
+      type uint8 {
+        range "16..64";
+      }
+      units "bits";
+      default "40";
+      description
+        "Configure the locator block length. block-length + node-length must
+         be <= to the prefix length.";
+    }
+    leaf node-length {
+      type uint8 {
+        range "16..64";
+      }
+      units "bits";
+      default "24";
+      description
+        "Configure the SID locator node length. block-length + node-length
+         must be <= to the prefix length.";
+    }
+    leaf function-length {
+      type uint8 {
+        range "0..32";
+      }
+      units "bits";
+      default "16";
+      description
+        "Configure the function length. A function is the other part of the
+         SID defines that is performed locally on the node that is specified
+         by the locator.";
+    }
+    choice mode {
+      description
+        "Specifies the SRv6 SID allocation mode for the locator.";
+      case mode-uncompressed-f4024 {
+        container mode-uncompressed-f4024 {
+          must './enabled = "false" or (../block-length = 40 and ../node-length = 24 and ../function-length = 16)' {
+            error-message
+              "The uncompressed mode applies to locators which have the
+               respective block-length, node-length and function-length
+               values to 40, 24 and 16 bits.";
+          }
+          presence "Apply the uncompressed-f4024 mode to the locator.";
+          description
+            "Using this command will facilitate the way the SRv6 SIDs are used by routing
+             services. The dynamic allocation of SRv6 SIDs will start from index 40. Also
+             it avoids conflicts between dynamic and explicit SID allocation by introducing
+             ranges: values above the 0xFF00 index range are authorised for explicit SRv6
+             SIDs.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "Enable the mode uncompressed-f4024.";
+          }
+        }
+      }
+      case mode-micro-sid {
+        container mode-micro-sid {
+          presence "Apply the micro-sid mode to the locator.";
+          description
+            "Using this mode will permit to use the compressed SID flavor (NEXT-CSID) for the End
+             behavior, as depicted in RFC9800. This solution compresses multiple SIDs which have a
+             common locator block, in a unique 128 bit address: this reduces the number of segments
+             in the SRH of incoming traffic.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "Enable the mode micro-sid.";
+          }
+        }
+      }
+      case mode-micro-sid-f3216 {
+        container mode-micro-sid-f3216 {
+          must './enabled = "false" or (../block-length = 32 and ../node-length = 16 and ../function-length = 16)' {
+            error-message
+              "The micro-sid-f3216 mode applies to locators which have the
+               respective block-length, node-length and function-length
+               values to 32, 16 and 16 bits.";
+          }
+          presence "Apply the micro-sid-f3216 mode to the locator.";
+          description
+            "In addition to support the 'mode-micro-sid' mode, this mode enforces the control
+             to avoid SID conflicts between multiple usages: subpools are defined for allocating
+             SIDs: this control avoids overlapping addresses between multiple usages. The manual
+             allocation will use the ranges between 0xFE00 and 0xFEFF (256 possible values), while
+             dynamic allocation use the [0xE000;0xFDFF] ranges (7680 possible values).";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "Enable the mode micro-sid-f3216.";
+          }
+        }
+      }
+    }
+    leaf flavor {
+      type enumeration {
+        enum "psp" {
+          description
+            "Micro SID flavor.";
+        }
+      }
+      description
+        "Specify the SRv6 locator flavor.";
+    }
+  }
+
+  grouping segment-routing-ipv6-config {
+    description
+      "SRv6 (Segment routing IPv6) configuration.";
+    container ipv6 {
+      presence "Makes SRv6 available.";
+      description
+        "Configure SRv6 (Segment routing IPv6).";
+      list locator {
+        must 'block-length + node-length + function-length <= 128';
+        key "name";
+        description
+          "Configure a SRv6 locator. A locator is the first part of a SID that
+           consists of the most significant bits representing the address of a
+           particular SRv6 node. The locator is very similar to a network address
+           that provides a route to its parent node. The locator is further
+           subdivided into a SID block and a node ID. The locator length should
+           be 64-bits long.";
+        uses segment-routing-ipv6-locator-config;
+      }
+      leaf encapsulation-source {
+        type vr-inet:ipv6-address;
+        description
+          "Configure the encapsulation source address. This option
+           allows to set source address of IPv6 header for locally
+           generated srv6 packets.";
+      }
+      container redirect-l3vrf {
+        presence "Enable SRv6 default routing table redirect to an L3VRF.";
+        description
+          "Redirect the default routing table to an L3VRF for SRv6. This
+           creates an L3VRF associated with the SRv6 locator default routing
+           table.";
+        leaf name {
+          type vrouter:l3vrf-name;
+          must 'not(../../../../../vrouter:l3vrf[vrouter:name=current()])' {
+            error-message
+              "An L3VRF with this name already exists in the same VRF.";
+          }
+          mandatory true;
+          description
+            "The name of the L3VRF to redirect to. This L3VRF must not be
+             already configured as a regular L3VRF in the same VRF.";
+        }
+        leaf table-id {
+          type uint32 {
+            range "1..253";
+          }
+          must 'not(../../../../../vrouter:l3vrf[vrouter:table-id=current()])' {
+            error-message
+              "This table-id is already used by a l3vrf in the same VRF.";
+          }
+          mandatory true;
+          description
+            "The routing table ID for the redirect L3VRF. This table ID
+             must not be used by another L3VRF in the same VRF.";
+        }
+      }
+    }
+  }
+
+  grouping segment-routing-ip-static-route-config {
+    description
+      "SRv6 static route configuration.";
+    leaf-list ipv6-sid {
+      vr-ext:feature "segment-routing";
+      type vr-inet:ipv6-address;
+      must 'not(../vr-rt:mpls-label) and not(../vr-rt:track)' {
+        error-message
+          "The mpls-label and tracker leaves cannot be configured along with ipv6-sid.";
+      }
+      ordered-by user;
+      description
+        "Specify the IPv6 segment identifiers for this route.";
+    }
+    uses vr-rt:srv6-encapsulation-behavior {
+      refine "encapsulation-behavior" {
+        must './../ipv6-sid' {
+          error-message
+            "The encapsulation-behavior leaf can only be configured when ipv6-sid is also configured.";
+        }
+      }
+    }
+    leaf encapsulation-source {
+      vr-ext:feature "segment-routing";
+      type vr-inet:ipv6-address;
+      must '../ipv6-sid' {
+        error-message
+          "The encapsulation-source can only be configured when ipv6-sid is also configured.";
+      }
+      description
+        "Configure the encapsulation source address. This option allows to set
+         source address of IPv6 header for locally generated srv6 packets. It
+         takes precedence over the source address configured in the segment
+         routing context.";
+    }
+  }
+
+  grouping bgp-neigh-sr-encapsulation-conf {
+    description
+      "Segment routing encapsulation configuration for a BGP neighbor
+       address-family.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      presence "Enable segment routing for this neighbor.";
+      description
+        "Configure segment routing parameters for this neighbor in
+         this address-family.";
+      leaf encapsulation {
+        type enumeration {
+          enum "ipv6" {
+            description
+              "Use SRv6 encapsulation.";
+          }
+          enum "ipv6-relax" {
+            description
+              "Use SRv6 encapsulation with relaxed mode. In relaxed mode, the
+               router will accept routes with or without SRv6 encapsulation
+               from the neighbor.";
+          }
+        }
+        description
+          "Select the SRv6 encapsulation mode for this neighbor.";
+      }
+    }
+  }
+
+  grouping bgp-neigh-sr-encapsulation-state {
+    description
+      "Segment routing encapsulation state for a BGP neighbor
+       address-family.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      presence "Enable segment routing for this neighbor.";
+      description
+        "Segment routing parameters for this neighbor.";
+      leaf encapsulation {
+        type enumeration {
+          enum "ipv6" {
+            description
+              "Use SRv6 encapsulation.";
+          }
+          enum "ipv6-relax" {
+            description
+              "Use SRv6 encapsulation with relaxed mode.";
+          }
+        }
+        description
+          "The SRv6 encapsulation mode for this neighbor.";
+      }
+    }
+  }
+
+  grouping segment-routing-rib-ip-route-state {
+    description
+      "SRv6 routes operational data grouping.";
+    container segment-routing-ipv6 {
+      vr-ext:feature "segment-routing";
+      description
+        "SRv6 routes operational data container.";
+      leaf lookup-table {
+        type uint32;
+        description
+          "The lookup table number.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing" {
+    description
+      "The segment routing IPv6 configuration.";
+    uses segment-routing-ipv6-config {
+      refine "ipv6/locator/function-length" {
+        vr-api:range-added "0..32";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing" {
+    description
+      "The segment routing IPv6 state.";
+    uses segment-routing-ipv6-config {
+      refine "ipv6/locator/function-length" {
+        vr-api:range-added "0..32";
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "IPv4 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "IPv4 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:table/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "IPv4 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:table/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "IPv4 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "L3VRF IPv4 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "L3VRF IPv4 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "IPv6 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "IPv6 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:table/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "IPv6 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:static/vr-rt:table/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "IPv6 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "L3VRF IPv6 routes segment ID configuration.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:static/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "L3VRF IPv6 routes segment ID operational state.";
+    uses segment-routing-ip-static-route-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:rib/vr-rt:ipv4-route/vr-rt:next-hop" {
+    description
+      "SRv6 routes operational data.";
+    uses segment-routing-rib-ip-route-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:rib/vr-rt:ipv6-route/vr-rt:next-hop" {
+    description
+      "SRv6 routes operational data.";
+    uses segment-routing-rib-ip-route-state;
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "SRv6 route map set configuration.";
+    container prefix-sid {
+      presence "Makes SRv6 function length configurable.";
+      description
+        "Overwrite the SRv6 function length.";
+      leaf srv6-function-length {
+        type uint8 {
+          range "0..64";
+        }
+        description
+          "New value of the SRv6 function length.";
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "SRv6 route map set operational state.";
+    container prefix-sid {
+      presence "Makes SRv6 function length configurable.";
+      description
+        "Overwrite the SRv6 function length.";
+      leaf srv6-function-length {
+        type uint8 {
+          range "0..64";
+        }
+        description
+          "New value of the SRv6 function length.";
+      }
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "SRv6 route map set locator configuration.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      presence "Makes segment routing available.";
+      description
+        "Configure segment routing parameters.";
+      container ipv6 {
+        description
+          "Configure segment routing IPv6 parameters.";
+        leaf locator {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vrouter-sr-ipv6:ipv6/vrouter-sr-ipv6:locator/vrouter-sr-ipv6:name";
+            require-instance false;
+          }
+          description
+            "Set the SRv6 locator for the route-map. A locator is the first
+             part of a SID that consists of the most significant bits
+             representing the address of a particular SRv6 node. The locator
+             is very similar to a network address that provides a route to its
+             parent node. The locator is further subdivided into a SID block
+             and a node ID. The locator length should be 64-bits long.";
+        }
+        leaf encapsulation-source {
+          type vr-inet:ipv6-address;
+          description
+            "Set the encapsulation source address of the IPv6 header for the
+             srv6 packets matching the route-map. It takes precedence over the
+             source addresses configured on the route and in the segment
+             routing context.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:set" {
+    description
+      "SRv6 route map set locator operational state.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      description
+        "Segment routing operational state.";
+      container ipv6 {
+        description
+          "Segment routing IPv6 operational state.";
+        leaf locator {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vrouter-sr-ipv6:ipv6/vrouter-sr-ipv6:locator/vrouter-sr-ipv6:name";
+            require-instance false;
+          }
+          description
+            "The SRv6 locator for the route-map. A locator is the first
+             part of a SID that consists of the most significant bits
+             representing the address of a particular SRv6 node. The locator
+             is very similar to a network address that provides a route to its
+             parent node. The locator is further subdivided into a SID block
+             and a node ID. The locator length should be 64-bits long.";
+        }
+        leaf encapsulation-source {
+          type vr-inet:ipv6-address;
+          description
+            "The encapsulation source address of the IPv6 header for the srv6
+             packets matching the route-map. It takes precedence over the
+             source addresses configured on the route and in the segment
+             routing context.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match/vr-rt:ip/vr-rt:next-hop" {
+    description
+      "SRv6 route map match IPv4 next-hop configuration.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      presence "Makes segment routing available.";
+      description
+        "Match segment routing attributes of the next-hop.";
+      container ipv6 {
+        description
+          "Match segment routing IPv6 attributes of the next-hop.";
+        leaf prefix-list {
+          type vr-rt-types:v6-prefix-list-name;
+          description
+            "Matches the first segment of the next-hop against the
+             specified IPv6 prefix list.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match/vr-rt:ip/vr-rt:next-hop" {
+    description
+      "SRv6 route map match IPv4 next-hop operational state.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      description
+        "Segment routing operational state of the next-hop match.";
+      container ipv6 {
+        description
+          "Segment routing IPv6 operational state of the next-hop match.";
+        leaf prefix-list {
+          type string {
+            length "1..max";
+          }
+          description
+            "The IPv6 prefix list the first segment of the next-hop is
+             matched against.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match/vr-rt:ipv6/vr-rt:next-hop" {
+    description
+      "SRv6 route map match IPv6 next-hop configuration.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      presence "Makes segment routing available.";
+      description
+        "Match segment routing attributes of the next-hop.";
+      container ipv6 {
+        description
+          "Match segment routing IPv6 attributes of the next-hop.";
+        leaf prefix-list {
+          type vr-rt-types:v6-prefix-list-name;
+          description
+            "Matches the first segment of the next-hop against the
+             specified IPv6 prefix list.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match/vr-rt:ipv6/vr-rt:next-hop" {
+    description
+      "SRv6 route map match IPv6 next-hop operational state.";
+    container segment-routing {
+      vr-ext:feature "segment-routing";
+      description
+        "Segment routing operational state of the next-hop match.";
+      container ipv6 {
+        description
+          "Segment routing IPv6 operational state of the next-hop match.";
+        leaf prefix-list {
+          type string {
+            length "1..max";
+          }
+          description
+            "The IPv6 prefix list the first segment of the next-hop is
+             matched against.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:segment-routing/vr-bgp:ipv6" {
+    description
+      "The SRv6 encapsulation behavior configuration.";
+    uses vr-rt:srv6-encapsulation-behavior;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:segment-routing/vr-bgp:ipv6" {
+    description
+      "The SRv6 encapsulation behavior operational state.";
+    uses vr-rt:srv6-encapsulation-behavior;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:segment-routing/vr-bgp:ipv6" {
+    description
+      "The SRv6 encapsulation behavior configuration for L3VRF.";
+    uses vr-rt:srv6-encapsulation-behavior;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:segment-routing/vr-bgp:ipv6" {
+    description
+      "The SRv6 encapsulation behavior operational state for L3VRF.";
+    uses vr-rt:srv6-encapsulation-behavior;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "The SRv6 SID allocated to the L3VRF for L3VPN.";
+    container l3vpn {
+      vr-ext:feature "segment-routing";
+      description
+        "L3VPN parameters shared by all address families of this L3VRF.";
+      container export {
+        description
+          "Export parameters from this L3VRF to the VPN.";
+        leaf ipv6-sid {
+          type enumeration {
+            enum "auto" {
+              description
+                "Automatically assign a SID to the L3VRF for L3VPN.";
+            }
+          }
+          must 'not(../../../vr-bgp:address-family/*/vr-bgp:l3vpn/vr-bgp:export/vr-bgp:ipv6-sid)' {
+            error-message
+              "Cannot use a per-L3VRF SID and a per address-family SID at the same time.";
+          }
+          description
+            "Select how the SID used for L3VPN is assigned to this L3VRF. Set it
+             when the L3VRF routes must be advertised with an SRv6 SID instead of
+             an MPLS label.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "The SRv6 SID allocated to the L3VRF for L3VPN.";
+    container l3vpn {
+      vr-ext:feature "segment-routing";
+      description
+        "L3VPN parameters shared by all address families of this L3VRF.";
+      container export {
+        description
+          "Export parameters from this L3VRF to the VPN.";
+        leaf ipv6-sid {
+          type union {
+            type enumeration {
+              enum "auto" {
+                description
+                  "Automatically assign a SID to the L3VRF for L3VPN.";
+              }
+            }
+            type string;
+          }
+          description
+            "How the SID used for L3VPN is assigned to this L3VRF.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation for BGP neighbor IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation for BGP neighbor IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation for BGP unnumbered-neighbor IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation for BGP unnumbered-neighbor IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation for BGP neighbor-group IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation for BGP neighbor-group IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-conf;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP unnumbered-neighbor IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP unnumbered-neighbor IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor-group IPv4 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor-group IPv6 unicast.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor IPv4 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor IPv6 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP unnumbered-neighbor IPv4 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:unnumbered-neighbor/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP unnumbered-neighbor IPv6 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv4-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor-group IPv4 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp/vr-bgp:neighbor-group/vr-bgp:address-family/vr-bgp:ipv6-unicast" {
+    description
+      "SRv6 encapsulation state for BGP neighbor-group IPv6 unicast in L3VRF.";
+    uses bgp-neigh-sr-encapsulation-state;
+  }
+
+  rpc show-segment-routing-ipv6-sids {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "segment-routing ipv6 sids";
+    vr-ext:feature "segment-routing";
+    description
+      "Display a list of segment routing ipv6 sids and their allocation details.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf locator {
+        type locator-name;
+        description
+          "Locator name used to filter sids output
+           that are derived from it.";
+      }
+      leaf details {
+        type empty;
+        description
+          "Display detailed information on SID entries.";
+      }
+    }
+    output {
+      list allocated-ipv6-sid {
+        description
+          "List of allocated IPv6 SIDs.";
+        leaf ipv6-sid {
+          type vr-inet:ipv6-address;
+          description
+            "The IPv6 segment identifiers.";
+        }
+        leaf behavior {
+          type union {
+            type vr-rt:srv6-behavior;
+            type string;
+          }
+          description
+            "The SRv6 behavior to apply to the ipv6-sid.";
+        }
+        container context {
+          description
+            "The SRv6 context that tells how this SID is used.";
+          leaf l3vrf {
+            type string;
+            description
+              "The L3VRF name when used by the SID.";
+          }
+          leaf interface {
+            type string;
+            description
+              "The interface name when used by the SID.";
+          }
+          leaf color {
+            type uint32;
+            description
+              "The color of the segment-routing policy for which the SID has been allocated.";
+          }
+          leaf endpoint {
+            type vr-inet:ipv6-address;
+            description
+              "The endpoint of the segment-routing policy for which the SID has been allocated.";
+          }
+        }
+        leaf protocol {
+          type string;
+          description
+            "The routing service that use that SID.";
+        }
+        leaf locator {
+          type string;
+          description
+            "The locator where this SID has been originated.";
+        }
+        leaf allocation-type {
+          type string;
+          description
+            "The allocation mode used for this SID: dynamic or explicit.";
+        }
+      }
+    }
+  }
+  rpc show-segment-routing-ipv6 {
+    vr-ext:feature "segment-routing";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "segment-routing ipv6";
+    vr-api:internal;
+    description
+      "Show segment routing IPv6 locators.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf locator {
+        type locator-name;
+        description
+          "Name of the locator.";
+      }
+    }
+    output {
+      list locator {
+        key "name";
+        description
+          "List of configured SRv6 locators.";
+        leaf status {
+          type enumeration {
+            enum "up" {
+              description
+                "The locator status is up.";
+            }
+            enum "down" {
+              description
+                "The locator status is down.";
+            }
+          }
+          description
+            "The locator status (up or down).";
+        }
+        list chunk {
+          key "prefix";
+          description
+            "Segment routing IPv6 block for this locator.";
+          leaf prefix {
+            type vr-inet:ipv6-prefix;
+            description
+              "The chunk prefix.";
+          }
+          leaf protocol {
+            type string;
+            description
+              "The protocol that uses the chunk.";
+          }
+        }
+        uses segment-routing-ipv6-locator-config;
+      }
+    }
+  }
+}

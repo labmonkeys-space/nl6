@@ -1,0 +1,301 @@
+module vrouter-ipv6-autoconf {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ipv6-autoconf";
+  prefix vrouter-ipv6-autoconf;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter IPv6 AUTOCONF.";
+
+  revision 2024-03-15 {
+    description
+      "Deprecate the send-interface-address option.";
+    reference
+      "";
+  }
+  revision 2022-02-02 {
+    description
+      "IPv6 autoconf service deployment.";
+    reference
+      "";
+  }
+
+  identity ipv6-autoconf {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "IPv6 autoconf service.";
+  }
+
+  grouping ipv6-prefix {
+    description
+      "IPv6 prefix configuration.";
+    leaf on-link {
+      type boolean;
+      default "true";
+      description
+        "The prefixes can be used for on-link determination. If not set the
+          advertisement makes no statement about on-link or off-link
+          properties of the prefix.";
+    }
+    leaf valid-lifetime {
+      type uint32;
+      units "seconds";
+      default "86400";
+      description
+        "The length of period that the prefixes are valid for the
+          purpose of on-link determination, default is one day.";
+    }
+    leaf preferred-lifetime {
+      type uint32;
+      units "seconds";
+      default "14400";
+      description
+        "The length of period (relative to the time the packet is
+          sent) that addresses generated from the prefix via stateless
+          address autoconfiguration remain preferred, default 4 hours.";
+    }
+    leaf autonomous {
+      type boolean;
+      default "true";
+      description
+        "Use the prefixes for autonomous address configuration
+          as specified in RFC 4862.";
+    }
+    leaf base6-interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name'] |
+          /vrouter:state/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The name of the interface to combine its IPv6 address with the
+          current prefixes. The resulting prefixes length will be 64 bits.";
+    }
+    leaf base6to4-interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name'] |
+          /vrouter:state/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name']";
+      vr-ext:nc-cli-truncated-description;
+      type vr-types:ifname;
+      description
+        "The name of the interface whose IPv4 address will be combined
+          with the prefix to produce a valid 6to4 prefix. The first 16 bits
+          of this prefix will be replaced by 2002 and the next 32 bits of
+          this prefix will be replaced by the IPv4 address assigned to
+          interface name. The remaining 80 bits of the prefix will be
+          advertised. Note that this configuration only applies if the
+          interface with the given name does exist, otherwise a reapply
+          will be needed.";
+    }
+  }
+
+  grouping ipv6-autoconf-config {
+    description
+      "IPv6 autoconf service configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the ipv6 autoconfiguration service.";
+    }
+    list interface {
+      key "name";
+      description
+        "List of interfaces to advertise on.";
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:config/vrouter:vrf[name=current()/../name]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[name=current()/../name]/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        description
+          "The name of the interface.";
+      }
+      leaf max-advertisement-interval {
+        type uint16 {
+          range "4..1800";
+        }
+        units "seconds";
+        default "600";
+        description
+          "The maximum time allowed between sending unsolicited multicast
+           router advertisements from the interface. Must be no less
+           than 4 seconds.";
+      }
+      leaf min-advertisement-interval {
+        type uint16 {
+          range "3..1350";
+        }
+        units "seconds";
+        must '. <= 0.75 * ../max-advertisement-interval' {
+          error-message
+            "Must be no less than 3 seconds and no greater than 0.75
+             of max-adv-interval.";
+        }
+        default "3";
+        description
+          "The minimum time allowed between sending unsolicited multicast router
+           advertisements from the interface.";
+      }
+      leaf managed {
+        type boolean;
+        default "false";
+        description
+          "Set hosts to use the stateful protocol for address autoconfiguration
+           in addition to any addresses autoconfigured using stateless address
+           autoconfiguration. See RFC 4862.";
+      }
+      leaf other-config {
+        type boolean;
+        default "false";
+        description
+          "Set hosts to use the stateful protocol for autoconfiguration of other
+           (non-address) information. See RFC 4862.";
+      }
+      leaf link-mtu {
+        type uint32;
+        must '. = 0 or . >= 1280';
+        default "0";
+        description
+          "Use MTU option in router advertisement messages to insure
+           that all nodes on a link use the same MTU value in those cases where
+           the link MTU is not well known. If specified, i.e. not 0, must not be
+           smaller than 1280 and not greater than the maximum MTU allowed for
+           this link (e.g. ethernet has a maximum MTU of 1500. See RFC 4864).";
+      }
+      leaf reachable-time {
+        type uint32 {
+          range "0..3600000";
+        }
+        units "milliseconds";
+        default "0";
+        description
+          "The time, that a node assumes a neighbor is
+           reachable after having received a reachability confirmation. Used by
+           the Neighbor Unreachability Detection algorithm. See Section 7.3 of
+           RFC 4861. Zero value means unspecified.";
+      }
+      leaf retransmit-timer {
+        type uint32;
+        units "milliseconds";
+        default "0";
+        description
+          "The time between retransmitted Neighbor solicitation messages.
+           Used by address resolution and the Neighbor unreachability Detection
+           algorithm. See Sections 7.2 and 7.3 of RFC 4861.
+           Zero value means unspecified.";
+      }
+      leaf default-lifetime {
+        type uint16;
+        units "seconds";
+        must '. = 0 or . > ../max-advertisement-interval and . <= 9000' {
+          error-message
+            "Must be either zero or between max-adv-interval
+             and 9000 seconds.";
+        }
+        default "1800";
+        description
+          "The lifetime associated with the default router in seconds.";
+      }
+      list dhcp-prefix {
+        key "interface";
+        description
+          "The DHCPv6 prefix to advertise.";
+        leaf interface {
+          vr-ext:nc-cli-completion-xpath
+            "/vrouter:config/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name'] |
+              /vrouter:state/vrouter:vrf[name=current()/../../../name]/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The name of the interface on which to advertise the prefixes.";
+        }
+        leaf suffix {
+          type vr-inet:ipv6-address;
+          description
+            "The suffix to add to the prefix received from the DHCPv6 server.";
+        }
+        leaf prefix-length {
+          type uint8 {
+            range "1..64";
+          }
+          default "64";
+          description
+            "The length of the prefix to advertise.";
+        }
+        uses ipv6-prefix;
+      }
+      list prefix {
+        key "address";
+        description
+          "The IPv6 prefix to advertise.";
+        uses ipv6-prefix;
+        leaf address {
+          vrouter-api:pattern-added "[:0]+/\\d+";
+          type vr-inet:ipv6-prefix {
+            pattern '[:0]+/\d+' {
+              modifier invert-match;
+              error-message
+                "Prefixes matching \"::/X\" are forbidden.";
+            }
+          }
+          description
+            "The network prefix or the interface address.
+             Prefixes matching \"::/X\" are forbidden.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "IPV6 autoconf configuration.";
+    container ipv6-autoconf {
+      vr-ext:feature "product";
+      presence "Makes ipv6-autoconf available";
+      description
+        "Top level container for IPv6 autoconf configuration.";
+      uses ipv6-autoconf-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "IPv6 autoconf service state.";
+    container ipv6-autoconf {
+      vr-ext:feature "product";
+      presence "Makes ipv6-autoconf state available.";
+      description
+        "IPv6 autoconf State.";
+      uses ipv6-autoconf-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+        augment "interface/dhcp-prefix" {
+          description
+            "The DHCPv6 prefix being advertised.";
+          leaf address {
+            type vr-inet:ipv6-prefix;
+            description
+              "The delegated prefix received from a DHCPv6 server.";
+          }
+        }
+      }
+    }
+  }
+}

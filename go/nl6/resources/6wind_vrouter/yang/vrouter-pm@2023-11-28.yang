@@ -1,0 +1,500 @@
+module vrouter-pm {
+  namespace "urn:6wind:vrouter/tracker/icmp";
+  prefix vrouter-pm;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-tracker {
+    prefix vr-tracker;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter tracker.";
+
+  revision 2023-11-28 {
+    description
+      "Expand icmp-rtt available period range.";
+    reference
+      "";
+  }
+  revision 2023-10-26 {
+    description
+      "Add logging configurations.";
+    reference
+      "";
+  }
+  revision 2019-07-29 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity pm {
+    vr-ext:nc-cli-identity-name "routing pm";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Routing Path Monitoring tracker.";
+  }
+
+  typedef pm-state {
+    type enumeration {
+      enum "admin-down" {
+        value 0;
+        description
+          "Administratively down.";
+      }
+      enum "down" {
+        value 1;
+        description
+          "Down.";
+      }
+      enum "init" {
+        value 2;
+        description
+          "Initializing.";
+      }
+      enum "up" {
+        value 3;
+        description
+          "Up.";
+      }
+    }
+    description
+      "Path Monitoring session state.";
+  }
+
+  grouping icmp-tracker-config {
+    description
+      "Configuration data for tracker.";
+    leaf name {
+      vr-api:must-added "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))";
+      vr-ext:pushed;
+      type vr-tracker:tracker-name;
+      must "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))" {
+        error-message
+          "'bfd' and 'bfd-profile-*' cannot be used as tracker name.";
+      }
+      description
+        "The name of the tracker.";
+    }
+    leaf address {
+      vr-ext:pushed;
+      type vr-inet:host;
+      description
+        "The host to track.";
+    }
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      vr-ext:pushed;
+      type vrouter:vrf-name;
+      must "string(current()) = 'main' or boolean(/vrouter:config/vrouter:vrf[vrouter:name=string(current())])" {
+        error-message
+          "The vrf must exist in configuration.";
+      }
+      mandatory true;
+      description
+        "The vrf in which the ping must be sent. Default is the
+           current netns.";
+    }
+    leaf l3vrf {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name |
+         /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name";
+      vr-ext:pushed;
+      type string;
+      description
+        "L3VRF from which to initiate the tracker.";
+    }
+    leaf source {
+      vr-ext:pushed;
+      type vr-inet:ip-address;
+      description
+        "Source address in the ping packet.";
+    }
+    leaf interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The interface to bind the tracker to.";
+    }
+    leaf dhcp-interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The address, gateway and source will be taken from DHCP on this
+         interface unless explicitly specified in the tracker.";
+    }
+    leaf gateway {
+      type vr-inet:host;
+      description
+        "The gateway to use to send the packet.";
+    }
+    leaf period {
+      type uint16 {
+        range "100..65535";
+      }
+      units "milliseconds";
+      default "500";
+      description
+        "Time between each ping.";
+    }
+    leaf threshold {
+      type uint8 {
+        range "1..255";
+      }
+      must '. <= ../total' {
+        error-message
+          "threshold must be lower or equal than total";
+      }
+      default "1";
+      description
+        "Number of successful pings among <total> to consider peer as
+         reachable.";
+    }
+    leaf total {
+      type uint8 {
+        range "1..255";
+      }
+      default "1";
+      description
+        "Check the threshold among this number of last pings to consider
+         peer as reachable.";
+    }
+    leaf packet-size {
+      type uint16 {
+        range "1..65535";
+      }
+      units "bytes";
+      default "100";
+      description
+        "Packet size.";
+    }
+    leaf packet-tos {
+      type uint8 {
+        range "1..255";
+      }
+      default "192";
+      description
+        "ToS to apply to the packet.";
+    }
+    leaf timeout {
+      vr-ext:pushed;
+      type uint16 {
+        range "100..65535";
+      }
+      units "milliseconds";
+      must '. <= ../period' {
+        error-message
+          "timeout must be lower or equal to period.";
+      }
+      description
+        "Time during which a ping reply is considered as valid. If unset,
+         it timeouts after a ping period.";
+    }
+  }
+
+  grouping icmp-rtt-tracker-config {
+    description
+      "Configuration data for tracker.";
+    leaf name {
+      vr-api:must-added "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))";
+      vr-ext:pushed;
+      type vr-tracker:tracker-name;
+      must "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))" {
+        error-message
+          "'bfd' and 'bfd-profile-*' cannot be used as tracker name.";
+      }
+      description
+        "The name of the tracker.";
+    }
+    leaf address {
+      vr-ext:pushed;
+      type vr-inet:host;
+      description
+        "The host to track.";
+    }
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      vr-ext:pushed;
+      type vrouter:vrf-name;
+      must "string(current()) = 'main' or boolean(/vrouter:config/vrouter:vrf[vrouter:name=string(current())])" {
+        error-message
+          "The vrf must exist in configuration.";
+      }
+      mandatory true;
+      description
+        "The vrf in which the ping must be sent. Default is the
+           current netns.";
+    }
+    leaf l3vrf {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name |
+         /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name";
+      vr-ext:pushed;
+      type string;
+      description
+        "L3VRF from which to initiate the tracker.";
+    }
+    leaf source {
+      vr-ext:pushed;
+      type vr-inet:ip-address;
+      description
+        "Source address in the ping packet.";
+    }
+    leaf interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name='main'][count(current()/vrouter-pm:vrf)=0]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf[name=string(current()/vrouter-pm:vrf)][count(current()/vrouter-pm:vrf)!=0]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The interface to bind the tracker to.";
+    }
+    leaf gateway {
+      type vr-inet:host;
+      description
+        "The gateway to use to send the packet.";
+    }
+    leaf period {
+      vr-api:base-type-removed "uint16";
+      vr-api:range-added "1000..3600000";
+      type uint32 {
+        range "1000..3600000";
+      }
+      units "milliseconds";
+      default "3000";
+      description
+        "Time between Round Trip Time (RTT) calculation.";
+    }
+    leaf count {
+      type uint16 {
+        range "1..10";
+      }
+      default "3";
+      description
+        "Number of pings used to calculate Rount Trip Time (RTT).";
+    }
+  }
+
+  grouping icmp-tracker-state {
+    description
+      "State data for tracker.";
+    leaf state {
+      vr-ext:pushed;
+      type pm-state;
+      description
+        "Status of the last ping.";
+    }
+    leaf diagnostic {
+      vr-ext:pushed;
+      type string;
+      description
+        "Local session diagnostic.";
+    }
+  }
+
+  grouping icmp-rtt-tracker-state {
+    description
+      "State data for tracker.";
+    leaf timestamp {
+      vr-ext:pushed;
+      type string;
+      description
+        "Timestamp of the start of the last bulk of pings.";
+    }
+    leaf min-rtt {
+      vr-ext:pushed;
+      type uint32;
+      units "microseconds";
+      description
+        "Lower Round Trip Time (RTT) of the last bulk of pings.";
+    }
+    leaf max-rtt {
+      vr-ext:pushed;
+      type uint32;
+      units "microseconds";
+      description
+        "Higher Round Trip Time (RTT) of the last bulk of pings.";
+    }
+    leaf average-rtt {
+      vr-ext:pushed;
+      type uint32;
+      units "microseconds";
+      description
+        "Average Round Trip Time (RTT) of the last bulk of pings.";
+    }
+    leaf loss-ratio {
+      vr-ext:pushed;
+      type uint8;
+      description
+        "Percentage of lost pings.";
+    }
+  }
+
+  grouping icmp-tracker-logging-config {
+    description
+      "ICMP tracker logging configurations.";
+    leaf debug-echo {
+      type boolean;
+      default "false";
+      description
+        "Enable/disable debug message for icmp tracker 'echo' messages.
+         This set routing logging level to debug.";
+    }
+  }
+
+  augment "/vrouter:config/vr-tracker:tracker" {
+    description
+      "The ICMP and ICMP-RTT tracker configurations.";
+    list icmp {
+      ext-cond:unique-tuple "vrf address source interface dhcp-interface l3vrf" {
+        error-message
+          "This session already exists.";
+      }
+      vr-ext:feature "product";
+      vr-ext:nc-cli-one-liner;
+      vr-api:extension-added "extra-conditions:unique-tuple 'vrf address source interface dhcp-interface'";
+      vr-api:extension-added "extra-conditions:unique-tuple 'vrf address source interface dhcp-interface l3vrf'";
+      must 'boolean(current()/address) or boolean(current()/dhcp-interface)' {
+        error-message
+          "Incomplete tracker: address or dhcp-interface must be set.";
+      }
+      key "name";
+      description
+        "List of tracked addresses using ICMP echo requests.";
+      uses icmp-tracker-config;
+    }
+    list icmp-rtt {
+      ext-cond:unique-tuple "vrf address source interface l3vrf" {
+        error-message
+          "This session already exists.";
+      }
+      vr-ext:feature "product";
+      vr-ext:nc-cli-one-liner;
+      vr-api:extension-added "extra-conditions:unique-tuple 'vrf address source interface'";
+      vr-api:extension-added "extra-conditions:unique-tuple 'vrf address source interface l3vrf'";
+      must 'boolean(current()/address)' {
+        error-message
+          "Incomplete tracker: address must be set.";
+      }
+      key "name";
+      description
+        "List of tracked addresses for Service Level Agreement using ICMP echo requests.";
+      uses icmp-rtt-tracker-config;
+    }
+  }
+  augment "/vrouter:state/vr-tracker:tracker" {
+    description
+      "The ICMP and ICMP-RTT tracker states.";
+    list icmp {
+      vr-ext:feature "product";
+      vr-ext:nc-cli-one-liner;
+      key "name";
+      description
+        "List of tracked addresses using ICMP echo requests.";
+      uses icmp-tracker-config;
+      uses icmp-tracker-state;
+    }
+    list icmp-rtt {
+      vr-ext:feature "product";
+      vr-ext:nc-cli-one-liner;
+      key "name";
+      description
+        "List of tracked address for Service Level Agreement using ICMP echo requests.";
+      uses icmp-rtt-tracker-config;
+      uses icmp-rtt-tracker-state;
+    }
+  }
+  augment "/vrouter:config/vr-tracker:tracker/vr-tracker:logging" {
+    description
+      "Common icmp-tracker logging configuration.";
+    container icmp {
+      description
+        "Common icmp-tracker logging configuration.";
+      uses icmp-tracker-logging-config;
+    }
+  }
+  augment "/vrouter:state/vr-tracker:tracker/vr-tracker:logging" {
+    description
+      "Common icmp-tracker logging state.";
+    container icmp {
+      description
+        "Common icmp-tracker logging state.";
+      uses icmp-tracker-logging-config;
+    }
+  }
+
+  rpc show-path-monitoring {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "path-monitoring";
+    vr-api:internal;
+    description
+      "Show path monitoring information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-pm:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Display sessions for this L3VRF.";
+      }
+      leaf address {
+        type vr-inet:ip-address;
+        description
+          "IP address of the peer.";
+      }
+      leaf operational {
+        type empty;
+        description
+          "Show session operational information.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

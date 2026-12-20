@@ -1,0 +1,519 @@
+module vrouter-netconf-server {
+  namespace "urn:6wind:vrouter/netconf-server";
+  prefix vrouter-netconf-server;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import ietf-yang-types {
+    prefix yang;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter NETCONF server.";
+
+  revision 2019-12-23 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity netconf-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "NETCONF server service.";
+  }
+
+  grouping system-netconf-server-config {
+    description
+      "Configuration data for NETCONF server.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable NETCONF server. If no addresses are specified,
+         NETCONF will listen on all IPv4 and IPv6 addresses on port 830.";
+    }
+    leaf idle-timeout {
+      type uint16;
+      units "seconds";
+      description
+        "Specifies the maximum number of seconds that a NETCONF session may
+         remain idle. A NETCONF session will be dropped if it is idle for an
+         interval longer than this number of seconds.  If set to zero, then the
+         server will never drop a session because it is idle. Sessions that have
+         a notification subscription active are never dropped. If unset, the
+         default value is 3600. If set in several vrfs, the biggest value is
+         used.";
+    }
+    list address {
+      vrouter-extensions:nc-cli-one-liner;
+      key "ip";
+      description
+        "List of addresses on which to listen to NETCONF clients.";
+      leaf ip {
+        type vr-inet:ip-address;
+        description
+          "The IP address to listen on.";
+      }
+      leaf port {
+        type vr-inet:port-number;
+        default "830";
+        description
+          "The port number to listen on (default: 830).";
+      }
+      leaf description {
+        type string;
+        description
+          "NETCONF listen endpoint description.";
+      }
+    }
+  }
+
+  grouping netconf-subscription-state {
+    description
+      "Operational state data for NETCONF subscriptions.";
+    container subscriptions {
+      presence "true";
+      description
+        "Contains the list of currently active subscriptions, i.e.,
+         subscriptions that are currently in effect, used for
+         subscription management and monitoring purposes.  This
+         includes subscriptions that have been set up via
+         RPC primitives as well as subscriptions that have been
+         established via configuration.";
+      list subscription {
+        key "id";
+        description
+          "The identity and specific parameters of a subscription.
+           Subscriptions in this list can be created using a control
+           channel or RPC or can be established through configuration.
+
+           If the 'kill-subscription' RPC or configuration operations
+           are used to delete a subscription, a
+           'subscription-terminated' message is sent to any active or
+           suspended receivers.";
+        leaf id {
+          type uint32;
+          description
+            "Identifier of a subscription; unique in a given
+             publisher.";
+        }
+        leaf configured-subscription-state {
+          type enumeration {
+            enum "valid" {
+              value 1;
+              description
+                "The subscription is supportable with its current
+                 parameters.";
+            }
+            enum "invalid" {
+              value 2;
+              description
+                "The subscription as a whole is unsupportable with its
+                 current parameters.";
+            }
+            enum "concluded" {
+              value 3;
+              description
+                "A subscription is inactive, as it has hit a
+                 stop time.  It no longer has receivers in the
+                 'active' or 'suspended' state, but the subscription
+                 has not yet been removed from configuration.";
+            }
+          }
+          description
+            "The presence of this leaf indicates that the subscription
+             originated from configuration, not through a control
+             channel or RPC.  The value indicates the state of the
+             subscription as established by the publisher.";
+        }
+        choice target {
+          description
+            "This grouping describes all objects that may be changed
+             in a subscription.";
+          case datastore {
+            leaf datastore {
+              type string;
+              description
+                "Datastore from which to retrieve data.";
+            }
+          }
+          case stream {
+            leaf stream {
+              type string;
+              description
+                "Indicates the event stream to be considered for this
+                 subscription.  If an event stream has been removed
+                 and can no longer be referenced by an active
+                 subscription, send a 'subscription-terminated'
+                 notification with 'stream-unavailable' as the reason.
+                 If a configured subscription refers to a nonexistent
+                 event stream, move that subscription to the
+                 'invalid' state.";
+            }
+            choice stream-filter {
+              description
+                "An event stream filter can be applied to a subscription.
+                 That filter will either come referenced from a global
+                 list or be provided in the subscription itself.";
+              case by-reference {
+                description
+                  "Apply a filter that has been configured separately.";
+                leaf stream-filter-name {
+                  type string;
+                  description
+                    "References an existing event stream filter that is
+                     to be applied to an event stream for the
+                     subscription.";
+                }
+              }
+              case within-subscription {
+                description
+                  "A local definition allows a filter to have the same
+                   lifecycle as the subscription.";
+                choice filter-spec {
+                  description
+                    "The content filter specification for this request.";
+                  leaf stream-xpath-filter {
+                    type yang:xpath1.0;
+                    description
+                      "Event stream evaluation criteria encoded in the syntax of
+                       an XPath 1.0 expression.
+                       See ietf-subscribed-notifications for more details.";
+                  }
+                }
+              }
+            }
+          }
+        }
+        leaf transport {
+          type string;
+          description
+            "For a configured subscription, this leaf specifies the
+             transport used to deliver messages destined for all
+             receivers of that subscription.";
+        }
+        leaf stop-time {
+          type yang:date-and-time;
+          description
+            "Identifies a time after which notification messages for a
+             subscription should not be sent.  If 'stop-time' is not
+             present, the notification messages will continue until the
+             subscription is terminated.  If 'replay-start-time' exists,
+             'stop-time' must be for a subsequent time.  If
+             'replay-start-time' doesn't exist, 'stop-time', when
+             established, must be for a future time.";
+        }
+        leaf encoding {
+          type string;
+          description
+            "The type of encoding for notification messages.  For a
+             dynamic subscription, if not included as part of an
+             'establish-subscription' RPC, the encoding will be populated
+             with the encoding used by that RPC.  For a configured
+             subscription, if not explicitly configured, the encoding
+             will be the default encoding for an underlying transport.";
+        }
+        leaf purpose {
+          type string;
+          description
+            "Open text allowing a configuring entity to embed the
+             originator or other specifics of this subscription.";
+        }
+        choice update-trigger {
+          description
+            "Defines necessary conditions for sending an event record to
+             the subscriber.";
+          case periodic {
+            container periodic {
+              description
+                "The publisher is requested to periodically notify the
+                 receiver regarding the current values of the datastore
+                 as defined by the selection filter.";
+              leaf period {
+                type uint32;
+                units "centiseconds";
+                description
+                  "Duration of time that should occur between periodic
+                   push updates, in units of 0.01 seconds.";
+              }
+              leaf anchor-time {
+                type yang:date-and-time;
+                description
+                  "Designates a timestamp before or after which a series
+                   of periodic push updates are determined.  The next
+                   update will take place at a point in time that is a
+                   multiple of a period from the 'anchor-time'.
+                   For example, for an 'anchor-time' that is set for the
+                   top of a particular minute and a period interval of a
+                   minute, updates will be sent at the top of every
+                   minute that this subscription is active.";
+              }
+            }
+          }
+          case on-change {
+            container on-change {
+              description
+                "The publisher is requested to notify the receiver
+                 regarding changes in values in the datastore subset as
+                 defined by a selection filter.";
+              leaf dampening-period {
+                type uint32;
+                units "centiseconds";
+                default "0";
+                description
+                  "Specifies the minimum interval between the assembly of
+                   successive update records for a single receiver of a
+                   subscription.  Whenever subscribed objects change and
+                   a dampening-period interval (which may be zero) has
+                   elapsed since the previous update record creation for
+                   a receiver, any subscribed objects and properties
+                   that have changed since the previous update record
+                   will have their current values marshalled and placed
+                   in a new update record.";
+              }
+              leaf sync-on-start {
+                type boolean;
+                description
+                  "Sync on start is enabled.
+                   See ietf-yang-push for mor details.";
+              }
+            }
+          }
+        }
+        choice selection-filter {
+          description
+            "The source of the selection filter applied to the
+             subscription.  This will either (1) come referenced from a
+             global list or (2) be provided in the subscription itself.";
+          leaf datastore-xpath-filter {
+            type yang:xpath1.0;
+            description
+              "This parameter contains an XPath expression identifying
+               the portions of the target datastore to retrieve.
+               See ietf-yang-push for more details.";
+          }
+        }
+        choice notification-message-origin {
+          description
+            "Identifies the egress interface on the publisher
+             from which notification messages are to be sent.";
+          case interface-originated {
+            description
+              "When notification messages are to egress a specific,
+               designated interface on the publisher.";
+            leaf source-interface {
+              type string;
+              description
+                "References the interface for notification messages.";
+            }
+          }
+          case address-originated {
+            description
+              "When notification messages are to depart from a
+               publisher using a specific originating address and/or
+               routing context information.";
+            leaf source-vrf {
+              type vrouter:vrf-name;
+              description
+                "VRF from which notification messages should egress a
+                 publisher.";
+            }
+            leaf source-address {
+              type vr-inet:ip-address;
+              description
+                "The source address for the notification messages.
+                 If a source VRF exists but this object doesn't, a
+                 publisher's default address for that VRF must
+                 be used.";
+            }
+          }
+        }
+        container receivers {
+          description
+            "Set of receivers in a subscription.";
+          list receiver {
+            key "name";
+            min-elements 1;
+            description
+              "A host intended as a recipient for the notification
+               messages of a subscription.  For configured
+               subscriptions, transport-specific network parameters
+               (or a leafref to those parameters) may be augmented to a
+               specific receiver in this list.";
+            leaf name {
+              type string;
+              description
+                "Identifies a unique receiver for a subscription.";
+            }
+            leaf state {
+              type enumeration {
+                enum "active" {
+                  value 1;
+                  description
+                    "The receiver is currently being sent any
+                     applicable notification messages for the
+                     subscription.";
+                }
+                enum "suspended" {
+                  value 2;
+                  description
+                    "The receiver state is 'suspended', so the
+                     publisher is currently unable to provide
+                     notification messages for the subscription.";
+                }
+                enum "connecting" {
+                  value 3;
+                  description
+                    "A subscription has been configured, but a
+                     'subscription-started' subscription state change
+                     notification needs to be successfully received
+                     before notification messages are sent.
+
+                     If the 'reset' action is invoked for a receiver of
+                     an active configured subscription, the state
+                     must be moved to 'connecting'.";
+                }
+                enum "disconnected" {
+                  value 4;
+                  description
+                    "A subscription has failed to send a
+                     'subscription-started' state change to the
+                     receiver.  Additional connection attempts are not
+                     currently being made.";
+                }
+              }
+              description
+                "Specifies the state of a subscription from the
+                 perspective of a particular receiver.  With this
+                 information, it is possible to determine whether a
+                 publisher is currently generating notification
+                 messages intended for that receiver.";
+            }
+            leaf receiver-instance-ref {
+              type string;
+              description
+                "Reference to a receiver instance.";
+            }
+          }
+        }
+      }
+      container receiver-instances {
+        description
+          "A container for all instances of receivers.";
+        list receiver-instance {
+          key "name";
+          description
+            "A list of all receiver instances.";
+          leaf name {
+            type string;
+            description
+              "An arbitrary but unique name for this receiver
+               instance.";
+          }
+          choice transport-type {
+            description
+              "Choice of different types of transports used to
+               send notifications.";
+            case udp-notif {
+              container udp-notif-receiver {
+                description
+                  "The UDP-notif receiver to send notifications to.";
+                leaf remote-address {
+                  type vr-inet:host;
+                  description
+                    "The IP address or hostname of the remote UDP server.
+                     If a domain name is configured, then the DNS resolution should
+                     happen on each connection attempt. If the DNS resolution
+                     results in multiple IP addresses, the IP addresses
+                     are tried according to local preference order until
+                     a connection has been established or until all IP
+                     addresses have failed.";
+                }
+                leaf remote-port {
+                  type vr-inet:port-number;
+                  description
+                    "The port number of the remote UDP server. An invalid default
+                     value is used so that importing modules may 'refine' it with
+                     the appropriate default port number value.";
+                }
+                leaf local-address {
+                  type vr-inet:ip-address;
+                  description
+                    "The local IP address/interface to bind to when sending UDP
+                     messages to the remote server. INADDR_ANY ('0.0.0.0') or
+                     INADDR6_ANY ('0:0:0:0:0:0:0:0' a.k.a. '::') MAY be used to
+                     explicitly indicate the implicit default, that the server
+                     can bind to any IPv4 or IPv6 address.";
+                }
+                leaf local-port {
+                  type vr-inet:port-number;
+                  default "0";
+                  description
+                    "The local IP port number to bind to when sending UDP
+                     messages to the remote server. The port number '0',
+                     which is the default value, indicates that any available
+                     local port number may be used.";
+                }
+                leaf enable-segmentation {
+                  type boolean;
+                  description
+                    "The switch for the segmentation feature. When disabled, the
+                     publisher will not allow fragment for a very large data.";
+                }
+                leaf max-segment-size {
+                  type uint16;
+                  description
+                    "UDP-Notif provides a configurable max-segment-size to
+                     control the size of each segment (UDP-Notif header, with
+                     options, included).";
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "NETCONF server configuration.";
+    container netconf-server {
+      presence "NETCONF server configuration";
+      description
+        "Configuration data for NETCONF server.";
+      uses system-netconf-server-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "NETCONF server state.";
+    container netconf-server {
+      presence "Makes NETCONF server state available.";
+      description
+        "Operational state data for NETCONF server.";
+      uses system-netconf-server-config {
+        refine "enabled" {
+          vrouter-extensions:pushed;
+        }
+      }
+      uses netconf-subscription-state;
+    }
+  }
+}

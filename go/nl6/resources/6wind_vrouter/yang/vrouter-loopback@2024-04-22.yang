@@ -1,0 +1,121 @@
+module vrouter-loopback {
+  namespace "urn:6wind:vrouter/loopback";
+  prefix vrouter-loopback;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter loopback interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity loopback {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "Loopback interface.";
+  }
+
+  grouping loopback-config-top {
+    description
+      "Network loopback top config.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-ip:vrouter-ipv4-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-interface:eth-config;
+  }
+
+  grouping loopback-state-top {
+    description
+      "Network loopback top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-interface:eth-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network loopback configuration.";
+    list loopback {
+      vr-api:tree-removed "qos";
+      key "name";
+      description
+        "The list of loopback interfaces on the device.";
+      uses loopback-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network loopback operational state data.";
+    list loopback {
+      vr-api:tree-removed "qos";
+      key "name";
+      description
+        "The list of loopback interfaces on the device.";
+      uses loopback-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network loopback configuration.";
+    list loopback {
+      vr-ext:feature "product";
+      vr-api:tree-removed "qos";
+      key "name";
+      description
+        "The list of loopback interfaces on the device.";
+      uses loopback-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network loopback operational state data.";
+    list loopback {
+      vr-ext:feature "product";
+      vr-api:tree-removed "qos";
+      key "name";
+      description
+        "The list of loopback interfaces on the device.";
+      uses loopback-state-top;
+    }
+  }
+}

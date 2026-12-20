@@ -1,0 +1,221 @@
+module vrouter-ha-conntrack {
+  namespace "urn:6wind:vrouter/ha-conntrack";
+  prefix vrouter-ha-conntrack;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter high-availability conntrack management.";
+
+  revision 2020-08-25 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ha-conntrack {
+    vr-ext:nc-cli-identity-name "ha-conntrack";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "High-availability conntrack.";
+  }
+
+  grouping ha-conntrack-config {
+    description
+      "Configuration for high-availability conntrack.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable HA conntrack in this VRF.";
+    }
+    leaf local-address {
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "The local IP address used to accept remote peer connections.";
+    }
+    leaf listen-ha-group {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+      type string;
+      mandatory true;
+      description
+        "The HA group to be monitored.";
+    }
+    leaf interface {
+      vr-ext:nc-cli-completion-xpath "../vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      mandatory true;
+      description
+        "Interface used to send synchronization messages.";
+    }
+    container protocol-list {
+      presence "Enable accepting/ignoring protocols.";
+      description
+        "Configure protocols to accept or ignore.";
+      leaf accept {
+        type boolean;
+        mandatory true;
+        description
+          "Accept or ignore protocols.";
+      }
+      leaf-list protocol {
+        type enumeration {
+          enum "tcp" {
+            description
+              "Add TCP in the list.";
+          }
+          enum "sctp" {
+            description
+              "Add SCTP in the list.";
+          }
+          enum "dccp" {
+            description
+              "Add DCCP in the list.";
+          }
+          enum "udp" {
+            description
+              "Add UDP in the list.";
+          }
+          enum "icmp" {
+            description
+              "Add ICMP in the list.";
+          }
+          enum "ipv6-icmp" {
+            description
+              "Add IPv6 ICMP in the list.";
+          }
+        }
+        min-elements 1;
+        description
+          "Protocol list to accept or ignore.";
+      }
+    }
+    container address-list {
+      presence "Enable accepting/ignoring addresses.";
+      description
+        "Configure addresses to accept or ignore.";
+      leaf accept {
+        type boolean;
+        mandatory true;
+        description
+          "Accept or ignore addresses.";
+      }
+      leaf-list address {
+        type vr-inet:ip-address;
+        min-elements 1;
+        description
+          "Address list to accept or ignore.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "HA conntrack configuration.";
+    container ha-conntrack {
+      vr-ext:feature "product";
+      presence "Makes HA conntrack available";
+      description
+        "High-availability conntrack configuration.";
+      uses ha-conntrack-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "HA conntrack state.";
+    container ha-conntrack {
+      vr-ext:feature "product";
+      presence "Makes HA conntrack available";
+      description
+        "High-availability conntrack operational state data.";
+      uses ha-conntrack-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Master state.";
+          }
+          enum "backup" {
+            description
+              "Backup state.";
+          }
+        }
+        description
+          "The high-availability conntrack state.";
+      }
+    }
+  }
+
+  rpc show-ha-conntrack {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "ha-conntrack";
+    vr-api:internal;
+    description
+      "Show high-availability conntrack state.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf state {
+        vr-ext:nc-cli-group "command";
+        type empty;
+        must 'not(../cache)' {
+          error-message
+            "state or cache must be specified (not both).";
+        }
+        description
+          "Show high-availability conntrack state.";
+      }
+      leaf cache {
+        vr-ext:nc-cli-group "command";
+        type enumeration {
+          enum "internal" {
+            description
+              "Display content of the internal cache.";
+          }
+          enum "external" {
+            description
+              "Display content of the external cache.";
+          }
+        }
+        description
+          "Display cache content.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

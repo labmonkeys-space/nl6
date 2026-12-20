@@ -1,0 +1,549 @@
+module vrouter-bgp-rpki {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/rpki";
+  prefix vrouter-bgp-rpki;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-bgp {
+    prefix vr-bgp;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing RPKI.";
+
+  revision 2020-03-19 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping rpki-cache-server-conf {
+    description
+      "Cache server configuration.";
+    leaf preference {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "Preference of the cache server.";
+    }
+    leaf address {
+      type union {
+        type vr-inet:ipv4-address;
+        type vr-inet:domain-name {
+          vr-ext:nc-cli-shortdesc "<fqdn>";
+        }
+      }
+      mandatory true;
+      description
+        "IP address or hostname of the cache server.";
+    }
+    leaf source {
+      type vr-inet:ipv4-address;
+      description
+        "Source address to access the RPKI cache server.";
+    }
+    container ssh {
+      presence "Configure SSH cache server.";
+      description
+        "Use SSH protocol for this cache server.";
+      leaf port {
+        type uint16 {
+          range "1..65535";
+        }
+        mandatory true;
+        description
+          "Port number.";
+      }
+      leaf user-name {
+        type string;
+        mandatory true;
+        description
+          "SSH user name.";
+      }
+      leaf key {
+        vr-ext:protected;
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-routing:routing/vrouter-bgp:bgp/vrouter-bgp-rpki:rpki-ssh-key";
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "SSH key pair name.";
+      }
+    }
+    container tcp {
+      presence "Configure TCP cache server.";
+      description
+        "Use TCP protocol for this cache server.";
+      leaf port {
+        type uint16 {
+          range "1..65535";
+        }
+        mandatory true;
+        description
+          "Port number.";
+      }
+    }
+  }
+
+  grouping rpki-timer-conf {
+    description
+      "Timers configuration.";
+    leaf expire-interval {
+      type uint32 {
+        range "600..172800";
+      }
+      default "7200";
+      description
+        "Set expire interval in seconds.";
+    }
+    leaf polling-period {
+      type uint32 {
+        range "1..86400";
+      }
+      default "3600";
+      description
+        "Set polling period in seconds.";
+    }
+    leaf retry-interval {
+      type uint16 {
+        range "1..7200";
+      }
+      default "600";
+      description
+        "Set retry interval in seconds.";
+    }
+  }
+
+  grouping rpki-conf {
+    description
+      "BGP RPKI configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable BGP RPKI configuration.";
+    }
+    list cache-server {
+      vr-ext:nc-cli-one-liner;
+      must '(ssh or tcp) and not(ssh and tcp)' {
+        error-message
+          "SSH or TCP protocol must be configured but not both.";
+      }
+      key "preference";
+      description
+        "Configure a cache server.";
+      uses rpki-cache-server-conf;
+    }
+    uses rpki-timer-conf;
+  }
+
+  grouping rpki-state {
+    description
+      "BGP RPKI state.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "BGP RPKI status.";
+    }
+    list cache-server {
+      vr-ext:nc-cli-one-liner;
+      key "preference";
+      description
+        "Cache server operational state.";
+      leaf status {
+        type enumeration {
+          enum "up" {
+            description
+              "The cache server is up.";
+          }
+          enum "down" {
+            description
+              "The cache server is down.";
+          }
+        }
+        description
+          "Cache server status.";
+      }
+      uses rpki-cache-server-conf;
+    }
+    uses rpki-timer-conf;
+  }
+
+  grouping rpki-rmap {
+    description
+      "RPKI route-map configuration and state.";
+    leaf rpki {
+      type enumeration {
+        enum "valid" {
+          description
+            "Valid prefix.";
+        }
+        enum "invalid" {
+          description
+            "Invalid prefix.";
+        }
+        enum "notfound" {
+          description
+            "Prerfix not found.";
+        }
+      }
+      description
+        "RPKI specific settings.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "BGP RPKI configuration.";
+    container rpki {
+      must 'expire-interval >= polling-period' {
+        error-message
+          "Expiry interval must be polling period or larger";
+      }
+      presence "Make BGP RPKI available";
+      description
+        "BGP RPKI configuration.";
+      uses rpki-conf;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "BGP RPKI configuration.";
+    container rpki {
+      must 'expire-interval >= polling-period' {
+        error-message
+          "Expiry interval must be polling period or larger";
+      }
+      presence "Make BGP RPKI L3VRF available";
+      description
+        "BGP RPKI L3VRF configuration.";
+      uses rpki-conf;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "Operational BGP RPKI state.";
+    container rpki {
+      presence "Make BGP RPKI available";
+      description
+        "Operational BGP RPKI state.";
+      uses rpki-state;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "Operational BGP RPKI state.";
+    container rpki {
+      presence "Make BGP RPKI available";
+      description
+        "Operational BGP RPKI L3VRF state.";
+      uses rpki-state;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "BGP RPKI available key pairs for SSH cache server.";
+    leaf-list rpki-ssh-key {
+      type string;
+      description
+        "Available SSH key pairs.";
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match" {
+    description
+      "BGP RPKI route-map configuration.";
+    uses rpki-rmap;
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match" {
+    description
+      "BGP RPKI route-map operational state.";
+    uses rpki-rmap;
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging/vr-bgp:bgp" {
+    description
+      "Common BGP RPKI logging configuration.";
+    leaf rpki {
+      type boolean;
+      default "false";
+      description
+        "Enable RPKI logging.";
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging/vr-bgp:bgp" {
+    description
+      "Common BGP RPKI logging operational state.";
+    leaf rpki {
+      type boolean;
+      default "false";
+      description
+        "RPKI logging state.";
+    }
+  }
+
+  rpc show-bgp-rpki-cache-connection {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "bgp rpki cache-connection";
+    vr-api:internal;
+    description
+      "Show which RPKI cache servers have a connection.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-bgp-rpki-cache-server {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "bgp rpki cache-server";
+    vr-api:internal;
+    description
+      "Show RPKI configured cache server.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-bgp-rpki-prefix-table {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "bgp rpki prefix-table";
+    vr-api:internal;
+    description
+      "Show validated prefixes which were received from RPKI Cache.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-bgp-rpki:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf prefix {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:ip-prefix;
+        description
+          "Lookup by IPv4/IPv6 prefix.";
+      }
+      leaf as {
+        type vr-inet:as-number;
+        description
+          "Lookup by AS number.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc bgp-ssh-key-create {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "bgp rpki ssh-key create";
+    vr-api:internal;
+    description
+      "Create SSH keys.";
+
+    input {
+      leaf type {
+        type enumeration {
+          enum "rsa-1024" {
+            description
+              "RSA in 1024 bits.";
+          }
+          enum "rsa-2048" {
+            description
+              "RSA in 2048 bits.";
+          }
+          enum "rsa-4096" {
+            description
+              "RSA in 4096 bits.";
+          }
+          enum "ecdsa-256" {
+            description
+              "ECDSA in 256 bits.";
+          }
+          enum "ecdsa-384" {
+            description
+              "ECDSA in 384 bits.";
+          }
+          enum "ecdsa-521" {
+            description
+              "ECDSA in 521 bits.";
+          }
+          enum "ed25519" {
+            description
+              "EDDSA in 25519 bits.";
+          }
+        }
+        mandatory true;
+        description
+          "SSH key type.";
+      }
+      leaf name {
+        type string;
+        mandatory true;
+        description
+          "Name of the new key pair.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc bgp-ssh-key-delete {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "bgp rpki ssh-key delete";
+    vr-api:internal;
+    description
+      "Delete SSH keys.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-no-name;
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-routing:routing/vrouter-bgp:bgp/vrouter-bgp-rpki:rpki-ssh-key";
+        type string;
+        mandatory true;
+        description
+          "Delete an existing key pair.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc bgp-ssh-key-list {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "bgp rpki ssh-key list";
+    vr-api:internal;
+    description
+      "List SSH keys.";
+
+    input {
+      leaf detail {
+        type empty;
+        description
+          "Show public key.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc bgp-ssh-host-add {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "bgp rpki ssh-host add";
+    vr-api:internal;
+    description
+      "Add host to routing known hosts.";
+
+    input {
+      leaf host {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:domain-name;
+        mandatory true;
+        description
+          "Host name to add to known hosts.";
+      }
+      leaf port {
+        type vr-inet:port-number;
+        description
+          "Use a specific port to join the remote host.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+    }
+  }
+  rpc bgp-ssh-host-delete {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "bgp rpki ssh-host delete";
+    vr-api:internal;
+    description
+      "Delete host from routing known hosts.";
+
+    input {
+      leaf host-name {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:domain-name;
+        mandatory true;
+        description
+          "Host name to remove from known hosts.";
+      }
+    }
+  }
+}

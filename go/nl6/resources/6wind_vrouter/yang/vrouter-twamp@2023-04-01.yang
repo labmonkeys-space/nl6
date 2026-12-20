@@ -1,0 +1,450 @@
+module vrouter-twamp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/twamp";
+  prefix vrouter-twamp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND VSR TWAMP.";
+
+  revision 2023-04-01 {
+    description
+      "Enable configure the reflector port in client side.";
+    reference
+      "RFC 8545: Well-Known Port Assignments for the One-Way Active Measurement
+       Protocol (OWAMP) and the Two-Way Active Measurement Protocol (TWAMP)";
+  }
+  revision 2022-06-23 {
+    description
+      "Initial version.";
+    reference
+      "RFC 4656: One-way Active Measurement Protocol (OWAMP)
+       RFC 5357: Two-Way Active Measurement Protocol (TWAMP)";
+  }
+
+  identity twamp-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "The TWAMP server service.";
+  }
+
+  identity twamp-client {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "The TWAMP client service.";
+  }
+
+  identity network-twamp-stats {
+    base vr-types:METRIC;
+    description
+      "The list of TWAMP client sessions and their statistics.";
+  }
+
+  typedef port-range {
+    type string {
+      vr-ext:nc-cli-shortdesc "<port-range>";
+      pattern '[0-9]+(-[0-9]+)?' {
+        error-message
+          "Invalid port range format. Must be a single port value or a
+           range (example: 10000-20000)";
+      }
+    }
+    description
+      "A single port or a range between 1025 and 65535. Examples: 10000-20000.";
+  }
+
+  grouping twamp-delay-statistics {
+    description
+      "Client session statistics.";
+    leaf minimum {
+      type int64;
+      units "microseconds";
+      description
+        "The minimum observed delay.";
+    }
+    leaf median {
+      type int64;
+      units "microseconds";
+      description
+        "The median value for observed delays.";
+    }
+    leaf average {
+      type int64;
+      units "microseconds";
+      description
+        "The median value for observed delays.";
+    }
+    leaf maximum {
+      type int64;
+      units "microseconds";
+      description
+        "The maximum observed delay.";
+    }
+  }
+
+  grouping twamp-jitter-statistics {
+    description
+      "Statistics for jitters.";
+    leaf median {
+      type int64;
+      units "microseconds";
+      description
+        "The median value for observed jitters.";
+    }
+    leaf average {
+      type int64;
+      units "microseconds";
+      description
+        "The median value for observed jitters.";
+    }
+  }
+
+  grouping twamp-test-output {
+    description
+      "The measurements extracted from a session.";
+    leaf starts {
+      type vr-types:date-and-time;
+      description
+        "The start date of the test session.";
+    }
+    leaf clock-sync {
+      type boolean;
+      description
+        "Indicate if the clock between the sender and the reflector seems
+         synchronized. If not, only the round-trip statistics are relevant.";
+    }
+    leaf send-hops-average {
+      type uint8;
+      description
+        "Hops average between the sender and the reflector.";
+    }
+    leaf reflect-hops-average {
+      type uint8;
+      description
+        "Hops average between the reflector and the sender.";
+    }
+    leaf packets-lost-average {
+      type uint32;
+      description
+        "The average of packets responses not received back from reflector
+         before timeout expired.";
+    }
+    container round-trip-delay {
+      description
+        "The delay for packets to go to the reflector and come back.";
+      uses twamp-delay-statistics;
+    }
+    container send-delay {
+      description
+        "The delay for packets to go to the reflector.";
+      uses twamp-delay-statistics;
+    }
+    container reflect-delay {
+      description
+        "The delay for packets to come back from the reflector.";
+      uses twamp-delay-statistics;
+    }
+    container round-trip-jitter {
+      description
+        "The jitter observed in a round trip.";
+      uses twamp-jitter-statistics;
+    }
+    container send-jitter {
+      description
+        "The jitter observed between sender and reflector.";
+      uses twamp-jitter-statistics;
+    }
+    container reflect-jitter {
+      description
+        "The jitter observed between reflector and sender.";
+      uses twamp-jitter-statistics;
+    }
+  }
+
+  grouping twamp-client-config {
+    description
+      "The TWAMP protocol configuration options for client.";
+    leaf server {
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "The server on which the client will connect to. This is also the IP
+         used for the test session.";
+    }
+    leaf source {
+      type vr-inet:ip-address;
+      must '(not(contains(../server, ":")) and not(contains(., ":"))) or (contains(../server, ":") and contains(., ":"))' {
+        error-message
+          "The source and server IP families must be the same.";
+      }
+      description
+        "The source IP used to reach the server and make the test.";
+    }
+    leaf sender-udp-port-range {
+      type port-range;
+      mandatory true;
+      description
+        "The sender port or port range used for the test.";
+    }
+    leaf reflector-udp-port {
+      type vr-inet:port-number;
+      default "862";
+      description
+        "The UDP port to be used by the reflector for the test.";
+    }
+    leaf packet-count {
+      type uint16 {
+        range "10..1000";
+      }
+      default "30";
+      description
+        "Set the number of packets used to compute statistics.";
+    }
+    leaf packet-interval {
+      vr-api:range-added "100..10000";
+      type uint32 {
+        range "100..10000";
+      }
+      units "msec";
+      default "1000";
+      description
+        "The delay between each TWAMP-Test packet in milliseconds.";
+    }
+    leaf packet-tos {
+      type uint8 {
+        range "0..255";
+      }
+      must 'contains(../server, ".")' {
+        error-message
+          "This option is available only in IPv4.";
+      }
+      description
+        "The type of service to use in test packets (IPv4 only).";
+    }
+  }
+
+  grouping twamp-server-top-config {
+    description
+      "The configuration data for local TWAMP server.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the TWAMP server.";
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "The address on which this server will listen. To listen on any IPv4 or
+         IPv6 addresses, use 0.0.0.0 or :: respectively.";
+    }
+    leaf reflector-udp-port-range {
+      type port-range;
+      mandatory true;
+      description
+        "The reflector port or port range used for the test.";
+    }
+  }
+
+  grouping twamp-client-top-config {
+    description
+      "The configuration data for a TWAMP client.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable this TWAMP client.";
+    }
+    leaf name {
+      type string {
+        length "1..255";
+        pattern '[A-Za-z0-9.-]+';
+      }
+      description
+        "The name for this TWAMP client.";
+    }
+    uses twamp-client-config;
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "The TWAMP services configuration.";
+    container twamp {
+      vr-ext:feature "product";
+      presence "Makes TWAMP configuration available.";
+      description
+        "The TWAMP services configuration.";
+      container server {
+        presence "Enable configuring TWAMP server.";
+        description
+          "TWAMP server configuration.";
+        uses twamp-server-top-config;
+      }
+      list client {
+        key "name";
+        description
+          "The list of TWAMP clients.";
+        uses twamp-client-top-config;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "The TWAMP services configuration.";
+    container twamp {
+      vr-ext:feature "product";
+      presence "Makes TWAMP configuration available.";
+      description
+        "The TWAMP services configuration.";
+      container server {
+        presence "Enable configuring TWAMP server.";
+        description
+          "TWAMP server configuration.";
+        uses twamp-server-top-config;
+      }
+      list client {
+        key "name";
+        description
+          "The list of TWAMP clients.";
+        uses twamp-client-top-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "The TWAMP services state.";
+    container twamp {
+      vr-ext:feature "product";
+      presence "Makes TWAMP state available.";
+      description
+        "The TWAMP services state.";
+      container server {
+        presence "The TWAMP server state.";
+        description
+          "The TWAMP server state.";
+        uses twamp-server-top-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+      }
+      list client {
+        key "name";
+        description
+          "The list of TWAMP clients and their state.";
+        uses twamp-client-top-config {
+          refine "name" {
+            vr-ext:pushed;
+          }
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+        container test-session {
+          vr-ext:state-metric "network-twamp-stats";
+          description
+            "The measurements computed with the last <packet-count> packets.";
+          uses twamp-test-output;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "The TWAMP services state.";
+    container twamp {
+      vr-ext:feature "product";
+      presence "Makes TWAMP state available.";
+      description
+        "The TWAMP services state.";
+      container server {
+        presence "The TWAMP server state.";
+        description
+          "The TWAMP server state.";
+        uses twamp-server-top-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+      }
+      list client {
+        key "name";
+        description
+          "The list of TWAMP clients and their state.";
+        uses twamp-client-top-config {
+          refine "name" {
+            vr-ext:pushed;
+          }
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+        container test-session {
+          description
+            "The measurements computed with the last <packet-count> packets.";
+          uses twamp-test-output;
+        }
+      }
+    }
+  }
+
+  rpc twamp-ping {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "twamp ping";
+    vr-ext:nc-cli-command-no-pager;
+    vr-api:internal;
+    description
+      "Start a twamp session.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which to start the TWAMP client.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-twamp:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-twamp:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the l3vrf.";
+      }
+      uses twamp-client-config {
+        refine "packet-count" {
+          description
+            "Number of packets to send during the session.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

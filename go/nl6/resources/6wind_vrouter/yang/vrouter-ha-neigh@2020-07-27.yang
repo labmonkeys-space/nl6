@@ -1,0 +1,151 @@
+module vrouter-ha-neigh {
+  namespace "urn:6wind:vrouter/ha-neigh";
+  prefix vrouter-ha-neigh;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter high-availability neighbor management.";
+
+  revision 2020-07-27 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ha-neighbor {
+    vr-ext:nc-cli-identity-name "ha-neighbor";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "High-availability ARP/NDP.";
+  }
+
+  grouping ha-neigh-config {
+    description
+      "Configuration for high-availability neighbor.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable HA neighbor in this VRF.";
+    }
+    leaf node-id {
+      type uint8 {
+        range "1..15";
+      }
+      mandatory true;
+      description
+        "The local node ID.";
+    }
+    leaf local-address {
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "The local IP address used to accept remote peer connections.";
+    }
+    leaf listen-ha-group {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+      type string;
+      mandatory true;
+      description
+        "The HA group to be monitored.";
+    }
+    leaf interface {
+      vr-ext:nc-cli-completion-xpath "../vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      mandatory true;
+      description
+        "Interface used for peer discovery in multicast mode.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "HA neighbor configuration.";
+    container ha-neighbor {
+      vr-ext:feature "product";
+      presence "Makes HA neighbor available";
+      description
+        "High-availability neighbor configuration.";
+      uses ha-neigh-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "HA neighbor state.";
+    container ha-neighbor {
+      vr-ext:feature "product";
+      presence "Makes HA neighbor available";
+      description
+        "High-availability neighbor operational state data.";
+      uses ha-neigh-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Master state.";
+          }
+          enum "backup" {
+            description
+              "Backup state.";
+          }
+        }
+        description
+          "The high-availability state.";
+      }
+    }
+  }
+
+  rpc show-ha-neighbor {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "ha-neighbor";
+    vr-api:internal;
+    description
+      "Show high-availability neighbor state.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf state {
+        type empty;
+        mandatory true;
+        description
+          "Show high-availability neighbor state.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

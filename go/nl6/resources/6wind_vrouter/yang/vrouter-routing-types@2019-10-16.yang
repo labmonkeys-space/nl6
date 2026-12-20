@@ -1,0 +1,118 @@
+module vrouter-routing-types {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/vrouter-routing-types";
+  prefix vr-rt-types;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing BGP.";
+
+  revision 2019-10-16 {
+    description
+      "Ipv4-access-list/ipv6-access-list rule with priority.";
+    reference
+      "";
+  }
+  revision 2018-12-19 {
+    description
+      "Introduce v4/v6 access/prefix lists.";
+    reference
+      "";
+  }
+  revision 2018-10-24 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef v4-access-list-name {
+    vrouter-extensions:nc-cli-shortdesc "<access-list>";
+    type leafref {
+      path "/vrouter:config/vr-rt:routing/vr-rt:ipv4-access-list/vr-rt:name";
+    }
+    description
+      "Access list name.";
+  }
+
+  typedef v6-access-list-name {
+    vrouter-extensions:nc-cli-shortdesc "<access-list>";
+    type leafref {
+      path "/vrouter:config/vr-rt:routing/vr-rt:ipv6-access-list/vr-rt:name";
+    }
+    description
+      "Access list name.";
+  }
+
+  typedef route-map-name {
+    vrouter-extensions:nc-cli-shortdesc "<route-map>";
+    type leafref {
+      path "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:name";
+    }
+    description
+      "Route map name.";
+  }
+
+  typedef v4-prefix-list-name {
+    vrouter-extensions:nc-cli-shortdesc "<prefix-list>";
+    type leafref {
+      path "/vrouter:config/vr-rt:routing/vr-rt:ipv4-prefix-list/vr-rt:name";
+    }
+    description
+      "Prefix list name.";
+  }
+
+  typedef v6-prefix-list-name {
+    vrouter-extensions:nc-cli-shortdesc "<prefix-list>";
+    type leafref {
+      path "/vrouter:config/vr-rt:routing/vr-rt:ipv6-prefix-list/vr-rt:name";
+    }
+    description
+      "Prefix list name.";
+  }
+
+  typedef rtc-target {
+    vrouter-extensions:nc-cli-shortdesc "<ASN:{0|1|2}:2:(<ipv4>:<value>|<high>:<low>|<4-byteAS>:<value>)[/mask]>";
+    type string {
+      pattern '(\d+:0:2:[0-9]{1,5}:[0-9]{1,10}(/\d{1,2})?|\d+:1:2:(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]):[0-9]{1,5}(/\d{1,2})?|\d+:2:2:[0-9]{1,10}:[0-9]{1,5}(/\d{1,2})?|\d+:\*/32|\*:\*/0)' {
+        error-message
+          "Invalid RTC target format";
+      }
+    }
+    description
+      "Route Target Constraint (RTC) identifier as defined in RFC 4684.
+
+       This format is used in BGP to filter VPN route advertisements
+       based on route target membership. The syntax supports various
+       encodings:
+
+       - 2-byte AS numbers: ASN:0:2:<high>:<low>
+       - IPv4-based targets: ASN:1:2:<ipv4>:<val>
+       - 4-byte AS numbers: ASN:2:2:<as>:<val>
+       - Wildcard targets: ASN:X or ASN:X/len.";
+  }
+
+  typedef rtc-prefix {
+    type string {
+      pattern '\d+:0:2:\d{1,10}:\d{1,10}|\d+:1:2:(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]):\d{1,10}|\d+:2:2:\d{1,10}:\d{1,10}|\d+:\*/32|\*:\*/0|\*:\*|\d+:\*' {
+        error-message
+          "Invalid RTC prefix format.";
+      }
+    }
+    description
+      "RTC prefix format used in BGP route target constraints.";
+  }
+}

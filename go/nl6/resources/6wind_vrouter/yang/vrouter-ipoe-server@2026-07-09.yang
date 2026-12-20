@@ -1,0 +1,1597 @@
+module vrouter-ipoe-server {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ipoe-server";
+  prefix vrouter-ipoe-server;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-bng-types {
+    prefix vrouter-bng-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-kpi {
+    prefix vrouter-kpi;
+  }
+  import vrouter-telegraf {
+    prefix vrouter-telegraf;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND VSR IPoE server.";
+
+  revision 2026-07-09 {
+    description
+      "Deprecate 'bng-ipoe-server-stats' it is now replaced by 'ipoe-server-stats'.";
+    reference
+      "";
+  }
+  revision 2025-11-28 {
+    description
+      "Deprecate 'max-failure', it is now replaced by 'max-session-request-failure'.";
+    reference
+      "";
+  }
+  revision 2025-01-06 {
+    description
+      "Deprecate 'show ipoe-server-stats', it is now replaced by 'show ipoe-server statistics'.";
+    reference
+      "";
+  }
+  revision 2023-07-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity bng-ipoe-server-stats {
+    base vr-types:METRIC;
+    status deprecated {
+      vr-ext:status-obsoleted-release "27q1";
+      vr-ext:status-deprecated-revision "2026-07-09";
+      vr-ext:status-description "Replaced by 'ipoe-server-stats'";
+      vr-ext:status-replacement "../ipoe-server-stats";
+    }
+    description
+      "Deprecated IPoE server statistics.";
+  }
+
+  identity ipoe-server-stats {
+    base vr-types:METRIC;
+    description
+      "The IPoE server statistics.";
+  }
+
+  identity ipoe-server-pools-stats {
+    base vr-types:METRIC;
+    description
+      "The IPoE server pools statistics.";
+  }
+
+  identity ipoe-server-subscribers-stats {
+    base vr-types:METRIC;
+    description
+      "The IPoE server subscribers statistics.";
+  }
+
+  identity ipoe-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "The IPoE server service.";
+  }
+
+  typedef access-mode {
+    type enumeration {
+      enum "L2" {
+        description
+          "Clients are on the same network as server interface.";
+      }
+      enum "L3" {
+        description
+          "Clients are behind some routers.";
+      }
+    }
+    description
+      "IPoE client connectivity mode.";
+  }
+
+  typedef log-level {
+    type enumeration {
+      enum "disable" {
+        value 0;
+        description
+          "Disable logging.";
+      }
+      enum "error" {
+        value 1;
+        description
+          "Display error message.";
+      }
+      enum "warning" {
+        value 2;
+        description
+          "Display error and warning message.";
+      }
+      enum "notice" {
+        value 3;
+        description
+          "Display error, warning and notice message.";
+      }
+      enum "info" {
+        value 4;
+        description
+          "Display all messages except debug.";
+      }
+      enum "debug" {
+        value 5;
+        description
+          "Display all messages.";
+      }
+    }
+    description
+      "IPoE Server Log level.";
+  }
+
+  grouping dhcp-relay-common-config {
+    description
+      "Common options between global and per interface configuration.";
+    leaf router {
+      type vr-inet:ipv4-address;
+      description
+        "Router DHCP Option 3 value to insert (or replace if it was set by the
+         server) when relaying the DHCP packets from the server to the DHCP
+         clients.";
+    }
+  }
+
+  grouping ipoe-server-config {
+    description
+      "IPoE server configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable IPoE server.";
+    }
+    leaf prevent-restart-on-change {
+      type boolean;
+      default "false";
+      description
+        "Prevent configuration changes in this service that would cause to restart the service,
+         closing active sessions. This validation step is done before applying the new
+         configuration. To apply the changes, the service has to be stopped first, by setting
+         enabled to false.";
+    }
+    leaf log-level {
+      type log-level;
+      default "error";
+      description
+        "Log level to display.";
+    }
+    container vlan-dynamic-filter {
+      description
+        "Filtering packet by VLAN identifier.";
+      list interface {
+        key "name";
+        description
+          "Interface filtering.";
+        leaf name {
+          type string;
+          description
+            "Interface name.";
+        }
+        uses vrouter-bng-types:vlan-dynamic-filter-grouping;
+      }
+      uses vrouter-bng-types:vlan-dynamic-filter-grouping;
+    }
+    container vlan-priority-mapping {
+      must 'count(ingress) + count(egress) <= 32' {
+        error-message
+          "The total number of VLAN priority mappings (ingress + egress) cannot exceed 32.";
+      }
+      presence "Makes dynamic VLAN priority mappings configuration available.";
+      description
+        "Configure dynamic VLAN priority mappings.";
+      leaf enabled {
+        vr-ext:change-implies-service-restart;
+        type boolean;
+        default "true";
+        description
+          "Enable dynamic VLAN priority mappings.";
+      }
+      list ingress {
+        vr-ext:nc-cli-show-key-name;
+        vr-ext:nc-cli-one-liner;
+        key "vlan-tag vlan-priority";
+        ordered-by user;
+        description
+          "Applies to inbound traffic received from the subscriber.
+           The priority bit value from the specified dynamic VLAN tag
+           of the incoming packet is used to set the internal packet priority.
+           The mappings are evaluated in the order they are configured,
+           and the first matching rule is applied.";
+        uses vrouter-bng-types:session-vlan-priority-mapping;
+      }
+      list egress {
+        vr-ext:nc-cli-show-key-name;
+        vr-ext:nc-cli-one-liner;
+        key "vlan-tag packet-priority";
+        description
+          "Applies to outbound traffic transmitted towards the subscriber.
+           The internal packet priority is used to set the priority bit
+           value of the specified dynamic VLAN tag of the outgoing packet.";
+        uses vrouter-bng-types:session-vlan-priority-mapping;
+      }
+    }
+    container dhcp-relay {
+      presence "Makes IPoE DHCP relay agent available.";
+      description
+        "Configuring IPoE DHCP relay agent.";
+      leaf-list server {
+        type vr-inet:ipv4-address;
+        description
+          "List of DHCP server IP address to which DHCP queries should be relayed.";
+      }
+      list interface {
+        vr-api:must-added "count(server) > 0 or count(../server) > 0";
+        must 'count(server) > 0 or count(../server) > 0' {
+          error-message
+            "At least one external DHCP server must be set to enable DHCP relay mode.";
+        }
+        key "name";
+        description
+          "Interface on which the DHCP relay agent must listen to client DHCP
+           requests.";
+        leaf name {
+          vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The interface name on which the DHCP relay listen client requests.";
+        }
+        leaf-list server {
+          type vr-inet:ipv4-address;
+          description
+            "List of DHCP server IP addresses to which DHCP queries should be relayed.";
+        }
+        leaf server-vrf {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter:name";
+            require-instance false;
+          }
+          description
+            "The VRF through which the DHCP server is reachable.";
+        }
+        container agent-information {
+          description
+            "Configure Relay Agent information parameters like the Gateway IP
+             Address (giaddr) and DHCP option 82.";
+          leaf-list relay-address {
+            type vr-inet:ipv4-address;
+            min-elements 1;
+            max-elements 1;
+            description
+              "Relay Agent IP Address to use as source and set in DHCP giaddr
+               header when relaying the DHCP packets from the client to the DHCP
+               servers.";
+          }
+          leaf trusted-circuit {
+            vr-ext:nc-cli-truncated-description;
+            type boolean;
+            default "false";
+            description
+              "Defines whether the circuit between the source of the DHCP request
+               and this relay agent is trusted in accordance with section 2.1 of
+               RFC3046. A circuit is generally considered trusted if it is managed
+               by the same entity. If true (trusted), all incoming requests are
+               accepted, even if they have already passed through a relay agent.
+               If false (untrusted), DHCP requests containing a giaddr (relay
+               agent address) or option 82 DHCP Agent Information are discarded.";
+          }
+          container remote-id {
+            description
+              "Agent Remote ID DHCP Option 82.2 to append when relaying the DHCP
+               packets to the DHCP servers. It identifies the remote end device.
+               Option 82 including option 82.1 (Circuit-ID) containing the relay input
+               interface is only sent to the server if at least one of the
+               remote-id or link-selection options is enabled. The use of this
+               option is detailed in RFC3046.";
+            leaf global {
+              type string;
+              description
+                "Global Agent Remote ID DCHP Option 82.2 value to append when relaying
+                 to DHCP packets to the DHCP servers. Because this value applies
+                 globally to all remote devices, it does not comply with RFC3046.
+                 However, it does ensure compatibility with certain DHCP
+                 implementations.";
+            }
+          }
+          leaf link-selection {
+            vr-ext:nc-cli-truncated-description;
+            type vr-inet:ipv4-address;
+            description
+              "Link Selection DHCP Option 82.5 to append when relaying the DHCP
+               packets to the DHCP servers. It provides the DHCP servers with the IP
+               address of the IPoE server interface, especially when this address
+               differs from the giaddr (relay agent Gateway IP Address). Option 82
+               including option 82.1 (Circuit-ID) containing the relay input interface
+               is only sent to the server if at least one of the remote-id or
+               link-selection options is enabled. The use of this option is detailed
+               in RFC3527.";
+          }
+        }
+        leaf subnet-mask {
+          type uint8 {
+            range "1..32";
+          }
+          description
+            "The subnet mask as an integer prefix length (1 to 32) to be used for DHCP option 1.";
+        }
+        uses dhcp-relay-common-config;
+      }
+      leaf offer-timeout {
+        type uint16;
+        units "seconds";
+        default "10";
+        description
+          "Time in seconds to wait between the reception of a DHCP OFFER from
+           the server and the sending the DHCP ACK to the client before expiring
+           the IPoE session.";
+      }
+      leaf server-timeout {
+        type uint16;
+        units "seconds";
+        default "3";
+        description
+          "Time in seconds to wait during the DHCP initialization (DISCOVER,
+           OFFER, REQUEST, ACK) for a response from the DHCP server before
+           retransmitting the packet.
+           If no response is received after the last transmission, the session
+           expires.";
+      }
+      leaf server-retransmit {
+        type uint16;
+        default "3";
+        description
+          "Maximum number of retransmission during the DHCP initialization
+           (DISCOVER, OFFER, REQUEST, ACK) of a packet from the DHCP relay to the
+           server before the expiration of the IPoE session.";
+      }
+      uses dhcp-relay-common-config;
+    }
+    leaf aggregated-sessions {
+      vr-api:range-added "0..10";
+      type uint16 {
+        range "0..10";
+      }
+      default "0";
+      description
+        "Enable IPoE sessions aggregation for one subscriber. This is the maximum number of
+         IPoE single-stack sessions sharing one username.
+         0: Disable session aggregation. Multiple IPoE sessions with the same username are allowed but not
+         aggregated. No shared QoS configuration.
+
+         1: Only one session per username is allowed.
+
+         > 2: Number of single-stack IPoE sessions per subscriber. Sessions share QoS configuration.";
+    }
+    container dhcpv6-relay {
+      presence "Makes IPoE DHCPv6 relay agent available.";
+      description
+        "Configure IPoE DHCPv6 relay agent.";
+      leaf-list server {
+        type vr-inet:ipv6-address;
+        description
+          "List of DHCP server IPv6 address to which DHCP queries should be relayed.";
+      }
+      list interface {
+        must 'count(server) > 0 or count(../server) > 0' {
+          error-message
+            "At least one external DHCP server must be set to enable DHCPv6 relay mode.";
+        }
+        key "name";
+        description
+          "Interface on which the DHCPv6 relay agent must listen to client DHCP
+           requests.";
+        leaf name {
+          vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The interface name on which the DHCPv6 relay listen client requests.";
+        }
+        leaf-list server {
+          type vr-inet:ipv6-address;
+          description
+            "List of DHCP server IPv6 addresses to which DHCP queries should be relayed.";
+        }
+        leaf server-vrf {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter:name";
+            require-instance false;
+          }
+          description
+            "The VRF through which the DHCPv6 server is reachable.";
+        }
+        container agent-information {
+          description
+            "Configure Relay Agent information parameters like the Gateway IP
+             Address (giaddr) and the DHCP link address.";
+          leaf-list relay-address {
+            type vr-inet:ipv6-address;
+            min-elements 1;
+            max-elements 1;
+            description
+              "Relay Agent IPv6 Address to use as source and set in DHCPv6 giaddr
+               header when relaying the DHCP packets from the client to the DHCP
+               servers.";
+          }
+          leaf link-address {
+            vr-ext:nc-cli-truncated-description;
+            type vr-inet:ipv6-address;
+            description
+              "IPv6 Link Address to append when relaying the DHCP packets to the
+               DHCP servers. It provides the DHCP servers with the IP
+               address of the IPoE server interface, especially when this address
+               differs from the giaddr (relay agent Gateway IP Address).";
+          }
+        }
+      }
+      leaf advertise-timeout {
+        type uint16;
+        units "seconds";
+        default "10";
+        description
+          "Time in seconds to wait between the reception of a DHCPv6 ADVERTISE from
+           the server and the sending the DHCv6 REPLY to the client before expiring
+           the IPoE session.";
+      }
+    }
+    container limits {
+      description
+        "IPoE DHCP limits configuration.";
+      leaf max-session {
+        vr-api:range-added "1..10300";
+        vr-api:base-type-removed "uint16";
+        vr-api:range-added "1..131072";
+        type uint32 {
+          range "1..131072";
+        }
+        default "10300";
+        description
+          "Specify maximum number of sessions accepted by the server.";
+      }
+      leaf max-starting {
+        type uint16;
+        description
+          "Specify number of concurrent sessions starting per server. Session
+           startup is over when the DHCP server sends an ACK or NACK, or when
+           startup exceeds the timeout.";
+      }
+      list offer-delay {
+        vr-ext:nc-cli-show-key-name;
+        vr-ext:nc-cli-one-liner;
+        key "session-count";
+        description
+          "List of delays to reply to DHCP Discover packets according to session count.";
+        uses vrouter-bng-types:server-reply-delay;
+      }
+      list advertise-delay {
+        vr-ext:nc-cli-show-key-name;
+        vr-ext:nc-cli-one-liner;
+        key "session-count";
+        description
+          "List of delays to reply to DHCPv6 Solicit packets according to session count.";
+        uses vrouter-bng-types:server-reply-delay;
+      }
+    }
+    container auth {
+      presence "Authentication configuration";
+      description
+        "Authentication configuration.";
+      leaf username {
+        vr-api:pattern-added "(([0-9a-zA-Z!#%&$£.,:;<=>@_`~?/\\\\\\|\\.\\-\\^\\?\\*\\+\\}\\(\\)\\(\\]]+)|(\\{\\{)|(\\{agent_circuit_id\\})|(\\{agent_remote_id\\})|(\\{agent_interface_id(:str)?\\})|(\\{client_hwaddress\\})|(\\{vendor_class_id\\})|(\\{server_interface\\})|(\\{client_tag[1-3]_((vlan)|(qinq))_id\\}))*";
+        vr-ext:nc-cli-truncated-description;
+        type string {
+          pattern '(([0-9a-zA-Z!#%&$£.,:;<=>@_`~?/\\\|\.\-\^\?\*\+\}\(\)\(\]]+)|(\{\{)|(\{agent_circuit_id\})|(\{agent_remote_id\})|(\{agent_interface_id(:str)?\})|(\{client_hwaddress\})|(\{vendor_class_id\})|(\{server_interface\})|(\{client_tag[1-3]_((vlan)|(qinq))_id\}))*';
+        }
+        default "user_{client_hwaddress}";
+        description
+          "The username can include data from the DHCP DISCOVER packet, among this list:
+
+           {vendor_class_id}: Vendor class ID (option 60). Supported only in DHCPv4.
+
+           {client_hwaddress}: Peer hardware address.
+
+           {server_interface}: DHCP packet receiving interface's name.
+
+           {client_tagX_vlan_id}/{client_tagX_qinq_id}: VLAN or QINQ  id in decimal, where X is the VLAN
+           or QINQ order in the Ethernet frame. It starts at 1 which is the order of the outer tag.
+
+           Alphanumeric and special characters are allowed except single '{'.
+           All '{{' are replaced by '{'.
+
+           {agent_circuit_id}: Agent circuit ID (option 82 sub-option 1). Supported only in DHCPv4.
+
+           {agent_remote_id}: Agent remote ID (option 82 sub-option 2 for DHCPv4, option 37 for DHCPv6).
+
+           {agent_interface_id}/{agent_interface_id:str}: Agent interface ID (option 18). Supported only in DHCPv6.";
+      }
+      leaf password {
+        vr-api:pattern-added "(([0-9a-zA-Z!#%&$£.,:;<=>@_`~?/\\\\\\|\\.\\-\\^\\?\\*\\+\\}\\(\\)\\(\\]]+)|(\\{\\{)|(\\{agent_circuit_id\\})|(\\{agent_remote_id\\})|(\\{agent_interface_id(:str)?\\})|(\\{client_hwaddress\\})|(\\{vendor_class_id\\})|(\\{server_interface\\})|(\\{client_tag[1-3]_((vlan)|(qinq))_id\\}))*";
+        vr-ext:nc-cli-truncated-description;
+        type string {
+          pattern '(([0-9a-zA-Z!#%&$£.,:;<=>@_`~?/\\\|\.\-\^\?\*\+\}\(\)\(\]]+)|(\{\{)|(\{agent_circuit_id\})|(\{agent_remote_id\})|(\{agent_interface_id(:str)?\})|(\{client_hwaddress\})|(\{vendor_class_id\})|(\{server_interface\})|(\{client_tag[1-3]_((vlan)|(qinq))_id\}))*';
+        }
+        default "{server_interface}";
+        description
+          "The password can include data from the DHCP DISCOVER packet, among this list:
+
+           {vendor_class_id}: Vendor class ID (option 60). Supported only in DHCPv4.
+
+           {client_hwaddress}: Peer hardware address.
+
+           {server_interface}: DHCP packet receiving interface's name.
+
+           {client_tagX_vlan_id}/{client_tagX_qinq_id}: VLAN or QINQ id in decimal, where X is the VLAN
+           or QINQ order in the Ethernet frame. It starts at 1 which is the order of the outer tag.
+
+           Alphanumeric and special characters are allowed except single '{'.
+           All '{{' are replaced by '{'.
+
+           {agent_circuit_id}: Agent circuit ID (option 82 sub-option 1). Supported only in DHCPv4.
+
+           {agent_remote_id}: Agent remote ID (option 82 sub-option 2 for DHCPv4, option 37 for DHCPv6).
+
+           {agent_interface_id}/{agent_interface_id:str}: Agent interface ID (option 18). Supported only in DHCPv6.";
+      }
+      container radius {
+        presence "Radius configuration";
+        description
+          "Radius Configuration.";
+        leaf timeout {
+          vr-ext:change-implies-service-restart;
+          type uint32;
+          default "5";
+          description
+            "Timeout in seconds to wait for a response from RADIUS server.";
+        }
+        leaf max-failure {
+          vr-api:must-added "not(../max-session-request-failure)";
+          type uint32;
+          must 'not(../max-session-request-failure)' {
+            error-message
+              "Cannot specify deprecated 'max-failure' together with 'max-session-request-failure'.";
+          }
+          status obsolete {
+            vr-ext:status-obsoleted-release "26q3";
+            vr-ext:status-deprecated-revision "2025-11-28";
+            vr-ext:status-description "Replaced by 'max-session-request-failure' configuration option";
+            vr-ext:status-replacement "../max-session-request-failure";
+          }
+          description
+            "Maximum failures number for authentication before stopping connection. 0 will be ignored
+             and default value (3) will be set.";
+        }
+        uses vrouter-bng-types:radius-basic-module;
+        container change-of-authorization-server {
+          presence "Change of Authorization local server.";
+          description
+            "Change of Authorization local server configuration.";
+          uses vrouter-bng-types:change-of-authorization-server;
+        }
+        container accounting {
+          presence "Accounting configuration.";
+          description
+            "Accounting configuration for Radius server.";
+          uses vrouter-bng-types:accounting {
+            refine "allow-unreachable/max-retry" {
+              vr-api:range-added "1..2147483647";
+            }
+            refine "allow-unreachable/timeout" {
+              vr-api:range-added "1..2147483647";
+            }
+          }
+        }
+        container interception {
+          presence "Radius lawful interception configuration.";
+          description
+            "Radius lawful interception configuration.";
+          uses vrouter-bng-types:radius-lawful-interception;
+        }
+      }
+    }
+    container dhcp-server {
+      description
+        "IPoE server acts as a DHCP server, it attributes IPv4 addresses as well
+         as other DHCP options for the clients.";
+      leaf-list ip4-pool {
+        type string;
+        must '. = ../ip-pools-setup/pool/name' {
+          error-message
+            "IPV4 pool does not exist.";
+        }
+        description
+          "IPv4 Pool Name to use for IPoE sessions.";
+      }
+      container ip-pools-setup {
+        vr-ext:change-implies-service-restart;
+        must '(count(pool) >=1 and boolean(default-local-ip)) or (count(pool) = 0 and not(boolean(default-local-ip)))' {
+          error-message
+            "pool and default-local-ip need to be in the same state (both configured or both not configured).";
+        }
+        description
+          "IPv4 Pool configuration.";
+        leaf default-local-ip {
+          type vr-inet:ipv4-address;
+          description
+            "Default IPv4 address for local interface.";
+        }
+        list pool {
+          must 'boolean(peer-pool)' {
+            error-message
+              "peer-pool must be configured";
+          }
+          key "name";
+          description
+            "Specifies IP address range to use for peer.";
+          uses vrouter-bng-types:ipv4-pool;
+          uses vrouter-bng-types:ip-pool-state;
+        }
+      }
+      list interface {
+        vr-ext:change-implies-service-restart;
+        must '(count(../ip-pools-setup/pool) >= 1) or (count(.) = 0)' {
+          error-message
+            "An IPv4 pool must be set to enable DHCP server mode.";
+        }
+        key "name";
+        description
+          "Interface on which the DHCP server must listen to client DHCP
+           requests.";
+        leaf name {
+          vr-api:must-added "not(../../../dhcp-relay/interface[name=current()])";
+          vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          must 'not(../../../dhcp-relay/interface[name=current()])' {
+            error-message
+              "Can't set an interface in both DHCP relay and DHCP server mode.";
+          }
+          description
+            "Interface name.";
+        }
+        leaf router {
+          type vr-inet:ipv4-address;
+          description
+            "Router DHCP Option 3 value to insert when replying to DHCP requests.";
+        }
+        leaf access-mode {
+          type access-mode;
+          default "L2";
+          description
+            "Client connectivity mode.";
+        }
+        leaf subnet-mask {
+          type uint8 {
+            range "1..32";
+          }
+          description
+            "The subnet mask as an integer prefix length (1 to 32) to be used for DHCP option 1.";
+        }
+        leaf server-id {
+          type vr-inet:ipv4-address;
+          description
+            "Server identifier Option 54 value when replying to DHCP requests (RFC 2132).
+             If not configured, the value of the router option will be used.
+             Server-id is also used as source address for DHCP replies.";
+        }
+      }
+      container dns {
+        presence "Makes DNS configuration available.";
+        description
+          "DNS configuration for IPoE clients.";
+        leaf-list server {
+          vr-api:mandatory-added;
+          type vr-inet:ip-address;
+          min-elements 1;
+          max-elements 2;
+          ordered-by user;
+          description
+            "List of IPv4 DNS servers.";
+        }
+      }
+      container lease {
+        description
+          "Session lease configuration.";
+        leaf renewal-time {
+          type uint32;
+          description
+            "Specifies the time interval in seconds from address assignment until the
+             client transitions to the RENEWING state.
+             Default value is half of lease-time.";
+        }
+        leaf rebinding-time {
+          type uint32;
+          description
+            "Specifies the time interval in seconds from address assignment until the
+             client transitions to the REBINDING state.
+             Default value is 87.5% of lease-time.";
+        }
+        leaf lease-time {
+          type uint32;
+          description
+            "Specifies lease time in seconds to be sent to DHCP client.
+             Default value is 660.";
+        }
+      }
+    }
+    container dhcpv6-server {
+      presence "Makes dhcpv6 available for IPoE sessions.";
+      description
+        "IPoE server acts as a DHCP server, it attributes IPv6 addresses as well
+         as other DHCP options for the clients.";
+      leaf-list ip6-pool {
+        type leafref {
+          path "../ip6-pools-setup/pool/name";
+        }
+        description
+          "IPv6 Pool Name to use for IPoE sessions.";
+      }
+      container ip6-pools-setup {
+        vr-ext:change-implies-service-restart;
+        description
+          "IPv6 Pool configuration.";
+        list pool {
+          key "name";
+          description
+            "The IPv6 address range to use for peer.";
+          uses vrouter-bng-types:ipv6-pool;
+          uses vrouter-bng-types:ip-pool-state;
+        }
+        list prefix-delegation {
+          key "name";
+          description
+            "The ipv6 prefix delegation pool name.";
+          uses vrouter-bng-types:ipv6-pool;
+          uses vrouter-bng-types:ip-pool-state;
+        }
+      }
+      list interface {
+        vr-ext:change-implies-service-restart;
+        must '(((count(../ip6-pools-setup/pool) >=1) and (count(../ip6-pool) >= 1)) or (count(.) = 0))' {
+          error-message
+            "An IPv6 pool must be set to enable DHCPv6 server mode.";
+        }
+        key "name";
+        description
+          "Interface on which the DHCPv6 server must listen to client DHCPv6
+           requests.";
+        leaf name {
+          vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          must 'not(../../../dhcp-relay/interface[name=current()]) and not(../../../dhcpv6-relay/interface[name=current()])' {
+            error-message
+              "Can't set an interface in both DHCP relay and DHCP server mode.";
+          }
+          description
+            "Interface name.";
+        }
+        leaf access-mode {
+          type access-mode;
+          default "L2";
+          description
+            "Client connectivity mode.";
+        }
+      }
+      container ip6-dns {
+        vr-api:child-removed "search-list";
+        presence "Makes DNS configuration available.";
+        description
+          "DNS configuration for IPoE clients.";
+        leaf-list server {
+          type vr-inet:ipv6-address;
+          max-elements 3;
+          ordered-by user;
+          description
+            "List of IPv6 DNS servers.";
+        }
+        leaf-list search {
+          type string;
+          ordered-by user;
+          description
+            "The list of DNS suffix domain names.";
+        }
+      }
+      container lease {
+        description
+          "IPv6 DHCP configuration for IPoE clients.";
+        leaf pref-lifetime {
+          type uint32;
+          description
+            "The preferred lifetime in seconds to be sent to DHCPv6 client.";
+        }
+        leaf valid-lifetime {
+          type uint32;
+          description
+            "The valid lifetime in seconds to be sent to DHCPv6 client.";
+        }
+      }
+      leaf server-id {
+        type string {
+          vr-ext:nc-cli-shortdesc "<X:X:X:X>";
+          pattern '([0-9a-fA-F]{1,4}:){3}([0-9a-fA-F]{1,4})' {
+            error-message
+              "Invalid server-id";
+          }
+        }
+        description
+          "The DHCPv6 server-id, which must be in format of DUID Based on Link-Layer Address.";
+      }
+      leaf-list ipv6-prefix-delegation {
+        vr-ext:change-implies-service-restart;
+        type leafref {
+          path "../ip6-pools-setup/prefix-delegation/name";
+        }
+        description
+          "IPv6 Prefix Delegation pool name to use for IPoE sessions.";
+      }
+      leaf aftr-name {
+        type string {
+          length "3..255";
+        }
+        description
+          "FQDN to use to discover the IPv6 address of AFTR machine.";
+      }
+    }
+    container qos {
+      presence "Makes QoS available for IPoE sessions.";
+      description
+        "QoS templates configuration for Radius attributes.";
+      uses vrouter-bng-types:qos;
+    }
+    container rate-limit {
+      presence "Makes rate limiter available for IPoE sessions.";
+      description
+        "Per-session traffic limiter configuration.";
+      uses vrouter-bng-types:rate-limit;
+    }
+    container ipv6-neighbor-discovery {
+      presence "Makes IPv6 Neighbor Discovery configuration for router advertisement messages available.";
+      description
+        "IPv6 Neighbor Discovery configuration for router advertisement messages.";
+      leaf enabled {
+        vr-ext:change-implies-service-restart;
+        type boolean;
+        default "true";
+        description
+          "Enable IPv6 Neighbor Discovery module to send RA messages.";
+      }
+    }
+  }
+
+  grouping ipoe-sessions-statistics {
+    description
+      "IPoE sessions statistics.";
+    leaf starting {
+      type uint64;
+      description
+        "Show starting sessions.";
+    }
+    leaf active {
+      type uint64;
+      description
+        "Show active sessions.";
+    }
+    leaf finishing {
+      type uint64;
+      description
+        "Show finishing sessions.";
+    }
+  }
+
+  grouping ipoe-server-stats-input {
+    description
+      "Input parameters of ipoe server stats.";
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      type string;
+      default "main";
+      description
+        "Show objects in selected vrf only.";
+    }
+    container sessions {
+      presence "Makes sessions available.";
+      description
+        "Show detailed sessions statistics.";
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        description
+          "Show sessions in selected interface only.";
+      }
+      leaf vlans {
+        type union {
+          type enumeration {
+            enum "none" {
+              description
+                "No dynamic VLANs.";
+            }
+          }
+          type string {
+            vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+            pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+          }
+        }
+        must '../interface' {
+          error-message
+            "Filter 'vlans' can only be set when 'interface' is specified.";
+        }
+        description
+          "Show sessions in selected dynamic VLANs, each entry must contain the
+           tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+           outer (PE) VLAN, followed by a dash and the VLAN ID.";
+      }
+    }
+  }
+
+  grouping ipoe-server-stats-output {
+    description
+      "Output parameters of ipoe server stats.";
+    container sessions {
+      description
+        "Container for the sessions state.";
+      container stats {
+        description
+          "IPoE sessions statistics.";
+        uses ipoe-sessions-statistics;
+      }
+      list interfaces {
+        key "name";
+        description
+          "List of interfaces.";
+        leaf name {
+          type string;
+          description
+            "Name of the interface.";
+        }
+        container stats {
+          description
+            "IPoE sessions statistics of the interface.";
+          uses ipoe-sessions-statistics;
+        }
+        list vlans {
+          key "name";
+          description
+            "List of dynamic vlans.";
+          leaf name {
+            type string;
+            description
+              "Name of the dynamic vlan.";
+          }
+          container stats {
+            description
+              "IPoE sessions statistics of the dynamic vlan.";
+            uses ipoe-sessions-statistics;
+          }
+        }
+      }
+    }
+    container ipoe {
+      description
+        "Container for IPoE counters.";
+      leaf starting {
+        type uint64;
+        description
+          "Show IPoE starting sessions.";
+      }
+      leaf active {
+        type uint64;
+        description
+          "Show IPoE active sessions.";
+      }
+      leaf delayed {
+        type uint64;
+        description
+          "Show IPoE delayed sessions.";
+      }
+    }
+    list radius-server {
+      key "id address";
+      description
+        "List of Radius servers counters.";
+      leaf id {
+        type uint32;
+        description
+          "Show Radius server identifier.";
+      }
+      leaf address {
+        type vr-inet:ip-address;
+        description
+          "Show Radius server IP address.";
+      }
+      leaf state {
+        type string;
+        description
+          "Show state of Radius server.";
+      }
+      leaf auth-sent {
+        type uint64;
+        description
+          "Show counters for authentication request packets.";
+      }
+      leaf acct-start-stop-sent {
+        type uint64;
+        description
+          "Show counters for accounting start and stop sent requests.";
+      }
+      leaf acct-interim-update-sent {
+        type uint64;
+        description
+          "Show counters for accounting interim-update sent requests.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "The IPoE server services configuration.";
+    container ipoe-server {
+      vr-ext:feature "bng-ipoe";
+      presence "Enable configuring IPoE server.";
+      description
+        "The IPoE server services configuration.";
+      uses ipoe-server-config {
+        refine "qos/template/scheduler-interface" {
+          vr-ext:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+          must "count(../../../../vrouter-interface:interface/*/*[local-name()='name'][text()=current()]/../*[local-name()='qos']/*[local-name()='egress']/*[local-name()='scheduler']) = 1" {
+            error-message
+              "The scheduler interface must have an egress scheduler.";
+          }
+        }
+        refine "enabled" {
+          vr-api:must-added "count(/vrouter:config/vrouter:vrf/vrouter-ipoe-server:ipoe-server[enabled='true']) <= 8";
+          must "count(/vrouter:config/vrouter:vrf/vrouter-ipoe-server:ipoe-server[enabled='true']) <= 8" {
+            error-message
+              "Maximum concurrent ipoe-servers instances is 8.";
+          }
+        }
+        refine "auth/radius/server" {
+          vr-api:must-added "not(../servers)";
+          must 'not(../servers)' {
+            error-message
+              "Cannot specify deprecated 'server' together with 'servers'.";
+          }
+        }
+        refine "auth/radius/backup-server" {
+          vr-api:must-added "not(../servers)";
+          must 'not(../servers)' {
+            error-message
+              "Cannot specify deprecated 'backup-server' together with 'servers'.";
+          }
+        }
+        refine "auth/radius/servers/primary" {
+          vr-api:must-added "count(../primary[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1";
+          vr-api:must-added "count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 0";
+          must 'count(../primary[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1' {
+            error-message
+              "A duplicate primary RADIUS server with the same address, vrf,
+               auth-port, and accounting-port already exists.";
+          }
+          must 'count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 0' {
+            error-message
+              "A primary RADIUS server cannot share the same address, vrf,
+               auth-port, and accounting-port with a backup server.";
+          }
+        }
+        refine "auth/radius/servers/backup" {
+          vr-api:must-added "count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1";
+          must 'count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1' {
+            error-message
+              "A duplicate backup RADIUS server with the same address, vrf,
+               auth-port, and accounting-port already exists.";
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "The IPoE server services state.";
+    container ipoe-server {
+      vr-ext:feature "bng-ipoe";
+      presence "The IPoE server state.";
+      description
+        "The IPoE server services state.";
+      uses ipoe-server-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      container statistics {
+        vr-ext:pushed;
+        vr-ext:pushed-state-metric "ipoe-server-stats";
+        description
+          "Statistics.";
+        leaf sessions {
+          type uint32;
+          description
+            "Session count.";
+        }
+        leaf subscribers {
+          type uint32;
+          description
+            "Subscriber count.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter-kpi:kpi/vrouter-telegraf:telegraf/vrouter-telegraf:metrics" {
+    description
+      "IPoE server subscriber KPI configuration.";
+    list monitored-ipoe-server-subscriber {
+      key "name";
+      max-elements 25;
+      description
+        "Configuration of IPoE subscribers groups that are monitored.";
+      leaf name {
+        type string;
+        description
+          "The group name.";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        mandatory true;
+        description
+          "The IPoE server vrf.";
+      }
+      leaf-list username {
+        type string;
+        min-elements 1;
+        description
+          "Regular expression to match username to monitor.
+           Example: ipoe-clients[0-9] matches all user names starting
+           by ipoe-clients followed by a digit.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-kpi:kpi/vrouter-telegraf:telegraf/vrouter-telegraf:metrics" {
+    description
+      "IPoE server subscriber KPI state.";
+    list monitored-ipoe-server-subscriber {
+      description
+        "State of IPoE subscribers groups that are monitored.";
+      leaf name {
+        type string;
+        description
+          "The group name.";
+      }
+      leaf vrf {
+        type string;
+        description
+          "The IPoE server vrf.";
+      }
+      leaf-list username {
+        type string;
+        description
+          "Regular expression to match username to monitor.
+           Example: ipoe-clients[0-9] matches all user names starting
+           by ipoe-clients followed by a digit.";
+      }
+    }
+  }
+
+  rpc show-ipoe-server-session {
+    vr-ext:feature "bng-ipoe";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ipoe-server session";
+    vr-ext:nc-cli-dump-arg "uid";
+    description
+      "Display IPoE server sessions.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which IPoE server is started.";
+      }
+      leaf details {
+        type empty;
+        description
+          "Display detailed information.";
+      }
+      leaf statistics {
+        type empty;
+        description
+          "Display statistics for this session.";
+      }
+      container match {
+        description
+          "Match specific sessions. It acts as a logical AND operation.";
+        leaf username {
+          type string;
+          description
+            "The username associated to the session.";
+        }
+        leaf interface {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The interface of the session.";
+        }
+        leaf ip {
+          type vr-inet:ip-address;
+          description
+            "The IP address of the client.";
+        }
+        leaf calling-station-id {
+          type string;
+          description
+            "The calling station ID of the client.";
+        }
+        leaf vlans {
+          type union {
+            type enumeration {
+              enum "none" {
+                description
+                  "No dynamic VLANs.";
+              }
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+              pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+            }
+          }
+          description
+            "The dynamic VLANs of the session, each entry must contain the
+             tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+             outer (PE) VLAN, followed by a dash and the VLAN ID.";
+        }
+      }
+      uses vr-cmd:long-api-cmd-input;
+    }
+    output {
+      list session {
+        description
+          "DHCP relay sessions state.";
+        leaf interface {
+          type vr-types:ifname;
+          description
+            "Interface name.";
+        }
+        leaf username {
+          type string;
+          description
+            "IPoE client username.";
+        }
+        leaf calling-station-id {
+          type string;
+          description
+            "The calling station ID of the client.";
+        }
+        leaf ip {
+          type vr-inet:ip-address;
+          description
+            "DHCP client IP address.";
+        }
+        leaf status {
+          type string;
+          description
+            "Session operational status.";
+        }
+        leaf uptime {
+          type string;
+          description
+            "Session uptime.";
+        }
+        leaf-list server {
+          type vr-inet:ip-address;
+          description
+            "The DHCP serveur IP addresses.";
+        }
+        leaf l3vrf {
+          type string;
+          description
+            "The l3vrf of the IPoE session.";
+        }
+        leaf-list vlans {
+          type string;
+          description
+            "Session's dynamic VLANs, each entry indicated the tag protocol ID, either 0x8100 for the
+             inner VLAN or 0x88a8 for the outer (PE) VLAN, followed by the related VLAN ID used by
+             the session.";
+        }
+        leaf ipv6-peer {
+          type vr-inet:ipv6-address;
+          description
+            "IPv6 peer address (client link-local in L2 mode or relay IP address in L3 mode).";
+        }
+        leaf ipv6-delegated-prefix {
+          type vr-inet:ipv6-prefix;
+          description
+            "IPv6 delegated prefix.";
+        }
+        leaf inbound-interface {
+          type vr-types:ifname;
+          description
+            "Inbound Interface.";
+        }
+        leaf accounting-session-id {
+          type string;
+          description
+            "Accounting session ID.";
+        }
+        leaf circuit-id {
+          type string;
+          description
+            "IPOE circuit ID.";
+        }
+        leaf remote-id {
+          type string;
+          description
+            "IPOE remote ID.";
+        }
+        leaf rpfilter {
+          type boolean;
+          description
+            "Reverse Path Filtering state.";
+        }
+        leaf qos-template {
+          type string;
+          description
+            "QoS template name.";
+        }
+        leaf rate-limit-in {
+          type string;
+          description
+            "Rate limiter for incoming traffic.";
+        }
+        leaf rate-limit-out {
+          type string;
+          description
+            "Rate limiter for outgoing traffic.";
+        }
+        container vlan-priority-mapping {
+          description
+            "Dynamic VLAN priority mappings.";
+          list ingress {
+            description
+              "List of ingress dynamic VLAN priority mappings.";
+            uses vrouter-bng-types:session-vlan-priority-mapping;
+          }
+          list egress {
+            description
+              "List of egress dynamic VLAN priority mappings.";
+            uses vrouter-bng-types:session-vlan-priority-mapping;
+          }
+        }
+        uses vrouter-bng-types:session-statistics;
+      }
+      uses vr-cmd:long-api-cmd-output;
+    }
+  }
+  rpc show-ipoe-server-pools-statistics {
+    vr-ext:rpc-metric "ipoe-server-pools-stats";
+    vr-api:internal;
+    description
+      "Show ipoe-server pools stats.";
+
+    output {
+      list pools-statistics {
+        key "vrf type name";
+        description
+          "Statistics for IP pools.";
+        leaf name {
+          type string;
+          description
+            "The name assigned to the IP pool.";
+        }
+        leaf vrf {
+          type string;
+          description
+            "The name of the VRF associated with the IP pool.";
+        }
+        leaf type {
+          type enumeration {
+            enum "ipv4" {
+              description
+                "IPv4 pool.";
+            }
+            enum "ipv6" {
+              description
+                "IPv6 pool.";
+            }
+            enum "ipv6pd" {
+              description
+                "IPv6 prefix delegation pool.";
+            }
+          }
+          description
+            "The type of the IP pool.";
+        }
+        uses vrouter-bng-types:ip-pool-state;
+      }
+    }
+  }
+  rpc show-ipoe-server-subscribers-statistics {
+    vr-ext:rpc-metric "ipoe-server-subscribers-stats";
+    vr-api:internal;
+    description
+      "Show ipoe-server subscribers stats.";
+
+    input {
+      list group {
+        key "name";
+        description
+          "Configuration of IPoE server subscribers groups that are monitored.";
+        leaf name {
+          type string;
+          description
+            "The group name.";
+        }
+        leaf vrf {
+          type string;
+          mandatory true;
+          description
+            "The instance vrf.";
+        }
+        leaf-list username {
+          type string;
+          min-elements 1;
+          description
+            "Regular expression to match username to monitor.
+             Example: ipoe-clients[0-9] matches all user names starting
+             by ipoe-clients followed by a digit.";
+        }
+      }
+    }
+    output {
+      list subscribers-statistics {
+        key "group";
+        description
+          "List of subscribers group statistics.";
+        uses vrouter-bng-types:subscribers-statistics;
+      }
+    }
+  }
+  rpc show-ipoe-server-statistics {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ipoe-server statistics";
+    description
+      "Show IPoE server statistics.";
+
+    input {
+      uses ipoe-server-stats-input;
+    }
+    output {
+      uses ipoe-server-stats-output;
+    }
+  }
+  rpc show-ipoe-server-subscribers {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ipoe-server subscribers";
+    description
+      "Show IPoE subscribers count. A subscriber represents
+       all IPoE sessions associated with a single username.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which IPoE server is started.";
+      }
+    }
+    output {
+      leaf count {
+        type uint64;
+        description
+          "Show IPoE subscribers count.";
+      }
+    }
+  }
+  rpc flush-ipoe-server-session {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-flush "ipoe-server session";
+    description
+      "Delete an IPoE server session.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF of the IPOE server instance.";
+      }
+      choice selection {
+        mandatory true;
+        description
+          "Flush all or specific sessions.";
+        case all {
+          leaf all {
+            type empty;
+            description
+              "Flush all sessions.";
+          }
+        }
+        case match {
+          container match {
+            description
+              "Flush specific sessions. It acts as a logical AND operation.";
+            leaf username {
+              type string;
+              description
+                "The username associated to the session.";
+            }
+            leaf interface {
+              vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+              type vr-types:ifname;
+              description
+                "The interface of the session.";
+            }
+            leaf ip {
+              type vr-inet:ip-address;
+              description
+                "The IP address of the client.";
+            }
+            leaf calling-station-id {
+              type string;
+              description
+                "The calling station ID of the client.";
+            }
+            leaf vlans {
+              type union {
+                type enumeration {
+                  enum "none" {
+                    description
+                      "No dynamic VLANs.";
+                  }
+                }
+                type string {
+                  vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+                  pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+                }
+              }
+              description
+                "The dynamic VLANs of the session, each entry must contain the
+                 tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+                 outer (PE) VLAN, followed by a dash and the VLAN ID.";
+            }
+          }
+        }
+      }
+    }
+    output {
+      leaf terminated {
+        type uint32;
+        description
+          "Number of sessions terminated.";
+      }
+    }
+  }
+}

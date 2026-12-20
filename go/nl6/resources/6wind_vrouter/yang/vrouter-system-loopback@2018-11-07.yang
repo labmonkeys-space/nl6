@@ -1,0 +1,82 @@
+module vrouter-system-loopback {
+  namespace "urn:6wind:vrouter/system-loopback";
+  prefix vrouter-system-loopback;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter system loopback interfaces.";
+
+  revision 2018-11-07 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity system-loopback {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "System loopback interface.";
+  }
+
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network system-loopback operational state data.";
+    list system-loopback {
+      key "name";
+      description
+        "The list of system-loopback interfaces on the device.";
+      leaf name {
+        type vr-types:ifname;
+        description
+          "The name of the interface.";
+      }
+      leaf mtu {
+        type uint32;
+        description
+          "Set the max transmission unit size in octets. IPv6
+           requires an MTU of 1280 octets or greater.";
+      }
+      leaf promiscuous {
+        type boolean;
+        description
+          "Set promiscuous mode.";
+      }
+      leaf enabled {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "The desired (administrative) state of the interface.";
+        reference
+          "RFC 2863: The Interfaces Group MIB - ifAdminStatus";
+      }
+      uses vr-if:interface-common-config;
+      uses vrouter-ip:vrouter-ipv4-state;
+      uses vrouter-ip:vrouter-ipv6-state;
+      uses vr-if:interface-common-state;
+      uses vr-if:interface-counters-state;
+    }
+  }
+}

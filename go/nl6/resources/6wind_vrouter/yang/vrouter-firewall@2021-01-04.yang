@@ -1,0 +1,1071 @@
+module vrouter-firewall {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/firewall";
+  prefix vrouter-firewall;
+
+  import vrouter-firewall-modules {
+    prefix vr-mod;
+  }
+  import vrouter-firewall-types {
+    prefix vr-fwt;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-commands {
+    prefix vrouter-commands;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter firewall.";
+
+  revision 2021-01-04 {
+    description
+      "Deprecates address/network-group.";
+    reference
+      "";
+  }
+  revision 2020-02-12 {
+    description
+      "Sort rules by id.";
+    reference
+      "";
+  }
+  revision 2018-11-29 {
+    description
+      "Ensure that rules only reference existing user chains.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping policy {
+    description
+      "Rule policy.";
+    leaf policy {
+      vr-api:enum-removed "return";
+      type vr-mod:policy-standard-actions;
+      default "accept";
+      description
+        "Action when no rule match.";
+    }
+  }
+
+  grouping filter-input-state {
+    description
+      "Filter input state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses filter-input-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping filter-input-config {
+    description
+      "Filter input configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses filter-input-rule-config;
+    }
+  }
+
+  grouping filter-input-rule-config {
+    description
+      "Filter input rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      vr-api:must-added "count(*) = 1";
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:reject-action;
+    }
+  }
+
+  grouping filter-forward-state {
+    description
+      "Filter forward state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses filter-forward-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping filter-forward-config {
+    description
+      "Filter forward configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses filter-forward-rule-config;
+    }
+  }
+
+  grouping filter-forward-rule-config {
+    description
+      "Filter forward rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:reject-action;
+      uses vr-mod:set-priority-action;
+    }
+  }
+
+  grouping filter-output-state {
+    description
+      "Filter output state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses filter-output-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping filter-output-config {
+    description
+      "Filter output configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses filter-output-rule-config;
+    }
+  }
+
+  grouping filter-output-rule-config {
+    description
+      "Filter output rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:reject-action;
+      uses vr-mod:set-priority-action;
+    }
+  }
+
+  grouping mangle-prerouting-state {
+    description
+      "Mangle prerouting state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses mangle-prerouting-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping mangle-prerouting-config {
+    description
+      "Mangle prerouting configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses mangle-prerouting-rule-config;
+    }
+  }
+
+  grouping mangle-prerouting-rule-config {
+    description
+      "Mangle prerouting rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    uses vr-mod:rpfilter-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      vr-api:must-added "count(*) = 1";
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:tos-action;
+    }
+  }
+
+  grouping mangle-input-state {
+    description
+      "Mangle input state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses mangle-input-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping mangle-input-config {
+    description
+      "Mangle input configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses mangle-input-rule-config;
+    }
+  }
+
+  grouping mangle-input-rule-config {
+    description
+      "Mangle input rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:tos-action;
+    }
+  }
+
+  grouping mangle-forward-state {
+    description
+      "Mangle forward state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses mangle-forward-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping mangle-forward-config {
+    description
+      "Mangle forward configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses mangle-forward-rule-config;
+    }
+  }
+
+  grouping mangle-forward-rule-config {
+    description
+      "Mangle forward rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:set-priority-action;
+      uses vr-mod:tos-action;
+    }
+  }
+
+  grouping mangle-output-state {
+    description
+      "Mangle output state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses mangle-output-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping mangle-output-config {
+    description
+      "Mangle output configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses mangle-output-rule-config;
+    }
+  }
+
+  grouping mangle-output-rule-config {
+    description
+      "Mangle output rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:tos-action;
+      uses vr-mod:set-priority-action;
+    }
+  }
+
+  grouping mangle-postrouting-state {
+    description
+      "Mangle postrouting state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses mangle-postrouting-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping mangle-postrouting-config {
+    description
+      "Mangle postrouting configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses mangle-postrouting-rule-config;
+    }
+  }
+
+  grouping mangle-postrouting-rule-config {
+    description
+      "Mangle postrouting rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:tos-action;
+      uses vr-mod:set-priority-action;
+    }
+  }
+
+  grouping raw-prerouting-state {
+    description
+      "Raw prerouting state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses raw-prerouting-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping raw-prerouting-config {
+    description
+      "Raw prerouting configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses raw-prerouting-rule-config;
+    }
+  }
+
+  grouping raw-prerouting-rule-config {
+    description
+      "Raw prerouting rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    uses vr-mod:rpfilter-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      vr-api:must-added "count(*) = 1";
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:helper-action;
+      uses vr-mod:notrack-action;
+    }
+  }
+
+  grouping raw-output-state {
+    description
+      "Raw output state.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses raw-output-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping raw-output-config {
+    description
+      "Raw output configuration.";
+    uses policy;
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses raw-output-rule-config;
+    }
+  }
+
+  grouping raw-output-rule-config {
+    description
+      "Raw output rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      vr-api:must-added "count(*) = 1";
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:helper-action;
+      uses vr-mod:notrack-action;
+      uses vr-mod:set-priority-action;
+    }
+  }
+
+  grouping userchain-config {
+    description
+      "User chain configuration.";
+    leaf policy {
+      type vr-mod:standard-actions;
+      default "return";
+      description
+        "Action when no rule match.";
+    }
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      uses userchain-rule-config;
+    }
+  }
+
+  grouping userchain-state {
+    description
+      "User chain state.";
+    leaf policy {
+      type vr-mod:standard-actions;
+      description
+        "Action when no rule match.";
+    }
+    list rule {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-sort-by "id";
+      key "id";
+      description
+        "A rule to perform an action on matching packets.";
+      container counters {
+        description
+          "The counters of this rule.";
+        uses counters;
+      }
+      uses userchain-rule-config;
+    }
+    uses counters;
+  }
+
+  grouping userchain-rule-config {
+    vr-api:tree-removed "rpfilter";
+    description
+      "User chain rule configuration.";
+    leaf id {
+      type uint64;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    uses default-matches;
+    uses vr-mod:inbound-interface-match;
+    uses vr-mod:inbound-bridge-port-match;
+    uses vr-mod:outbound-interface-match;
+    container action {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "A rule must have exactly one action.";
+      }
+      description
+        "The action performed by this rule.";
+      uses default-actions;
+      uses vr-mod:dscp-action;
+      uses vr-mod:tos-action;
+      uses vr-mod:reject-action;
+    }
+  }
+
+  grouping default-matches {
+    description
+      "Default matches.";
+    leaf description {
+      type string;
+      description
+        "A comment to describe the rule.";
+    }
+    uses vr-mod:protocol-match;
+    uses vr-mod:dest-match;
+    uses vr-mod:source-match;
+    uses vr-mod:fragment-match;
+    uses vr-mod:icmp-type-match;
+    uses vr-mod:tcp-flags-match;
+    uses vr-mod:conntrack-match;
+    uses vr-mod:connmark-match;
+    uses vr-mod:limit-match;
+    uses vr-mod:dscp-match;
+    uses vr-mod:tos-match;
+    uses vr-mod:mark-match;
+    uses vr-mod:sctp-match;
+  }
+
+  grouping default-actions {
+    description
+      "Default actions.";
+    leaf standard {
+      vrouter-extensions:nc-cli-no-name;
+      type vr-mod:standard-actions;
+      description
+        "Standard action.";
+    }
+    leaf chain {
+      type leafref {
+        path "../../../../chain/name";
+      }
+      description
+        "Jump to the user chain by this name.";
+    }
+    uses vr-mod:connmark-action;
+    uses vr-mod:log-action;
+    uses vr-mod:mark-action;
+    uses vr-mod:tcpmss-action;
+  }
+
+  grouping counters {
+    description
+      "Counters.";
+    leaf packets {
+      type uint64;
+      description
+        "Packets.";
+    }
+    leaf bytes {
+      type uint64;
+      description
+        "Bytes.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Top-level grouping for firewall config.";
+    container firewall {
+      vrouter-extensions:feature "product";
+      presence "Makes firewall available";
+      description
+        "Firewall configuration.";
+      container ipv4 {
+        presence "Makes ipv4 available";
+        description
+          "Firewall IPv4 configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable IPv4 firewall.";
+        }
+        container filter {
+          vrouter-extensions:feature "product";
+          description
+            "Default table.";
+          container input {
+            description
+              "Packets destined to local sockets.";
+            uses filter-input-config;
+          }
+          container forward {
+            description
+              "Packets being routed.";
+            uses filter-forward-config;
+          }
+          container output {
+            description
+              "Locally-generated packets.";
+            uses filter-output-config;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type vr-fwt:userchain-name;
+              description
+                "The user chain name.";
+            }
+            uses userchain-config;
+          }
+        }
+        container mangle {
+          vrouter-extensions:feature "product";
+          description
+            "Packet alteration table.";
+          container prerouting {
+            description
+              "Altering packets as soon as they come in.";
+            uses mangle-prerouting-config;
+          }
+          container input {
+            description
+              "Altering packets before routing.";
+            uses mangle-input-config;
+          }
+          container forward {
+            description
+              "Altering packets being routed.";
+            uses mangle-forward-config;
+          }
+          container output {
+            description
+              "Altering locally-generated packets before routing.";
+            uses mangle-output-config;
+          }
+          container postrouting {
+            description
+              "Altering packets as they are about to go.";
+            uses mangle-postrouting-config;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type vr-fwt:userchain-name;
+              description
+                "The user chain name.";
+            }
+            uses userchain-config {
+              augment "rule" {
+                description
+                  "Adding rpfilter.";
+                uses vr-mod:rpfilter-match;
+              }
+            }
+          }
+        }
+        container raw {
+          vrouter-extensions:feature "product";
+          description
+            "Mainly used to exempt packets from connection tracking.";
+          container prerouting {
+            description
+              "Packets as soon as they come in.";
+            uses raw-prerouting-config;
+          }
+          container output {
+            description
+              "Locally-generated packets before routing.";
+            uses raw-output-config;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type vr-fwt:userchain-name;
+              description
+                "The user chain name.";
+            }
+            uses userchain-config {
+              augment "rule" {
+                description
+                  "Adding rpfilter.";
+                uses vr-mod:rpfilter-match;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Top-level grouping for firewall state data.";
+    container firewall {
+      vrouter-extensions:feature "product";
+      presence "Makes firewall state available.";
+      description
+        "Firewall state.";
+      container ipv4 {
+        description
+          "Firewall IPv4 state.";
+        leaf enabled {
+          type boolean;
+          description
+            "IPv4 firewall enabled.";
+        }
+        container filter {
+          vrouter-extensions:feature "product";
+          description
+            "Default table.";
+          container input {
+            description
+              "Packets destined to local sockets.";
+            uses filter-input-state;
+          }
+          container forward {
+            description
+              "Packets being routed.";
+            uses filter-forward-state;
+          }
+          container output {
+            description
+              "Locally-generated packets.";
+            uses filter-output-state;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type string;
+              description
+                "The user chain name.";
+            }
+            uses userchain-state;
+          }
+        }
+        container mangle {
+          vrouter-extensions:feature "product";
+          description
+            "Packet alteration table.";
+          container prerouting {
+            description
+              "Altering packets as soon as they come in.";
+            uses mangle-prerouting-state;
+          }
+          container input {
+            description
+              "Altering packets before routing.";
+            uses mangle-input-state;
+          }
+          container forward {
+            description
+              "Altering packets being routed.";
+            uses mangle-forward-state;
+          }
+          container output {
+            description
+              "Altering locally-generated packets before routing.";
+            uses mangle-output-state;
+          }
+          container postrouting {
+            description
+              "Altering packets as they are about to go.";
+            uses mangle-postrouting-state;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type string;
+              description
+                "The user chain name.";
+            }
+            uses userchain-state {
+              augment "rule" {
+                description
+                  "Adding rpfilter.";
+                uses vr-mod:rpfilter-match;
+              }
+            }
+          }
+        }
+        container raw {
+          vrouter-extensions:feature "product";
+          description
+            "Mainly used to exempt packets from connection tracking.";
+          container prerouting {
+            description
+              "Packets as soon as they come in.";
+            uses raw-prerouting-state;
+          }
+          container output {
+            description
+              "Locally-generated packets before routing.";
+            uses raw-output-state;
+          }
+          list chain {
+            key "name";
+            description
+              "User chain.";
+            leaf name {
+              type string;
+              description
+                "The user chain name.";
+            }
+            uses userchain-state {
+              augment "rule" {
+                description
+                  "Adding rpfilter.";
+                uses vr-mod:rpfilter-match;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-filter-protocols {
+    vrouter-extensions:nc-cli-show "filter protocols";
+    vr-api:internal;
+    description
+      "Show filter protocols.";
+
+    output {
+      uses vrouter-commands:cmd-output-buffer {
+        description
+          "The content of /etc/protocols.";
+      }
+    }
+  }
+}

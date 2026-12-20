@@ -1,0 +1,728 @@
+module vrouter-sr-te-pcep {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/sr-te-pcep";
+  prefix vr-sr-te-pcep;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-sr-te {
+    prefix vr-sr-te;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND.";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Segment Routing Path Element Computation Protocol.";
+
+  revision 2023-10-10 {
+    description
+      "Initial version.";
+    reference
+      "RFC 5440 - Path Computation Element (PCE) Communication Protocol (PCEP)";
+  }
+
+  typedef pcep-capabilities {
+    type union {
+      type enumeration {
+        enum "stateful-pce" {
+          description
+            "The capability of the PCE to maintain its operational state of the network.";
+        }
+        enum "include-db-version" {
+          description
+            "The capability of the PCE to include the version of the database in its messages.";
+        }
+        enum "lsp-triggered-resync" {
+          description
+            "The capability of the resynchronization of network state information
+             in response to events related to specific Label Switched Paths (LSPs).";
+        }
+        enum "pce-triggered-initial-sync" {
+          description
+            "The capability of the PCE to trigger an initial synchronization operation.";
+        }
+        enum "pcc-can-resolve-nai-to-sid" {
+          description
+            "The capability of the PCC to obtain the Segment Identifier (SID) associated with a
+             particular Node Attribute Index (NAI).";
+        }
+        enum "lsp-delta-sync" {
+          description
+            "The capability of only applying the changes (delta) of LSP state information upon
+             synchronization rather than synchronizing the entire information set each time.";
+        }
+        enum "sr-te-pst" {
+          description
+            "The capability of using Segment Routing Traffic Engineering with specific Path Segment
+             Types (PST) to define the types of path segments in the context of traffic engineering.";
+        }
+        enum "pcc-initiated-lsps" {
+          description
+            "The capability of initiating the creation of Label Switched Paths (LSPs) by the Path
+             Computation Client (PCC) without waiting for a request from the PCE.";
+        }
+        enum "pcc-and-pce-initiated-lsps" {
+          description
+            "The capability for both the PCE and the PCC to initiate the creation of LSP's in the network.";
+        }
+      }
+      type string;
+    }
+    description
+      "List of all PCE/PCC capabilities.";
+  }
+
+  grouping pce-config {
+    description
+      "The configuration of the remote PCE server entries.";
+    container server {
+      vr-ext:nc-cli-one-liner;
+      description
+        "The PCE server address configuration.";
+      leaf address {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:ip-address;
+        mandatory true;
+        description
+          "The IP address of the PCE server.";
+      }
+      leaf port {
+        type vr-inet:port-number {
+          range "1024..65535";
+        }
+        default "4189";
+        description
+          "The port of the PCE server.";
+      }
+    }
+    container source {
+      vr-ext:nc-cli-one-liner;
+      description
+        "The PCC source address configuration.";
+      leaf address {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:ip-address;
+        description
+          "The PCC source address to communicate with the PCE server.";
+      }
+      leaf port {
+        type vr-inet:port-number {
+          range "1024..65535";
+        }
+        description
+          "The PCC source port used to communicate with the PCE server.";
+      }
+    }
+    container authentication {
+      presence "makes tcp md5 authentication available.";
+      description
+        "The TCP-MD5 authentication configuration.";
+      reference
+        "RFC 2385 - Protection of BGP Sessions via the TCP MD5 Signature Option.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable the TCP-MD5 authentication.";
+      }
+      leaf password {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string {
+            length "1..80";
+            pattern '[a-zA-Z0-9~`@#$%^*()-_=+/>.<,;{}\[\]]+';
+          }
+        }
+        description
+          "Password (key) used for securing a PCEP session using
+           TCP-MD5 authentication.";
+      }
+    }
+    leaf pce-initiated {
+      type boolean;
+      default "false";
+      description
+        "Indicate to the PCE server that the PCC (Router) supports
+         PCE-initiated Label Switched Paths (LSPs).";
+    }
+    leaf pce-segment-routing {
+      vr-ext:feature "segment-routing";
+      vr-api:base-type-removed "boolean";
+      type enumeration {
+        enum "rfc8664" {
+          description
+            "Indicate to the PCE server that the PCC (Router) implements
+             segment-routing as defined by rfc8664.";
+        }
+        enum "draft-ietf-07" {
+          description
+            "Indicate to the PCE server that the PCC (Router) implements
+             segment-routing as defined by draft-ietf-pce-segment-routing-07.";
+        }
+      }
+      description
+        "Indicate to the PCE server that the PCC (Router) either implements
+         segment-routing as defined by draft-ietf-pce-segment-routing-07,
+         or as defined by rfc8664.";
+      reference
+        "RFC 8664 - Path Computation Element Communication Protocol (PCEP) ext
+         for Segment Routing (draft-ietf-pce-segment-routing-07).";
+    }
+    leaf priority {
+      type uint8;
+      mandatory true;
+      description
+        "Set the priority of the PCE server when multiple PCE servers
+         are specified. The candidate PCE server with the highest
+         priority is selected to calculate paths.";
+    }
+    container timer {
+      description
+        "The PCEP session timers configuration.";
+      leaf keepalive-interval {
+        type uint8;
+        units "seconds";
+        default "30";
+        description
+          "Maximum period of time (in seconds) between two consecutive PCEP messages sent by
+           the sender of this message. The minimum value for the Keepalive is 1 second.
+           When set to 0, once the session is established, no further Keepalive messages are sent
+           to the remote peer.";
+      }
+      leaf keepalive-peer-min-interval {
+        type uint8;
+        units "seconds";
+        default "1";
+        description
+          "Set the minimum accepted keepalive timer received
+           from the PCE peer. If two unacceptable consecutive values
+           are received the PCEP session will be closed.";
+      }
+      leaf keepalive-peer-max-interval {
+        type uint8;
+        units "seconds";
+        must '. >= ../keepalive-peer-max-interval' {
+          error-message
+            "Invalid value, keepalive-max-interval should be greater than
+             keepalive-peer-min-interval.";
+        }
+        default "255";
+        description
+          "Set the maximum accepted keepalive timer received
+           from the PCE peer. If two unacceptable consecutive values
+           are received the PCEP session will be closed.";
+      }
+      leaf dead-interval {
+        type uint8 {
+          range "4..255";
+        }
+        units "seconds";
+        default "120";
+        description
+          "Specify the PCEP session expiration time, when no PCEP messages
+           have been received.
+           The recommended value is 4 times the Keepalive timer.";
+      }
+      leaf dead-peer-min-interval {
+        type uint8 {
+          range "4..255";
+        }
+        units "seconds";
+        default "4";
+        description
+          "Set the minimum accepted dead timer received
+           from the PCE peer. If two unacceptable consecutive values
+           are received the PCEP session will be closed.";
+      }
+      leaf dead-peer-max-interval {
+        type uint8 {
+          range "4..255";
+        }
+        units "seconds";
+        must '. >= ../dead-peer-min-interval' {
+          error-message
+            "Invalid value, dead-max-interval should be greater than
+             dead-peer-min-interval.";
+        }
+        default "255";
+        description
+          "Set the maximum accepted dead timer received
+           from the PCE peer. If two unacceptable consecutive values
+           are received the PCEP session will be closed.";
+      }
+      leaf delegation-timeout {
+        type uint8 {
+          range "0..60";
+        }
+        units "seconds";
+        default "30";
+        description
+          "Specify the amount of time that the PCC must wait before returning control of all LSPs
+           to the local routing process after a PCEP session with the main active stateful PCE
+           is disconnected.";
+      }
+      leaf request-interval {
+        type uint8 {
+          range "0..120";
+        }
+        units "seconds";
+        default "30";
+        description
+          "The maximum time that the PCEP entity will wait
+           for a response to a request message.";
+      }
+      leaf session-timeout {
+        type uint8 {
+          range "0..120";
+        }
+        units "seconds";
+        default "30";
+        description
+          "The session timeout.";
+      }
+    }
+  }
+
+  grouping pcep-config {
+    description
+      "The global Path Computation Element Protocol configuration.";
+    container pcc {
+      description
+        "The Path Computation Element client configuration.";
+      list pce {
+        key "name";
+        description
+          "The remote PCE server parameters configuration.";
+        leaf name {
+          type string {
+            length "1..64";
+            pattern '\S+';
+          }
+          description
+            "The unique name of the remote PCE server.";
+        }
+        uses pce-config;
+      }
+      leaf msd {
+        type uint8 {
+          range "1..33";
+        }
+        default "4";
+        description
+          "Set the maximum Segment Identifier (SID) Depth for SR-MPLS, it is
+           the label stack depth that a router is capable of imposing on a packet
+           as defined in RFC8491.";
+        reference
+          "RFC 8491 - Signaling Maximum SID Depth (MSD) Using IS-IS.";
+      }
+    }
+  }
+
+  grouping pcep-logging-config {
+    description
+      "The PCEP logging configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable the Path Computation Element Protocol logs.";
+    }
+    leaf basic {
+      type boolean;
+      description
+        "Enable PCEP functional configuration logging.";
+    }
+    leaf pcep-message {
+      type boolean;
+      description
+        "Enable PCEP PCC/PCE message exchange logging.";
+    }
+    leaf route-path {
+      type boolean;
+      description
+        "Enable PCEP route path computation logging.";
+    }
+  }
+
+  grouping pce-message-statistics {
+    description
+      "Path Computation Element Protocol message statistics.";
+    leaf open {
+      type uint32;
+      description
+        "The number of OPEN messages.";
+    }
+    leaf keepalive {
+      type uint32;
+      description
+        "The number of KEEPALIVE messages.";
+    }
+    leaf path-computation-request {
+      type uint32;
+      description
+        "The number of Path Computation requests.";
+    }
+    leaf path-computation-reply {
+      type uint32;
+      description
+        "The number of Path Computation replies.";
+    }
+    leaf notification {
+      type uint32;
+      description
+        "The number of NOTIFICATION messages.";
+    }
+    leaf error {
+      type uint32;
+      description
+        "The number of ERROR messages.";
+    }
+    leaf close {
+      type uint32;
+      description
+        "The number of CLOSE messages.";
+    }
+    leaf report {
+      type uint32;
+      description
+        "The number of REPORT messages.";
+    }
+    leaf update {
+      type uint32;
+      description
+        "The number of UPDATE messages.";
+    }
+    leaf initiate {
+      type uint32;
+      description
+        "The number of LSP INITIATE messages.";
+    }
+    leaf start-tls {
+      type uint32;
+      description
+        "The number of START TLS messages.";
+    }
+    leaf erroneous {
+      type uint32;
+      description
+        "The number of erroneous, unassigned messages.";
+    }
+    leaf total {
+      type uint32;
+      description
+        "The total number of messages.";
+    }
+  }
+
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering" {
+    description
+      "Add the segment routing Path Computation Element Protocol logging.";
+    container pcep {
+      vr-ext:feature "product";
+      presence "Make pcep logging configuration available.";
+      description
+        "The PCEP logging configuration.";
+      uses pcep-logging-config;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering" {
+    description
+      "Add the segment routing Path Computation Element Protocol logging.";
+    container pcep {
+      vr-ext:feature "product";
+      presence "Make pcep logging state available.";
+      description
+        "The PCEP logging state.";
+      uses pcep-logging-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering" {
+    description
+      "The Path Computation Element Protocol configuration.";
+    container pcep {
+      vr-ext:feature "product";
+      presence "makes pcep available.";
+      description
+        "The Path Computation Element Protocol configuration.";
+      uses pcep-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering" {
+    description
+      "The Path Computation Element Protocol state.";
+    container pcep {
+      vr-ext:feature "product";
+      presence "makes pcep available.";
+      description
+        "The Path Computation Element Protocol state.";
+      uses pcep-config;
+    }
+  }
+
+  rpc show-segment-routing-pcep-session-capabilities {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "segment-routing pcep session capabilities";
+    vr-ext:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show the Segment Routing Path Computation Element Protocol session statistics.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering/vr-sr-te-pcep:pcep/vr-sr-te-pcep:pcc/vr-sr-te-pcep:pce/vr-sr-te-pcep:name";
+        type string;
+        description
+          "The name of the PCE server.";
+      }
+    }
+    output {
+      list session {
+        key "name";
+        description
+          "List of all PCEP sessions.";
+        leaf name {
+          type string;
+          description
+            "The session name.";
+        }
+        leaf-list pcc-capabilities {
+          type pcep-capabilities;
+          description
+            "The capabilities relevant to the Path Computation Client's (PCC) functionality.";
+        }
+        leaf-list pce-capabilities {
+          type pcep-capabilities;
+          description
+            "The capabilities relevant to the Path Computation Element's (PCE) functionality.";
+        }
+      }
+    }
+  }
+  rpc show-segment-routing-pcep-session-statistics {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "segment-routing pcep session statistics";
+    vr-ext:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show the Segment Routing Path Computation Element Protocol session statistics.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering/vr-sr-te-pcep:pcep/vr-sr-te-pcep:pcc/vr-sr-te-pcep:pce/vr-sr-te-pcep:name";
+        type string;
+        description
+          "The name of the PCE server.";
+      }
+    }
+    output {
+      list session {
+        key "name";
+        description
+          "List of all PCEP sessions.";
+        leaf name {
+          type string;
+          description
+            "The session name.";
+        }
+        container received-message-statistics {
+          description
+            "The received messages statistics by message type.";
+          uses pce-message-statistics;
+        }
+        container sent-message-statistics {
+          description
+            "The sent messages statistics by message type.";
+          uses pce-message-statistics;
+        }
+      }
+    }
+  }
+  rpc show-segment-routing-pcep-session {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "segment-routing pcep session";
+    vr-ext:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show the Segment Routing Path Computation Element Protocol session default information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering/vr-sr-te-pcep:pcep/vr-sr-te-pcep:pcc/vr-sr-te-pcep:pce/vr-sr-te-pcep:name";
+        type string;
+        description
+          "The name of the PCE server.";
+      }
+    }
+    output {
+      leaf sessions-configured {
+        type uint32;
+        description
+          "Number of PCEP sessions configured.";
+      }
+      leaf sessions-connected {
+        type uint32;
+        description
+          "Number of PCEP sessions connected.";
+      }
+      list session {
+        key "name";
+        description
+          "List of all PCEP sessions.";
+        leaf name {
+          type string;
+          description
+            "The session name.";
+        }
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "The session address.";
+        }
+        leaf port {
+          type vr-inet:port-number;
+          description
+            "The session port.";
+        }
+        leaf connection-status {
+          type enumeration {
+            enum "up" {
+              description
+                "The session is up and running.";
+            }
+            enum "disconnected" {
+              description
+                "The session is disconnected.";
+            }
+            enum "initialized" {
+              description
+                "The session is initialized.";
+            }
+            enum "connecting" {
+              description
+                "The session is in the middle of connecting.";
+            }
+            enum "synchronizing" {
+              description
+                "The session is synchronizing.";
+            }
+            enum "operating" {
+              description
+                "The session is operating.";
+            }
+          }
+          description
+            "The session connection status.";
+        }
+        leaf connection-duration {
+          type uint32;
+          units "seconds";
+          description
+            "The session connection duration in seconds.";
+        }
+        leaf pce-negotiated-keepalive {
+          type uint16;
+          units "seconds";
+          description
+            "The time interval for session keep-alive in seconds.";
+        }
+        leaf pce-negotiated-dead-timer {
+          type uint16;
+          units "seconds";
+          description
+            "The time duration within which the absence of messages indicates a dead session.";
+        }
+        leaf best-multi-pce {
+          type boolean;
+          description
+            "This option tells if the PCE connection is the primary one or a backup connection.";
+        }
+        leaf pce-confidence {
+          type enumeration {
+            enum "normal" {
+              description
+                "The PCE's are reliable.";
+            }
+            enum "low" {
+              description
+                "The PCE's are not perfectly reliable (failover observed).";
+            }
+          }
+          description
+            "The confidence in the PCE's.";
+        }
+      }
+    }
+  }
+  rpc flush-segment-routing-pcep {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-flush "segment-routing pcep session";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Flush the PCEP sessions.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-sr-te:segment-routing/vr-sr-te:traffic-engineering/vr-sr-te-pcep:pcep/vr-sr-te-pcep:pcc/vr-sr-te-pcep:pce/vr-sr-te-pcep:name";
+        type string;
+        description
+          "The name of the PCE server.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

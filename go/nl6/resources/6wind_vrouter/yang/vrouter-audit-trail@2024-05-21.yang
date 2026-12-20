@@ -1,0 +1,199 @@
+module vrouter-audit-trail {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/audit-trail";
+  prefix vrouter-audit-trail;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter audit trail management.";
+
+  revision 2024-05-21 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping audit-trail-common {
+    description
+      "Audit trail common configuration.";
+    container audit-trail {
+      presence "Makes audit-trail available.";
+      description
+        "Audit trail configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable audit trails.";
+      }
+      leaf max-file-count {
+        type int32;
+        default "200";
+        description
+          "Number of files to keep. The following files will be deleted.";
+      }
+      leaf max-file-size {
+        type int32;
+        units "bytes";
+        default "1048576";
+        description
+          "Max log size before rotating.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Audit trail config.";
+    uses audit-trail-common;
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Audit trail state.";
+    uses audit-trail-common {
+      refine "audit-trail/enabled" {
+        vr-ext:pushed;
+      }
+    }
+  }
+
+  rpc show-audit-trails {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "audit-trails";
+    vr-ext:feature "product";
+    vr-api:internal;
+    description
+      "Show audit trail informations.";
+
+    input {
+      leaf user {
+        vr-ext:nc-cli-hidden-secret;
+        type string;
+        description
+          "Display only this user trails.";
+      }
+      leaf since {
+        type string {
+          vr-ext:nc-cli-shortdesc "<YYYY-MM-DD>[ <HH:MM:SS>]";
+          pattern '\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?';
+        }
+        description
+          "Show trails since that time.";
+      }
+      leaf until {
+        type string {
+          vr-ext:nc-cli-shortdesc "<YYYY-MM-DD>[ <HH:MM:SS>]";
+          pattern '\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?';
+        }
+        description
+          "Show trails until that time.";
+      }
+      leaf type {
+        type enumeration {
+          enum "commit" {
+            description
+              "Show only commit records.";
+          }
+          enum "rpc" {
+            description
+              "Show only rpc records.";
+          }
+          enum "session" {
+            description
+              "Show only session records.";
+          }
+        }
+        description
+          "Show trails until that time.";
+      }
+    }
+    output {
+      list trail {
+        key "date";
+        description
+          "Trails registered.";
+        leaf date {
+          type string;
+          description
+            "Trail date.";
+        }
+        leaf user {
+          type string;
+          description
+            "User name.";
+        }
+        leaf error-message {
+          type string;
+          description
+            "Error message.";
+        }
+        choice type {
+          description
+            "Type of trail.";
+          case commit {
+            container commit {
+              description
+                "Commit trail.";
+              leaf id {
+                type union {
+                  type uint32;
+                  type string {
+                    pattern 'unknown';
+                  }
+                }
+                description
+                  "The commit identifier (set to unknown for trails created
+                   before the VSR 3.10 that does not support fixed commit
+                   identifier).";
+              }
+              leaf-list resource {
+                type string;
+                description
+                  "Impacted resources.";
+              }
+            }
+          }
+          case rpc {
+            container rpc {
+              description
+                "RPC trail.";
+              leaf resource {
+                type string;
+                description
+                  "Impacted resource.";
+              }
+            }
+          }
+          case session {
+            container session {
+              description
+                "Session trail.";
+              leaf end-time {
+                type string;
+                description
+                  "Session end time.";
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

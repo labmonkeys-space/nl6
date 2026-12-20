@@ -1,0 +1,4180 @@
+module vrouter-routing {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/routing";
+  prefix vrouter-routing;
+
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-tracker {
+    prefix vrouter-tracker;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing.";
+
+  revision 2025-11-03 {
+    description
+      "Deprecate the dhcp-port leaf and dhcp-gateway type to replace them with
+       dhcp-gateway%ifname type.";
+    reference
+      "";
+  }
+  revision 2024-05-31 {
+    description
+      "Add global IPv4 router identifier.";
+    reference
+      "";
+  }
+  revision 2023-09-01 {
+    description
+      "Update as-path configuration.";
+    reference
+      "";
+  }
+  revision 2023-02-22 {
+    description
+      "Deprecate the label leaf to replace it with an mpls-label leaf-list.";
+    reference
+      "";
+  }
+  revision 2021-10-01 {
+    description
+      "Add the support of as-path-access-list autocompletion in route-map.";
+    reference
+      "";
+  }
+  revision 2021-08-26 {
+    description
+      "Rename nexthop-vrf to nexthop-l3vrf. Changes its description, it will now
+       be a l3vrf instead of a vrf.";
+    reference
+      "";
+  }
+  revision 2021-04-28 {
+    description
+      "Add the summary option to show ipv4-routes and show ipv6-routes commands.";
+    reference
+      "";
+  }
+  revision 2020-12-11 {
+    description
+      "Obsolete prepend as-number is now removed. Deprecated table leaf in
+       next-hop is obsolete. Deprecated deny/permit in ipv4 and ipv6 access list
+       are now obsolete.";
+    reference
+      "revision 2020-12-11";
+  }
+  revision 2020-09-23 {
+    description
+      "Add new 'rib route-count nhrp'.";
+    reference
+      "";
+  }
+  revision 2020-02-19 {
+    description
+      "Add new 'table' list to allow configuring the same static route in several tables.
+       Deprecate static routes 'table' parameter.";
+    reference
+      "";
+  }
+  revision 2019-12-06 {
+    description
+      "Deprecated prepend as-number is now obsolete.";
+    reference
+      "revision 2019-01-29";
+  }
+  revision 2019-06-06 {
+    description
+      "Add logging configuration.";
+    reference
+      "";
+  }
+  revision 2019-01-29 {
+    description
+      "Allow to prepend the same AS number several times in a route-map.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity routing {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing service.";
+  }
+
+  identity route-connected {
+    vrouter-extensions:nc-cli-identity-name "connected";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "Connected routes.";
+  }
+
+  identity route-kernel {
+    vrouter-extensions:nc-cli-identity-name "kernel";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "Kernel routes.";
+  }
+
+  identity route-static {
+    vrouter-extensions:nc-cli-identity-name "static";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "Static routes.";
+  }
+
+  typedef dhcp-gateway-ifname {
+    type string {
+      vrouter-extensions:nc-cli-shortdesc "dhcp-gateway%<ifname>";
+      pattern 'dhcp-gateway%[-A-Za-z0-9/:._@]{1,16}';
+    }
+    description
+      "The dhcp-gateway keyword, followed by the related interface name.";
+  }
+
+  typedef ipv4-address-and-ifname {
+    type string {
+      vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>%<ifname>";
+      pattern '(([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.){3}([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])%[-A-Za-z0-9/:._@]+';
+    }
+    description
+      "An IPv4 address followed by an interface name.";
+  }
+
+  typedef route-map-name {
+    vrouter-extensions:nc-cli-shortdesc "<route-map>";
+    type leafref {
+      path "/vrouter:config/vrouter-routing:routing/route-map/name";
+    }
+    description
+      "Route map name.";
+  }
+
+  typedef ipv6-address-and-ifname {
+    type string {
+      vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>%<ifname>";
+      pattern '(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))%[-A-Za-z0-9/:._@]+';
+    }
+    description
+      "An IPv6 address followed by an interface name.";
+  }
+
+  typedef bgp-origin {
+    type enumeration {
+      enum "igp" {
+        description
+          "Route originated within the local AS (Interior Gateway Protocol).";
+      }
+      enum "egp" {
+        description
+          "Route learned via the Exterior Gateway Protocol.";
+      }
+      enum "incomplete" {
+        description
+          "Origin is unknown or learned via redistribution.";
+      }
+    }
+    description
+      "Represents the origin attribute of a BGP route, which indicates
+       how the route was learned by the originating router.";
+  }
+
+  typedef srv6-behavior {
+    type union {
+      type enumeration {
+        enum "End.T" {
+          description
+            "Endpoint with specific IPv6 table lookup.";
+        }
+        enum "End.B6.Encap" {
+          description
+            "Endpoint with decapsulation and L2 cross-connect e.g., L2VPN use case.";
+        }
+        enum "End.DX2" {
+          description
+            "Endpoint with decapsulation and L2 cross-connect.";
+        }
+        enum "End.DT4" {
+          description
+            "Endpoint with decapsulation and specific IPv4 table
+             lookup e.g., IPv4-L3VPN (equivalent to per-VRF VPN
+             label).";
+        }
+        enum "End.DT6" {
+          description
+            "Endpoint with decapsulation and specific IPv6 table
+             lookup e.g., IPv6-L3VPN (equivalent to per-VRF VPN label.";
+        }
+        enum "End.DT46" {
+          description
+            "Endpoint with decapsulation and specific IP table lookup
+             e.g., IP-L3VPN (equivalent to per-VRF VPN label).";
+        }
+        enum "uDT4" {
+          description
+            "Endpoint with micro-SID decapsulation and specific IPv4
+             table lookup (e.g., micro-SID IPv4-L3VPN).";
+        }
+        enum "uDT6" {
+          description
+            "Endpoint with micro-SID decapsulation and specific IPv6
+             table lookup (e.g., micro-SID IPv6-L3VPN).";
+        }
+        enum "uDT46" {
+          description
+            "Endpoint with micro-SID decapsulation and specific IP
+             table lookup (e.g., micro-SID IP-L3VPN).";
+        }
+        enum "uN" {
+          description
+            "Endpoint with micro-SID no operation (No-Op).";
+        }
+        enum "uA" {
+          description
+            "Endpoint with micro-SID adjacency forwarding (L2 forwarding).";
+        }
+      }
+    }
+    description
+      "Enumeration of the various endpoint processing and encapsulation modes
+       (specific IPv4/IPv6 table lookups, micro-SID decapsulation, L2 cross-connect,
+       L3VPN, etc.).";
+  }
+
+  typedef crypto-algo {
+    type enumeration {
+      enum "hmac-sha1" {
+        description
+          "HMAC-SHA1.";
+      }
+      enum "hmac-sha256" {
+        description
+          "HMAC-SHA256.";
+      }
+      enum "hmac-sha384" {
+        description
+          "HMAC-SHA384.";
+      }
+      enum "hmac-sha512" {
+        description
+          "HMAC-SHA512.";
+      }
+      enum "md5" {
+        description
+          "MD5.";
+      }
+      enum "cleartext" {
+        description
+          "Clear text.";
+      }
+    }
+    description
+      "Cryptographic algorithm.";
+  }
+
+  grouping static-route-ipv4-config {
+    description
+      "Configuration for IPv4 static route.";
+    leaf destination {
+      type vr-inet:ipv4-prefix {
+        vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+      }
+      description
+        "Route destination.";
+    }
+  }
+
+  grouping static-route-ipv6-config {
+    description
+      "Configuration for IPv6 static route.";
+    leaf destination {
+      type vr-inet:ipv6-prefix {
+        vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+      }
+      description
+        "Route destination.";
+    }
+  }
+
+  grouping routing-table-config {
+    description
+      "Routing table configuration.";
+    leaf table-id {
+      type uint32 {
+        range "1..4294967295";
+      }
+      description
+        "Table number.";
+    }
+  }
+
+  grouping static-route-next-hop-common-config {
+    description
+      "Configuration for common route next hop.";
+    leaf distance {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "Distance value for this route.";
+    }
+    leaf-list mpls-label {
+      type union {
+        type uint32 {
+          range "0..1048575";
+        }
+        type enumeration {
+          enum "ipv4-explicit-null" {
+            value 0;
+            description
+              "MPLS IPv4 explicit NULL label (value: 0).";
+          }
+          enum "router-alert" {
+            value 1;
+            description
+              "MPLS router alert label (value: 1).";
+          }
+          enum "ipv6-explicit-null" {
+            value 2;
+            description
+              "MPLS IPv6 explicit NULL label (value: 2).";
+          }
+          enum "implicit-null" {
+            value 3;
+            description
+              "MPLS implicit NULL label (value: 3).";
+          }
+          enum "eli" {
+            value 7;
+            description
+              "MPLS ELI (Entropy Label Indicator) (value: 7).";
+          }
+          enum "gal" {
+            value 13;
+            description
+              "MPLS GAL (Generic Association Label) (value: 13).";
+          }
+          enum "oam-alert" {
+            value 14;
+            description
+              "MPLS OAM (Operations, Administration, and Maintenance) alert label
+               (value: 14).";
+          }
+          enum "extension" {
+            value 15;
+            description
+              "MPLS extension label (value: 15).";
+          }
+        }
+      }
+      ordered-by user;
+      description
+        "Specify label(s) for this route as key names or as ids (0 to 1048575).";
+    }
+    leaf nexthop-l3vrf {
+      vrouter-extensions:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[vrouter:name=current()/../../../../vrouter:name]/vrouter:l3vrf/vrouter:name |
+         /vrouter:config/vrouter:vrf[vrouter:name=current()/../../../../../vrouter:name]/vrouter:l3vrf/vrouter:name";
+      type union {
+        type vrouter:l3vrf-name;
+        type enumeration {
+          enum "default" {
+            description
+              "The default l3vrf.";
+          }
+        }
+      }
+      description
+        "L3vrf in which the nexthop will be found.";
+    }
+    leaf tag {
+      type uint32 {
+        range "1..4294967295";
+      }
+      description
+        "Route tag.";
+    }
+    leaf track {
+      vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrouter-tracker:tracker/*/*[local-name()='name']";
+      type union {
+        type vrouter-tracker:tracker-name;
+        type identityref {
+          base vrouter-types:RTG_AUTO_TRACKER;
+        }
+      }
+      description
+        "A tracker name. If the tracked address is reachable, the next-hop is
+         considered as valid, else it is disabled.";
+    }
+    leaf weight {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "Weight to be used for this nexthop when ECMP is enabled.";
+    }
+  }
+
+  grouping static-route-next-hop-ipv4-config {
+    description
+      "Configuration for IPv4 route next hop.";
+    leaf next-hop {
+      vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+      type union {
+        type vr-inet:ipv4-address {
+          vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+        }
+        type vrouter-types:ifname;
+        type ipv4-address-and-ifname;
+        type dhcp-gateway-ifname;
+        type enumeration {
+          enum "blackhole" {
+            description
+              "Silently discard packets when matched.";
+          }
+          enum "reject" {
+            description
+              "Emit an ICMP unreachable when matched.";
+          }
+          enum "dhcp-gateway" {
+            status obsolete {
+              vrouter-extensions:status-deprecated-revision "2025-11-03";
+              vrouter-extensions:status-obsoleted-release "26q1";
+              vrouter-extensions:status-description
+                "Remove 'dhcp-port' from configuration. Use the
+                 /next-hop/dhcp-gateway%<interface_name> configuration option instead.";
+              vrouter-extensions:status-replacement "../dhcp-gateway%interface-name";
+            }
+            description
+              "Use the gateway acquired by DHCP on the port specified in dhcp-port leaf.";
+          }
+        }
+      }
+      mandatory true;
+      description
+        "Route next-hop.";
+    }
+    leaf-list dhcp-port {
+      vrouter-extensions:nc-cli-completion-xpath "../../../../vrouter-interface:interface/*/*[local-name()='name']";
+      vr-api:node-type-removed "leaf";
+      vr-api:node-type-added "leaf-list";
+      type vrouter-types:ifname;
+      must "../next-hop = 'dhcp-gateway'" {
+        error-message
+          "dhcp-port is only for dhcp-gateway next-hops.";
+      }
+      status obsolete {
+        vrouter-extensions:status-deprecated-revision "2025-11-03";
+        vrouter-extensions:status-obsoleted-release "26q1";
+        vrouter-extensions:status-description
+          "Remove 'dhcp-port' from configuration. Use the
+           /next-hop/dhcp-gateway%<interface_name>
+           configuration option instead.";
+        vrouter-extensions:status-replacement "../../dhcp-gateway%interface-name";
+      }
+      description
+        "The dhcp port, for dhcp-gateway type next-hops.";
+    }
+    uses static-route-next-hop-common-config;
+  }
+
+  grouping static-route-next-hop-ipv6-config {
+    description
+      "Configuration for IPv6 route next hop.";
+    leaf next-hop {
+      vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+      type union {
+        type vr-inet:ipv6-address {
+          vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+        }
+        type vrouter-types:ifname;
+        type ipv6-address-and-ifname;
+        type enumeration {
+          enum "blackhole" {
+            description
+              "Silently discard packets when matched.";
+          }
+          enum "reject" {
+            description
+              "Emit an ICMP unreachable when matched.";
+          }
+        }
+      }
+      mandatory true;
+      description
+        "Route next-hop.";
+    }
+    uses static-route-next-hop-common-config;
+  }
+
+  grouping ipv4-access-list-rule {
+    description
+      "Configuration for IPv4 access list rule.";
+    leaf address {
+      type union {
+        type vr-inet:ipv4-prefix {
+          vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+        }
+        type enumeration {
+          enum "any" {
+            description
+              "Any prefix.";
+          }
+        }
+      }
+      description
+        "Prefix to match.";
+    }
+    leaf exact-match {
+      type boolean;
+      must "../address[text() != 'any']" {
+        error-message
+          "Cannot set exact match if address is set to any.";
+      }
+      description
+        "Enable or disable exact match of the prefixes.";
+    }
+  }
+
+  grouping ipv4-access-list-config {
+    description
+      "Configuration for IPv4 access list.";
+    list ipv4-access-list {
+      key "name";
+      description
+        "IPv4 access list.";
+      leaf name {
+        type string {
+          length "1..max";
+        }
+        mandatory true;
+        description
+          "Access list name.";
+      }
+      leaf remark {
+        type string {
+          length "1..100";
+        }
+        description
+          "Access list entry comment.";
+      }
+      list seq {
+        vrouter-extensions:nc-cli-one-liner;
+        key "num";
+        description
+          "Specify access list to reject or accept.";
+        leaf num {
+          type uint16;
+          description
+            "List sequence.";
+        }
+        list permit {
+          vrouter-extensions:nc-cli-one-liner;
+          key "address";
+          description
+            "IPv4 access list deny rules.";
+          uses ipv4-access-list-rule;
+        }
+        list deny {
+          vrouter-extensions:nc-cli-one-liner;
+          key "address";
+          description
+            "IPv4 access list deny rules.";
+          uses ipv4-access-list-rule;
+        }
+      }
+    }
+  }
+
+  grouping ipv6-access-list-rule {
+    description
+      "Configuration for IPv6 access list rule.";
+    leaf address {
+      type union {
+        type vr-inet:ipv6-prefix {
+          vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+        }
+        type enumeration {
+          enum "any" {
+            description
+              "Any prefix.";
+          }
+        }
+      }
+      description
+        "Prefix to match.";
+    }
+    leaf exact-match {
+      type boolean;
+      must "../address[text() != 'any']" {
+        error-message
+          "Cannot set exact match if address is set to any.";
+      }
+      description
+        "Enable or disable exact match of the prefixes.";
+    }
+  }
+
+  grouping ipv6-access-list-config {
+    description
+      "Configuration for IPv6 access list.";
+    list ipv6-access-list {
+      key "name";
+      description
+        "IPv6 access list.";
+      leaf name {
+        type string {
+          length "1..max";
+        }
+        mandatory true;
+        description
+          "Access list name.";
+      }
+      leaf remark {
+        type string {
+          length "1..100";
+        }
+        description
+          "Access list entry comment.";
+      }
+      list seq {
+        vrouter-extensions:nc-cli-one-liner;
+        key "num";
+        description
+          "Specify access list to reject or accept.";
+        leaf num {
+          type uint16;
+          description
+            "Access list sequence.";
+        }
+        list permit {
+          vrouter-extensions:nc-cli-one-liner;
+          key "address";
+          description
+            "IPv6 access list deny rules.";
+          uses ipv6-access-list-rule;
+        }
+        list deny {
+          vrouter-extensions:nc-cli-one-liner;
+          key "address";
+          description
+            "IPv6 access list deny rules.";
+          uses ipv6-access-list-rule;
+        }
+      }
+    }
+  }
+
+  grouping mac-access-list-config {
+    description
+      "MAC access list configuration grouping.";
+    list mac-access-list {
+      ext-cond:unique-values "seq/permit | seq/deny" {
+        error-message
+          "The same mac address cannot be in 2 different sequences.";
+      }
+      key "name";
+      description
+        "A MAC access-list allows network control based on device MAC addresses.
+         The access-list can be referenced in a route-map using a match
+         filter.";
+      leaf name {
+        type string {
+          length "1..max";
+        }
+        description
+          "The name that identifies the MAC access list.";
+      }
+      leaf description {
+        type string {
+          length "1..200";
+        }
+        description
+          "The description of the MAC access list.";
+      }
+      list seq {
+        vrouter-extensions:nc-cli-sort-by "num";
+        vrouter-extensions:nc-cli-one-liner;
+        key "num";
+        description
+          "Sequence of the MAC access-list. Entries are examined in ascending
+           order of sequence numbers. Once a match is found, its associated
+           action (permit or deny) is executed.";
+        leaf num {
+          type uint32;
+          description
+            "The sequence number of the entry.";
+        }
+        choice action {
+          mandatory true;
+          description
+            "Choice of the deny or permit action.";
+          leaf permit {
+            type union {
+              type vr-if:mac-address {
+                vrouter-extensions:nc-cli-shortdesc "<ff:ff:ff:ff:ff:ff>";
+              }
+              type enumeration {
+                enum "any" {
+                  description
+                    "Match any MAC address.";
+                }
+              }
+            }
+            description
+              "Applies the permit action if the given MAC address matches.";
+          }
+          leaf deny {
+            type union {
+              type vr-if:mac-address {
+                vrouter-extensions:nc-cli-shortdesc "<ff:ff:ff:ff:ff:ff>";
+              }
+              type enumeration {
+                enum "any" {
+                  description
+                    "Match any MAC address.";
+                }
+              }
+            }
+            description
+              "Applies the deny action if the given MAC address matches.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping prefix-list-seq-common-config {
+    description
+      "Configuration for common prefix list sequence number.";
+    leaf num {
+      type uint32 {
+        range "1..4294967295";
+      }
+      mandatory true;
+      description
+        "Sequence number.";
+    }
+    leaf policy {
+      type enumeration {
+        enum "deny" {
+          description
+            "Specify packets to reject.";
+        }
+        enum "permit" {
+          description
+            "Specify packets to forward.";
+        }
+      }
+      mandatory true;
+      description
+        "Prefix list policy.";
+    }
+  }
+
+  grouping prefix-list-seq-ipv4-config {
+    description
+      "Configuration for IPv4 prefix list sequence number.";
+    leaf address {
+      type vr-inet:ipv4-prefix {
+        vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+      }
+      description
+        "Prefix to match (any if not set).";
+    }
+    leaf ge {
+      vr-api:range-added "0..32";
+      type uint8 {
+        range "0..32";
+      }
+      description
+        "Minimum prefix length to be matched.";
+    }
+    leaf le {
+      vr-api:range-added "0..32";
+      type uint8 {
+        range "0..32";
+      }
+      description
+        "Maximum prefix length to be matched.";
+    }
+    uses prefix-list-seq-common-config;
+  }
+
+  grouping prefix-list-seq-ipv6-config {
+    description
+      "Configuration for IPv6 prefix list sequence number.";
+    leaf address {
+      type vr-inet:ipv6-prefix {
+        vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+      }
+      description
+        "Prefix to match (any if not set).";
+    }
+    leaf ge {
+      type uint8 {
+        range "0..128";
+      }
+      description
+        "Minimum prefix length to be matched.";
+    }
+    leaf le {
+      type uint8 {
+        range "0..128";
+      }
+      description
+        "Maximum prefix length to be matched.";
+    }
+    uses prefix-list-seq-common-config;
+  }
+
+  grouping route-map-seq-config {
+    description
+      "Configuration for route map sequence number.";
+    leaf num {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Sequence number.";
+    }
+    leaf policy {
+      type enumeration {
+        enum "deny" {
+          description
+            "Route map denies set operations.";
+        }
+        enum "permit" {
+          description
+            "Route map permits set operations.";
+        }
+      }
+      mandatory true;
+      description
+        "Matching policy.";
+    }
+    leaf description {
+      type string;
+      description
+        "Route-map description.";
+    }
+    container match {
+      description
+        "Match values from routing table.";
+      leaf as-path {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrouter-routing:routing/vrouter-bgp:bgp/vrouter-bgp:as-path-access-list/vrouter-bgp:name";
+        type string {
+          length "1..max";
+        }
+        description
+          "Match BGP AS path list name. The list should be already created
+           through routing:bgp:as-path-access-list.";
+      }
+      leaf community-limit {
+        type uint32 {
+          range "0..65535";
+        }
+        description
+          "Match the maximum number of BGP communities.";
+      }
+      leaf extcommunity-limit {
+        type uint32 {
+          range "0..65535";
+        }
+        description
+          "Match the maximum number of BGP extended communities.";
+      }
+      leaf as-path-count {
+        type uint32 {
+          range "0..1028";
+        }
+        description
+          "Match the number of AS in the AS path.";
+      }
+      container evpn {
+        description
+          "Ethernet Virtual Private Network.";
+        leaf default-route {
+          type boolean;
+          description
+            "If true, mark as default EVPN type-5 route.";
+        }
+        leaf route-type {
+          type enumeration {
+            enum "macip" {
+              description
+                "Mac-ip route.";
+            }
+            enum "multicast" {
+              description
+                "IMET route.";
+            }
+            enum "prefix" {
+              description
+                "Prefix route.";
+            }
+          }
+          description
+            "Match route type.";
+        }
+        leaf vni {
+          type uint32 {
+            range "1..16777215";
+          }
+          description
+            "VNI ID.";
+        }
+      }
+      leaf interface {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        description
+          "Match first hop interface of route.";
+      }
+      container ip {
+        description
+          "IP information.";
+        container address {
+          description
+            "Match address of route.";
+          leaf access-list {
+            type union {
+              type uint16 {
+                range "1..199|1300..2699";
+              }
+              type string {
+                length "1..max";
+              }
+            }
+            description
+              "Matches the specified access list.";
+          }
+          leaf prefix-list {
+            type string {
+              length "1..max";
+            }
+            description
+              "Matches the specified prefix list.";
+          }
+          leaf prefix-len {
+            type uint8 {
+              range "0..32";
+            }
+            description
+              "Matches the specified prefix length.";
+          }
+        }
+        container next-hop {
+          description
+            "Match next-hop address of route.";
+          leaf access-list {
+            type union {
+              type uint16 {
+                range "1..199|1300..2699";
+              }
+              type string {
+                length "1..max";
+              }
+            }
+            description
+              "Matches the specified access list.";
+          }
+          leaf prefix-list {
+            type string {
+              length "1..max";
+            }
+            description
+              "Matches the specified prefix list.";
+          }
+          leaf prefix-len {
+            type uint8 {
+              range "0..32";
+            }
+            description
+              "Matches the specified prefix length.";
+          }
+        }
+        container route-source {
+          description
+            "Match advertising source address of route.";
+          leaf access-list {
+            type union {
+              type uint16 {
+                range "1..199|1300..2699";
+              }
+              type string {
+                length "1..max";
+              }
+            }
+            description
+              "Matches the specified access list.";
+          }
+          leaf prefix-list {
+            type string {
+              length "1..max";
+            }
+            description
+              "Matches the specified prefix list.";
+          }
+        }
+      }
+      container ipv6 {
+        description
+          "IPv6 information.";
+        container address {
+          description
+            "Match IPv6 address of route.";
+          leaf access-list {
+            type string {
+              length "1..max";
+            }
+            description
+              "Matches the specified access list.";
+          }
+          leaf prefix-list {
+            type string {
+              length "1..max";
+            }
+            description
+              "Matches the specified prefix list.";
+          }
+          leaf prefix-len {
+            type uint8 {
+              range "0..128";
+            }
+            description
+              "Matches the specified prefix length.";
+          }
+        }
+        container next-hop {
+          description
+            "Match IPv6 next-hop address of route.";
+          leaf address {
+            type vr-inet:ipv6-address {
+              vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+            }
+            description
+              "IPv6 address of next hop.";
+          }
+        }
+      }
+      leaf local-preference {
+        type uint32;
+        description
+          "Match local-preference metric value.";
+      }
+      leaf mac-address {
+        type leafref {
+          path "/vrouter:config/vrouter-routing:routing/mac-access-list/name";
+          require-instance false;
+        }
+        description
+          "Match MAC Access-list name.";
+      }
+      leaf metric {
+        type uint32;
+        description
+          "Match metric value.";
+      }
+      leaf origin {
+        type bgp-origin;
+        description
+          "BGP origin code.";
+      }
+      leaf peer {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type union {
+          type enumeration {
+            enum "local" {
+              description
+                "Static or redistributed routes.";
+            }
+          }
+          type vr-inet:ipv4-address {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+          }
+          type vr-inet:ipv6-address {
+            vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+          }
+          type vrouter-types:ifname;
+        }
+        description
+          "Match peer address.";
+      }
+      leaf probability {
+        type uint8 {
+          range "0..100";
+        }
+        description
+          "Match portion of routes defined by percentage value.";
+      }
+      leaf source-instance {
+        type uint8;
+        description
+          "Match the protocol's instance number.";
+      }
+      leaf source-protocol {
+        vr-api:enum-removed "local";
+        type enumeration {
+          enum "babel" {
+            description
+              "BABEL protocol.";
+          }
+          enum "bgp" {
+            description
+              "BGP protocol.";
+          }
+          enum "connected" {
+            description
+              "Connected routes (directly attached subnet or host).";
+          }
+          enum "eigrp" {
+            description
+              "EIGRP protocol.";
+          }
+          enum "isis" {
+            description
+              "ISIS protocol.";
+          }
+          enum "kernel" {
+            description
+              "Routes from kernel.";
+          }
+          enum "nhrp" {
+            description
+              "NHRP protocol.";
+          }
+          enum "ospf" {
+            description
+              "OSPF protocol.";
+          }
+          enum "ospf6" {
+            description
+              "OSPF6 protocol.";
+          }
+          enum "pim" {
+            description
+              "PIM protocol.";
+          }
+          enum "rip" {
+            description
+              "RIP protocol.";
+          }
+          enum "ripng" {
+            description
+              "RIPNG protocol.";
+          }
+          enum "sharp" {
+            description
+              "SHARP process.";
+          }
+          enum "static" {
+            description
+              "Statically configured routes.";
+          }
+          enum "system" {
+            description
+              "Routes from system configuration.";
+          }
+        }
+        description
+          "Match protocol via which the route was learnt.";
+      }
+      leaf tag {
+        type uint32;
+        description
+          "Match tag of route.";
+      }
+      leaf source-l3vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter:name";
+          require-instance false;
+        }
+        description
+          "Match the L3VRF.";
+      }
+      container vpn {
+        description
+          "Match the VPN.";
+        leaf encapsulation {
+          type enumeration {
+            enum "mpls" {
+              description
+                "MPLS VPN.";
+            }
+            enum "srv6" {
+              description
+                "SRv6 VPN.";
+            }
+          }
+          description
+            "Match the VPN encapsulation type.";
+        }
+      }
+    }
+    container set {
+      description
+        "Set values in destination routing protocol.";
+      container aggregator {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "Makes aggregator available";
+        description
+          "BGP aggregator attribute.";
+        leaf as {
+          type vr-inet:as-number;
+          mandatory true;
+          description
+            "AS number of BGP aggregator.";
+        }
+        leaf address {
+          type vr-inet:ipv4-address {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+          }
+          mandatory true;
+          description
+            "IP address of aggregator.";
+        }
+      }
+      container as-path {
+        description
+          "Transform BGP AS-path attribute.";
+        container ignore {
+          description
+            "AS numbers to exclude from the as-path.";
+          choice ignore {
+            description
+              "AS numbers to exclude from the as-path.";
+            case asn {
+              list asn {
+                key "asn";
+                description
+                  "AS numbers to exclude from the as-path.";
+                leaf asn {
+                  type vr-inet:as-number;
+                  description
+                    "AS numbers to exclude from the as-path.";
+                }
+              }
+            }
+            case access-list {
+              list access-list {
+                key "access-list";
+                max-elements 1;
+                description
+                  "Ignore access list.";
+                leaf access-list {
+                  vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/routing/bgp/as-path-access-list/name";
+                  type string;
+                  description
+                    "Access list to exclude from the as-path.";
+                }
+              }
+            }
+            case all {
+              leaf all {
+                type empty;
+                description
+                  "Exclude all AS numbers from the as-path.";
+              }
+            }
+          }
+        }
+        container prepend {
+          vrouter-extensions:nc-cli-exclusive;
+          description
+            "Prepend to the as-path.";
+          list asn {
+            key "id";
+            description
+              "AS number to prepend to the as-path list.";
+            leaf id {
+              type uint8;
+              description
+                "Order of the AS number.";
+            }
+            leaf value {
+              vrouter-extensions:nc-cli-no-name;
+              type vr-inet:as-number;
+              mandatory true;
+              description
+                "AS number.";
+            }
+          }
+          leaf last-as {
+            when "count(../asn) = 0";
+            type uint8 {
+              range "1..10";
+            }
+            description
+              "Use the peer's AS-number; number of times to insert.";
+          }
+        }
+        container replace {
+          description
+            "AS numbers to replace from the as-path.";
+          choice replace {
+            description
+              "AS numbers to replace from the as-path.";
+            case asn {
+              list asn {
+                key "asn";
+                max-elements 1;
+                description
+                  "Replace AS number by another AS number.";
+                leaf asn {
+                  type vr-inet:as-number;
+                  description
+                    "AS number of the as-path to replace.";
+                }
+                leaf by {
+                  type vr-inet:as-number;
+                  description
+                    "AS number to use as replacement.";
+                }
+              }
+            }
+            case access-list {
+              list access-list {
+                key "access-list";
+                max-elements 1;
+                description
+                  "Replace access list by another AS number.";
+                leaf access-list {
+                  vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/routing/bgp/as-path-access-list/name";
+                  type string;
+                  description
+                    "Access list of the as-path to replace.";
+                }
+                leaf by {
+                  type vr-inet:as-number;
+                  description
+                    "AS number to use as replacement.";
+                }
+              }
+            }
+            case any {
+              container any {
+                presence "Replace any AS number.";
+                description
+                  "Replace any AS number.";
+                leaf by {
+                  type vr-inet:as-number;
+                  description
+                    "AS number to use as replacement.";
+                }
+              }
+            }
+          }
+        }
+      }
+      leaf table {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Export route to non-main table.";
+      }
+      leaf atomic-aggregate {
+        type boolean;
+        description
+          "Enable or disable BGP atomic aggregate attribute.";
+      }
+      container ip {
+        description
+          "IP information.";
+        leaf next-hop {
+          type union {
+            type vr-inet:ipv4-address {
+              vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+            }
+            type enumeration {
+              enum "peer-address" {
+                description
+                  "Use peer address (for BGP only).";
+              }
+              enum "unchanged" {
+                description
+                  "Don't modify existing Next hop address.";
+              }
+            }
+          }
+          description
+            "Next hop address.";
+        }
+      }
+      container ipv4 {
+        description
+          "IPv4 information.";
+        container vpn {
+          description
+            "VPN information.";
+          leaf next-hop {
+            type vr-inet:ipv4-address {
+              vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+            }
+            description
+              "VPN next-hop address.";
+          }
+        }
+      }
+      container ipv6 {
+        description
+          "IPv6 information.";
+        container next-hop {
+          description
+            "IPv6 next hop address.";
+          leaf global {
+            type vr-inet:ipv6-address {
+              vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+              pattern '[fF][eE]80:.*' {
+                modifier invert-match;
+              }
+              pattern '(([fF]{2}[0-9a-fA-F]{2}):).*' {
+                modifier invert-match;
+              }
+              pattern ':.*' {
+                modifier invert-match;
+              }
+            }
+            description
+              "IPv6 global address.";
+          }
+          leaf local {
+            type vr-inet:ipv6-link-local-address {
+              vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+            }
+            description
+              "IPv6 local address.";
+          }
+          leaf peer-address {
+            type boolean;
+            description
+              "If true, use peer address (for BGP only).";
+          }
+          leaf prefer-global {
+            type boolean;
+            description
+              "If true, prefer global over link-local if both exist.";
+          }
+        }
+        container vpn {
+          description
+            "VPN information.";
+          leaf next-hop {
+            type vr-inet:ipv6-address {
+              vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+            }
+            description
+              "VPN next-hop address.";
+          }
+        }
+      }
+      container l3vpn {
+        description
+          "IP information.";
+        container next-hop {
+          description
+            "VPN information.";
+          leaf encapsulation {
+            type enumeration {
+              enum "gre" {
+                description
+                  "Accept L3VPN traffic over GRE.";
+              }
+              enum "gretap" {
+                description
+                  "Accept L3VPN traffic over GRETAP.";
+              }
+            }
+            description
+              "Accept L3VPN traffic over other than LSP encapsulation.";
+          }
+        }
+      }
+      leaf label-index {
+        type uint32 {
+          range "0..1048560";
+        }
+        description
+          "Label index value.";
+      }
+      leaf local-preference {
+        type uint32;
+        description
+          "BGP local preference path attribute.";
+      }
+      leaf metric {
+        vr-api:pattern-added "[\\+\\-]{1}[0-9]+";
+        type union {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "+<metric> or -<metric>";
+            pattern '[\+\-]{1}[0-9]+';
+          }
+          type uint32 {
+            vrouter-extensions:nc-cli-shortdesc "<metric>";
+          }
+          type enumeration {
+            enum "add-metric" {
+              description
+                "Add metric (deprecated).";
+            }
+            enum "add-rtt" {
+              description
+                "Add round trip time.";
+            }
+            enum "substract-metric" {
+              description
+                "Subtract metric (deprecated).";
+            }
+            enum "substract-rtt" {
+              description
+                "Subtract round trip time.";
+            }
+            enum "rtt" {
+              description
+                "Assign round trip time.";
+            }
+          }
+        }
+        description
+          "Metric value for destination routing protocol. Use +<metric> or -<metric> to increase or decrease the metric.";
+      }
+      leaf metric-type {
+        type enumeration {
+          enum "type-1" {
+            description
+              "OSPF6 external type 1 metric.";
+          }
+          enum "type-2" {
+            description
+              "OSPF6 external type 2 metric.";
+          }
+        }
+        description
+          "Type of metric.";
+      }
+      leaf origin {
+        type bgp-origin;
+        description
+          "BGP origin code.";
+      }
+      leaf originator-id {
+        type vr-inet:ipv4-address {
+          vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+        }
+        description
+          "BGP originator ID attribute.";
+      }
+      leaf src {
+        type union {
+          type vr-inet:ipv4-address {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+          }
+          type vr-inet:ipv6-address {
+            vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+          }
+        }
+        description
+          "Src address for route.";
+      }
+      leaf tag {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Tag value for routing protocol.";
+      }
+      leaf weight {
+        type uint32;
+        description
+          "BGP weight for routing table.";
+      }
+    }
+    leaf call {
+      type string {
+        length "1..max";
+      }
+      description
+        "Jump to another Route-Map after match+set.";
+    }
+    leaf on-match {
+      type union {
+        type uint16 {
+          range "1..65535";
+        }
+        type enumeration {
+          enum "next" {
+            description
+              "Next clause.";
+          }
+        }
+      }
+      must "../policy = 'permit'" {
+        error-message
+          "on-match not supported under route-map deny";
+      }
+      description
+        "Exit policy on matches.";
+    }
+  }
+
+  grouping logging-config {
+    description
+      "Logs configuration.";
+    container logging {
+      description
+        "Logs configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable/Disable routing logs.";
+      }
+      leaf level {
+        type vrouter-types:log-level;
+        default "error";
+        description
+          "Set minimal logging level.";
+      }
+      container mpls {
+        presence "Makes MPLS available.";
+        description
+          "MPLS logging configuration.";
+      }
+      container base {
+        presence "Makes base available.";
+        description
+          "Base logging configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable/Disable base logs.";
+        }
+        container events {
+          presence "Make events logs available.";
+          description
+            "Configure event logs.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "If true, log when an event happens in the routing framework.";
+          }
+        }
+        container kernel {
+          presence "Make kernel logs available.";
+          description
+            "Enable/Disable base kernel logs.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "If true, log when messages are sent or received from the kernel.";
+          }
+          leaf msgdump-recv {
+            type boolean;
+            description
+              "If true, log the content of the messages received from the kernel.";
+          }
+          leaf msgdump-send {
+            type boolean;
+            description
+              "If true, log the content of the messages sent to the kernel.";
+          }
+        }
+        container nexthop-tracking {
+          presence "Make nexthop-tracking logs available.";
+          description
+            "Enable/Disable nexthop tracking logs.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "If true, add logs about nexthop tracking.";
+          }
+          leaf details {
+            type boolean;
+            description
+              "If true, add detailed logs about nexthop tracking.";
+          }
+        }
+        container rib {
+          presence "Make rib logs available.";
+          description
+            "Enable/Disable rib logs.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "If true, add logs about rib.";
+          }
+          leaf details {
+            type boolean;
+            description
+              "If true, add detailed logs about rib.";
+          }
+        }
+        container tracker {
+          presence "Makes tracker available.";
+          description
+            "Tracker logging configuration. This is used for the route-map ha-group match.";
+          leaf enabled {
+            type boolean;
+            default "true";
+            description
+              "If true, log tracker events.";
+          }
+        }
+      }
+      container route-map {
+        presence "Makes route-map available.";
+        description
+          "Route map logging configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "If true, log route map events.";
+        }
+      }
+    }
+  }
+
+  grouping traffic-engineering-config {
+    description
+      "Traffic engineering configuration node.";
+    container traffic-engineering {
+      description
+        "Traffic engineering configuration node.";
+      list affinity-map {
+        key "name";
+        unique "bit-position";
+        description
+          "Map an affinity name to an admin-group bit-position.";
+        leaf name {
+          type string;
+          mandatory true;
+          description
+            "The name of the affinity-map.";
+        }
+        leaf bit-position {
+          type uint8 {
+            range "0..255";
+          }
+          mandatory true;
+          description
+            "The bit position to set in the admin-group.";
+        }
+      }
+    }
+  }
+
+  grouping rib-next-hop-group {
+    description
+      "Configuration for rib next-hop.";
+    leaf protocol {
+      vr-api:enum-removed "local";
+      type union {
+        type string;
+        type enumeration {
+          enum "babel" {
+            description
+              "BABEL protocol.";
+          }
+          enum "bgp" {
+            description
+              "BGP protocol.";
+          }
+          enum "connected" {
+            description
+              "Connected routes (directly attached subnet or host).";
+          }
+          enum "eigrp" {
+            description
+              "EIGRP protocol.";
+          }
+          enum "isis" {
+            description
+              "ISIS protocol.";
+          }
+          enum "kernel" {
+            description
+              "Routes from kernel.";
+          }
+          enum "nhrp" {
+            description
+              "NHRP protocol.";
+          }
+          enum "ospf" {
+            description
+              "OSPF protocol.";
+          }
+          enum "ospf6" {
+            description
+              "OSPF6 protocol.";
+          }
+          enum "pim" {
+            description
+              "PIM protocol.";
+          }
+          enum "rip" {
+            description
+              "RIP protocol.";
+          }
+          enum "ripng" {
+            description
+              "RIPNG protocol.";
+          }
+          enum "sharp" {
+            description
+              "SHARP process.";
+          }
+          enum "srte" {
+            description
+              "SR-TE protocol.";
+          }
+          enum "6pe" {
+            description
+              "IPv6 Provider Edge routes.";
+          }
+          enum "static" {
+            description
+              "Statically configured routes.";
+          }
+          enum "system" {
+            description
+              "Routes from system configuration.";
+          }
+        }
+      }
+      description
+        "Route protocol.";
+    }
+    leaf distance {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "Distance value for this route.";
+    }
+    leaf metric {
+      type uint32;
+      description
+        "Route metric.";
+    }
+    leaf interface {
+      type vrouter-types:ifname;
+      description
+        "Output interface.";
+    }
+    leaf selected {
+      type boolean;
+      description
+        "If true, route is selected.";
+    }
+    leaf fib {
+      type boolean;
+      description
+        "If true, route is in Forwarding Information Base.";
+    }
+    leaf directly-connected {
+      type boolean;
+      description
+        "If true, route is directly connected.";
+    }
+    leaf duplicate {
+      type boolean;
+      description
+        "If true, route is duplicate.";
+    }
+    leaf active {
+      type boolean;
+      description
+        "If true, route is active.";
+    }
+    leaf on-link {
+      type boolean;
+      description
+        "If true, on link is set.";
+    }
+    leaf recursive {
+      type boolean;
+      description
+        "If true, recursive is set.";
+    }
+    leaf uptime {
+      type string;
+      description
+        "Route uptime.";
+    }
+  }
+
+  grouping routes-count {
+    description
+      "Routes count.";
+    leaf routes {
+      type uint32;
+      description
+        "Number of routes in RIB.";
+    }
+    leaf installed-routes {
+      type uint32;
+      description
+        "Number of routes in FIB.";
+    }
+  }
+
+  grouping ipv4-proto-rtmap {
+    description
+      "IPv4 protocol route map grouping.";
+    list protocol {
+      vrouter-extensions:nc-cli-one-liner;
+      key "name route-map";
+      description
+        "IP route map.";
+      leaf name {
+        vr-api:enum-removed "local";
+        vrouter-extensions:nc-cli-no-name;
+        type enumeration {
+          enum "any" {
+            description
+              "Any of the above protocols.";
+          }
+          enum "bgp" {
+            description
+              "Border Gateway Protocol (BGP).";
+          }
+          enum "connected" {
+            description
+              "Connected routes (directly attached subnet or host).";
+          }
+          enum "isis" {
+            description
+              "Intermediate system to intermediate system (ISIS).";
+          }
+          enum "ospf" {
+            description
+              "Open Shortest Path First (OSPFv2).";
+          }
+          enum "rip" {
+            description
+              "Routing Information Protocol (RIP).";
+          }
+          enum "static" {
+            description
+              "Statically configured routes.";
+          }
+        }
+        description
+          "The protocol on which the route map will be applied.";
+      }
+      leaf route-map {
+        type route-map-name;
+        description
+          "The route map that will be applied.";
+      }
+    }
+  }
+
+  grouping ipv6-proto-rtmap {
+    description
+      "IPv6 protocol route map grouping.";
+    list protocol {
+      vrouter-extensions:nc-cli-one-liner;
+      key "name route-map";
+      description
+        "IPv6 route map.";
+      leaf name {
+        vr-api:enum-removed "local";
+        vrouter-extensions:nc-cli-no-name;
+        type enumeration {
+          enum "any" {
+            description
+              "Any of the above protocols.";
+          }
+          enum "bgp" {
+            description
+              "Border Gateway Protocol (BGP).";
+          }
+          enum "connected" {
+            description
+              "Connected routes (directly attached subnet or host).";
+          }
+          enum "isis" {
+            description
+              "Intermediate system to intermediate system (ISIS).";
+          }
+          enum "ospf6" {
+            description
+              "Open Shortest Path First (IPv6) (OSPFv3).";
+          }
+          enum "ripng" {
+            description
+              "Routing Information Protocol next-generation (IPv6) (RIPng).";
+          }
+          enum "static" {
+            description
+              "Statically configured routes.";
+          }
+        }
+        description
+          "The protocol on which the route map will be applied.";
+      }
+      leaf route-map {
+        type route-map-name;
+        description
+          "The route map that will be applied.";
+      }
+    }
+  }
+
+  grouping rib-stats {
+    description
+      "RIB statistics.";
+    container kernel {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "Kernel routes count.";
+      uses routes-count;
+    }
+    container connected {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "Connected routes count.";
+      uses routes-count;
+    }
+    container static {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "Static routes count.";
+      uses routes-count;
+    }
+    container ospf {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "OSPF routes count.";
+      uses routes-count;
+    }
+    container ospf6 {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "OSPF6 routes count.";
+      uses routes-count;
+    }
+    container ebgp {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "EBGP routes count.";
+      uses routes-count;
+    }
+    container ibgp {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "IBGP routes count.";
+      uses routes-count;
+    }
+    container nhrp {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "NHRP routes count.";
+      uses routes-count;
+    }
+    container isis {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "ISIS routes count.";
+      uses routes-count;
+    }
+    container pim {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "PIM routes count.";
+      uses routes-count;
+    }
+    container rip {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "RIP routes count.";
+      uses routes-count;
+    }
+    container ripng {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "RIPng routes count.";
+      uses routes-count;
+    }
+    container ipv6-pe {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "IPv6 Provider Edge routes count.";
+      uses routes-count;
+    }
+    container sr-te {
+      vrouter-extensions:feature "segment-routing";
+      vrouter-extensions:nc-cli-one-liner;
+      presence "Make SR-TE routes count available.";
+      description
+        "SR-TE routes count.";
+      uses routes-count;
+    }
+    container total {
+      vrouter-extensions:nc-cli-one-liner;
+      description
+        "Total routes count.";
+      uses routes-count;
+    }
+  }
+
+  grouping global-nexthop-tracking {
+    description
+      "Nexthop tracking global resolve-via-default configuration.";
+    container nexthop-tracking {
+      description
+        "Nexthop tracking global configuration.";
+      leaf resolve-via-default {
+        type boolean;
+        default "false";
+        description
+          "Allow nexthop tracking to resolve via the default route.";
+      }
+    }
+  }
+
+  grouping global-ipv4-conf {
+    description
+      "Nexthop tracking global IPv4 configuration.";
+    leaf router-id {
+      type vr-inet:ipv4-address;
+      description
+        "Router identifier as an IPv4 address.";
+    }
+    uses global-nexthop-tracking;
+    uses ipv4-proto-rtmap;
+  }
+
+  grouping global-ipv6-conf {
+    description
+      "Nexthop tracking global IPv6 configuration.";
+    uses global-nexthop-tracking;
+    uses ipv6-proto-rtmap;
+  }
+
+  grouping mpls-conf {
+    description
+      "MPLS configuration.";
+    container fec {
+      description
+        "Configure MPLS Forwarding Equivalent Class (FEC). A MPLS FEC entry is a
+         group of networks with similar destination address that can be
+         efficiently routed through the network using a label.";
+      leaf resolve-via-network {
+        type boolean;
+        description
+          "If enabled, use any labeled route available to solve the FEC entries
+           (see draft-ietf-mpls-seamless-mpls-07). If disabled or unset, use only
+           labeled BGP routes.";
+      }
+    }
+  }
+
+  grouping global-l3vrf-ipv4-conf {
+    description
+      "Nexthop tracking global L3VRF IPv4 configuration.";
+    leaf router-id {
+      type vr-inet:ipv4-address;
+      description
+        "Router identifier as an IPv4 address.";
+    }
+    uses global-nexthop-tracking;
+    uses ipv4-proto-rtmap;
+  }
+
+  grouping global-l3vrf-ipv6-conf {
+    description
+      "Nexthop tracking global L3VRF IPv6 configuration.";
+    uses global-nexthop-tracking;
+    uses ipv6-proto-rtmap;
+  }
+
+  grouping key-lifetime {
+    description
+      "Lifetime of a key.";
+    leaf start {
+      type vrouter-types:scheduled-datetime;
+      mandatory true;
+      description
+        "Start date.";
+    }
+    leaf end {
+      type vrouter-types:scheduled-datetime;
+      description
+        "End date.";
+    }
+  }
+
+  grouping key-chain-config {
+    description
+      "Key-chain configuration for cryptographic authentication.";
+    list key-chain {
+      key "name";
+      description
+        "List of key-chains.";
+      leaf name {
+        type string {
+          length "1..max";
+        }
+        description
+          "Key-chain name.";
+      }
+      list key {
+        key "key-id";
+        description
+          "List of keys.";
+        leaf key-id {
+          type uint32 {
+            range "0..2147483647";
+          }
+          description
+            "Key identifier.";
+        }
+        leaf cryptographic-algorithm {
+          type crypto-algo;
+          mandatory true;
+          description
+            "Cryptographic algorithm.";
+        }
+        leaf secret {
+          vrouter-extensions:nc-cli-hidden-secret;
+          type union {
+            type vrouter-types:secret;
+            type string {
+              pattern '[!-~]+';
+            }
+          }
+          mandatory true;
+          description
+            "Secret key as an ASCII string.";
+        }
+        container accept-lifetime {
+          presence "Makes accept-lifetime available.";
+          description
+            "Key accept lifetime.";
+          uses key-lifetime;
+        }
+        container send-lifetime {
+          presence "Makes send-lifetime available.";
+          description
+            "Key send lifetime.";
+          uses key-lifetime;
+        }
+      }
+    }
+  }
+
+  grouping srv6-encapsulation-behavior {
+    description
+      "Segment Routing IPv6 header encapsulation behavior.";
+    leaf encapsulation-behavior {
+      vrouter-extensions:feature "segment-routing";
+      type union {
+        type enumeration {
+          enum "encaps" {
+            description
+              "Use the H.Encaps version.";
+          }
+          enum "encaps-red" {
+            description
+              "Use the H.Encaps.Red version.";
+          }
+        }
+        type string;
+      }
+      description
+        "Specify Segment Routing IPv6 header encapsulation behavior.";
+    }
+  }
+
+  augment "/vrouter:config" {
+    description
+      "Routing global configuration.";
+    container routing {
+      vrouter-extensions:feature "product";
+      presence "Makes routing available";
+      description
+        "Routing global configuration.";
+      uses ipv4-access-list-config;
+      uses ipv6-access-list-config;
+      uses logging-config;
+      uses traffic-engineering-config;
+      list ipv4-prefix-list {
+        key "name";
+        description
+          "IPv4 prefix list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Prefix list name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-one-liner;
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Prefix list sequence.";
+          uses prefix-list-seq-ipv4-config {
+            refine "ge" {
+              vr-api:must-added "../address and . >= substring-after(../address, \"/\")";
+              must '../address and . >= substring-after(../address, "/")' {
+                error-message
+                  "An address sould be present, and it's prefix should be <= to the minimum prefix length.";
+              }
+            }
+            refine "le" {
+              vr-api:must-added "../address and . >= substring-after(../address, \"/\")";
+              vr-api:must-added "not(../ge) or . >= ../ge";
+              must '../address and . >= substring-after(../address, "/")' {
+                error-message
+                  "Maximum prefix must be >= actual prefix";
+              }
+              must 'not(../ge) or . >= ../ge' {
+                error-message
+                  "An address sould be present, and it's prefix should be <= to the maximum prefix length.";
+              }
+            }
+          }
+        }
+      }
+      list ipv6-prefix-list {
+        key "name";
+        description
+          "IPv6 prefix list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Prefix list name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-one-liner;
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Prefix list sequence.";
+          uses prefix-list-seq-ipv6-config {
+            refine "ge" {
+              vr-api:must-added "../address and . >= substring-after(../address, \"/\")";
+              must '../address and . >= substring-after(../address, "/")' {
+                error-message
+                  "An address sould be present, and it's prefix should be <= to the minimum prefix length.";
+              }
+            }
+            refine "le" {
+              vr-api:must-added "../address and . >= substring-after(../address, \"/\")";
+              vr-api:must-added "not(../ge) or . >= ../ge";
+              must '../address and . >= substring-after(../address, "/")' {
+                error-message
+                  "An address sould be present, and it's prefix should be <= to the maximum prefix length.";
+              }
+              must 'not(../ge) or . >= ../ge' {
+                error-message
+                  "Maximum prefix must be >= minimum prefix";
+              }
+            }
+          }
+        }
+      }
+      list route-map {
+        key "name";
+        description
+          "Route map list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Route map name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Route map sequence.";
+          uses route-map-seq-config;
+        }
+      }
+      uses mac-access-list-config;
+      uses key-chain-config;
+    }
+  }
+  augment "/vrouter:state" {
+    description
+      "Routing global operational state data.";
+    container routing {
+      vrouter-extensions:feature "product";
+      presence "Makes routing state available.";
+      description
+        "Routing global operational state data.";
+      uses ipv4-access-list-config;
+      uses ipv6-access-list-config;
+      uses logging-config;
+      uses traffic-engineering-config;
+      list ipv4-prefix-list {
+        key "name";
+        description
+          "IPv4 prefix list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Prefix list name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-one-liner;
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Prefix list sequence.";
+          uses prefix-list-seq-ipv4-config;
+        }
+      }
+      list ipv6-prefix-list {
+        key "name";
+        description
+          "IPv6 prefix list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Prefix list name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-one-liner;
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Prefix list sequence.";
+          uses prefix-list-seq-ipv6-config;
+        }
+      }
+      list route-map {
+        key "name";
+        description
+          "Route map list.";
+        leaf name {
+          type string {
+            length "1..max";
+          }
+          description
+            "Route map name.";
+        }
+        list seq {
+          vrouter-extensions:nc-cli-sort-by "num";
+          key "num";
+          min-elements 1;
+          description
+            "Route map sequence.";
+          uses route-map-seq-config;
+        }
+      }
+      uses mac-access-list-config;
+      uses key-chain-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Routing configuration.";
+    container routing {
+      presence "Makes routing configuration available.";
+      description
+        "Routing configuration.";
+      container static {
+        description
+          "Static routes.";
+        list ipv4-route {
+          key "destination";
+          description
+            "List of IPv4 static routes.";
+          uses static-route-ipv4-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv4-config {
+              refine "nexthop-l3vrf" {
+                must "count(../../../../../vrouter:l3vrf[vrouter:name=current()]) = 1 or current() = 'default'" {
+                  error-message
+                    "The l3vrf must exist in configuration.";
+                }
+              }
+            }
+          }
+        }
+        list ipv6-route {
+          key "destination";
+          description
+            "List of IPv6 static routes.";
+          uses static-route-ipv6-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv6-config {
+              refine "nexthop-l3vrf" {
+                must "count(../../../../../vrouter:l3vrf[vrouter:name=current()]) = 1 or current() = 'default'" {
+                  error-message
+                    "The l3vrf must exist in configuration.";
+                }
+              }
+            }
+          }
+        }
+        list table {
+          key "table-id";
+          description
+            "List of routing tables.";
+          uses routing-table-config {
+            refine "table-id" {
+              vr-api:must-added "count(../../../../vrouter:l3vrf[vrouter:table-id=current()]) = 0";
+              must 'count(../../../../vrouter:l3vrf[vrouter:table-id=current()]) = 0' {
+                error-message
+                  "This table-id is associated to a l3vrf. Please use vrf routing static l3vrf to configure routes inside it.";
+              }
+            }
+          }
+          list ipv4-route {
+            key "destination";
+            description
+              "List of IPv4 static routes.";
+            uses static-route-ipv4-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv4-config {
+                refine "nexthop-l3vrf" {
+                  must "count(../../../../../../vrouter:l3vrf[vrouter:name=current()]) = 1 or current() = 'default'" {
+                    error-message
+                      "The l3vrf must exist in configuration.";
+                  }
+                }
+              }
+            }
+          }
+          list ipv6-route {
+            key "destination";
+            description
+              "List of IPv6 static routes.";
+            uses static-route-ipv6-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv6-config {
+                refine "nexthop-l3vrf" {
+                  must "count(../../../../../../vrouter:l3vrf[vrouter:name=current()]) = 1 or current() = 'default'" {
+                    error-message
+                      "The l3vrf must exist in configuration.";
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      list interface {
+        vrouter-extensions:feature "product";
+        key "name";
+        description
+          "Interface-specific routing configuration.";
+        leaf name {
+          vrouter-extensions:nc-cli-completion-xpath "../vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          description
+            "Interface name.";
+        }
+        leaf bandwidth {
+          type uint32 {
+            range "1..1000000";
+          }
+          units "megabits/sec";
+          description
+            "Set bandwidth value of the interface in megabits/sec. This is for
+             calculating OSPFv2 and OSPFv3 cost. This command does not affect the
+             actual device configuration. It is overridden by setting the cost
+             with ip ospf cost.";
+        }
+        container ip {
+          description
+            "IP information.";
+        }
+        container ipv6 {
+          description
+            "IPv6 information.";
+        }
+      }
+      container global {
+        vrouter-extensions:feature "product";
+        presence "Makes Global available.";
+        description
+          "Global settings configuration.";
+        container ipv4 {
+          presence "Makes ipv4 available.";
+          description
+            "Global IPv4 settings.";
+          uses global-ipv4-conf;
+        }
+        container ipv6 {
+          presence "Makes ipv6 available.";
+          description
+            "Global IPv6 settings.";
+          uses global-ipv6-conf;
+        }
+      }
+      container mpls {
+        vrouter-extensions:feature "product";
+        presence "Makes MPLS available.";
+        description
+          "MPLS configuration.";
+        uses mpls-conf;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Routing configuration.";
+    container routing {
+      presence "Makes routing configuration available.";
+      description
+        "Routing configuration.";
+      container static {
+        description
+          "Static routes.";
+        list ipv4-route {
+          key "destination";
+          description
+            "List of IPv4 static routes.";
+          uses static-route-ipv4-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv4-config;
+          }
+        }
+        list ipv6-route {
+          key "destination";
+          description
+            "List of IPv6 static routes.";
+          uses static-route-ipv6-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv6-config;
+          }
+        }
+      }
+      list interface {
+        vrouter-extensions:feature "product";
+        key "name";
+        description
+          "Interface-specific routing configuration.";
+        leaf name {
+          vrouter-extensions:nc-cli-completion-xpath "../vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          must 'count(../../../../vrouter:l3vrf/vrouter-routing:routing/interface[name=current()]) + count(../../../../vrouter-routing:routing/interface[name=current()]) = 1' {
+            error-message
+              "An interface can only be used in one routing instance in a VRF.";
+          }
+          description
+            "Interface name.";
+        }
+        leaf bandwidth {
+          type uint32 {
+            range "1..1000000";
+          }
+          units "megabits/sec";
+          description
+            "Set bandwidth value of the interface in megabits/sec. This is for
+             calculating OSPFv2 and OSPFv3 cost. This command does not affect the
+             actual device configuration. It is overridden by setting the cost
+             with ip ospf cost.";
+        }
+        container ip {
+          description
+            "IP information.";
+        }
+        container ipv6 {
+          description
+            "IPv6 information.";
+        }
+      }
+      container global {
+        vrouter-extensions:feature "product";
+        presence "Makes Global available.";
+        description
+          "Global settings configuration.";
+        container ipv4 {
+          presence "Makes ipv4 available.";
+          description
+            "Global L3VRF IPv4 settings.";
+          uses global-l3vrf-ipv4-conf;
+        }
+        container ipv6 {
+          presence "Makes ipv6 available.";
+          description
+            "Global L3VRF IPv6 settings.";
+          uses global-l3vrf-ipv6-conf;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Routing operational state data.";
+    container routing {
+      vr-api:tree-removed "route-map";
+      presence "Makes routing state available.";
+      description
+        "Routing operational state data.";
+      container rib {
+        description
+          "Routing information base.";
+        container ipv4-count {
+          description
+            "IPv4 routes statistics.";
+          uses rib-stats;
+        }
+        container ipv6-count {
+          description
+            "IPv6 routes statistics.";
+          uses rib-stats;
+        }
+        list ipv4-route {
+          key "destination";
+          description
+            "IPv4 routes in RIB.";
+          leaf destination {
+            type vr-inet:ipv4-prefix {
+              vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+            }
+            description
+              "Route destination.";
+          }
+          list next-hop {
+            key "next-hop";
+            description
+              "Route next-hops.";
+            leaf next-hop {
+              type union {
+                type vr-inet:ipv4-address {
+                  vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+                }
+                type vr-inet:ipv6-address {
+                  vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+                }
+                type vrouter-types:ifname;
+                type enumeration {
+                  enum "blackhole" {
+                    description
+                      "Silently discard packets when matched.";
+                  }
+                  enum "reject" {
+                    description
+                      "Emit an ICMP unreachable when matched.";
+                  }
+                  enum "admin-prohibited" {
+                    description
+                      "Emit an ICMP admin-prohibited when matched.";
+                  }
+                }
+              }
+              description
+                "Route next-hop.";
+            }
+            uses rib-next-hop-group;
+          }
+        }
+        list ipv6-route {
+          key "destination";
+          description
+            "IPv6 routes in RIB.";
+          leaf destination {
+            type vr-inet:ipv6-prefix {
+              vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+            }
+            description
+              "Route destination.";
+          }
+          list next-hop {
+            key "next-hop";
+            description
+              "Route next-hops.";
+            leaf next-hop {
+              type union {
+                type vr-inet:ipv6-address {
+                  vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+                }
+                type vr-inet:ipv4-address {
+                  vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+                }
+                type vrouter-types:ifname;
+                type enumeration {
+                  enum "blackhole" {
+                    description
+                      "Silently discard packets when matched.";
+                  }
+                  enum "reject" {
+                    description
+                      "Emit an ICMP unreachable when matched.";
+                  }
+                  enum "admin-prohibited" {
+                    description
+                      "Emit an ICMP admin-prohibited when matched.";
+                  }
+                }
+              }
+              description
+                "Route next-hop.";
+            }
+            uses rib-next-hop-group;
+          }
+        }
+      }
+      container static {
+        description
+          "Static routes.";
+        list ipv4-route {
+          key "destination";
+          description
+            "List of IPv4 static routes.";
+          uses static-route-ipv4-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv4-config;
+          }
+        }
+        list ipv6-route {
+          key "destination";
+          description
+            "List of IPv6 static routes.";
+          uses static-route-ipv6-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv6-config;
+          }
+        }
+        list table {
+          key "table-id";
+          description
+            "List of routing tables.";
+          uses routing-table-config;
+          list ipv4-route {
+            key "destination";
+            description
+              "List of IPv4 static routes.";
+            uses static-route-ipv4-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv4-config;
+            }
+          }
+          list ipv6-route {
+            key "destination";
+            description
+              "List of IPv6 static routes.";
+            uses static-route-ipv6-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv6-config;
+            }
+          }
+        }
+        list l3vrf {
+          key "name";
+          description
+            "List of l3vrf routing tables.";
+          leaf name {
+            type string;
+            description
+              "The l3vrf name.";
+          }
+          list ipv4-route {
+            key "destination";
+            description
+              "List of IPv4 static routes.";
+            uses static-route-ipv4-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv4-config;
+            }
+          }
+          list ipv6-route {
+            key "destination";
+            description
+              "List of IPv6 static routes.";
+            uses static-route-ipv6-config;
+            list next-hop {
+              vrouter-extensions:nc-cli-one-liner;
+              key "next-hop";
+              min-elements 1;
+              description
+                "Route next-hops.";
+              uses static-route-next-hop-ipv6-config;
+            }
+          }
+        }
+      }
+      list interface {
+        vrouter-extensions:feature "product";
+        key "name";
+        description
+          "Interface-specific routing operational state data.";
+        leaf name {
+          type vrouter-types:ifname;
+          description
+            "Interface name.";
+        }
+        leaf bandwidth {
+          type uint32;
+          units "megabits/sec";
+          description
+            "Set bandwidth value of the interface in megabits/sec. This is for
+             calculating OSPFv2 and OSPFv3 cost. This command does not affect the
+             actual device configuration. It is overridden by setting the cost
+             with ip ospf cost.";
+        }
+        container ip {
+          description
+            "IP information.";
+        }
+        container ipv6 {
+          description
+            "IPv6 information.";
+        }
+      }
+      container global {
+        vrouter-extensions:feature "product";
+        presence "Makes Global available.";
+        description
+          "Global settings configuration.";
+        container ipv4 {
+          presence "Makes ipv4 available.";
+          description
+            "Global IPv4 settings.";
+          uses global-ipv4-conf;
+        }
+        container ipv6 {
+          presence "Makes ipv6 available.";
+          description
+            "Global IPv6 settings.";
+          uses global-ipv6-conf;
+        }
+      }
+      container mpls {
+        vrouter-extensions:feature "product";
+        description
+          "MPLS state.";
+        uses mpls-conf;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Routing operational state data.";
+    container routing {
+      presence "Makes routing state available.";
+      description
+        "Routing operational state data.";
+      container rib {
+        description
+          "Routing information base.";
+        container ipv4-count {
+          description
+            "IPv4 routes statistics.";
+          uses rib-stats;
+        }
+        container ipv6-count {
+          description
+            "IPv6 routes statistics.";
+          uses rib-stats;
+        }
+      }
+      container static {
+        description
+          "Static routes.";
+        list ipv4-route {
+          key "destination";
+          description
+            "List of IPv4 static routes.";
+          uses static-route-ipv4-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv4-config;
+          }
+        }
+        list ipv6-route {
+          key "destination";
+          description
+            "List of IPv6 static routes.";
+          uses static-route-ipv6-config;
+          list next-hop {
+            vrouter-extensions:nc-cli-one-liner;
+            key "next-hop";
+            min-elements 1;
+            description
+              "Route next-hops.";
+            uses static-route-next-hop-ipv6-config;
+          }
+        }
+      }
+      list interface {
+        vrouter-extensions:feature "product";
+        key "name";
+        description
+          "Interface-specific routing operational state data.";
+        leaf name {
+          type vrouter-types:ifname;
+          description
+            "Interface name.";
+        }
+        leaf bandwidth {
+          type uint32;
+          units "megabits/sec";
+          description
+            "Set bandwidth value of the interface in megabits/sec. This is for
+             calculating OSPFv2 and OSPFv3 cost. This command does not affect the
+             actual device configuration. It is overridden by setting the cost
+             with ip ospf cost.";
+        }
+        container ip {
+          description
+            "IP information.";
+        }
+        container ipv6 {
+          description
+            "IPv6 information.";
+        }
+      }
+      container global {
+        vrouter-extensions:feature "product";
+        presence "Makes Global available.";
+        description
+          "Global settings configuration.";
+        container ipv4 {
+          presence "Makes ipv4 available.";
+          description
+            "Global L3VRF IPv4 settings.";
+          uses global-l3vrf-ipv4-conf;
+        }
+        container ipv6 {
+          presence "Makes ipv6 available.";
+          description
+            "Global L3VRF IPv6 settings.";
+          uses global-l3vrf-ipv6-conf;
+        }
+      }
+    }
+  }
+
+  rpc show-ipv4-routes {
+    vrouter-extensions:nc-cli-show "ipv4-routes";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-dump-arg "uid";
+    vr-api:internal;
+    description
+      "Show IPv4 routing table.";
+
+    input {
+      must 'not(to and table)' {
+        error-message
+          "to is not compatible with table.";
+      }
+      must 'not(to and protocol)' {
+        error-message
+          "to is not compatible with protocol.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name";
+        vrouter-extensions:nc-cli-group "subcommand2";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+      leaf protocol {
+        vrouter-extensions:nc-cli-group "subcommand1";
+        type identityref {
+          base vrouter-types:ROUTE4_FRR_ID;
+        }
+        description
+          "Filter routes by protocol.";
+      }
+      leaf table {
+        vrouter-extensions:nc-cli-group "subcommand2";
+        vrouter-extensions:nc-cli-group "subcommand3";
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Non-main Kernel Routing Table.";
+      }
+      leaf to {
+        vrouter-extensions:nc-cli-group "subcommand1";
+        vrouter-extensions:nc-cli-group "subcommand3";
+        type union {
+          type vr-inet:ipv4-address {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D>";
+          }
+          type vr-inet:ipv4-prefix {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+          }
+        }
+        description
+          "Find the route entry used to reach an IP address or an exact network.";
+      }
+      uses vr-cmd:long-api-cmd-input;
+    }
+    output {
+      list route {
+        description
+          "List of IPv4 routes matching the request.";
+        leaf destination {
+          type vr-inet:ipv4-prefix;
+          description
+            "Route destination.";
+        }
+        leaf protocol {
+          type union {
+            type enumeration {
+              enum "bgp" {
+                description
+                  "Border Gateway Protocol (BGP).";
+              }
+              enum "local" {
+                description
+                  "Local routes.";
+              }
+              enum "connected" {
+                description
+                  "Connected routes (directly attached subnet or host).";
+              }
+              enum "kernel" {
+                description
+                  "Kernel routes.";
+              }
+              enum "isis" {
+                description
+                  "Intermediate system to intermediate system (ISIS).";
+              }
+              enum "ospf" {
+                description
+                  "Open Shortest Path First (OSPFv2).";
+              }
+              enum "rip" {
+                description
+                  "Routing Information Protocol (RIP).";
+              }
+              enum "static" {
+                description
+                  "Statically configured routes.";
+              }
+            }
+            type string;
+          }
+          description
+            "Route protocol.";
+        }
+        leaf l3vrf {
+          type string;
+          description
+            "L3vrf for this route.";
+        }
+        leaf table {
+          type uint32;
+          description
+            "Table where this route is located.";
+        }
+        leaf distance {
+          type uint8;
+          description
+            "Distance value for this route.";
+        }
+        leaf metric {
+          type uint32;
+          description
+            "Route metric.";
+        }
+        leaf tag {
+          type uint32 {
+            range "1..4294967295";
+          }
+          description
+            "Route tag.";
+        }
+        leaf selected {
+          type boolean;
+          description
+            "Route is the selected or preferred route for the prefix.";
+        }
+        leaf installed {
+          type boolean;
+          description
+            "Route is installed in the FIB.";
+        }
+        leaf installation-failed {
+          type boolean;
+          description
+            "Route installation in the FIB has failed.";
+        }
+        leaf queued {
+          type boolean;
+          description
+            "True if the route has a pending FIB operation that has not completed.";
+        }
+        leaf uptime {
+          type string;
+          description
+            "Route uptime.";
+        }
+        list next-hop {
+          description
+            "Next-hops for this route.";
+          leaf interface {
+            type vrouter-types:ifname;
+            description
+              "Interface used for this next-hop.";
+          }
+          leaf address {
+            type union {
+              type vr-inet:ipv4-address;
+              type vr-inet:ipv6-address;
+            }
+            description
+              "Address used for this next-hop.";
+          }
+          leaf source {
+            type vr-inet:ipv4-address;
+            description
+              "Source address used for this next-hop.";
+          }
+          leaf blackhole {
+            type enumeration {
+              enum "dropped" {
+                description
+                  "Silently discard packets when matched.";
+              }
+              enum "rejected" {
+                description
+                  "Emit an ICMP unreachable when matched.";
+              }
+              enum "admin-prohibited" {
+                description
+                  "Emit an ICMP admin-prohibited when matched.";
+              }
+            }
+            description
+              "Blackhole next-hop.";
+          }
+          leaf directly-connected {
+            type boolean;
+            description
+              "True if the nexthop is directly connected.";
+          }
+          leaf on-link {
+            type boolean;
+            description
+              "True if the nexthop is reachable locally.";
+          }
+          leaf backup {
+            type boolean;
+            description
+              "True if the nexthop is a backup nexthop.";
+          }
+          leaf link-down {
+            type boolean;
+            description
+              "True if the nexthop is reachable via an interface that is in down state.";
+          }
+          leaf weight {
+            type uint8;
+            description
+              "Weight to be used for this nexthop when ECMP is enabled.";
+          }
+          leaf active {
+            type boolean;
+            description
+              "True if the nexthop is active.";
+          }
+          leaf duplicate {
+            type boolean;
+            description
+              "True if the nexthop is a duplicate of another nexthop.";
+          }
+          leaf recursive {
+            type boolean;
+            description
+              "True if the nexthop is resolved via another gateway.";
+          }
+          leaf unreachable {
+            type boolean;
+            description
+              "True if the nexthop is not reachable.";
+          }
+          leaf installed {
+            type boolean;
+            description
+              "True if the nexthop is installed in the FIB.";
+          }
+          leaf-list mpls-label {
+            type union {
+              type uint32;
+              type enumeration {
+                enum "ipv4-explicit-null" {
+                  value 0;
+                  description
+                    "MPLS IPv4 explicit NULL label (value: 0).";
+                }
+                enum "router-alert" {
+                  value 1;
+                  description
+                    "MPLS router alert label (value: 1).";
+                }
+                enum "ipv6-explicit-null" {
+                  value 2;
+                  description
+                    "MPLS IPv6 explicit NULL label (value: 2).";
+                }
+                enum "implicit-null" {
+                  value 3;
+                  description
+                    "MPLS implicit NULL label (value: 3).";
+                }
+                enum "eli" {
+                  value 7;
+                  description
+                    "MPLS ELI (Entropy Label Indicator) (value: 7).";
+                }
+                enum "gal" {
+                  value 13;
+                  description
+                    "MPLS GAL (Generic Association Label) (value: 13).";
+                }
+                enum "oam-alert" {
+                  value 14;
+                  description
+                    "MPLS OAM (Operations, Administration, and Maintenance) alert label
+                     (value: 14).";
+                }
+                enum "extension" {
+                  value 15;
+                  description
+                    "MPLS extension label (value: 15).";
+                }
+              }
+            }
+            ordered-by user;
+            description
+              "Label(s) for this route as key names or as ids (0 to 1048575).";
+          }
+          container segment-routing-ipv6 {
+            vrouter-extensions:feature "segment-routing";
+            description
+              "Segment routing next-hop.";
+            leaf-list segment-id {
+              type vr-inet:ipv6-address;
+              description
+                "List of segments, each segment representing a specific
+                 source-routed path to send traffic, from the headend to the
+                 endpoint of the corresponding segment routing policy.";
+            }
+            leaf action {
+              type union {
+                type string;
+                type enumeration {
+                  enum "End.T" {
+                    description
+                      "Endpoint with specific IPv6 table lookup.";
+                  }
+                  enum "End.B6.Encap" {
+                    description
+                      "Endpoint with decapsulation and L2 cross-connect e.g., L2VPN use case.";
+                  }
+                  enum "End.DX2" {
+                    description
+                      "Endpoint with decapsulation and L2 cross-connect.";
+                  }
+                  enum "End.DT4" {
+                    description
+                      "Endpoint with decapsulation and specific IPv4 table
+                       lookup e.g., IPv4-L3VPN (equivalent to per-VRF VPN
+                       label).";
+                  }
+                  enum "End.DT6" {
+                    description
+                      "Endpoint with decapsulation and specific IPv6 table
+                       lookup e.g., IPv6-L3VPN (equivalent to per-VRF VPN label.";
+                  }
+                  enum "End.DT46" {
+                    description
+                      "Endpoint with decapsulation and specific IP table lookup
+                       e.g., IP-L3VPN (equivalent to per-VRF VPN label).";
+                  }
+                }
+              }
+              description
+                "Action realized when the packets are sent through this next-hop.";
+            }
+            container context {
+              description
+                "The action optional context.";
+              leaf ipv6-nexthop {
+                type vr-inet:ipv6-address;
+                description
+                  "The IPv6 nexthop associated to the action.";
+              }
+              leaf ipv4-nexthop {
+                type vr-inet:ipv4-address;
+                description
+                  "The IPv4 nexthop associated to the action.";
+              }
+              leaf table-id {
+                type uint32 {
+                  range "1..4294967295";
+                }
+                description
+                  "The ID of the routing table associated to the action.";
+              }
+            }
+            uses srv6-encapsulation-behavior;
+            leaf encapsulation-source {
+              type vr-inet:ipv6-address;
+              description
+                "The source address of the IPv6 header used to encapsulate the
+                 packets sent through this next-hop.";
+            }
+            leaf lookup-table {
+              type uint32;
+              description
+                "The lookup table identifier.";
+            }
+          }
+          leaf nexthop-l3vrf {
+            type union {
+              type vrouter:l3vrf-name;
+              type enumeration {
+                enum "default" {
+                  description
+                    "The default l3vrf.";
+                }
+              }
+            }
+            description
+              "L3vrf in which the nexthop will be found.";
+          }
+        }
+      }
+      uses vr-cmd:long-api-cmd-output;
+    }
+  }
+  rpc show-ipv4-routes-summary {
+    vrouter-extensions:nc-cli-show "ipv4-routes summary";
+    vrouter-extensions:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show IPv4 routing table summary.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      container total {
+        description
+          "The total number of routes.";
+        leaf routes-in-rib {
+          type uint32;
+          description
+            "The total number of routes in the Routing Information Database (RIB).";
+        }
+        leaf routes-in-fib {
+          type uint32;
+          description
+            "The total number of routes in the Forwarding Information Database (FIB).";
+        }
+      }
+      list route {
+        key "protocol";
+        description
+          "The number of routes per protocol.";
+        leaf protocol {
+          type string;
+          description
+            "The route protocol.";
+        }
+        leaf routes-in-rib {
+          type uint32;
+          description
+            "The number of routes in the Routing Information Database (RIB) for this protocol.";
+        }
+        leaf routes-in-fib {
+          type uint32;
+          description
+            "The number of routes in the Forwarding Information Database (FIB) for this protocol.";
+        }
+      }
+    }
+  }
+  rpc show-ipv6-routes {
+    vrouter-extensions:nc-cli-show "ipv6-routes";
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-dump-arg "uid";
+    vr-api:internal;
+    description
+      "Show IPv6 routing table.";
+
+    input {
+      must 'not(to and table)' {
+        error-message
+          "to is not compatible with table.";
+      }
+      must 'not(to and protocol)' {
+        error-message
+          "to is not compatible with protocol.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name";
+        vrouter-extensions:nc-cli-group "subcommand2";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+      leaf protocol {
+        vrouter-extensions:nc-cli-group "subcommand1";
+        type identityref {
+          base vrouter-types:ROUTE6_FRR_ID;
+        }
+        description
+          "Filter routes by protocol.";
+      }
+      leaf table {
+        vrouter-extensions:nc-cli-group "subcommand2";
+        vrouter-extensions:nc-cli-group "subcommand3";
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Non-main Kernel Routing Table.";
+      }
+      leaf to {
+        vrouter-extensions:nc-cli-group "subcommand1";
+        vrouter-extensions:nc-cli-group "subcommand3";
+        type union {
+          type vr-inet:ipv6-address {
+            vrouter-extensions:nc-cli-shortdesc "<X:X::X:X>";
+          }
+          type vr-inet:ipv6-prefix {
+            vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+          }
+        }
+        description
+          "Find the route entry used to reach an IPv6 address or an exact network.";
+      }
+      uses vr-cmd:long-api-cmd-input;
+    }
+    output {
+      list route {
+        description
+          "List of IPv6 routes matching the request.";
+        leaf destination {
+          type vr-inet:ipv6-prefix;
+          description
+            "Route destination.";
+        }
+        leaf protocol {
+          type union {
+            type enumeration {
+              enum "6pe" {
+                description
+                  "IPv6 Provider Edge routes.";
+              }
+              enum "srte" {
+                description
+                  "Segment routing Traffic engineering routes.";
+              }
+              enum "bgp" {
+                description
+                  "Border Gateway Protocol (BGP).";
+              }
+              enum "local" {
+                description
+                  "Local routes.";
+              }
+              enum "connected" {
+                description
+                  "Connected routes (directly attached subnet or host).";
+              }
+              enum "kernel" {
+                description
+                  "Kernel routes.";
+              }
+              enum "isis" {
+                description
+                  "Intermediate system to intermediate system (ISIS).";
+              }
+              enum "ospf6" {
+                description
+                  "Open Shortest Path First (IPv6) (OSPFv3).";
+              }
+              enum "ripng" {
+                description
+                  "Routing Information Protocol next-generation (IPv6) (RIPng).";
+              }
+              enum "static" {
+                description
+                  "Statically configured routes.";
+              }
+            }
+            type string;
+          }
+          description
+            "Route protocol.";
+        }
+        leaf l3vrf {
+          type string;
+          description
+            "L3vrf for this route.";
+        }
+        leaf table {
+          type uint32;
+          description
+            "Table where this route is located.";
+        }
+        leaf distance {
+          type uint8;
+          description
+            "Distance value for this route.";
+        }
+        leaf metric {
+          type uint32;
+          description
+            "Route metric.";
+        }
+        leaf tag {
+          type uint32 {
+            range "1..4294967295";
+          }
+          description
+            "Route tag.";
+        }
+        leaf selected {
+          type boolean;
+          description
+            "Route is the selected or preferred route for the prefix.";
+        }
+        leaf installed {
+          type boolean;
+          description
+            "Route is installed in the FIB.";
+        }
+        leaf installation-failed {
+          type boolean;
+          description
+            "Route installation in the FIB has failed.";
+        }
+        leaf queued {
+          type boolean;
+          description
+            "True if the route has a pending FIB operation that has not completed.";
+        }
+        leaf uptime {
+          type string;
+          description
+            "Route uptime.";
+        }
+        list next-hop {
+          description
+            "Next-hops for this route.";
+          leaf interface {
+            type vrouter-types:ifname;
+            description
+              "Interface used for this next-hop.";
+          }
+          leaf address {
+            type union {
+              type vr-inet:ipv4-address;
+              type vr-inet:ipv6-address;
+            }
+            description
+              "Address used for this next-hop.";
+          }
+          leaf source {
+            type vr-inet:ipv6-address;
+            description
+              "Source address used for this next-hop.";
+          }
+          leaf blackhole {
+            type enumeration {
+              enum "dropped" {
+                description
+                  "Silently discard packets when matched.";
+              }
+              enum "rejected" {
+                description
+                  "Emit an ICMP unreachable when matched.";
+              }
+              enum "admin-prohibited" {
+                description
+                  "Emit an ICMP admin-prohibited when matched.";
+              }
+            }
+            description
+              "Blackhole next-hop.";
+          }
+          leaf directly-connected {
+            type boolean;
+            description
+              "True if the nexthop is directly connected.";
+          }
+          leaf on-link {
+            type boolean;
+            description
+              "True if the nexthop is reachable locally.";
+          }
+          leaf backup {
+            type boolean;
+            description
+              "True if the nexthop is a backup nexthop.";
+          }
+          leaf link-down {
+            type boolean;
+            description
+              "True if the nexthop is reachable via an interface that is in down state.";
+          }
+          leaf weight {
+            type uint8;
+            description
+              "Weight to be used for this nexthop when ECMP is enabled.";
+          }
+          leaf active {
+            type boolean;
+            description
+              "True if the nexthop is active.";
+          }
+          leaf duplicate {
+            type boolean;
+            description
+              "True if the nexthop is a duplicate of another nexthop.";
+          }
+          leaf recursive {
+            type boolean;
+            description
+              "True if the nexthop is resolved via another gateway.";
+          }
+          leaf unreachable {
+            type boolean;
+            description
+              "True if the nexthop is not reachable.";
+          }
+          leaf installed {
+            type boolean;
+            description
+              "True if the nexthop is installed in the FIB.";
+          }
+          leaf-list mpls-label {
+            type union {
+              type uint32;
+              type enumeration {
+                enum "ipv4-explicit-null" {
+                  value 0;
+                  description
+                    "MPLS IPv4 explicit NULL label (value: 0).";
+                }
+                enum "router-alert" {
+                  value 1;
+                  description
+                    "MPLS router alert label (value: 1).";
+                }
+                enum "ipv6-explicit-null" {
+                  value 2;
+                  description
+                    "MPLS IPv6 explicit NULL label (value: 2).";
+                }
+                enum "implicit-null" {
+                  value 3;
+                  description
+                    "MPLS implicit NULL label (value: 3).";
+                }
+                enum "eli" {
+                  value 7;
+                  description
+                    "MPLS ELI (Entropy Label Indicator) (value: 7).";
+                }
+                enum "gal" {
+                  value 13;
+                  description
+                    "MPLS GAL (Generic Association Label) (value: 13).";
+                }
+                enum "oam-alert" {
+                  value 14;
+                  description
+                    "MPLS OAM (Operations, Administration, and Maintenance) alert label
+                     (value: 14).";
+                }
+                enum "extension" {
+                  value 15;
+                  description
+                    "MPLS extension label (value: 15).";
+                }
+              }
+            }
+            ordered-by user;
+            description
+              "Label(s) for this route as key names or as ids (0 to 1048575).";
+          }
+          container segment-routing-ipv6 {
+            vrouter-extensions:feature "segment-routing";
+            description
+              "Segment routing next-hop.";
+            leaf-list segment-id {
+              type vr-inet:ipv6-address;
+              description
+                "List of segments, each segment representing a specific
+                 source-routed path to send traffic, from the headend to the
+                 endpoint of the corresponding segment routing policy.";
+            }
+            leaf action {
+              type union {
+                type string;
+                type srv6-behavior;
+              }
+              description
+                "Action realized when the packets are sent through this next-hop.";
+            }
+            container context {
+              description
+                "The action optional context.";
+              leaf ipv6-nexthop {
+                type vr-inet:ipv6-address;
+                description
+                  "The IPv6 nexthop associated to the action.";
+              }
+              leaf ipv4-nexthop {
+                type vr-inet:ipv4-address;
+                description
+                  "The IPv4 nexthop associated to the action.";
+              }
+              leaf table-id {
+                type uint32 {
+                  range "1..4294967295";
+                }
+                description
+                  "The ID of the routing table associated to the action.";
+              }
+            }
+            uses srv6-encapsulation-behavior;
+            leaf encapsulation-source {
+              type vr-inet:ipv6-address;
+              description
+                "The source address of the IPv6 header used to encapsulate the
+                 packets sent through this next-hop.";
+            }
+            leaf lookup-table {
+              type uint32;
+              description
+                "The lookup table identifier.";
+            }
+          }
+          leaf nexthop-l3vrf {
+            type union {
+              type vrouter:l3vrf-name;
+              type enumeration {
+                enum "default" {
+                  description
+                    "The default l3vrf.";
+                }
+              }
+            }
+            description
+              "L3vrf in which the nexthop will be found.";
+          }
+        }
+      }
+      uses vr-cmd:long-api-cmd-output;
+    }
+  }
+  rpc show-ipv6-routes-summary {
+    vrouter-extensions:nc-cli-show "ipv6-routes summary";
+    vrouter-extensions:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show IPv6 routing table summary.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-routing:vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      container total {
+        description
+          "The total number of routes.";
+        leaf routes-in-rib {
+          type uint32;
+          description
+            "The total number of routes in the Routing Information Database (RIB).";
+        }
+        leaf routes-in-fib {
+          type uint32;
+          description
+            "The total number of routes in the Forwarding Information Database (FIB).";
+        }
+      }
+      list route {
+        key "protocol";
+        description
+          "The number of routes per protocol.";
+        leaf protocol {
+          type string;
+          description
+            "The route protocol.";
+        }
+        leaf routes-in-rib {
+          type uint32;
+          description
+            "The number of routes in the Routing Information Database (RIB) for this protocol.";
+        }
+        leaf routes-in-fib {
+          type uint32;
+          description
+            "The number of routes in the Forwarding Information Database (FIB) for this protocol.";
+        }
+      }
+    }
+  }
+  rpc show-mpls-table {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "mpls table";
+    vr-api:internal;
+    description
+      "Show MPLS table information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf lsp {
+        vrouter-extensions:nc-cli-no-name;
+        type uint32 {
+          range "16..1048575";
+        }
+        description
+          "LSP to display information about.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-mpls-fec-table {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "mpls fec table";
+    vr-api:internal;
+    description
+      "Show MPLS FEC table information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+      leaf entry {
+        type union {
+          type vr-inet:ipv4-prefix {
+            vrouter-extensions:nc-cli-shortdesc "<A.B.C.D/M>";
+          }
+          type vr-inet:ipv6-prefix {
+            vrouter-extensions:nc-cli-shortdesc "<X:X::X:X/M>";
+          }
+        }
+        description
+          "The entry to display.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-mpls-labels {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "mpls labels";
+    vrouter-extensions:nc-cli-text-output;
+    description
+      "Show MPLS labels information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      list label-chunk {
+        key "protocol start end";
+        description
+          "The list of already allocated MPLS label chunks.";
+        leaf protocol {
+          type string;
+          description
+            "The routing protocol that owns that chunk.";
+        }
+        leaf start {
+          type uint32;
+          description
+            "The lower bound of the chunk.";
+        }
+        leaf end {
+          type uint32;
+          description
+            "The upper bound of the chunk.";
+        }
+      }
+    }
+  }
+}

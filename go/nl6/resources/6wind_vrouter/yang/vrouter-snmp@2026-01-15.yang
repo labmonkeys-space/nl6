@@ -1,0 +1,873 @@
+module vrouter-snmp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/snmp";
+  prefix vrouter-snmp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter SNMP.";
+
+  revision 2026-01-15 {
+    description
+      "Update authentication and privacy algorithms.";
+    reference
+      "";
+  }
+  revision 2019-12-06 {
+    description
+      "Support monitoring of several VRFs.";
+    reference
+      "";
+  }
+  revision 2019-06-25 {
+    description
+      "Support list of source addresses in community definitions.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity snmp {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "SNMP service.";
+  }
+
+  typedef oid {
+    type string;
+    description
+      "SNMP object identifier either as a label or numeric form.";
+  }
+
+  typedef auth-level {
+    type enumeration {
+      enum "read-only" {
+        description
+          "Read-only (GET and GETNEXT) access.";
+      }
+      enum "read-write" {
+        description
+          "Read-write (GET, GETNEXT and SET) access.";
+      }
+    }
+    description
+      "Available authentication levels.";
+  }
+
+  typedef frequency {
+    type string {
+      pattern '[0-9]+[smhdw]';
+    }
+    description
+      "Value in seconds or optionnally suffixed by one of s (for seconds),
+       m (for minutes), h (for hours), d (for days) or w (for weeks).";
+  }
+
+  typedef engine-id-hex {
+    type string {
+      ext:nc-cli-shortdesc "<0x-hex-string>";
+      pattern '0x([0-9a-fA-F]{2}){5,32}';
+    }
+    description
+      "The hexadecimal value of the engine ID (5 to 32 bytes).";
+  }
+
+  grouping interface-ignore {
+    description
+      "SNMP option to ignore interfaces whose names start with the below
+       prefix list.";
+    leaf-list interface-ignore {
+      type vr-types:ifname;
+      description
+        "SNMP will ignore interfaces whose names start with this prefix in
+         MIBs EtherLike-MIB, the IF-MIB, and the IP-MIB mibs. By default,
+         all interfaces are monitored.";
+      reference
+        "RFC 2863: The Interfaces Group MIB - The Interfaces Group MIB
+         RFC 4293: Management Information Base for the Internet Protocol - Interface Tables
+         RFC 3635: Definitions of Managed Objects for the Ethernet-like Interface Types.";
+    }
+  }
+
+  grouping snmp {
+    description
+      "SNMP common options.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the SNMP engine.";
+    }
+    container engine-id {
+      description
+        "Define the SNMP entity engine ID.
+         The engine ID may be built or the user may specify an exact value.";
+      choice type {
+        description
+          "Choose how the ID is built.";
+        case text {
+          leaf text {
+            type string {
+              length "1..32";
+            }
+            description
+              "Build engine ID from the text.";
+          }
+        }
+        case ipv4 {
+          leaf ipv4 {
+            type empty;
+            description
+              "Build engine ID from host's IPv4 addr.";
+          }
+        }
+        case ipv6 {
+          leaf ipv6 {
+            type empty;
+            description
+              "Build engine ID from host's IPv6 addr.";
+          }
+        }
+        case mac-addr {
+          leaf interface {
+            ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+            type string;
+            description
+              "Build engine ID from the interface's mac addr.";
+          }
+        }
+        case exact-value {
+          leaf exact-value {
+            type engine-id-hex;
+            description
+              "Set engine ID to this exact value.";
+          }
+        }
+      }
+    }
+    container listen {
+      presence "Makes listen available.";
+      description
+        "Configuration of the transport endpoint on which the engine listens.";
+      leaf protocols {
+        type bits {
+          bit udp {
+            description
+              "UDP.";
+          }
+          bit tcp {
+            description
+              "TCP.";
+          }
+          bit udp6 {
+            description
+              "UDPv6.";
+          }
+          bit tcp6 {
+            description
+              "TCPv6.";
+          }
+        }
+        default "udp";
+        description
+          "The protocols used for connecting to the SNMP agent.";
+      }
+      leaf port {
+        type vr-inet:port-number;
+        default "161";
+        description
+          "The TCP or UDP port on which the engine listens.";
+      }
+      leaf-list source {
+        type vr-inet:ip-address;
+        description
+          "Restrict access to requests from the specified address.";
+      }
+    }
+    container static-info {
+      description
+        "Most of the information reported by the SNMP agent is retrieved from
+         the underlying system. However, certain MIB objects can be
+         configured with a static value.";
+      leaf location {
+        type string;
+        description
+          "System location (sysLocation.0) object value.";
+      }
+      leaf contact {
+        type string;
+        description
+          "System contact (sysContact.0) object value.";
+      }
+      leaf name {
+        type string;
+        description
+          "System name (sysName.0) object value.";
+      }
+      leaf services {
+        type uint8;
+        description
+          "Value of the sysServices.0 object. For a host system, a good value
+           is 72 (application + end-to-end layers).";
+      }
+      leaf description {
+        type string;
+        description
+          "System description of the SNMP agent (sysDescr.0).";
+      }
+      leaf object-id {
+        type oid;
+        description
+          "System OID (sysObjectOID.0) object value.";
+      }
+    }
+    list view {
+      key "name";
+      description
+        "A named 'view' - a subset of the overall OID tree.";
+      leaf name {
+        type string;
+        description
+          "The name of the view.";
+      }
+      list subtree {
+        ext:nc-cli-one-liner;
+        key "oid";
+        min-elements 1;
+        description
+          "A part of the OID tree to include or exclude from the view.";
+        leaf oid {
+          type oid;
+          description
+            "The OID root to include or exclude from the view.";
+        }
+        leaf included {
+          type boolean;
+          default "true";
+          description
+            "Set to false to exclude this OID from the view.";
+        }
+      }
+    }
+    list community {
+      key "name";
+      description
+        "An SNMPv1 or SNMPv2c community.";
+      leaf name {
+        ext:protected;
+        ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "The name of the community.";
+      }
+      leaf authorization {
+        type auth-level;
+        mandatory true;
+        description
+          "The authorization level of the community.";
+      }
+      leaf-list source {
+        type union {
+          type vr-inet:host;
+          type vr-inet:ip-prefix;
+        }
+        description
+          "Restrict access to requests from the specified address or prefix list.";
+      }
+      leaf view {
+        type leafref {
+          path "../../view/name";
+        }
+        description
+          "Restricts access for that community to the subtree rooted at the
+           given view name. If not specified, the community has access to the
+           whole OID tree.";
+      }
+    }
+    list monitored-vrf {
+      key "name";
+      description
+        "Monitored VRF.";
+      leaf name {
+        type string;
+        must 'count(/vrouter:config/vrouter:vrf[vrouter:name=current()]) != 0' {
+          error-message
+            "The monitored VRF must be defined.";
+        }
+        must "/vrouter:config/vrouter:vrf[vrouter:name=current()]/snmp/enabled = 'false'" {
+          error-message
+            "SNMP must be disabled in the monitored VRF.";
+        }
+        description
+          "The name of the monitored VRF. Included in the SNMPv3 TRAPs
+           and SNMPv3 INFORMs notifications from this VRF (as context).";
+      }
+      list identifier {
+        key "name";
+        description
+          "Identifier to access the monitored VRF, acts as a community for
+           SNMPv1 or SNMPv2c and as a context for SNMPv3.";
+        leaf name {
+          ext:nc-cli-hidden-secret;
+          type string;
+          must "count(../../../*[local-name()='monitored-vrf']/*[local-name()='identifier']/*[local-name()='name'][text()=current()]) = 1" {
+            error-message
+              "The monitored VRF identifier must be unique.";
+          }
+          must "count(../../../*[local-name()='community']/*[local-name()='name'][text()=current()]) = 0" {
+            error-message
+              "The monitored VRF identifier must not be a
+               community name.";
+          }
+          description
+            "The monitored VRF identifier (community for SNMPv1 or SNMPv2c and
+             context for SNMPv3).";
+        }
+        leaf authorization {
+          type auth-level;
+          mandatory true;
+          description
+            "The authorization level of the identifier.";
+        }
+        leaf-list source {
+          type union {
+            type vr-inet:host;
+            type vr-inet:ip-prefix;
+          }
+          description
+            "Restrict access to requests from the specified address or prefix
+             list for SNMPv1 or SNMPv2.";
+        }
+        leaf view {
+          type leafref {
+            path "../../../view/name";
+          }
+          description
+            "Restricts access to the subtree rooted at the given view name. If
+             not specified, the identifier has access to the whole OID tree.";
+        }
+      }
+      uses interface-ignore;
+      container traps {
+        description
+          "Active monitoring and automatic notifications configuration.";
+        list destination {
+          vr-api:must-added "not(./community) or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'INFORM' or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'TRAP' or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'TRAP2'";
+          must "not(./community) or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'INFORM' or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'TRAP' or ../../../traps/destination[string(host)=string(current()/host)]/notification-type = 'TRAP2'" {
+            error-message
+              "The default community for SNMPv1 and SNMPv2 notifications is the
+               monitored-vrf name but may be overriden.
+               It must not be set in SNMPv3 notifications.";
+          }
+          key "host";
+          description
+            "The destination of SNMPv1 TRAPs, SNMPv2c TRAP2s, SNMPv3 TRAPs,
+             SNMPv2 INFORM or SNMPv3 INFORM notifications.";
+          leaf host {
+            type leafref {
+              path "../../../../traps/destination/host";
+            }
+            description
+              "The receiver address to use.";
+          }
+          leaf community {
+            ext:nc-cli-hidden-secret;
+            type leafref {
+              path "../../../identifier/name";
+              require-instance false;
+            }
+            description
+              "The community string to use when sending traps to this
+               destination (default: monitored-vrf name).";
+          }
+        }
+      }
+    }
+    container access-control {
+      description
+        "SNMPv3 access control configuration.";
+      list user {
+        key "name";
+        description
+          "An SNMPv3 user.";
+        leaf name {
+          type string {
+            pattern '[a-zA-Z0-9][-_.a-zA-Z0-9]*';
+          }
+          description
+            "The name of the user (securityName).";
+        }
+        leaf auth-password {
+          ext:protected;
+          ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string {
+              length "8..max";
+            }
+          }
+          mandatory true;
+          description
+            "The authentication password.";
+        }
+        leaf auth-method {
+          type enumeration {
+            enum "md5" {
+              status deprecated {
+                ext:status-obsoleted-release "27q1";
+                ext:status-deprecated-revision "2026-01-15";
+                ext:status-description "Renamed to 'hmac-md5'.";
+                ext:status-replacement "hmac-md5";
+              }
+              description
+                "Use HMAC-MD5-96 for authentication, as specified by RFC3414.";
+            }
+            enum "sha" {
+              status deprecated {
+                ext:status-obsoleted-release "27q1";
+                ext:status-deprecated-revision "2026-01-15";
+                ext:status-description "Renamed to 'hmac-sha1'.";
+                ext:status-replacement "hmac-sha1";
+              }
+              description
+                "Use HMAC-SHA-96 for authentication, as specified by RFC3414.";
+            }
+            enum "hmac-md5" {
+              description
+                "Use HMAC-MD5-96 for authentication, as specified by RFC3414.";
+            }
+            enum "hmac-sha1" {
+              description
+                "Use HMAC-SHA-96 for authentication, as specified by RFC3414.";
+            }
+            enum "hmac-sha224" {
+              description
+                "Use HMAC-SHA224-128 for authentication, as specified by RFC7860.";
+            }
+            enum "hmac-sha256" {
+              description
+                "Use HMAC-SHA256-192 for authentication, as specified by RFC7860.";
+            }
+            enum "hmac-sha384" {
+              description
+                "Use HMAC-SHA384-256 for authentication, as specified by RFC7860.";
+            }
+            enum "hmac-sha512" {
+              description
+                "Use HMAC-SHA512-384 for authentication, as specified by RFC7860.";
+            }
+          }
+          default "hmac-sha1";
+          description
+            "The authentication method.";
+        }
+        leaf priv-password {
+          ext:protected;
+          ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string {
+              length "8..max";
+            }
+          }
+          description
+            "The privacy (encryption) password. If not specified, it is
+             assumed to be the same as the authentication password.";
+        }
+        leaf priv-protocol {
+          type enumeration {
+            enum "aes" {
+              status deprecated {
+                ext:status-obsoleted-release "27q1";
+                ext:status-deprecated-revision "2026-01-15";
+                ext:status-description "Replaced by the 'aes128-cfb' value.";
+                ext:status-replacement "aes128-cfb";
+              }
+              description
+                "Use AES128-CFB for privacy, as specified by RFC3826.";
+            }
+            enum "des" {
+              status deprecated {
+                ext:status-obsoleted-release "27q1";
+                ext:status-deprecated-revision "2026-01-15";
+                ext:status-description "Replaced by the 'des-cbc' value.";
+                ext:status-replacement "des-cbc";
+              }
+              description
+                "Use DES-CBC for privacy, as specified by RFC3414.";
+            }
+            enum "des-cbc" {
+              description
+                "Use DES-CBC for privacy, as specified by RFC3414.";
+            }
+            enum "aes128-cfb" {
+              description
+                "Use AES128-CFB for privacy, as specified by RFC3826.";
+            }
+            enum "aes192-cfb-eso" {
+              description
+                "Use AES192-CFB for privacy, similarly to how AES128-CFB is used in
+                 RFC3826. This value maps to the usmAESCfb192PrivProtocol OID from
+                 ESO-CONSORTIUM-MIB.";
+            }
+            enum "aes192-cfb-cisco" {
+              description
+                "Use AES192-CFB for privacy, similarly to how AES128-CFB is used in
+                 RFC3826. This value maps to the cusmAESCfb192PrivProtocol OID from
+                 CISCO-SNMP-USM-OIDS-MIB.";
+            }
+            enum "aes256-cfb-eso" {
+              description
+                "Use AES256-CFB for privacy, similarly to how AES128-CFB is used in
+                 RFC3826. This value maps to the usmAESCfb256PrivProtocol OID from
+                 ESO-CONSORTIUM-MIB.";
+            }
+            enum "aes256-cfb-cisco" {
+              description
+                "Use AES256-CFB for privacy, similarly to how AES128-CFB is used in
+                 RFC3826. This value maps to the cusmAESCfb256PrivProtocol OID from
+                 CISCO-SNMP-USM-OIDS-MIB.";
+            }
+          }
+          default "aes128-cfb";
+          description
+            "The privacy (encryption) protocol.";
+        }
+        leaf engine-id {
+          type engine-id-hex;
+          description
+            "An SNMP engine ID uniquely identifies an SNMP user. It is
+             necessary to send SNMPv3 traps. However it must not be set for
+             users who perform snmpget commands.";
+        }
+      }
+      list group {
+        key "name";
+        description
+          "An SNMPv3 group.";
+        leaf name {
+          type string;
+          description
+            "The name of the group.";
+        }
+        leaf-list user {
+          type leafref {
+            path "../../user/name";
+          }
+          min-elements 1;
+          description
+            "Name of a user to add to this group.";
+        }
+        leaf security-level {
+          type enumeration {
+            enum "auth" {
+              description
+                "Authentication is required.";
+            }
+            enum "priv" {
+              description
+                "Authentication and encryption are required.";
+            }
+          }
+          mandatory true;
+          description
+            "The security level enforced on this group.";
+        }
+        leaf view {
+          type leafref {
+            path "../../../view/name";
+          }
+          description
+            "Restricts access for that group to the subtree rooted at the
+             given view name. If not specified, the group has access to the
+             whole OID tree.";
+        }
+        leaf authorization {
+          type auth-level;
+          default "read-only";
+          description
+            "The authorization level of this group.";
+        }
+      }
+    }
+    uses interface-ignore;
+    container traps {
+      description
+        "Active monitoring and automatic notifications configuration.";
+      list destination {
+        ext:nc-cli-one-liner;
+        vr-api:must-added "./user or ./community";
+        must './user or ./community' {
+          error-message
+            "A user or community is required.";
+        }
+        key "host";
+        description
+          "Notification receiver that should be sent SNMPv1 TRAPs, SNMPv2c
+           TRAP2s, SNMPv3 TRAPs, SNMPv2 INFORM or SNMPv3 INFORM notifications.";
+        leaf host {
+          type vr-inet:host;
+          description
+            "The address of the receiver.";
+        }
+        leaf source {
+          type vr-inet:ip-address;
+          description
+            "The source IP used to reach the receiver.";
+        }
+        leaf port {
+          type vr-inet:port-number;
+          default "162";
+          description
+            "The port number of the host where to send the traps.";
+        }
+        leaf protocol {
+          type enumeration {
+            enum "udp" {
+              description
+                "UDP.";
+            }
+            enum "tcp" {
+              description
+                "TCP.";
+            }
+            enum "udp6" {
+              description
+                "UDPv6.";
+            }
+            enum "tcp6" {
+              description
+                "TCPv6.";
+            }
+          }
+          default "udp";
+          description
+            "The protocol used to connect to the destination host.";
+        }
+        leaf notification-type {
+          type enumeration {
+            enum "TRAP" {
+              description
+                "Send SNMPv1 TRAPs to the specified host.";
+            }
+            enum "TRAP2" {
+              description
+                "Send SNMPv2c TRAP2s to the specified host.";
+            }
+            enum "TRAP3" {
+              description
+                "Send SNMPv3 TRAPs to the specified host.";
+            }
+            enum "INFORM" {
+              description
+                "Send SNMPv2 INFORM notifications to the specified host.";
+            }
+            enum "INFORM3" {
+              description
+                "Send SNMPv3 INFORM notifications to the specified host.";
+            }
+          }
+          mandatory true;
+          description
+            "The type of notifications that is to be sent to the specified
+             host.";
+        }
+        leaf community {
+          vr-api:must-added "../notification-type = 'TRAP' or ../notification-type = 'TRAP2' or ../notification-type = 'INFORM'";
+          ext:nc-cli-hidden-secret;
+          type leafref {
+            path "../../../community/name";
+            require-instance false;
+          }
+          must "../notification-type = 'TRAP' or ../notification-type = 'TRAP2' or ../notification-type = 'INFORM'" {
+            error-message
+              "A user is required instead of a community for
+               this kind of notification.";
+          }
+          description
+            "The community string to use when sending traps to this
+             destination. Mandatory for SNMPv1 TRAPs, SNMPv2c TRAP2s and
+             SNMPv2 INFORM.";
+        }
+        leaf user {
+          vr-api:must-added "../notification-type = 'TRAP3' or ../notification-type = 'INFORM3'";
+          vr-api:must-added "../notification-type = 'TRAP3' or (../notification-type = 'INFORM3' and not(../../../access-control/user[string(name)=string(current())]/engine-id))";
+          type leafref {
+            path "../../../access-control/user/name";
+          }
+          must "../notification-type = 'TRAP3' or ../notification-type = 'INFORM3'" {
+            error-message
+              "A community is required instead of a user for
+               this kind of notification.";
+          }
+          must "../notification-type = 'TRAP3' or (../notification-type = 'INFORM3' and not(../../../access-control/user[string(name)=string(current())]/engine-id))" {
+            error-message
+              "Only SNMPv3 TRAPs may use a user with engine-id.";
+          }
+          description
+            "The user name to use when sending traps to this destination.
+             Mandatory for SNMPv3 TRAPs and INFORMs.";
+        }
+      }
+      container authfail-check {
+        ext:nc-cli-one-liner;
+        presence "Makes authfail-check available.";
+        description
+          "Monitor authentication failures.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable authentication failures monitoring.";
+        }
+      }
+      container link-status-check {
+        ext:nc-cli-one-liner;
+        presence "Makes link-status-check available.";
+        description
+          "Monitor network interfaces being taken up or down, triggering
+           a linkUp or linkDown notification as appropriate.";
+        leaf frequency {
+          type frequency;
+          default "60s";
+          description
+            "Check for network interfaces being taken up or down every
+             <frequency> period.";
+        }
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable link status monitoring.";
+        }
+      }
+      container process-check {
+        ext:nc-cli-one-liner;
+        presence "Makes process-check available.";
+        description
+          "Monitor the important processes of the system, triggering
+           a notification when one of them is not alive.";
+        leaf frequency {
+          type frequency;
+          default "2s";
+          description
+            "Check for network interfaces being taken up or down every
+             <frequency> period.";
+        }
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable process monitoring.";
+        }
+      }
+      container disk-space-check {
+        ext:nc-cli-one-liner;
+        presence "Makes disk-space-check available.";
+        description
+          "Enables monitoring of all disks found on the system, using the
+           specified (percentage) threshold.";
+        leaf threshold {
+          type uint8 {
+            range "1..99";
+          }
+          mandatory true;
+          description
+            "The minimum free disk space in percentage of the total space.";
+        }
+        leaf frequency {
+          type frequency;
+          default "5m";
+          description
+            "Check for free disk space every <frequency> period.";
+        }
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable disk space monitoring.";
+        }
+      }
+      container load-check {
+        ext:nc-cli-one-liner;
+        presence "Makes load-check available.";
+        description
+          "Enables monitoring of the load average and trigger notifications
+           if it goes above the specified thresholds.";
+        leaf threshold {
+          type uint16;
+          mandatory true;
+          description
+            "The maximum system load average.";
+        }
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable system load monitoring.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "SNMP configuration.";
+    container snmp {
+      presence "Makes SNMP available.";
+      description
+        "SNMP configuration.";
+      uses snmp;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "SNMP operational state data.";
+    container snmp {
+      presence "Makes SNMP state available.";
+      description
+        "SNMP operational state data.";
+      uses snmp {
+        refine "enabled" {
+          ext:pushed;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-snmp:snmp/vrouter-snmp:engine-id" {
+    description
+      "SNMP engine-id state data.";
+    leaf hex-value {
+      type engine-id-hex;
+      description
+        "The hexadecimal value of the engine ID (5 to 32 bytes).";
+    }
+  }
+}

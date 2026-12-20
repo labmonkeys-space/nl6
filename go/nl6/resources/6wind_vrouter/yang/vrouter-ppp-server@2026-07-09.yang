@@ -1,0 +1,1959 @@
+module vrouter-ppp-server {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ppp-server";
+  prefix vrouter-ppp-server;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-bng-types {
+    prefix vrouter-bng-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-kpi {
+    prefix vrouter-kpi;
+  }
+  import vrouter-telegraf {
+    prefix vrouter-telegraf;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND Support - <support@6wind.com>";
+  description
+    "PPP Server service.";
+
+  revision 2026-07-09 {
+    description
+      "Deprecate 'bng-pppoe-server-stats' it is now replaced by 'ppp-server-stats'.";
+    reference
+      "";
+  }
+  revision 2026-04-26 {
+    description
+      "Deprecate 'ip-pool-state' from the state. Pool state are moved into pool leaf.";
+    reference
+      "";
+  }
+  revision 2025-11-28 {
+    description
+      "Split 'max-failure' to 'max-authentication-request-failure' and
+       'max-session-request-failure'.";
+    reference
+      "";
+  }
+  revision 2025-10-15 {
+    description
+      "Deprecate 'session-state' from the state. The cli command 'show ppp-server session' could be
+       used instead.";
+    reference
+      "";
+  }
+  revision 2025-02-25 {
+    description
+      "Add Lawful Interception Configuration.";
+    reference
+      "";
+  }
+  revision 2025-02-14 {
+    description
+      "Moved 'username' input parameter of show-ppp-server-session in 'match/username'.";
+    reference
+      "";
+  }
+  revision 2024-03-01 {
+    description
+      "Add qos configuration.";
+    reference
+      "";
+  }
+  revision 2022-08-01 {
+    description
+      "Add acct-allow-* radius server configuration items.";
+    reference
+      "";
+  }
+  revision 2022-07-18 {
+    description
+      "Add session-id-in-authentication server configuration item.";
+    reference
+      "";
+  }
+  revision 2022-03-14 {
+    description
+      "Add Change of Authorization server container in Radius one.";
+    reference
+      "";
+  }
+  revision 2022-01-27 {
+    description
+      "Initial revision.";
+    reference
+      "";
+  }
+
+  identity bng-pppoe-server-stats {
+    base vr-types:METRIC;
+    status deprecated {
+      vr-ext:status-obsoleted-release "27q1";
+      vr-ext:status-deprecated-revision "2026-07-09";
+      vr-ext:status-description "Replaced by 'ppp-server-stats'";
+      vr-ext:status-replacement "../ppp-server-stats";
+    }
+    description
+      "Deprecated PPP server statistics.";
+  }
+
+  identity ppp-server-stats {
+    base vr-types:METRIC;
+    description
+      "The PPP server statistics.";
+  }
+
+  identity ppp-server-pools-stats {
+    base vr-types:METRIC;
+    description
+      "The PPP server pools statistics.";
+  }
+
+  identity ppp-server-subscribers-stats {
+    base vr-types:METRIC;
+    description
+      "The PPP server subscribers statistics.";
+  }
+
+  identity ppp-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "PPP server service.";
+  }
+
+  identity pppoe-server {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "PPPoE server.";
+  }
+
+  typedef ipcp-conf {
+    type enumeration {
+      enum "deny" {
+        value 0;
+        description
+          "Deny.";
+      }
+      enum "allow" {
+        value 1;
+        description
+          "Accept but do not propose.";
+      }
+      enum "prefer" {
+        value 2;
+        description
+          "Propose but do not fail if rejected.";
+      }
+      enum "require" {
+        value 3;
+        description
+          "Require.";
+      }
+    }
+    description
+      "Internet Protocol Control Protocol configuration options.";
+  }
+
+  typedef single-session-conf {
+    type enumeration {
+      enum "disable" {
+        value 0;
+        description
+          "Accept multiple connections.";
+      }
+      enum "deny" {
+        value 1;
+        description
+          "Deny all other connections.";
+      }
+      enum "replace" {
+        value 2;
+        description
+          "Replace the current connection by the new one.";
+      }
+    }
+    description
+      "Single Sessions configuration options.";
+  }
+
+  typedef log-level {
+    type enumeration {
+      enum "disable" {
+        value 0;
+        description
+          "Disable logging.";
+      }
+      enum "error" {
+        value 1;
+        description
+          "Display error message.";
+      }
+      enum "warning" {
+        value 2;
+        description
+          "Display error and warning message.";
+      }
+      enum "info" {
+        value 3;
+        description
+          "Display error, warning and info message.";
+      }
+      enum "debug" {
+        value 4;
+        description
+          "Display all messages.";
+      }
+    }
+    description
+      "PPP Server Log level.";
+  }
+
+  grouping pppoe-interface {
+    description
+      "Interfaces PPPoE server is listening to.";
+    leaf name {
+      type string;
+      description
+        "Interface name. Regex can be used if prefixed with 're:.'.";
+    }
+    leaf padi-limit {
+      type uint32;
+      default "0";
+      description
+        "Maximum number of PADI packets per second processed by interfaces.
+         Disabled by default.";
+    }
+  }
+
+  grouping secrets {
+    description
+      "Username/Password configuration.";
+    leaf user {
+      type string;
+      description
+        "Username.";
+    }
+    leaf password {
+      vrouter-api:pattern-added "[a-zA-Z0-9!#%&\\(\\)\\*+\\-\\.:;<=>@\\[\\]^_`\\{|\\}~?/\\\\'\"]{1,128}";
+      vr-ext:nc-cli-hidden-secret;
+      type vrouter-bng-types:secret;
+      description
+        "Password.";
+    }
+  }
+
+  grouping ip-pool-state {
+    description
+      "IP Pool state.";
+    leaf name {
+      type string;
+      description
+        "IP Pool name.";
+    }
+    leaf peer-pool {
+      type vrouter-bng-types:ipv4-range;
+      description
+        "Configured pool.";
+    }
+    leaf used {
+      type string;
+      description
+        "Number of IP addresses currently in use.";
+    }
+  }
+
+  grouping ipv6-pool-state {
+    description
+      "IPv6 Pool state.";
+    leaf name {
+      type string;
+      description
+        "IPv6 Pool name.";
+    }
+    leaf prefix {
+      type vr-inet:ipv6-prefix;
+      description
+        "Peer IPv6 prefix pool described as IPv6-address/mask, where the mask is used to generate
+         the list of prefixes (subnets).
+         For instance if prefix = fc00:0:1::/48 and prefix-len = 64, then the pool will have 65536
+         prefixes from fc00:0:1:0::/64 to fc00:0:1:ffff::/64. Each prefix has a length of 64 bits.";
+    }
+    leaf prefix-len {
+      type uint32;
+      description
+        "Prefix length, a decimal value specifying how many of the leftmost contiguous
+         bits of the address comprise the prefix (rfc 4291).";
+    }
+    leaf used {
+      type string;
+      description
+        "Number of IPv6 addresses currently in use.";
+    }
+  }
+
+  grouping ip-pool-names {
+    description
+      "IPv4 and IPv6 addresses and IPv6 prefix-delegation pools
+       to be used by a PPPoE or L2TP modules.";
+    leaf-list ip-pool {
+      type leafref {
+        path "../../ip-pool/pool/name";
+      }
+      description
+        "IPv4 Pool Name to use for PPP sessions.";
+    }
+    leaf-list ipv6-pool {
+      type leafref {
+        path "../../ipv6-pool/pool/name";
+      }
+      description
+        "IPv6 Pool name to use for PPP sessions.";
+    }
+    leaf-list ipv6-prefix-delegation {
+      vr-ext:change-implies-service-restart;
+      type leafref {
+        path "../../ipv6-pool/prefix-delegation/name";
+      }
+      description
+        "IPv6 Prefix delegation name to use for PPP sessions.";
+    }
+  }
+
+  grouping ppp-server-config {
+    description
+      "PPP server configuration.";
+    leaf name {
+      type string;
+      description
+        "PPP server instance name.";
+    }
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable PPP server.";
+    }
+    leaf prevent-restart-on-change {
+      type boolean;
+      default "false";
+      description
+        "Prevent configuration changes in this service that would cause to restart the service,
+         closing active sessions. This validation step is done before applying the new
+         configuration. To apply the changes, the service has to be stopped first, by setting
+         enabled to false.";
+    }
+    leaf single-session {
+      type single-session-conf;
+      default "disable";
+      description
+        "Specify whether ppp server should control sessions count per user.";
+    }
+    leaf max-sessions {
+      vrouter-api:base-type-removed "uint32";
+      vrouter-api:range-added "0..65535";
+      type uint16 {
+        range "0..65535";
+      }
+      default "10300";
+      description
+        "Specify maximum number of sessions accepted by the server.
+         0 is interpreted as maximum value.";
+    }
+    container tcp-mss-ipv4 {
+      presence "Make TCP MSS IPv4 configuration available.";
+      description
+        "Specify the MSS for all IPv4 sessions.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type union {
+          type enumeration {
+            enum "clamp-to-mtu" {
+              value 65535;
+              description
+                "Clamp the MSS to the MTU.";
+            }
+          }
+          type uint16 {
+            range "1..65534";
+          }
+        }
+        description
+          "Specify a manual TCP IPv4 MSS value.";
+      }
+    }
+    container tcp-mss-ipv6 {
+      presence "Make TCP MSS IPv6 configuration available.";
+      description
+        "Specify the MSS for all IPv6 sessions.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type union {
+          type enumeration {
+            enum "clamp-to-mtu" {
+              value 65535;
+              description
+                "Clamp the MSS to the MTU.";
+            }
+          }
+          type uint16 {
+            range "1..65534";
+          }
+        }
+        description
+          "Specify a manual TCP IPv6 MSS value.";
+      }
+    }
+    leaf max-starting {
+      type uint32;
+      default "0";
+      description
+        "Specify number of concurrent session attempts. Disabled by default.";
+    }
+    leaf log-level {
+      type log-level;
+      default "error";
+      description
+        "Log level to display.";
+    }
+    container ppp {
+      description
+        "PPP configuration.";
+      leaf verbose {
+        type boolean;
+        default "false";
+        description
+          "Increase log details for PPP.";
+      }
+      leaf min-mtu {
+        type uint32;
+        default "100";
+        description
+          "Minimum MTU for PPP session.";
+      }
+      leaf mtu {
+        type uint32;
+        description
+          "Preferred MTU.";
+      }
+      leaf mru {
+        type uint32;
+        description
+          "Preferred MRU.";
+      }
+      leaf ipcp {
+        type ipcp-conf;
+        default "allow";
+        description
+          "Specifies policy for IPCP negotiation.";
+      }
+      leaf ipv6cp {
+        type ipcp-conf;
+        default "deny";
+        description
+          "Specifies policy for IPV6CP negotiation.";
+      }
+      container ipv6cp-interface-id {
+        description
+          "IPV6CP interface identifier configuration.";
+        leaf peer-interface-id {
+          type union {
+            type string {
+              vr-ext:nc-cli-shortdesc "<X:X:X:X>";
+              pattern '(([0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4}){3})|(::)|(:)((:[0-9a-fA-F]{1,4}){1,3})|((([0-9a-fA-F]{1,4}):){1,3})(:)|(([0-9a-fA-F]{1,4}:)(:[0-9a-fA-F]{1,4}))|)' {
+                error-message
+                  "Invalid IPv6 interface identifier.";
+              }
+            }
+            type enumeration {
+              enum "random" {
+                description
+                  "Generate random interface identifier.";
+              }
+              enum "ipv4" {
+                description
+                  "Use peer IPv4 address for interface identifier.";
+              }
+              enum "calling-sid" {
+                description
+                  "Use calling-sid (MAC address) to generate interface identifier.";
+              }
+            }
+          }
+          default "random";
+          description
+            "Specify IPv6 interface identifier for PPPoE client, negotiated through IPV6CP as described in RFC 5072.";
+        }
+        leaf local-interface-id {
+          type union {
+            type string {
+              vr-ext:nc-cli-shortdesc "<X:X:X:X>";
+              pattern '(([0-9a-fA-F]{1,4}(:[0-9a-fA-F]{1,4}){3})|(::)|(:)((:[0-9a-fA-F]{1,4}){1,3})|((([0-9a-fA-F]{1,4}):){1,3})(:)|(([0-9a-fA-F]{1,4}:)(:[0-9a-fA-F]{1,4}))|)' {
+                error-message
+                  "Invalid IPv6 interface identifier.";
+              }
+            }
+            type enumeration {
+              enum "random" {
+                description
+                  "Generate random interface identifier.";
+              }
+            }
+          }
+          default "random";
+          description
+            "Specify IPv6 interface identifier for local PPP interfaces, negotiated through IPV6CP as described in RFC 5072.";
+        }
+        leaf accept-peer-interface-id {
+          type boolean;
+          default "false";
+          description
+            "Specify whether to accept peer’s interface identifier.";
+        }
+      }
+      container lcp {
+        description
+          "LCP configuration.";
+        leaf echo-interval {
+          type uint32;
+          default "15";
+          description
+            "Time between each LCP echo request.";
+        }
+        leaf echo-failure {
+          type uint32;
+          default "4";
+          description
+            "Maximum number of LCP echo replies sent without valid answer before terminate the connection.";
+        }
+      }
+    }
+    container pppoe {
+      vr-ext:feature "bng-pppoe";
+      must "count(interface)>=1 or enabled = 'false'" {
+        error-message
+          "Need at least one interface to activate PPPoE server.";
+      }
+      presence "PPPoE server configuration";
+      description
+        "PPPoE server configuration.";
+      leaf enabled {
+        vr-ext:change-implies-service-restart;
+        type boolean;
+        default "true";
+        description
+          "Enable PPPoE server.";
+      }
+      leaf verbose {
+        type boolean;
+        default "false";
+        description
+          "Increase log details for PPPoE.";
+      }
+      leaf padi-limit {
+        type uint32;
+        default "0";
+        description
+          "Limit overall PADI packets to reply in 1 second. Only one packet per mac address would be accepted.";
+      }
+      list interface {
+        vr-ext:change-implies-service-restart;
+        key "name";
+        description
+          "Specifiy interfaces PPPoE server is listening to .
+
+           Optional padi-limit=n can be specified for each interface.
+
+           Optional re: allow to use regex for interface name.";
+        uses pppoe-interface;
+      }
+      list pado-delay {
+        vr-ext:nc-cli-show-key-name;
+        vr-ext:nc-cli-one-liner;
+        key "session-count";
+        description
+          "List of delays to send PADO packets according to session count.";
+        uses vrouter-bng-types:server-reply-delay;
+      }
+      leaf ac-name {
+        type string;
+        description
+          "Access Concentrator's name.";
+      }
+      leaf-list service-name {
+        type string;
+        description
+          "List of Service Name to offer.";
+      }
+      container vlan-dynamic-filter {
+        description
+          "Filtering packet by VLAN identifier.";
+        list interface {
+          key "name";
+          description
+            "Interface filtering.";
+          leaf name {
+            type string;
+            description
+              "Interface name.";
+          }
+          uses vrouter-bng-types:vlan-dynamic-filter-grouping;
+        }
+        uses vrouter-bng-types:vlan-dynamic-filter-grouping;
+      }
+      container vlan-priority-mapping {
+        must 'count(ingress) + count(egress) <= 32' {
+          error-message
+            "The total number of VLAN priority mappings (ingress + egress) cannot exceed 32.";
+        }
+        presence "Makes dynamic VLAN priority mappings configuration available.";
+        description
+          "Configure dynamic VLAN priority mappings.";
+        leaf enabled {
+          vr-ext:change-implies-service-restart;
+          type boolean;
+          default "true";
+          description
+            "Enable dynamic VLAN priority mappings.";
+        }
+        list ingress {
+          vr-ext:nc-cli-show-key-name;
+          vr-ext:nc-cli-one-liner;
+          key "vlan-tag vlan-priority";
+          ordered-by user;
+          description
+            "Applies to inbound traffic received from the subscriber.
+             The priority bit value from the specified dynamic VLAN tag
+             of the incoming packet is used to set the internal packet priority.
+             The mappings are evaluated in the order they are configured,
+             and the first matching rule is applied.";
+          uses vrouter-bng-types:session-vlan-priority-mapping;
+        }
+        list egress {
+          vr-ext:nc-cli-show-key-name;
+          vr-ext:nc-cli-one-liner;
+          key "vlan-tag packet-priority";
+          description
+            "Applies to outbound traffic transmitted towards the subscriber.
+             The internal packet priority is used to set the priority bit
+             value of the specified dynamic VLAN tag of the outgoing packet.";
+          uses vrouter-bng-types:session-vlan-priority-mapping;
+        }
+      }
+      uses ip-pool-names;
+    }
+    container l2tp {
+      vr-ext:feature "bng-lns";
+      presence "Make L2TP configuration available.";
+      description
+        "L2TP configuration.";
+      leaf enabled {
+        vr-ext:change-implies-service-restart;
+        type boolean;
+        default "true";
+        description
+          "Enable L2TP support, for LNS server applications.";
+      }
+      leaf verbose {
+        type boolean;
+        default "false";
+        description
+          "Increase log details.";
+      }
+      leaf bind-ipv4 {
+        type union {
+          type vr-inet:ipv4-address;
+          type enumeration {
+            enum "none" {
+              description
+                "Disable IPv4 stack. udp4-checksum-enabled and lac-client-ipv4-range will be
+                 ignored.";
+            }
+          }
+        }
+        description
+          "Bind LNS server to IPv4 address. If not specified,
+           LNS server listens to all addresses. It's also used
+           as source address for L2TP outer IPv4 address.";
+      }
+      leaf bind-ipv6 {
+        type union {
+          type vr-inet:ipv6-address;
+          type enumeration {
+            enum "none" {
+              description
+                "Disable IPv6 stack. udp6-checksum-enabled and lac-client-ipv6-range will be
+                 ignored.";
+            }
+          }
+        }
+        description
+          "Bind LNS server to IPv6 address. If not specified,
+           LNS server listens to all addresses. It's also used
+           as source address for L2TP outer IPv6 address.";
+      }
+      leaf udp4-checksum-enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable UDP checksum calculation for L2TP over IPv4 data
+           packets transmitted via fastpath.";
+      }
+      leaf udp6-checksum-enabled {
+        type boolean;
+        default "false";
+        description
+          "Enable UDP checksum calculation for L2TP over IPv6 data
+           packets transmitted via fastpath.";
+      }
+      leaf hostname {
+        type string;
+        mandatory true;
+        description
+          "Set LNS server hostname to use in Host Name AVP attribute Type 7.";
+      }
+      leaf secret {
+        type vrouter-bng-types:secret;
+        description
+          "Set shared secret for tunnel authentication with LAC clients.";
+      }
+      leaf port {
+        type uint16;
+        default "1701";
+        description
+          "Bind to UDP port.";
+      }
+      leaf timeout {
+        vr-ext:change-implies-service-restart;
+        type uint32;
+        units "seconds";
+        default "60";
+        description
+          "Specify timeout to wait for peer to complete tunnel and session negotiation.";
+      }
+      leaf hello-interval {
+        type uint32;
+        units "seconds";
+        default "60";
+        description
+          "Specify interval to send Hello control message.
+           This control message is used as a keepalive for the L2TP tunnel.";
+      }
+      leaf max-sessions-per-tunnel {
+        type uint16 {
+          range "1..65535";
+        }
+        description
+          "Specify maximum number of sessions a tunnel can accept. Once hit,
+           a CDN message will be sent with result code 2, error code 4 and
+           the error message : Max sessions per tunnel limit exceeded.";
+      }
+      leaf-list lac-client-ipv4-range {
+        type vrouter-bng-types:ipv4-range;
+        description
+          "Set LAC clients IPv4 range.";
+      }
+      leaf-list lac-client-ipv6-range {
+        type vrouter-bng-types:ipv6-range;
+        description
+          "Set LAC clients IPv6 range.";
+      }
+      uses ip-pool-names;
+    }
+    container auth {
+      presence "Authentication configuration";
+      description
+        "Authentication configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable Authentication for PPP connections.";
+      }
+      leaf timeout {
+        vr-ext:change-implies-service-restart;
+        type uint32;
+        default "5";
+        description
+          "Timeout for Authentication.";
+      }
+      leaf max-failure {
+        vrouter-api:must-added "not(../max-authentication-request-failure) and not(../radius/max-session-request-failure)";
+        type uint32;
+        must 'not(../max-authentication-request-failure) and not(../radius/max-session-request-failure)' {
+          error-message
+            "Cannot specify deprecated 'max-failure' together with 'max-session-request-failure'
+             and 'max-authentication-request-failure'.";
+        }
+        status obsolete {
+          vr-ext:status-obsoleted-release "26q3";
+          vr-ext:status-deprecated-revision "2025-11-28";
+          vr-ext:status-description
+            "Replaced by 'max-authentication-request-failure' and 'max-session-request-failure'
+             configuration options";
+          vr-ext:status-replacement "../max-authentication-request-failure | ../radius/max-session-request-failure ";
+        }
+        description
+          "Maximum failures number for authentication before stopping connection. 0 will be ignored
+           and default value (3) will be set.";
+      }
+      leaf max-authentication-request-failure {
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Maximum authentication failures due to timeout before stopping connection.";
+      }
+      leaf peer-auth-interval {
+        vr-ext:change-implies-service-restart;
+        type uint32;
+        default "0";
+        description
+          "Peer authentication interval (in second). Disabled by default or if PAP method is used.";
+      }
+      leaf-list peer-auth-mode {
+        vr-ext:change-implies-service-restart;
+        type enumeration {
+          enum "pap" {
+            description
+              "Authenticate using PAP.";
+          }
+          enum "chap" {
+            description
+              "Authenticate using CHAP.";
+          }
+          enum "mschap" {
+            description
+              "Authenticate using MS-CHAP.";
+          }
+          enum "mschap-v2" {
+            description
+              "Authenticate using MS-CHAPv2.";
+          }
+        }
+        default "pap";
+        default "chap";
+        default "mschap";
+        default "mschap-v2";
+        description
+          "Set authentication mode.";
+      }
+      container peer-secrets {
+        must "count(secrets)>=1 or enabled = 'false'" {
+          error-message
+            "Need at least one user/password pair to activate peer-secrets.";
+        }
+        presence "Peer secret configuration";
+        description
+          "CHAP Configuration.";
+        leaf enabled {
+          vr-ext:change-implies-service-restart;
+          type boolean;
+          default "true";
+          description
+            "Enable peer authentication with local database.";
+        }
+        list secrets {
+          must 'boolean(user) and boolean(password)' {
+            error-message
+              "Each user needs a password.";
+          }
+          key "user";
+          description
+            "List user/password.";
+          uses secrets;
+        }
+      }
+      container radius {
+        presence "Radius configuration";
+        description
+          "Radius Configuration.";
+        leaf default-local-ip {
+          type vr-inet:ip-address;
+          description
+            "Default IP address for local interface used for Framed-IP.";
+        }
+        uses vrouter-bng-types:radius-basic-module;
+        container change-of-authorization-server {
+          presence "Change of Authorization local server.";
+          description
+            "Change of Authorization local server configuration.";
+          uses vrouter-bng-types:change-of-authorization-server;
+        }
+        container accounting {
+          presence "Accounting configuration.";
+          description
+            "Accounting configuration for Radius server.";
+          uses vrouter-bng-types:accounting {
+            refine "allow-unreachable/max-retry" {
+              vrouter-api:range-added "1..2147483647";
+            }
+            refine "allow-unreachable/timeout" {
+              vrouter-api:range-added "1..2147483647";
+            }
+          }
+        }
+        container interception {
+          presence "Radius lawful interception configuration.";
+          description
+            "Radius lawful interception configuration.";
+          uses vrouter-bng-types:radius-lawful-interception;
+        }
+      }
+    }
+    container ip-pool {
+      vr-ext:change-implies-service-restart;
+      must '(count(pool)>=1 and boolean(default-local-ip)) or (count(pool) = 0 and not(boolean(default-local-ip)))' {
+        error-message
+          "pool and default-local-ip need to be in the same state (both configured or both not configured).";
+      }
+      description
+        "IPv4 Pool configuration.";
+      leaf default-local-ip {
+        type vr-inet:ip-address;
+        description
+          "Default IP address for local interface.";
+      }
+      list pool {
+        must 'boolean(peer-pool)' {
+          error-message
+            "peer-pool must be configured";
+        }
+        key "name";
+        description
+          "Specifies IP address range to use for peer.";
+        uses vrouter-bng-types:ipv4-pool;
+        uses vrouter-bng-types:ip-pool-state;
+      }
+    }
+    container ipv6-pool {
+      vr-ext:change-implies-service-restart;
+      presence "Makes IPV6 prefix pools configuration available.";
+      description
+        "IPv6 Pool configuration.";
+      list pool {
+        key "name";
+        description
+          "Specifies IPv6 prefixes to use for peer.";
+        uses vrouter-bng-types:ipv6-pool;
+        uses vrouter-bng-types:ip-pool-state;
+      }
+      list prefix-delegation {
+        key "name";
+        description
+          "Specifies IPv6 prefixes for DHCPv6 IPv6 prefix delegation feature.";
+        uses vrouter-bng-types:ipv6-pool;
+        uses vrouter-bng-types:ip-pool-state;
+      }
+    }
+    container dns {
+      vrouter-api:must-added "count(server[contains(., \":\")]) <= 3 and count(server[not(contains(., \":\"))]) <= 2";
+      must 'count(server) > 0' {
+        error-message
+          "At least one DNS server must be specified.";
+      }
+      must 'count(server[contains(., ":")]) <= 3 and count(server[not(contains(., ":"))]) <= 2' {
+        error-message
+          "No more than 2 IPv4 DNS servers and 3 IPv6 DNS servers can be specified.";
+      }
+      presence "Makes DNS configuration available.";
+      description
+        "DNS configuration for clients.";
+      leaf-list server {
+        type vr-inet:ip-address;
+        ordered-by user;
+        description
+          "List of IPv4 and IPv6 DNS servers.";
+      }
+      leaf-list dns-search-list {
+        type string;
+        description
+          "Specify IPv6 DNS Search List. It doesn't apply to IPv4.";
+      }
+    }
+    container ipv6-neighbor-discovery {
+      presence "Makes IPv6 Neighbor Discovery configuration for router advertisment messages available.";
+      description
+        "IPv6 Neighbor Discovery configuration for router advertisement messages.";
+      leaf enabled {
+        vr-ext:change-implies-service-restart;
+        type boolean;
+        default "true";
+        description
+          "Enable IPv6 Neighbor Discovery.";
+      }
+      leaf verbose {
+        type boolean;
+        default "false";
+        description
+          "Include logs from Neighbor Discovery.";
+      }
+      container dhcpv6 {
+        presence "DHCPv6 configuration.";
+        description
+          "DHCPv6 Configuration.";
+        leaf enabled {
+          vr-ext:change-implies-service-restart;
+          type boolean;
+          default "true";
+          description
+            "Enable DHCPv6.";
+        }
+        leaf pref-lifetime {
+          type uint32;
+          description
+            "The preferred lifetime in seconds to be sent to DHCPv6 client.";
+        }
+        leaf valid-lifetime {
+          type uint32;
+          description
+            "The valid lifetime in seconds to be sent to DHCPv6 client.";
+        }
+      }
+    }
+    container qos {
+      presence "Makes QoS available for PPPoE sessions.";
+      description
+        "QoS templates configuration for Radius attributes.";
+      uses vrouter-bng-types:qos;
+    }
+    container rate-limit {
+      presence "Makes rate limiter available for PPPoE sessions.";
+      description
+        "Per-session traffic limiter configuration.";
+      uses vrouter-bng-types:rate-limit;
+    }
+  }
+
+  grouping ppp-server-state {
+    description
+      "PPP server state.";
+    container statistics {
+      vr-ext:pushed;
+      vr-ext:pushed-state-metric "ppp-server-stats";
+      description
+        "Statistics.";
+      leaf sessions {
+        type uint32;
+        description
+          "Session count.";
+      }
+      leaf subscribers {
+        type uint32;
+        description
+          "Subscriber count.";
+      }
+      container pppoe {
+        description
+          "PPPoE Statistics.";
+        leaf received-padi {
+          type uint64;
+          description
+            "Show counters for PADI received packets.";
+        }
+        leaf dropped-padi {
+          type uint64;
+          description
+            "Show counters for dropped PADI packets.";
+        }
+        leaf sent-pado {
+          type uint64;
+          description
+            "Show counters for PADO sent packets.";
+        }
+        leaf received-padr {
+          type uint64;
+          description
+            "Show counters for PADR received packets.";
+        }
+        leaf sent-pads {
+          type uint64;
+          description
+            "Show counters for PADS sent packets.";
+        }
+      }
+      container pppol2tp {
+        description
+          "Container for PPPoL2TP counters.";
+        container tunnels {
+          description
+            "Container for PPPoL2TP tunnels counters.";
+          uses ppp-sessions-statistics;
+        }
+        container control-sessions {
+          description
+            "Container for PPPoL2TP control sessions counters.";
+          uses ppp-sessions-statistics;
+        }
+        container data-sessions {
+          description
+            "Container for PPPoL2TP data sessions (PPP sessions) counters.";
+          uses ppp-sessions-statistics;
+        }
+      }
+    }
+    list ip-pool-state {
+      key "name";
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-04-27";
+        vr-ext:status-description "ip-pool-state is now in ../ip-pool/pool.";
+        vr-ext:status-replacement "../ip-pool/pool";
+      }
+      description
+        "List IPv4 pool state.";
+      uses ip-pool-state;
+    }
+    container ipv6-pool-state {
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-04-27";
+        vr-ext:status-description "ipv6-pool-state is now in ../ipv6-pool/pool and ../ipv6-pool/prefix-delegation";
+        vr-ext:status-replacement "../ipv6-pool/pool | ../ipv6-pool/prefix-delegation";
+      }
+      description
+        "List IPv6 and IPv6 prefix delegation pools state.";
+      list pool {
+        key "name";
+        description
+          "List IPv6 pool state.";
+        uses ipv6-pool-state;
+      }
+      list prefix-delegation {
+        key "name";
+        description
+          "List IPv6 prefix delegation pool state.";
+        uses ipv6-pool-state;
+      }
+    }
+  }
+
+  grouping ppp-sessions-statistics {
+    description
+      "Sessions statistics.";
+    leaf starting {
+      type uint64;
+      description
+        "Show starting sessions.";
+    }
+    leaf active {
+      type uint64;
+      description
+        "Show active sessions.";
+    }
+    leaf finishing {
+      type uint64;
+      description
+        "Show finishing sessions.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "PPP Server configuration.";
+    container ppp-server {
+      vr-ext:feature "bng-pppoe | bng-lns";
+      vrouter-api:must-added "count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance[enabled='true']) <= 8";
+      must "count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance[enabled='true']) <= 8" {
+        error-message
+          "Maximum concurrent ppp-servers instances is 8.";
+      }
+      presence "PPP server list";
+      description
+        "PPP server configuration.";
+      list instance {
+        vrouter-api:must-added
+          "not(boolean(current()/auth/radius/change-of-authorization-server)) or
+                         count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                           [auth/radius/change-of-authorization-server/ip-address=current()/auth/radius/change-of-authorization-server/ip-address]
+                           [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                           [../../vrouter:name=current()/../../vrouter:name]) +
+                         count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                           [auth/radius/change-of-authorization-server/ip-address=\"0.0.0.0\"]
+                           [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                           [../../vrouter:name=current()/../../vrouter:name])=1 or
+                         (./auth/radius/change-of-authorization-server/ip-address=\"0.0.0.0\" and
+                          count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                            [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                            [../../vrouter:name=current()/../../vrouter:name])=1)";
+        vrouter-api:must-added "not(pppoe/enabled='true' and l2tp/enabled='true')";
+        must
+          "not(boolean(current()/auth/radius/change-of-authorization-server)) or
+                         count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                           [auth/radius/change-of-authorization-server/ip-address=current()/auth/radius/change-of-authorization-server/ip-address]
+                           [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                           [../../vrouter:name=current()/../../vrouter:name]) +
+                         count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                           [auth/radius/change-of-authorization-server/ip-address=\"0.0.0.0\"]
+                           [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                           [../../vrouter:name=current()/../../vrouter:name])=1 or
+                         (current()/auth/radius/change-of-authorization-server/ip-address=\"0.0.0.0\" and
+                          count(/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/instance
+                            [auth/radius/change-of-authorization-server/port=current()/auth/radius/change-of-authorization-server/port]
+                            [../../vrouter:name=current()/../../vrouter:name])=1)" {
+          error-message
+            "ip-address/port couple must be unique.";
+        }
+        must "not(pppoe/enabled='true' and l2tp/enabled='true')" {
+          error-message
+            "PPPoE and L2TP can't be enabled simultaneously.";
+        }
+        key "name";
+        description
+          "PPP Server configuration.";
+        uses ppp-server-config {
+          refine "qos/template/scheduler-interface" {
+            vr-ext:nc-cli-completion-xpath "../../../../vrouter-interface:interface/*/*[local-name()='name']";
+            must "count(../../../../../vrouter-interface:interface/*/*[local-name()='name'][text()=current()]/../*[local-name()='qos']/*[local-name()='egress']/*[local-name()='scheduler']) = 1" {
+              error-message
+                "The scheduler interface must have an egress scheduler.";
+            }
+          }
+          refine "auth/radius/server" {
+            vrouter-api:must-added "not(../servers)";
+            must 'not(../servers)' {
+              error-message
+                "Cannot specify deprecated 'server' together with 'servers'.";
+            }
+          }
+          refine "auth/radius/backup-server" {
+            vrouter-api:must-added "not(../servers)";
+            must 'not(../servers)' {
+              error-message
+                "Cannot specify deprecated 'backup-server' together with 'servers'.";
+            }
+          }
+          refine "auth/radius/servers/primary" {
+            vrouter-api:must-added "count(../primary[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1";
+            vrouter-api:must-added "count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 0";
+            must 'count(../primary[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1' {
+              error-message
+                "A duplicate primary RADIUS server with the same address, vrf,
+                 auth-port, and accounting-port already exists.";
+            }
+            must 'count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 0' {
+              error-message
+                "A primary RADIUS server cannot share the same address, vrf,
+                 auth-port, and accounting-port with a backup server.";
+            }
+          }
+          refine "auth/radius/servers/backup" {
+            vrouter-api:must-added "count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1";
+            must 'count(../backup[address = current()/address and string(vrf) = string(current()/vrf) and string(auth-port) = string(current()/auth-port) and string(accounting-port) = string(current()/accounting-port)]) = 1' {
+              error-message
+                "A duplicate backup RADIUS server with the same address, vrf,
+                 auth-port, and accounting-port already exists.";
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "PPP Server state.";
+    container ppp-server {
+      vr-ext:feature "bng-pppoe | bng-lns";
+      presence "PPP server list";
+      description
+        "PPP server configuration.";
+      list instance {
+        key "name";
+        description
+          "PPP Server state.";
+        uses ppp-server-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+        uses ppp-server-state;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter-kpi:kpi/vrouter-telegraf:telegraf/vrouter-telegraf:metrics" {
+    description
+      "PPP server subscriber KPI configuration.";
+    list monitored-ppp-server-subscriber {
+      key "name";
+      max-elements 25;
+      description
+        "Configuration of PPP subscribers groups that are monitored.";
+      leaf name {
+        type string;
+        description
+          "The group name.";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        mandatory true;
+        description
+          "The instance vrf.";
+      }
+      leaf instance {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf[vrouter:name=current()/../vrf]/vrouter-ppp-server:ppp-server/vrouter-ppp-server:instance/vrouter-ppp-server:name";
+        }
+        mandatory true;
+        description
+          "The PPPoE server instance name.";
+      }
+      leaf-list username {
+        type string;
+        min-elements 1;
+        description
+          "Regular expression to match username to monitor.
+           Example: ppp-clients[0-9] matches all user names starting
+           by ppp-clients followed by a digit.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-kpi:kpi/vrouter-telegraf:telegraf/vrouter-telegraf:metrics" {
+    description
+      "PPP server subscriber KPI state.";
+    list monitored-ppp-server-subscriber {
+      description
+        "State of PPP subscribers groups that are monitored.";
+      leaf name {
+        type string;
+        description
+          "The group name.";
+      }
+      leaf vrf {
+        type string;
+        description
+          "The instance vrf.";
+      }
+      leaf instance {
+        type string;
+        description
+          "The PPPoE server instance name.";
+      }
+      leaf-list username {
+        type string;
+        description
+          "Regular expression to match username to monitor.
+           Example: ppp-clients[0-9] matches all user names starting
+           by ppp-clients followed by a digit.";
+      }
+    }
+  }
+
+  rpc show-ppp-server-session {
+    vr-ext:feature "bng-pppoe | bng-lns";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ppp-server session";
+    vr-ext:nc-cli-dump-arg "uid";
+    description
+      "Display list of PPP server sessions.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF in which the specific PPP server is running.";
+      }
+      leaf instance {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-ppp-server:ppp-server/vrouter-ppp-server:instance/vrouter-ppp-server:name";
+        type string;
+        mandatory true;
+        description
+          "Specific instance from which to show sessions.";
+      }
+      leaf details {
+        type empty;
+        description
+          "Display detailed information.";
+      }
+      leaf statistics {
+        type empty;
+        description
+          "Display statistics for this session.";
+      }
+      container match {
+        description
+          "Match specific sessions. It acts as a logical AND operation.";
+        leaf username {
+          type string;
+          description
+            "The username associated to the session.";
+        }
+        leaf interface {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The PPP interface of the session.";
+        }
+        leaf ip {
+          type vr-inet:ip-address;
+          description
+            "The IP address of the client.";
+        }
+        leaf calling-station-id {
+          type string;
+          description
+            "The calling station ID of the client.";
+        }
+        leaf vlans {
+          type union {
+            type enumeration {
+              enum "none" {
+                description
+                  "No dynamic VLANs.";
+              }
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+              pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+            }
+          }
+          description
+            "The dynamic VLANs of the session, each entry must contain the
+             tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+             outer (PE) VLAN, followed by a dash and the VLAN ID.";
+        }
+      }
+      uses vr-cmd:long-api-cmd-input;
+    }
+    output {
+      list session {
+        description
+          "List of PPP server running sessions.";
+        leaf interface {
+          type vr-types:ifname;
+          description
+            "Interface on which the session is attached.";
+        }
+        leaf username {
+          type string;
+          description
+            "Username associated to the session.";
+        }
+        leaf calling-station-id {
+          type string;
+          description
+            "The calling station ID of the client.";
+        }
+        leaf ipv4 {
+          type vr-inet:ipv4-address;
+          description
+            "The client IPv4 address.";
+        }
+        leaf ipv6 {
+          type vr-inet:ipv6-address;
+          description
+            "The client IPv6 address.";
+        }
+        leaf status {
+          type string;
+          description
+            "The operational status of this session.";
+        }
+        leaf uptime {
+          type string;
+          description
+            "The session uptime.";
+        }
+        leaf l3vrf {
+          type string;
+          description
+            "The l3vrf of the session.";
+        }
+        leaf-list vlans {
+          type string;
+          description
+            "Session's dynamic VLANs, each entry indicated the tag protocol ID, either 0x8100 for the
+             inner VLAN or 0x88a8 for the outer (PE) VLAN, followed by the related VLAN ID used by
+             the session.";
+        }
+        leaf session-id {
+          type uint16;
+          description
+            "PPPoE session ID.";
+        }
+        leaf l2tp-local-session-id {
+          type uint16;
+          description
+            "L2TP local session ID.";
+        }
+        leaf l2tp-local-tunnel-id {
+          type uint16;
+          description
+            "L2TP local tunnel ID.";
+        }
+        leaf l2tp-peer-session-id {
+          type uint16;
+          description
+            "L2TP remote session ID.";
+        }
+        leaf l2tp-peer-tunnel-id {
+          type uint16;
+          description
+            "L2TP remote tunnel ID.";
+        }
+        leaf circuit-id {
+          type string;
+          description
+            "Agent circuit ID advertised by the L2TP access concentrator.";
+        }
+        leaf remote-id {
+          type string;
+          description
+            "Agent remote ID advertised by the L2TP access concentrator.";
+        }
+        leaf ipv6-delegated-prefix {
+          type vr-inet:ipv6-prefix;
+          description
+            "IPv6 delegated prefix.";
+        }
+        leaf inbound-interface {
+          type vr-types:ifname;
+          description
+            "Inbound Interface.";
+        }
+        leaf accounting-session-id {
+          type string;
+          description
+            "Accounting session ID.";
+        }
+        leaf rpfilter {
+          type boolean;
+          description
+            "Reverse Path Filtering state.";
+        }
+        leaf qos-template {
+          type string;
+          description
+            "QoS template name.";
+        }
+        leaf rate-limit-in {
+          type string;
+          description
+            "Rate limiter for incoming traffic.";
+        }
+        leaf rate-limit-out {
+          type string;
+          description
+            "Rate limiter for outgoing traffic.";
+        }
+        container vlan-priority-mapping {
+          description
+            "Dynamic VLAN priority mappings.";
+          list ingress {
+            description
+              "List of ingress dynamic VLAN priority mappings.";
+            uses vrouter-bng-types:session-vlan-priority-mapping;
+          }
+          list egress {
+            description
+              "List of egress dynamic VLAN priority mappings.";
+            uses vrouter-bng-types:session-vlan-priority-mapping;
+          }
+        }
+        uses vrouter-bng-types:session-statistics;
+      }
+      uses vr-cmd:long-api-cmd-output;
+    }
+  }
+  rpc show-ppp-server-pools-statistics {
+    vr-ext:rpc-metric "ppp-server-pools-stats";
+    vrouter-api:internal;
+    description
+      "Show ppp-server pools stats.";
+
+    output {
+      list pools-statistics {
+        key "vrf instance type name";
+        description
+          "Statistics for IP pools.";
+        leaf name {
+          type string;
+          description
+            "The name assigned to the IP pool.";
+        }
+        leaf instance {
+          type string;
+          description
+            "The name of PPP server instance associated with the IP pool.";
+        }
+        leaf vrf {
+          type string;
+          description
+            "The name of the VRF associated with the IP pool.";
+        }
+        leaf type {
+          type enumeration {
+            enum "ipv4" {
+              description
+                "IPv4 pool.";
+            }
+            enum "ipv6" {
+              description
+                "IPv6 pool.";
+            }
+            enum "ipv6pd" {
+              description
+                "IPv6 prefix delegation pool.";
+            }
+          }
+          description
+            "The type of the IP pool.";
+        }
+        uses vrouter-bng-types:ip-pool-state;
+      }
+    }
+  }
+  rpc show-ppp-server-subscribers-statistics {
+    vr-ext:rpc-metric "ppp-server-subscribers-stats";
+    vrouter-api:internal;
+    description
+      "Show PPP server subscribers stats.";
+
+    input {
+      list group {
+        key "name";
+        description
+          "Configuration of PPP server subscribers groups that are monitored.";
+        leaf name {
+          type string;
+          description
+            "The group name.";
+        }
+        leaf vrf {
+          type string;
+          mandatory true;
+          description
+            "The instance vrf.";
+        }
+        leaf-list username {
+          type string;
+          min-elements 1;
+          description
+            "Regular expression to match username to monitor.
+             Example: ppp-clients[0-9] matches all user names starting
+             by ppp-clients followed by a digit.";
+        }
+        leaf instance {
+          type string;
+          mandatory true;
+          description
+            "The name of PPP server instance of subscribers.";
+        }
+      }
+    }
+    output {
+      list subscribers-statistics {
+        key "group";
+        description
+          "List of subscribers group statistics.";
+        uses vrouter-bng-types:subscribers-statistics;
+      }
+    }
+  }
+  rpc show-ppp-server-statistics {
+    vr-ext:feature "bng-pppoe | bng-lns";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ppp-server statistics";
+    description
+      "Show ppp-server stats.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Show objects in selected vrf only.";
+      }
+      leaf instance {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/vrouter-ppp-server:instance/vrouter-ppp-server:name";
+        type string;
+        mandatory true;
+        description
+          "Show stats for the selected ppp-server.";
+      }
+      container sessions {
+        presence "Makes sessions available.";
+        description
+          "Show detailed sessions statistics.";
+        leaf interface {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "Show sessions in selected interface only.";
+        }
+        leaf vlans {
+          type union {
+            type enumeration {
+              enum "none" {
+                description
+                  "No dynamic VLANs.";
+              }
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+              pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+            }
+          }
+          must '../interface' {
+            error-message
+              "Filter 'vlans' can only be set when 'interface' is specified.";
+          }
+          description
+            "Show sessions in selected dynamic VLANs, each entry must contain the
+             tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+             outer (PE) VLAN, followed by a dash and the VLAN ID.";
+        }
+      }
+    }
+    output {
+      container sessions {
+        description
+          "Container for the sessions state.";
+        container stats {
+          description
+            "PPP sessions statistics.";
+          uses ppp-sessions-statistics;
+        }
+        list interfaces {
+          key "name";
+          description
+            "List of interfaces.";
+          leaf name {
+            type string;
+            description
+              "Name of the interface.";
+          }
+          container stats {
+            description
+              "PPP sessions statistics of the interface.";
+            uses ppp-sessions-statistics;
+          }
+          list vlans {
+            key "name";
+            description
+              "List of dynamic vlans.";
+            leaf name {
+              type string;
+              description
+                "Name of the dynamic vlan.";
+            }
+            container stats {
+              description
+                "PPP sessions statistics of the dynamic vlan.";
+              uses ppp-sessions-statistics;
+            }
+          }
+        }
+      }
+      container pppoe {
+        description
+          "Container for PPPoE counters.";
+        leaf starting {
+          type uint64;
+          description
+            "Show PPPoE starting sessions.";
+        }
+        leaf active {
+          type uint64;
+          description
+            "Show PPPoE active sessions.";
+        }
+        leaf received-padi {
+          type uint64;
+          description
+            "Show counters for PADI received packets.";
+        }
+        leaf dropped-padi {
+          type uint64;
+          description
+            "Show counters for dropped PADI packets.";
+        }
+        leaf sent-pado {
+          type uint64;
+          description
+            "Show counters for PADO sent packets.";
+        }
+        leaf received-padr {
+          type uint64;
+          description
+            "Show counters for PADR received packets.";
+        }
+        leaf sent-pads {
+          type uint64;
+          description
+            "Show counters for PADS sent packets.";
+        }
+      }
+      container pppol2tp {
+        description
+          "Container for PPPoL2TP counters.";
+        container tunnels {
+          description
+            "Container for PPPoL2TP tunnels counters.";
+          uses ppp-sessions-statistics;
+        }
+        container control-sessions {
+          description
+            "Container for PPPoL2TP control sessions counters.";
+          uses ppp-sessions-statistics;
+        }
+        container data-sessions {
+          description
+            "Container for PPPoL2TP data sessions (PPP sessions) counters.";
+          uses ppp-sessions-statistics;
+        }
+      }
+      list radius-server {
+        key "id address";
+        description
+          "List of Radius servers counters.";
+        leaf id {
+          type uint32;
+          description
+            "Show Radius server identifier.";
+        }
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "Show Radius server IP address.";
+        }
+        leaf state {
+          type string;
+          description
+            "Show state of Radius server.";
+        }
+        leaf auth-sent {
+          type uint64;
+          description
+            "Show counters for authentication request packets.";
+        }
+        leaf acct-start-stop-sent {
+          type uint64;
+          description
+            "Show counters for accounting start and stop sent requests.";
+        }
+        leaf acct-interim-update-sent {
+          type uint64;
+          description
+            "Show counters for accounting interim-update sent requests.";
+        }
+      }
+    }
+  }
+  rpc flush-ppp-server-session {
+    vr-ext:feature "bng-pppoe | bng-lns";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-flush "ppp-server session";
+    description
+      "Delete a PPP server session.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF of the PPP server instance.";
+      }
+      leaf instance {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter-ppp-server:ppp-server/vrouter-ppp-server:instance/vrouter-ppp-server:name";
+        type string;
+        mandatory true;
+        description
+          "The PPP server instance on which the session will be deleted.";
+      }
+      choice selection {
+        mandatory true;
+        description
+          "Flush all or specific sessions.";
+        case all {
+          leaf all {
+            type empty;
+            description
+              "Flush all sessions.";
+          }
+        }
+        case match {
+          container match {
+            description
+              "Flush specific sessions. It acts as a logical AND operation.";
+            leaf username {
+              type string;
+              description
+                "The username associated to the session.";
+            }
+            leaf interface {
+              vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+              type vr-types:ifname;
+              description
+                "The PPP interface of the session.";
+            }
+            leaf ip {
+              type vr-inet:ip-address;
+              description
+                "The IP address of the client.";
+            }
+            leaf calling-station-id {
+              type string;
+              description
+                "The calling station ID of the client.";
+            }
+            leaf vlans {
+              type union {
+                type enumeration {
+                  enum "none" {
+                    description
+                      "No dynamic VLANs.";
+                  }
+                }
+                type string {
+                  vr-ext:nc-cli-shortdesc "0x(88a8|8100)-<vlanid>[,(0x(88a8|8100)-<vlanid>]{0,2}";
+                  pattern '(none|(0x(88a8|8100)-\d{1,4})(,(0x(88a8|8100)-\d{1,4})){0,2})';
+                }
+              }
+              description
+                "The dynamic VLANs of the session, each entry must contain the
+                 tag protocol ID, either 0x8100 for the inner VLAN or 0x88a8 for the
+                 outer (PE) VLAN, followed by a dash and the VLAN ID.";
+            }
+          }
+        }
+      }
+    }
+    output {
+      leaf terminated {
+        type uint32;
+        description
+          "Number of sessions terminated.";
+      }
+    }
+  }
+}

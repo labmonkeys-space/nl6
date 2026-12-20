@@ -1,0 +1,726 @@
+module vrouter-license {
+  namespace "urn:6wind:vrouter/license";
+  prefix vrouter-license;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter License.";
+
+  revision 2024-03-13 {
+    description
+      "Deprecate throughput, cgnat-conntracks and ipsec-tunnels in favor of
+       generic counters.";
+    reference
+      "";
+  }
+  revision 2022-03-09 {
+    description
+      "Add option to enable/disable license SNMP agent.";
+    reference
+      "";
+  }
+  revision 2019-11-21 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity license {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "License service.";
+  }
+
+  identity product-license {
+    base vr-types:METRIC;
+    description
+      "The license detailed information.";
+  }
+
+  typedef used-resource {
+    type decimal64 {
+      fraction-digits 2;
+    }
+    description
+      "Quantity of a network resource used on the system.";
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Product configuration.";
+    container license {
+      vr-ext:protected;
+      must 'count(*/serial) = 1' {
+        error-message
+          "either online or offline is mandatory and exclusive.";
+      }
+      presence "make license available.";
+      description
+        "License configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable the license.";
+      }
+      container online {
+        presence "make license available.";
+        description
+          "Configure an online license.";
+        leaf serial {
+          vr-ext:protected;
+          vr-ext:nc-cli-hidden-secret;
+          vr-ext:nc-cli-message
+            "License configuration has been changed. To take it into account in edit mode, type:
+             commit          # 1/ to commit your changes
+             exit            # 2/ to exit edit mode
+             show license    # 3/ to check the license has been successfully activated
+             edit running    # 4/ to come back to edit mode";
+          type string;
+          mandatory true;
+          description
+            "The license serial number used for this machine.";
+        }
+        leaf vrf {
+          vr-api:must-added "string(current()) = \"main\" or count(/vrouter:config/vrouter:vrf[vrouter:name=current()]) != 0";
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+          type vrouter:vrf-name;
+          must 'string(current()) = "main" or count(/vrouter:config/vrouter:vrf[vrouter:name=current()]) != 0' {
+            error-message
+              "The vrf must exist in configuration.";
+          }
+          default "main";
+          description
+            "The VRF to use for connecting to the license server.";
+        }
+        leaf proxy-host {
+          type vr-inet:host;
+          must '../proxy-port' {
+            error-message
+              "proxy-port is required";
+          }
+          description
+            "The hostname or address of an HTTP proxy to use for
+             connecting to the online license server.";
+        }
+        leaf proxy-port {
+          when "../proxy-host";
+          type vr-inet:port-number;
+          description
+            "The TCP port of the HTTP proxy server.";
+        }
+        leaf proxy-user {
+          when "../proxy-host";
+          type string;
+          must '../proxy-password' {
+            error-message
+              "proxy-password is required";
+          }
+          description
+            "The username for connecting to the HTTP proxy server.";
+        }
+        leaf proxy-password {
+          vr-ext:nc-cli-hidden-secret;
+          when "../proxy-user";
+          type union {
+            type vr-types:secret;
+            type string;
+          }
+          description
+            "The password for connecting to the HTTP proxy server.";
+        }
+        leaf export-analytics {
+          type boolean;
+          default "true";
+          description
+            "If activated, exports information necessary for
+             finding the instance on the licensing portal.
+             It is recommended to leave this enabled.";
+        }
+        leaf use-ipv6-dns {
+          type boolean;
+          default "false";
+          description
+            "If activated, the licensing server will be accessed using IPv6 instead of IPv4.";
+        }
+        leaf source-ip {
+          type vr-inet:ip-address;
+          description
+            "Source address used to join the server.";
+        }
+      }
+      container offline-certificate {
+        presence "make offline certificate available.";
+        description
+          "Configure an offline license using a certificate.";
+        leaf serial {
+          vr-ext:nc-cli-hidden-secret;
+          vr-ext:nc-cli-message
+            "License configuration has been changed. To take it into account in edit mode, type:
+             commit          # 1/ to commit your changes
+             exit            # 2/ to exit edit mode
+             show license    # 3/ to check the license has been successfully activated
+             edit running    # 4/ to come back to edit mode";
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-license:license/offline-certificate/license-certificate";
+          type string;
+          mandatory true;
+          description
+            "The license serial number of a license file imported with the
+             `license certificate import` command. After the first successful
+             commit, the certificate is deleted.";
+        }
+      }
+      container offline {
+        presence "make offline available.";
+        description
+          "Configure an offline license using a file.";
+        leaf serial {
+          vr-ext:nc-cli-hidden-secret;
+          vr-ext:nc-cli-message
+            "License configuration has been changed. To take it into account in edit mode, type:
+             commit          # 1/ to commit your changes
+             exit            # 2/ to exit edit mode
+             show license    # 3/ to check the license has been successfully activated
+             edit running    # 4/ to come back to edit mode";
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-license:license/offline/license-file";
+          type string;
+          mandatory true;
+          description
+            "The license serial number of a license file imported with the
+             `license-file import` command.";
+        }
+      }
+      leaf snmp {
+        type boolean;
+        default "false";
+        description
+          "Enable or disable the license SNMP agent.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "License state.";
+    container license {
+      vr-ext:pushed-state-metric "product-license";
+      vr-api:tree-removed "bng-sessions";
+      vr-api:tree-removed "gtp-pdps";
+      description
+        "Top-level container for license.";
+      leaf enabled {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "True if the license daemon is enabled on the system.";
+      }
+      leaf valid {
+        vr-ext:pushed;
+        type boolean;
+        description
+          "True if the license is valid.";
+      }
+      leaf state {
+        type string;
+        description
+          "The license state.";
+      }
+      leaf activation-type {
+        type string;
+        description
+          "How the license was activated.";
+      }
+      leaf license-type {
+        type string;
+        description
+          "The license type.";
+      }
+      leaf short-license-type {
+        type enumeration {
+          enum "evaluation" {
+            description
+              "The license is an evaluation.";
+          }
+          enum "perpetual" {
+            description
+              "The license is perpetual.";
+          }
+          enum "subscription" {
+            description
+              "The license is a subscription.";
+          }
+        }
+        description
+          "A shorter version of the license type.";
+      }
+      leaf subscription-end-date {
+        type string;
+        description
+          "The subscription or evaluation end date.";
+      }
+      leaf support-type {
+        type enumeration {
+          enum "none" {
+            description
+              "There is no support.";
+          }
+          enum "standard" {
+            description
+              "There is standard support.";
+          }
+          enum "extended" {
+            description
+              "There is extended support.";
+          }
+        }
+        description
+          "The type of support (none, standard or extended).";
+      }
+      leaf support-end-date {
+        vr-ext:pushed;
+        type string;
+        description
+          "The support end date.";
+      }
+      leaf remaining-days {
+        vr-ext:pushed;
+        vr-ext:metric-alias "remaining-days-count";
+        type int32;
+        description
+          "The remaining days until support end date.";
+      }
+      leaf remaining-days-string {
+        vr-ext:pushed;
+        vr-ext:metric-alias "remaining-days";
+        type string;
+        description
+          "The remaining days until support end date, in string format.";
+      }
+      list licensed-feature {
+        key "name";
+        description
+          "The list of licensed features on the device.";
+        leaf name {
+          vr-ext:pushed;
+          type string;
+          description
+            "The name of the feature.";
+        }
+        leaf enabled {
+          vr-ext:pushed;
+          type boolean;
+          description
+            "The status of the feature.";
+        }
+        list counter {
+          key "name";
+          description
+            "A counter associated to this feature.";
+          leaf name {
+            vr-ext:pushed;
+            type string;
+            description
+              "The name of the counter.";
+          }
+          leaf description {
+            vr-ext:pushed;
+            type string;
+            description
+              "The description of the counter.";
+          }
+          leaf allowed {
+            vr-ext:pushed;
+            type union {
+              type uint32;
+              type used-resource;
+            }
+            description
+              "The number of objects allowed.";
+          }
+          leaf used {
+            vr-ext:pushed;
+            type used-resource;
+            description
+              "The number of objects used.";
+          }
+        }
+      }
+      container online {
+        description
+          "Online license specifics.";
+        leaf serial {
+          vr-ext:protected;
+          vr-ext:nc-cli-hidden-secret;
+          type string;
+          description
+            "The currently used serial number.";
+        }
+        leaf connected {
+          vr-ext:pushed;
+          type boolean;
+          description
+            "True if the cloud license server is reachable.";
+        }
+        leaf last-healthcheck-date {
+          vr-ext:pushed;
+          type string;
+          description
+            "The last contact with license server date.";
+        }
+        leaf lease-end-date {
+          vr-ext:pushed;
+          type string;
+          description
+            "The end of the license lease date.";
+        }
+        leaf current-activations {
+          type uint32;
+          description
+            "How many devices already hold this license.";
+        }
+        leaf allowed-activations {
+          type uint32;
+          description
+            "How many devices can hold this license at a time.";
+        }
+        leaf license-tokens {
+          type uint32;
+          description
+            "How many tokens are authorized by license.";
+        }
+        leaf computer-id {
+          type string;
+          description
+            "This computer ID.";
+        }
+        leaf vrf {
+          type vrouter:vrf-name;
+          default "main";
+          description
+            "The VRF to use for connecting to the license server.";
+        }
+        leaf proxy-host {
+          type vr-inet:host;
+          description
+            "The hostname or address of an HTTP proxy to use for
+             connecting to the online license server.";
+        }
+        leaf proxy-port {
+          type vr-inet:port-number;
+          description
+            "The TCP port of the HTTP proxy server.";
+        }
+        leaf proxy-user {
+          type string;
+          description
+            "The username for connecting to the HTTP proxy server.";
+        }
+        leaf proxy-password {
+          vr-ext:protected;
+          vr-ext:nc-cli-hidden-secret;
+          type union {
+            type vr-types:secret;
+            type string;
+          }
+          description
+            "The password for connecting to the HTTP proxy server.";
+        }
+        leaf export-analytics {
+          type boolean;
+          description
+            "True if the analytics are exported to the license server.";
+        }
+        leaf use-ipv6-dns {
+          type boolean;
+          description
+            "True if the licensing server is accessed using IPv6.";
+        }
+        leaf source-ip {
+          type vr-inet:ip-address;
+          description
+            "Source address used to join the server.";
+        }
+      }
+      container offline-certificate {
+        description
+          "Offline license using a certificate specifics.";
+        leaf serial {
+          vr-ext:protected;
+          vr-ext:nc-cli-hidden-secret;
+          type string;
+          description
+            "The currently used serial number.";
+        }
+        leaf computer-id {
+          type string;
+          description
+            "This computer ID.";
+        }
+        leaf-list license-certificate {
+          vr-ext:pushed;
+          type string;
+          description
+            "License certificates imported on the system.";
+        }
+      }
+      container offline {
+        description
+          "Offline license using a file specifics.";
+        leaf serial {
+          vr-ext:protected;
+          vr-ext:nc-cli-hidden-secret;
+          type string;
+          description
+            "The currently used serial number.";
+        }
+        leaf-list license-file {
+          vr-ext:pushed;
+          type string;
+          description
+            "License files imported on the system.";
+        }
+      }
+      leaf snmp {
+        type boolean;
+        description
+          "True if the snmp agent is enabled, else false.";
+      }
+    }
+  }
+
+  rpc refresh-license {
+    vr-ext:protected;
+    vr-ext:nc-cli-cmd "license refresh";
+    description
+      "Refresh the license.";
+
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc show-license {
+    vr-ext:protected;
+    vr-ext:nc-cli-show "license";
+    vr-api:internal;
+    description
+      "Show license information.";
+
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc license-certificate {
+    vr-ext:protected;
+    vr-ext:nc-cli-cmd "license certificate";
+    vr-api:internal;
+    description
+      "Manage license certificate requests for offline activation through an
+       activation webpage.";
+
+    input {
+      vr-ext:nc-cli-exclusive;
+      container import {
+        must 'url or content' {
+          error-message
+            "Either url or content is mandatory.";
+        }
+        presence "makes import available";
+        description
+          "Import a license certificate. It will be used to activate the license
+           on the device. The certificate will be deleted when the first configuration
+           using it is committed.";
+        leaf url {
+          vr-ext:nc-cli-group "source";
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:http-url;
+            type vr-types:sftp-url;
+            type vr-types:scp-url;
+            type vr-types:ftp-url;
+            type vr-types:tftp-url;
+          }
+          description
+            "The URL from which to download the license certificate.";
+        }
+        uses vr-types:url-user-password {
+          when "url";
+          refine "user" {
+            vr-ext:nc-cli-group "source";
+          }
+          refine "password" {
+            vr-ext:nc-cli-group "source";
+          }
+        }
+        leaf content {
+          vr-ext:nc-cli-group "source";
+          type string;
+          description
+            "The raw contents of the license certificate.";
+        }
+        leaf serial {
+          type string;
+          mandatory true;
+          description
+            "The serial number associated with the license certificate.";
+        }
+      }
+      leaf list {
+        type empty;
+        description
+          "List downloaded license certificates that not are consumed yet.";
+      }
+      container delete {
+        presence "makes import available";
+        description
+          "Delete a license certificate.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-license:license/offline-certificate/license-certificate";
+          type string;
+          mandatory true;
+          description
+            "The name of license certificate to delete.";
+        }
+      }
+      container request-activation {
+        presence "makes request-activation available";
+        description
+          "Request an activation certificate for a serial number. The resulting
+           certificate must then be entered on the Licensing User Portal, in the
+           Offline Activation tab. The resulting certificate must be imported
+           using the cmd license certificate import command. The licensing has
+           to be disabled in configuration to use this rpc.";
+        leaf serial {
+          type string;
+          mandatory true;
+          description
+            "The serial number associated to this activation request.";
+        }
+      }
+      container request-deactivation {
+        presence "makes request-deactivation available";
+        description
+          "Request an deactivation certificate for a serial number. The
+           resulting certificate must then be entered on the Licensing User
+           Portal, in the Offline Activation tab. Requesting the certificate
+           will disable the license on this device. The licensing has to be
+           disabled in configuration to use this rpc.";
+        leaf serial {
+          type string;
+          mandatory true;
+          description
+            "The serial number associated to this deactivation request.";
+        }
+      }
+      container cancel-request {
+        presence "makes cancel-request available";
+        description
+          "Cancel any request in progress.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc license-file {
+    vr-ext:protected;
+    vr-ext:nc-cli-cmd "license file";
+    vr-api:internal;
+    description
+      "Manage license files.";
+
+    input {
+      vr-ext:nc-cli-exclusive;
+      container import {
+        must 'url or content' {
+          error-message
+            "Either url or content is mandatory.";
+        }
+        presence "makes import available";
+        description
+          "Import a license file.";
+        leaf url {
+          vr-ext:nc-cli-group "source";
+          vr-ext:nc-cli-hidden-credentials-url;
+          type union {
+            type vr-types:http-url;
+            type vr-types:sftp-url;
+            type vr-types:scp-url;
+            type vr-types:ftp-url;
+            type vr-types:tftp-url;
+          }
+          description
+            "The URL from which to download the license file.";
+        }
+        uses vr-types:url-user-password {
+          when "url";
+          refine "user" {
+            vr-ext:nc-cli-group "source";
+          }
+          refine "password" {
+            vr-ext:nc-cli-group "source";
+          }
+        }
+        leaf content {
+          vr-ext:nc-cli-group "source";
+          type string;
+          description
+            "The raw contents of the license file.";
+        }
+        leaf serial {
+          type string;
+          mandatory true;
+          description
+            "The serial number associated with the license file.
+             It will be used as reference in the configuration.";
+        }
+      }
+      leaf list {
+        type empty;
+        description
+          "List downloaded license files.";
+      }
+      container delete {
+        presence "makes import available";
+        description
+          "Delete a license file.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-system:system/vrouter-license:license/offline/license-file";
+          type string;
+          mandatory true;
+          description
+            "The name of license file to delete.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+}

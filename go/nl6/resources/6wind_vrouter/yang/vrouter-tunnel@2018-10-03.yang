@@ -1,0 +1,111 @@
+module vrouter-tunnel {
+  namespace "urn:6wind:vrouter/tunnel";
+  prefix vrouter-tunnel;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter tunnel interfaces.";
+
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping tunnel-common-config {
+    description
+      "Common data for configuration and state for all tunnels interfaces.";
+    leaf ttl {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "The time-to-live (or hop limit) that should be utilised for the
+         IP packets used for the tunnel transport. If not set, the ttl
+         is inherited from the inner packet for IPv4 tunnels, and is 64 for
+         IPv6 tunnels.";
+    }
+    leaf tos {
+      type union {
+        type uint8 {
+          range "1..255";
+        }
+        type enumeration {
+          enum "inherit" {
+            description
+              "Inherit the ToS from inner frame.";
+          }
+        }
+      }
+      description
+        "Set the DSCP bits in the Type of Service field.";
+    }
+    leaf link-interface {
+      vrouter-extensions:nc-cli-completion-xpath
+        "/vrouter:config/vrf[vrouter:name=string(
+           /vrouter:config/vrf[vrouter:name=string(current()/*[local-name()='link-vrf'])]/vrouter:name |
+           /vrouter:config/vrf[vrouter:name=string(
+             current()/../../*[local-name()='name']
+           )][count(current()/*[local-name()='link-vrf'])=0]/vrouter:name
+         )]/vrouter-interface:interface/*[.!=current()]/*[local-name()='ethernet']/../*[local-name()='name'] |
+         /vrouter:state/vrf[vrouter:name=string(
+           /vrouter:config/vrf[vrouter:name=string(current()/*[local-name()='link-vrf'])]/vrouter:name |
+           /vrouter:config/vrf[vrouter:name=string(
+             current()/../../*[local-name()='name']
+           )][count(current()/*[local-name()='link-vrf'])=0]/vrouter:name
+         )]/vrouter-interface:interface/*[.!=current()]/*[local-name()='ethernet']/../*[local-name()='name']";
+      type vrouter-types:ifname;
+      must '. != ../name or ../link-vrf != ../../../vrouter:name' {
+        error-message
+          "Cannot bind our own interface";
+      }
+      description
+        "Route tunneled packets through this interface.";
+    }
+    uses vr-if:interface-link-vrf;
+  }
+
+  grouping tunnel-config {
+    description
+      "Data for configuration and state for all tunnels interfaces but vxlan.";
+    leaf local {
+      type vrouter-inet-types:ip-address;
+      must 'contains(., ":") = contains(../remote, ":")' {
+        error-message
+          "Ip version of local and remote must be the same";
+      }
+      mandatory true;
+      description
+        "The source address that should be used for the
+         tunnel.";
+    }
+    leaf remote {
+      type vrouter-inet-types:ip-address;
+      mandatory true;
+      description
+        "The destination address that should be used for the
+         tunnel.";
+    }
+    uses tunnel-common-config;
+  }
+}

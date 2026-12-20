@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,8 +27,16 @@ import (
 // net.Pipe with base:1.1 chunked framing, as NetGauze connects.
 func startVrpTestClient(t *testing.T, dev *DeviceSimulator) *netconfTestClient {
 	t.Helper()
+	return startDialectTestClient(t, newVrpNetconfSession, dev, newNetconfSessionRegistry(), 5)
+}
+
+// startDialectTestClient drives a session with id on reg, built by
+// newSession, over net.Pipe with base:1.1 chunked framing.
+func startDialectTestClient(t *testing.T, newSession func(uint32, *DeviceSimulator, io.ReadWriter, *netconfSessionRegistry, string) *netconfSession,
+	dev *DeviceSimulator, reg *netconfSessionRegistry, id uint32) *netconfTestClient {
+	t.Helper()
 	srv, cli := net.Pipe()
-	sess := newVrpNetconfSession(5, dev, srv, newNetconfSessionRegistry(), USERNAME)
+	sess := newSession(id, dev, srv, reg, USERNAME)
 	done := make(chan error, 1)
 	go func() { done <- sess.Serve(context.Background()) }()
 	t.Cleanup(func() { _ = cli.Close(); sess.close() })

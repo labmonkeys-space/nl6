@@ -1,0 +1,125 @@
+module vrouter-ssh-server {
+  namespace "urn:6wind:vrouter/ssh-server";
+  prefix vrouter-ssh-server;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter SSH server.";
+
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ssh-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "SSH server service.";
+  }
+
+  grouping system-ssh-server-config {
+    description
+      "Configuration data for system ssh configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the ssh server.";
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "The IP address of the interface to listen on. The SSH
+         server will listen on all interfaces if no value is
+         specified.";
+    }
+    leaf port {
+      type vr-inet:port-number;
+      default "22";
+      description
+        "The local port number on this interface the SSH server
+         listens on.";
+    }
+    leaf permit-root-login {
+      vr-api:base-type-removed "string";
+      type enumeration {
+        enum "yes" {
+          description
+            "Permit root login.";
+        }
+        enum "no" {
+          description
+            "Doesn't permit root login.";
+        }
+        enum "prohibit-password" {
+          description
+            "Prohibit login by password.";
+        }
+        enum "without-password" {
+          status deprecated {
+            vr-ext:status-obsoleted-release "27q1";
+            vr-ext:status-deprecated-revision "2026-07-08";
+            vr-ext:status-description "Deprecated alias.";
+            vr-ext:status-replacement "prohibit-password";
+          }
+          description
+            "Prohibit login by password.";
+        }
+        enum "forced-commands-only" {
+          description
+            "Permit root login only with a forced command specified for
+             the corresponding public key.";
+        }
+      }
+      default "yes";
+      description
+        "Allow to login as root.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "SSH server configuration.";
+    container ssh-server {
+      presence "Makes ssh available";
+      description
+        "Top-level container for ssh server.";
+      uses system-ssh-server-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "SSH server state.";
+    container ssh-server {
+      presence "Makes ssh state available.";
+      description
+        "Top-level container for ssh server.";
+      uses system-ssh-server-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+}

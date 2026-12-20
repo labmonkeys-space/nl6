@@ -1,0 +1,255 @@
+module vrouter-igmp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/igmp";
+  prefix vrouter-igmp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter IGMP.";
+
+  revision 2022-07-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity igmp {
+    vrouter-extensions:nc-cli-identity-name "routing igmp";
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing IGMP protocol.";
+  }
+
+  grouping igmp-config {
+    description
+      "Set IGMP global attributes.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enable or disable IGMP.";
+    }
+    leaf watermark-warn {
+      type uint32;
+      description
+        "Configure group limit for watermark warning.";
+    }
+  }
+
+  grouping interface-config {
+    description
+      "Set IGMP/MLD attributes applied to the interface level.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enable IGMP/MLD flag on the interface.";
+    }
+    leaf version {
+      type uint8 {
+        range "2..3";
+      }
+      description
+        "Set IGMP version.";
+    }
+    leaf query-interval {
+      vr-api:range-added "1..65535";
+      type uint16 {
+        range "1..65535";
+      }
+      units "seconds";
+      description
+        "Set the query interval is the interval between general queries
+         sent by the querier.";
+    }
+    leaf query-max-response-time {
+      vr-api:range-added "1..65535";
+      type uint16 {
+        range "1..65535";
+      }
+      units "deciseconds";
+      description
+        "Set the maximum time allowed before sending a responding report.";
+    }
+    leaf last-member-query-count {
+      type uint8 {
+        range "1..255";
+      }
+      description
+        "Set the last member query count, which may be tuned to modify
+         the leave latency of the network.";
+    }
+    leaf last-member-query-interval {
+      vr-api:range-added "1..65535";
+      type uint16 {
+        range "1..65535";
+      }
+      units "deciseconds";
+      description
+        "Set the last member query interval, which may be tuned to modify
+         the leave latency of the network.";
+    }
+    list static-group {
+      key "group-addr source-addr";
+      description
+        "Set a static multicast route, (*,G) or (S,G).
+         The version of IGMP must be 3 to support (S,G).";
+      leaf group-addr {
+        type vr-inet-types:ip-multicast-group-address;
+        description
+          "Set multicast group address.";
+      }
+      leaf source-addr {
+        type vr-inet-types:ip-address;
+        description
+          "Set multicast source address.";
+      }
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "Set IGMP logging configuration.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enabled/disabled IGMP logging configuration.";
+    }
+    leaf events {
+      type boolean;
+      description
+        "Set Log IGMP events information.";
+    }
+    leaf packets {
+      type boolean;
+      description
+        "Set Log IGMP packets information.";
+    }
+    leaf trace {
+      type boolean;
+      description
+        "Set Log IGMP trace information.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "Set IGMP configuration.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Makes IGMP available";
+      description
+        "Set IGMP configuration.";
+      uses igmp-config {
+        refine "enabled" {
+          default "true";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "IGMP state.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Makes IGMP available";
+      description
+        "IGMP operational state data.";
+      uses igmp-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "Set IGMP interface configuration.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Makes IGMP available";
+      description
+        "Set IGMP configuration.";
+      uses interface-config {
+        refine "enabled" {
+          default "false";
+        }
+        refine "query-interval" {
+          default "125";
+        }
+        refine "query-max-response-time" {
+          default "100";
+        }
+        refine "last-member-query-count" {
+          default "2";
+        }
+        refine "last-member-query-interval" {
+          default "10";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "IGMP interface state.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Makes IGMP available";
+      description
+        "IGMP operational state data.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Set common IGMP logging configuration.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Make IGMP common logging configuration available.";
+      description
+        "Set common IGMP logging configuration.";
+      uses logging-common-config {
+        refine "enabled" {
+          default "true";
+        }
+        refine "events" {
+          default "false";
+        }
+        refine "packets" {
+          default "false";
+        }
+        refine "trace" {
+          default "false";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common IGMP logging operational state.";
+    container igmp {
+      vrouter-extensions:feature "product";
+      presence "Make IGMP common logging state available.";
+      description
+        "Operational logging state common to IGMP.";
+      uses logging-common-config;
+    }
+  }
+}

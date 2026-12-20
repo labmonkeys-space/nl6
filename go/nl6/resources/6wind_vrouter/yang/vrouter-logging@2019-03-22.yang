@@ -1,0 +1,602 @@
+module vrouter-logging {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/logging";
+  prefix vrouter-logging;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter logging.";
+
+  revision 2019-03-22 {
+    description
+      "Add syslog facility filtering.";
+    reference
+      "";
+  }
+  revision 2019-03-13 {
+    description
+      "Add syslog TLS.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef facilities {
+    type enumeration {
+      enum "kernel" {
+        description
+          "Filter kernel messages.";
+      }
+      enum "mail" {
+        description
+          "Filter mail system messages.";
+      }
+      enum "news" {
+        description
+          "Filter network news subsystem messages.";
+      }
+      enum "user" {
+        description
+          "Filter random user-level messages.";
+      }
+      enum "auth" {
+        description
+          "Filter security/authorization messages.";
+      }
+      enum "authpriv" {
+        description
+          "Filter security/authorization messages (private).";
+      }
+      enum "cron" {
+        description
+          "Filter clock daemon messages.";
+      }
+      enum "daemon" {
+        description
+          "Filter system daemons messages.";
+      }
+      enum "line-printer" {
+        description
+          "Filter line printer subsystem messages.";
+      }
+      enum "FTP" {
+        description
+          "Filter FTP daemon messages.";
+      }
+      enum "syslog" {
+        description
+          "Filter messages generated internally by the syslog daemon.";
+      }
+      enum "uucp" {
+        description
+          "Filter UUCP subsystem messages.";
+      }
+      enum "local0" {
+        description
+          "Filter messages from local0.";
+      }
+      enum "local1" {
+        description
+          "Filter messages from local1.";
+      }
+      enum "local2" {
+        description
+          "Filter messages from local2.";
+      }
+      enum "local3" {
+        description
+          "Filter messages from local3.";
+      }
+      enum "local4" {
+        description
+          "Filter messages from local4.";
+      }
+      enum "local5" {
+        description
+          "Filter messages from local5.";
+      }
+      enum "local6" {
+        description
+          "Filter messages from local6.";
+      }
+      enum "local7" {
+        description
+          "Filter messages from local7.";
+      }
+      enum "any" {
+        description
+          "Filter messages from any facilities.";
+      }
+    }
+    description
+      "Logging facilities.";
+  }
+
+  grouping logging-config {
+    description
+      "Logging parameters.";
+    container rate-limit {
+      presence "Makes rate limit available";
+      description
+        "Configure logging rate limiting.";
+      leaf interval {
+        type uint32;
+        default "30";
+        description
+          "Amount of time that is being measured for rate limiting. A value of 0 disables rate limiting.";
+      }
+      leaf burst {
+        type uint32;
+        default "10000";
+        description
+          "Amount of messages that have to occur in the rate limit interval to trigger rate limiting.
+           A value of 0 disables rate limiting.";
+      }
+    }
+    leaf log-level {
+      type vr-types:log-level;
+      default "info";
+      description
+        "Maximum log level that will be displayed.
+         (emergency 0, alert 1, critical 2, error 3, warning 4, notice 5, info 6, debug 7).
+         If set to info, log levels between emergency and info will be displayed, and debug will be hidden.";
+    }
+  }
+
+  grouping logging-state {
+    description
+      "Logging state.";
+    leaf disk-usage {
+      type string;
+      description
+        "Total disk usage of all journal files.";
+    }
+  }
+
+  grouping syslog-config {
+    description
+      "Syslog configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable syslog.";
+    }
+    leaf message-format {
+      type enumeration {
+        enum "syslog" {
+          description
+            "Use the format described in the syslog protocol RFC (rfc5424#6).";
+        }
+        enum "default" {
+          description
+            "Use the default format.";
+        }
+      }
+      default "default";
+      description
+        "Choose the format of the message to send to the Central Logging Server.";
+    }
+    leaf tag {
+      vr-api:must-added "../message-format = \"default\"";
+      type string {
+        length "1..32";
+      }
+      must '../message-format = "default"' {
+        error-message
+          "Unable to set a tag with a message format other than \"default\".";
+      }
+      description
+        "Tag that will be included in the logs sent to the server.";
+    }
+    list remote-server {
+      key "host";
+      description
+        "Remote log server list.";
+      leaf host {
+        type vr-inet:host;
+        description
+          "IP address or hostname of the remote log server.";
+      }
+      leaf source {
+        type vr-inet:ip-address;
+        description
+          "Source address used to reach the server.";
+      }
+      leaf protocol {
+        type enumeration {
+          enum "udp" {
+            description
+              "Traditional UDP transport. Extremely lossy but standard.";
+          }
+          enum "tcp" {
+            description
+              "Plain TCP based transport. Loses messages only during certain
+               situations but is widely available.";
+          }
+        }
+        default "tcp";
+        description
+          "Transmission protocol.";
+      }
+      leaf port {
+        type vr-inet:port-number;
+        default "514";
+        description
+          "Sets the destination port number for syslog messages to the server.";
+      }
+      list log-filter {
+        vr-ext:nc-cli-one-liner;
+        vr-ext:nc-cli-show-key-name;
+        key "facility";
+        description
+          "Filter messages sent to the server.";
+        leaf facility {
+          type facilities;
+          description
+            "Subsystem name that produce messages to filter.";
+        }
+        container level {
+          must
+            "((equal = 'none' or equal = 'any') and count(equal) = 1) or
+             (not(equal = 'none') and not(equal = 'any'))" {
+            error-message
+              "'none' and 'any' cannot be set with other levels.";
+          }
+          description
+            "Select messages level to send to the server.";
+          leaf-list equal {
+            vr-ext:nc-cli-no-name;
+            vr-ext:nc-cli-order "1";
+            type union {
+              type vr-types:log-level;
+              type enumeration {
+                enum "any" {
+                  description
+                    "Send all messages from this facility.";
+                }
+                enum "none" {
+                  description
+                    "Send nothing from this facility.";
+                }
+              }
+            }
+            must 'not(../not[level=current()])' {
+              error-message
+                "A level cannot be in 'not' and 'equal' lists at the same
+                 time.";
+            }
+            description
+              "Select levels to send the server.";
+          }
+          leaf greater-or-equal {
+            type vr-types:log-level;
+            must "not(../equal='any')" {
+              error-message
+                "The 'any' level option overrides 'greater-or-equal'.";
+            }
+            description
+              "Send messages with a greater or equal level than the selected one
+               to the server.";
+          }
+          container not {
+            presence "Enable to not send messages with a specific level to the
+             server.";
+            description
+              "Select levels to not send to the server.";
+            leaf-list level {
+              vr-ext:nc-cli-no-name;
+              type vr-types:log-level;
+              must "not(../../equal='none')" {
+                error-message
+                  "The 'none' level option overrides 'not'.";
+              }
+              min-elements 1;
+              description
+                "Do not send messages with this level.";
+            }
+          }
+        }
+      }
+    }
+    container tls {
+      must 'not(certificate) or (certificate and private-key)' {
+        error-message
+          "Both certificate and private-key must be configured";
+      }
+      presence "Enable syslog messages encryption and server/client authentication.";
+      description
+        "Enable syslog messages encryption and server/client authentication.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable/disable syslog messages encryption and server/client
+           authentication.";
+      }
+      leaf ca-certificate {
+        type string;
+        mandatory true;
+        description
+          "PEM-encoded X509 certificate authority certificate.";
+      }
+      leaf certificate {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "PEM-encoded X509 certificate.";
+      }
+      leaf private-key {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "PEM-encoded X509 private key.";
+      }
+      container server-authentication {
+        vr-ext:nc-cli-one-liner;
+        vr-ext:nc-cli-exclusive;
+        must 'count(*) = 1' {
+          error-message
+            "Select one authentication mode.";
+        }
+        description
+          "Server authentication mode selection.";
+        leaf anonymous {
+          type empty;
+          description
+            "No authentication.";
+        }
+        container name {
+          presence "Enable certificate validation and subject name authentication.";
+          description
+            "Certificate validation and subject name authentication.";
+          leaf-list name {
+            vr-ext:nc-cli-no-name;
+            type string;
+            min-elements 1;
+            description
+              "Certificate validation and subject name authentication.";
+          }
+        }
+        container fingerprint {
+          presence "Enable certificate fingerprint authentication.";
+          description
+            "Certificate fingerprint authentication.";
+          leaf-list fingerprint {
+            vr-ext:nc-cli-no-name;
+            type string;
+            min-elements 1;
+            description
+              "Certificate fingerprint authentication.";
+          }
+        }
+        leaf certificate {
+          type empty;
+          description
+            "Certificate validation only.";
+        }
+      }
+    }
+  }
+
+  grouping show-log-common-inputs {
+    description
+      "RPC inputs common to show log RPCs.";
+    leaf service {
+      type identityref {
+        base vr-types:SERVICE_LOG_ID;
+      }
+      description
+        "Filter logs by service.";
+    }
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+      type string;
+      description
+        "Filter logs by VRF.";
+    }
+    leaf facility {
+      type facilities;
+      description
+        "Filter logs by facility.";
+    }
+    container level {
+      must "(equal = 'any' and count(equal) = 1) or not(equal = 'any')" {
+        error-message
+          "'any' cannot be set with other levels.";
+      }
+      description
+        "Filter logs by level.";
+      leaf-list equal {
+        vr-ext:nc-cli-no-name;
+        vr-ext:nc-cli-order "1";
+        type union {
+          type vr-types:log-level;
+          type enumeration {
+            enum "any" {
+              description
+                "Show all messages from this facility.";
+            }
+          }
+        }
+        must 'not(../not[level=current()])' {
+          error-message
+            "A level cannot be in 'not' and 'equal' lists at the same
+             time.";
+        }
+        description
+          "Select levels to show.";
+      }
+      leaf greater-or-equal {
+        type vr-types:log-level;
+        must "not(../equal='any')" {
+          error-message
+            "The 'any' level option overrides 'greater-or-equal'.";
+        }
+        description
+          "Filter messages with a greater or equal level than the selected
+           one.";
+      }
+      container not {
+        presence "Enable to not show messages with a specific level.";
+        description
+          "Select levels to not show.";
+        leaf-list level {
+          vr-ext:nc-cli-no-name;
+          type vr-types:log-level;
+          min-elements 1;
+          description
+            "Do not show messages with this level.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Global logging configuration.";
+    container logging {
+      vr-ext:feature "product";
+      presence "Makes logging available";
+      description
+        "Global logging configuration.";
+      uses logging-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Global logging operational state.";
+    container logging {
+      vr-ext:feature "product";
+      presence "Makes logging state available.";
+      description
+        "Global logging operational state.";
+      uses logging-config;
+      uses logging-state;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Per-VRF logging configuration.";
+    container logging {
+      vr-ext:feature "product";
+      presence "Makes per-VRF logging available";
+      description
+        "Per-VRF logging configuration.";
+      container syslog {
+        must "enabled = 'false' or count(remote-server) > 0" {
+          error-message
+            "At least one remote server must be specified.";
+        }
+        presence "Makes syslog available";
+        description
+          "Syslog configuration.";
+        uses syslog-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Per-VRF logging operational state.";
+    container logging {
+      vr-ext:feature "product";
+      presence "Makes per-VRF logging state available.";
+      description
+        "Per-VRF logging operational state.";
+      container syslog {
+        description
+          "Syslog operational state.";
+        uses syslog-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-log {
+    vr-ext:nc-cli-show "log";
+    vr-api:internal;
+    description
+      "Print log.";
+
+    input {
+      leaf max-lines {
+        type uint16;
+        default "50";
+        description
+          "Log max lines.";
+      }
+      uses show-log-common-inputs;
+    }
+    output {
+      leaf data {
+        vr-ext:nc-cli-stdout;
+        vr-ext:nc-cli-hidden;
+        type string;
+        description
+          "Log data.";
+      }
+    }
+  }
+  rpc show-log-follow {
+    vr-ext:nc-cli-show "log";
+    vr-ext:nc-cli-command-no-pager;
+    vr-api:internal;
+    description
+      "Print log.";
+
+    input {
+      leaf follow {
+        type empty;
+        mandatory true;
+        description
+          "Continuously print logs.";
+      }
+      uses show-log-common-inputs;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

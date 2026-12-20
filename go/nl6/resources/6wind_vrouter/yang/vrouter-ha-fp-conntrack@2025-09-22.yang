@@ -1,0 +1,383 @@
+module vrouter-ha-fp-conntrack {
+  namespace "urn:6wind:vrouter/ha-fp-conntrack";
+  prefix vrouter-ha-fp-conntrack;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-ha {
+    prefix vrouter-ha;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter high-availability (fast-path) conntrack management.";
+
+  revision 2025-09-22 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ha-fp-conntrack-stats {
+    vr-ext:feature "fp-firewall | cgnat";
+    base vr-types:METRIC;
+    description
+      "The CG-NAT and firewall High Availability statistics.";
+  }
+
+  typedef ha-peer-name {
+    type string {
+      length "1..58";
+      pattern '[a-zA-Z_][a-zA-Z_0-9-]*';
+    }
+    description
+      "The name of the HA peer.";
+  }
+
+  grouping ha-fp-conntrack-config {
+    description
+      "CG-NAT and firewall High Availability parameters.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable CG-NAT and firewall High Availability.";
+    }
+    leaf listen-ha-group {
+      type leafref {
+        path "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+      }
+      mandatory true;
+      description
+        "The HA group to be monitored.";
+    }
+    list peer {
+      key "name";
+      min-elements 1;
+      max-elements 1;
+      description
+        "List of HA peers.";
+      leaf name {
+        type ha-peer-name;
+        description
+          "Name of the HA peer.";
+      }
+      leaf source {
+        type vr-inet:ip-address;
+        mandatory true;
+        description
+          "The IPv4/IPv6 source address used to reach the peer.";
+      }
+      leaf address {
+        type vr-inet:ip-address;
+        mandatory true;
+        description
+          "Remote IP address to communicate with the HA peer.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "HA (fast-path) conntrack configuration.";
+    container ha-fp-conntrack {
+      vr-ext:feature "fp-firewall | cgnat";
+      presence "Makes HA (fast-path) conntrack available";
+      description
+        "High-availability (fast-path) conntrack configuration.";
+      uses ha-fp-conntrack-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "HA (fast-path) conntrack state.";
+    container ha-fp-conntrack {
+      vr-ext:feature "fp-firewall | cgnat";
+      presence "Makes HA (fast-path) conntrack available";
+      description
+        "High-availability (fast-path) conntrack operational state data.";
+      uses ha-fp-conntrack-config;
+    }
+  }
+
+  rpc show-ha-fp-conntrack-peer {
+    vr-ext:feature "fp-firewall | cgnat";
+    vr-ext:nc-cli-show "ha-fp-conntrack peer";
+    description
+      "Show HA fast-path conntrack peers on a given vrf.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF where peers are listed.";
+      }
+    }
+    output {
+      list peer {
+        key "name";
+        description
+          "Configured peers and their associated transmission statistics.";
+        leaf name {
+          type string;
+          description
+            "The name of the peer.";
+        }
+        leaf source {
+          type vr-inet:ip-address;
+          description
+            "The IPv4/IPv6 source address used to reach the peer.";
+        }
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "Remote IP address of the peer.";
+        }
+        list client {
+          key "name";
+          description
+            "Connection state and statistics per event thread.";
+          leaf name {
+            type string;
+            description
+              "Name of the peer client.";
+          }
+          container statistics {
+            description
+              "The transmission statistics tp this peer.";
+            leaf transmit {
+              type uint64;
+              description
+                "The number of synchronization records transmitted.";
+            }
+            leaf transmit-error {
+              type uint64;
+              description
+                "The number of synchronization records that have not been transmitted.";
+            }
+            leaf build-error {
+              type uint64;
+              description
+                "The number of synchronization records that have not been built.";
+            }
+          }
+          leaf connection-status {
+            type enumeration {
+              enum "error" {
+                description
+                  "Connection Unusable (Internal error).";
+              }
+              enum "not-connected" {
+                description
+                  "No connection.";
+              }
+              enum "connecting" {
+                description
+                  "Connecting.";
+              }
+              enum "established" {
+                description
+                  "Connection established.";
+              }
+              enum "unknown" {
+                description
+                  "Connection state unknown.";
+              }
+            }
+            description
+              "Connection status with the peer.";
+          }
+        }
+      }
+      list local-node {
+        key "address";
+        description
+          "Reception statistics of this node for each configured source address.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "Source IPv4/IPv6 address on which this node accepts connections.";
+        }
+        leaf connection-status {
+          type enumeration {
+            enum "error" {
+              description
+                "Connection Unusable (Internal error).";
+            }
+            enum "listening" {
+              description
+                "Connection listening.";
+            }
+            enum "unknown" {
+              description
+                "Connection state unknown.";
+            }
+          }
+          description
+            "Server connection status.";
+        }
+        container statistics {
+          description
+            "The reception statistics for this source address.";
+          leaf receive {
+            type uint64;
+            description
+              "The number of synchronization records received.";
+          }
+          leaf receive-error {
+            type uint64;
+            description
+              "The number of synchronization records that failed to be parsed.";
+          }
+        }
+      }
+    }
+  }
+  rpc flush-ha-fp-conntrack-peer-statistics {
+    vr-ext:feature "fp-firewall | cgnat";
+    vr-ext:nc-cli-flush "ha-fp-conntrack peer statistics";
+    description
+      "Flush HA fast-path conntrack peer statistics on a given VRF.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF where statistics are flushed.";
+      }
+    }
+  }
+  rpc flush-ha-fp-conntrack-statistics {
+    vr-ext:feature "fp-firewall | cgnat";
+    vr-ext:nc-cli-flush "ha-fp-conntrack statistics";
+    description
+      "Flush HA fast-path conntrack statistics.";
+  }
+
+  rpc show-ha-fp-conntrack-statistics {
+    vr-ext:feature "fp-firewall | cgnat";
+    vr-ext:nc-cli-show "ha-fp-conntrack statistics";
+    vr-ext:rpc-metric "ha-fp-conntrack-stats";
+    description
+      "Show CG-NAT and firewall High Availability statistics.";
+
+    output {
+      container synchronization-event {
+        description
+          "HA synchronization statistics.";
+        leaf transmissions {
+          type uint64;
+          description
+            "Number of synchronization events successfully transmitted to HA peers.";
+        }
+        leaf transmission-failures {
+          type uint64;
+          description
+            "Number of synchronization events failed to be transmitted to HA peers.";
+        }
+        leaf build-failures {
+          type uint64;
+          description
+            "Number of synchronization event build failures.";
+        }
+        leaf received {
+          type uint64;
+          description
+            "Number of synchronization events successfully received.";
+        }
+        leaf invalid-format-received {
+          type uint64;
+          description
+            "Number of synchronization events received with invalid format.";
+        }
+        leaf parsing-failures {
+          type uint64;
+          description
+            "Number of synchronization event parsing failures.";
+        }
+        leaf partially-received {
+          type uint64;
+          description
+            "Number of synchronization events partially received.";
+        }
+        leaf create-connections {
+          type uint64;
+          description
+            "Number of connections created from synchronization events.";
+        }
+        leaf create-connection-failures {
+          type uint64;
+          description
+            "Number of connection creation failures from synchronization events.";
+        }
+        leaf create-connection-nat-failures {
+          type uint64;
+          description
+            "Number of connection creation with NAT mapping failures from synchronization
+             events.";
+        }
+        leaf create-connection-races {
+          type uint64;
+          description
+            "Number of connection creation races from synchronization events.";
+        }
+        leaf update-connections {
+          type uint64;
+          description
+            "Number of connections updated from synchronization events.";
+        }
+        leaf update-connections-missing {
+          type uint64;
+          description
+            "Number of update failures due to missing connections from synchronization events.";
+        }
+        leaf destroy-connections {
+          type uint64;
+          description
+            "Number of connections destroyed from synchronization events.";
+        }
+        leaf destroy-connections-missing {
+          type uint64;
+          description
+            "Number of destroy failures due to missing connections from synchronization events.";
+        }
+      }
+    }
+  }
+  rpc cmd-ha-fp-conntrack-synchronization {
+    vr-ext:protected;
+    vr-ext:feature "fp-firewall | cgnat";
+    vr-ext:nc-cli-cmd "ha-fp-conntrack synchronization";
+    description
+      "Manually synchronize conntracks of a given VRF,
+       even those not yet synchronized because of the synchronization delay.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF where synchronization is done.";
+      }
+    }
+  }
+}

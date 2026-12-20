@@ -1,0 +1,132 @@
+module vrouter-fp-firewall-limits {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/fp-firewall-limits";
+  prefix vrouter-fp-firewall-limits;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-fast-path {
+    prefix vrouter-fast-path;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND fp-firewall limits.";
+
+  revision 2024-03-20 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping fp-firewall-cur-state {
+    description
+      "Fp-firewall current limits.";
+    leaf cur-rules {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of rules.";
+    }
+    leaf cur-network-groups {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of network groups.";
+    }
+    leaf cur-networks {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of networks.";
+    }
+    leaf cur-applications {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Current number of applications.";
+    }
+  }
+
+  grouping fp-firewall-config {
+    description
+      "Fp-firewall configuration.";
+    container fp-firewall {
+      vr-ext:change-implies-service-restart;
+      description
+        "Fp-firewall configuration.";
+      leaf max-rules {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Maximum number of rules.";
+      }
+      leaf max-network-groups {
+        vrouter-api:range-added "1..2147483647";
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Maximun number of network groups.";
+      }
+      leaf max-networks {
+        type uint32 {
+          range "1..4294967295";
+        }
+        description
+          "Maximun number of networks.";
+      }
+      leaf max-applications {
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Maximun number of applications.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path fp-firewall configuration.";
+    uses fp-firewall-config;
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path fp-firewall configuration.";
+    uses fp-firewall-config {
+      refine "fp-firewall/max-rules" {
+        vr-ext:pushed;
+      }
+      refine "fp-firewall/max-network-groups" {
+        vr-ext:pushed;
+      }
+      refine "fp-firewall/max-networks" {
+        vr-ext:pushed;
+      }
+      refine "fp-firewall/max-applications" {
+        vr-ext:pushed;
+      }
+      augment "fp-firewall" {
+        description
+          "Fp-firewall state.";
+        uses fp-firewall-cur-state;
+      }
+    }
+  }
+}

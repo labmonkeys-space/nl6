@@ -1,0 +1,461 @@
+module vrouter-bgp-bmp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/bmp";
+  prefix vrouter-bgp-bmp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-bgp {
+    prefix vr-bgp;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing BGP BMP.";
+
+  revision 2025-08-01 {
+    description
+      "Replace BGP BMP monitor container by route-monitoring container.";
+    reference
+      "RFC 7854: BGP Monitoring Protocol. Section 4.6: Route Monitoring.";
+  }
+  revision 2022-07-15 {
+    description
+      "Add source-interface keyword to 'connect' list.";
+    reference
+      "";
+  }
+  revision 2022-07-11 {
+    description
+      "Add BGP MPLS vpn support enum to 'monitor' list.";
+    reference
+      "";
+  }
+  revision 2021-12-17 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef rib-policy {
+    type enumeration {
+      enum "post-policy" {
+        description
+          "Send route after filters are applied.";
+      }
+      enum "pre-policy" {
+        description
+          "Send route before filter processing.";
+      }
+    }
+    description
+      "Send route policies.";
+  }
+
+  grouping bmp-route-monitoring-conf {
+    description
+      "BMP route monitoring configuration.";
+    leaf-list rib-in {
+      type vrouter-bgp-bmp:rib-policy;
+      description
+        "The Adj-RIBs-In table.";
+    }
+    leaf-list rib-out {
+      type vrouter-bgp-bmp:rib-policy;
+      description
+        "The Adj-RIBs-Out table.";
+    }
+    leaf loc-rib {
+      type boolean;
+      description
+        "The Loc-RIB table.";
+    }
+  }
+
+  grouping bmp-conf {
+    description
+      "BMP configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable BGP BMP configuration.";
+    }
+    container mirror {
+      vr-ext:nc-cli-one-liner;
+      presence "Configure mirror settings";
+      description
+        "Route Mirroring settings.";
+      leaf buffer-limit {
+        type uint32;
+        mandatory true;
+        description
+          "Configure maximum memory used for buffered mirroring messages.";
+      }
+    }
+    list targets {
+      key "name";
+      description
+        "Create a BMP target group.";
+      leaf name {
+        type string;
+        description
+          "Name of the BMP target group.";
+      }
+      leaf ipv4-access-list {
+        type string;
+        description
+          "IPv4 access list to restrict BMP sessions.";
+      }
+      leaf ipv6-access-list {
+        type string;
+        description
+          "IPv6 access list to restrict BMP sessions.";
+      }
+      list connect {
+        vr-ext:nc-cli-one-liner;
+        key "host port";
+        description
+          "Actively establish connection to monitoring station.";
+        leaf host {
+          type vr-inet:host;
+          description
+            "Monitoring station hostname or address.";
+        }
+        leaf port {
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "TCP port number.";
+        }
+        leaf source-interface {
+          vr-ext:nc-cli-completion-xpath "../../../../vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          description
+            "Interface name.";
+        }
+        leaf min-retry {
+          type uint32 {
+            range "100..86400000";
+          }
+          default "30000";
+          description
+            "Minimum connection retry interval in milliseconds.";
+        }
+        leaf max-retry {
+          type uint32 {
+            range "100..86400000";
+          }
+          default "720000";
+          description
+            "Maximum connection retry interval in milliseconds.";
+        }
+      }
+      list listener {
+        vr-ext:nc-cli-one-liner;
+        key "address port";
+        description
+          "Listen for inbound BMP connections.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "IP address to listen on.";
+        }
+        leaf port {
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "TCP port number.";
+        }
+      }
+      leaf mirror {
+        type boolean;
+        default "false";
+        description
+          "Send BMP route mirroring messages.";
+      }
+      container route-monitoring {
+        description
+          "Select BMP route monitoring messages to send.
+           Makes route-monitoring available (RFC 7854 section 4.6).";
+        container ipv4-unicast {
+          description
+            "BGP BMP route-monitoring ipv4-unicast address family.";
+          uses bmp-route-monitoring-conf;
+        }
+        container ipv4-multicast {
+          description
+            "BGP BMP route-monitoring ipv4-multicast address family.";
+          uses bmp-route-monitoring-conf;
+        }
+        container ipv4-vpn {
+          description
+            "BGP BMP route-monitoring ipv4-vpn address family.";
+          uses bmp-route-monitoring-conf;
+        }
+        container ipv6-unicast {
+          description
+            "BGP BMP route-monitoring ipv6-unicast address family.";
+          uses bmp-route-monitoring-conf;
+        }
+        container ipv6-multicast {
+          description
+            "BGP BMP route-monitoring ipv6-multicast address family.";
+          uses bmp-route-monitoring-conf;
+        }
+        container ipv6-vpn {
+          description
+            "BGP BMP route-monitoring ipv6-vpn address family.";
+          uses bmp-route-monitoring-conf;
+        }
+      }
+      leaf stats-interval {
+        type uint32 {
+          range "100..86400000";
+        }
+        description
+          "Interval in milliseconds to send BMP stats.";
+      }
+      leaf send-experimental-stats {
+        type boolean;
+        description
+          "Send experimental BMP statistics (i.e. whose TLV codepoint is in the [65531-65534] range).";
+      }
+      leaf-list import-l3vrf {
+        vr-ext:nc-cli-completion-xpath "../../../../../vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        must 'count(../../../../../vrouter:l3vrf[vrouter:name=current()]) = 1' {
+          error-message
+            "The l3vrf must exist in configuration.";
+        }
+        description
+          "Send data of this l3vrf.";
+      }
+      container custom-peer-header {
+        presence "Makes peer header configuration available.";
+        description
+          "Configure BMP to send custom peer header.";
+        leaf peer-notification {
+          type enumeration {
+            enum "post-policy" {
+              description
+                "Set peer notification post policy flag.";
+            }
+            enum "pre-policy" {
+              description
+                "Set peer notification pre policy flag.";
+            }
+          }
+          description
+            "Configure the peer notification pre/post policy flag.";
+        }
+        leaf statistics {
+          type enumeration {
+            enum "post-policy" {
+              description
+                "Set statistics reporting post policy flag.";
+            }
+            enum "pre-policy" {
+              description
+                "Set statistics reporting pre policy flag.";
+            }
+          }
+          description
+            "Configure the statistics reporting pre/post policy flag.";
+        }
+      }
+    }
+    leaf startup-delay {
+      type uint32 {
+        range "1..86400";
+      }
+      units "seconds";
+      description
+        "The delay before bmp is started in seconds. It begins when bgp is
+         started.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "BGP BMP configuration.";
+    container bmp {
+      presence "Make BGP BMP available";
+      description
+        "BGP BMP configuration.";
+      uses bmp-conf;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-bgp:bgp" {
+    description
+      "Operational BGP BMP state.";
+    container bmp {
+      presence "Make BGP BMP available";
+      description
+        "Operational BGP BMP state.";
+      uses bmp-conf;
+    }
+  }
+
+  rpc show-bgp-bmp {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "bgp bmp";
+    vr-api:internal;
+    description
+      "Show BGP BMP information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+    }
+    output {
+      container bmp {
+        description
+          "BGP BMP operational state.";
+        container route-mirroring {
+          description
+            "BGP BMP route mirroring information.";
+          leaf pending-bytes {
+            type uint32;
+            description
+              "Number of penting bytes.";
+          }
+          leaf pending-messages {
+            type uint32;
+            description
+              "Number of penting messages.";
+          }
+          leaf buffer-used {
+            type uint32;
+            description
+              "Number of bytes used in buffer.";
+          }
+        }
+        list targets {
+          key "name";
+          description
+            "Target group operational state.";
+          leaf name {
+            type string;
+            description
+              "Name of the BMP target group.";
+          }
+          list connect {
+            key "host port";
+            description
+              "BGP BMP connection operational state.";
+            leaf host {
+              type vr-inet:host;
+              description
+                "Monitoring station hostname or address.";
+            }
+            leaf port {
+              type vr-inet:port-number;
+              mandatory true;
+              description
+                "TCP port number.";
+            }
+            leaf source-ip {
+              type vr-inet:ip-address;
+              description
+                "Source IP address.";
+            }
+            leaf state {
+              type enumeration {
+                enum "up" {
+                  description
+                    "Connection is UP.";
+                }
+                enum "retry-wait" {
+                  description
+                    "Wait before retry connecting.";
+                }
+                enum "connecting" {
+                  description
+                    "Connecting in progress.";
+                }
+                enum "resolving" {
+                  description
+                    "Trying to resolve host name.";
+                }
+                enum "unknown" {
+                  description
+                    "Unknown state.";
+                }
+              }
+              description
+                "Connection state.";
+            }
+            leaf retry-timer {
+              type string;
+              description
+                "Time before reconnect to the client if previous try has failed
+                 (if state is RetryWait).";
+            }
+            leaf uptime {
+              type string;
+              description
+                "Time since the connection has been established (if state is Up).";
+            }
+            leaf monitor-sent {
+              type uint32;
+              description
+                "Number of monitor packets sent.";
+            }
+            leaf mirror-sent {
+              type uint32;
+              description
+                "Number of mirroring packets sent.";
+            }
+            leaf mirror-lost {
+              type uint32;
+              description
+                "Number of times this peer wasn't fast enough in consuming the
+                 mirror queue.";
+            }
+            leaf byte-sent {
+              type uint64;
+              description
+                "Number of bytes sent to the peer.";
+            }
+            leaf byte-queue {
+              type uint32;
+              description
+                "Number of bytes in the output buffer.";
+            }
+            leaf byte-kernel-queue {
+              type uint32;
+              description
+                "Number of bytes in the kernel output buffer.";
+            }
+          }
+        }
+      }
+    }
+  }
+}

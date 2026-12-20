@@ -1,0 +1,831 @@
+module vrouter-pim {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/pim";
+  prefix vrouter-pim;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter PIM.";
+
+  revision 2022-07-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity pim {
+    vrouter-extensions:nc-cli-identity-name "routing pim";
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing PIM protocol.";
+  }
+
+  identity route-pim {
+    vrouter-extensions:nc-cli-identity-name "pim";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "PIM routes.";
+  }
+
+  typedef plist-ref {
+    type string;
+    description
+      "Represent a prefix list name.";
+  }
+
+  grouping pim-config {
+    description
+      "Set PIM global attributes.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enable or disable PIM.";
+    }
+    leaf ecmp {
+      type boolean;
+      description
+        "Enable PIM ECMP.";
+    }
+    leaf ecmp-rebalance {
+      type boolean;
+      description
+        "Enable PIM ECMP rebalance.";
+    }
+    leaf keep-alive-timer {
+      type uint16 {
+        range "1..max";
+      }
+      units "seconds";
+      description
+        "Set period after last (S,G) data packet during which (S,G) join state will be maintained even in the absence of (S,G) join messages.";
+    }
+    leaf rp-keep-alive-timer {
+      type uint16 {
+        range "1..max";
+      }
+      units "seconds";
+      description
+        "Set RP (Rendezvous Point) period as keep-alive-timer, but at the RP when a register-stop is sent.";
+    }
+    leaf send-v6-secondary {
+      type boolean;
+      description
+        "Send IPv6 secondary addresses to its PIM neighbors.";
+    }
+    container static-rp {
+      description
+        "Set static RP (Rendezvous Point) attributes in order to know the address of the RP for each group for which they have (*,G) state.";
+      list rp-list {
+        must 'not (count(group-list) > 0 and count(prefix-list) > 0)' {
+          error-message
+            "The group-list and prefix-list parameters are exclusive.";
+        }
+        key "rp-address";
+        description
+          "Set list of RP addresses.";
+        leaf rp-address {
+          type vr-inet-types:ip-address;
+          description
+            "Set a static RP address.";
+        }
+        leaf-list group-list {
+          type vr-inet-types:ip-multicast-group-address-prefix;
+          description
+            "Set list of multicast group address.";
+        }
+        leaf prefix-list {
+          type plist-ref;
+          description
+            "Set group prefix-list filter.";
+        }
+      }
+    }
+    container spt-switchover {
+      description
+        "Switch the traffic on a shortest path tree (SPT) when traffic from sources to joined groups arrives at a last-hop
+         router.";
+      leaf spt-action {
+        type enumeration {
+          enum "immediate" {
+            value 0;
+            description
+              "Set immediate switch to SPT tree.";
+          }
+          enum "infinity" {
+            value 1;
+            description
+              "Never switch to SPT tree.";
+          }
+        }
+        default "immediate";
+        description
+          "Set SPT-Switchover action.";
+      }
+      leaf spt-infinity-prefix-list {
+        when "../spt-action = 'infinity'" {
+          description
+            "This leaf is only valid when the spt action
+             is infinity.";
+        }
+        type plist-ref;
+        description
+          "Set prefix-List to control which groups to switch.";
+      }
+    }
+    leaf ssm-prefix-list {
+      type plist-ref;
+      description
+        "Set prefix-list used to define source-specific multicast address range.";
+    }
+    leaf register-accept-list {
+      type plist-ref;
+      description
+        "Set a specific source prefix list of registers accepted.";
+    }
+    leaf packets {
+      type uint8 {
+        range "1..max";
+      }
+      description
+        "Set number of packets to process at one time per fd.";
+    }
+    leaf join-prune-interval {
+      type uint16 {
+        range "1..max";
+      }
+      units "seconds";
+      description
+        "Set join and prune send interval message.";
+    }
+    leaf register-suppress-time {
+      type uint16 {
+        range "1..max";
+      }
+      units "seconds";
+      description
+        "Set Period during which a DR (designated router) stops sending register encapsulated data to the RP after receiving a register-stop message.";
+    }
+  }
+
+  grouping interface-config {
+    description
+      "Set PIM interface attributes.";
+    leaf enabled {
+      type boolean;
+      must "../../pim/enabled = 'true'" {
+        error-message
+          "PIM must be enabled globally in order to use it.";
+      }
+      default "false";
+      description
+        "Enable PIM on the interface.";
+    }
+    leaf hello-interval {
+      type uint8 {
+        range "1..max";
+      }
+      units "seconds";
+      description
+        "Set periodic interval for hello messages.";
+    }
+    leaf hello-holdtime {
+      type uint16 {
+        range "1..max";
+      }
+      units "seconds";
+      must '. > ./../hello-interval' {
+        error-message
+          "hello-holdtime must be greater than hello-interval";
+      }
+      description
+        "Set hello holdtime.";
+    }
+    leaf bsm {
+      type boolean;
+      description
+        "Enables BSM (BootStrap Messages) support on the interface.";
+    }
+    leaf unicast-bsm {
+      type boolean;
+      description
+        "Accept/Send unicast BSM (BootStrap Messages) on the interface.";
+    }
+    leaf dr-priority {
+      type uint32 {
+        range "1..max";
+      }
+      description
+        "Set DR (designated router) priority allowing a network administrator
+         to give preference to a particular router in the DR election
+         process by giving it a numerically larger DR Priority.";
+    }
+    leaf use-source {
+      type vr-inet-types:ip-address;
+      description
+        "Set primary address of the interface set by user.";
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "Set PIM logging configuration.";
+    leaf enabled {
+      type boolean;
+      description
+        "Enabled/disabled PIM logging configuration.";
+    }
+    leaf bsm {
+      type boolean;
+      description
+        "Set Log PIM BSM (BootStrap Messages) information.";
+    }
+    leaf events {
+      type boolean;
+      description
+        "Set Log PIM events information.";
+    }
+    container nexthop-tracking {
+      presence "Set Log PIM nexthop-tracking information.";
+      description
+        "Set Log PIM nexthop-tracking information.";
+      leaf rp {
+        type boolean;
+        description
+          "Set Log PIM RP (Rendezvous Point) nexthop tracking information.";
+      }
+    }
+    container packets {
+      presence "Set Log PIM packets information.";
+      description
+        "Set Log PIM packets information.";
+      leaf hello {
+        type boolean;
+        description
+          "Set Log PIM hello protocol packets information.";
+      }
+      leaf join-prune {
+        type boolean;
+        description
+          "Set Log PIM join/prune protocol packets information.";
+      }
+      leaf register {
+        type boolean;
+        description
+          "Set Log PIM register/reg-stop protocol packets information.";
+      }
+    }
+    leaf static {
+      type boolean;
+      description
+        "Set Log PIM static information.";
+    }
+    container trace {
+      presence "Set Log PIM trace information.";
+      description
+        "Set Log PIM trace information.";
+      leaf detail {
+        type boolean;
+        description
+          "Set Log PIM detailed trace information.";
+      }
+    }
+    leaf zebra {
+      type boolean;
+      default "false";
+      description
+        "Set Log PIM zebra information.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "Set PIM configuration.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Makes PIM available";
+      description
+        "Set PIM configuration.";
+      uses pim-config {
+        refine "enabled" {
+          default "true";
+        }
+        refine "ecmp" {
+          default "false";
+        }
+        refine "ecmp-rebalance" {
+          default "false";
+        }
+        refine "keep-alive-timer" {
+          default "210";
+        }
+        refine "rp-keep-alive-timer" {
+          default "210";
+        }
+        refine "send-v6-secondary" {
+          default "true";
+        }
+        refine "spt-switchover/spt-action" {
+          default "immediate";
+        }
+        refine "packets" {
+          default "3";
+        }
+        refine "join-prune-interval" {
+          default "60";
+        }
+        refine "register-suppress-time" {
+          default "60";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "PIM state.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Makes PIM available";
+      description
+        "PIM operational state data.";
+      uses pim-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "Set PIM interface configuration.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Makes PIM available";
+      description
+        "Set PIM configuration.";
+      uses interface-config {
+        refine "enabled" {
+          default "false";
+        }
+        refine "bsm" {
+          default "true";
+        }
+        refine "dr-priority" {
+          default "1";
+        }
+        refine "hello-interval" {
+          default "30";
+        }
+        refine "unicast-bsm" {
+          default "true";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "PIM interface state.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Makes PIM available";
+      description
+        "PIM operational state data.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Set PIM logging configuration.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Make PIM common logging configuration available.";
+      description
+        "Set PIM logging configuration.";
+      uses logging-common-config {
+        refine "enabled" {
+          default "true";
+        }
+        refine "bsm" {
+          default "true";
+        }
+        refine "events" {
+          default "false";
+        }
+        refine "nexthop-tracking/rp" {
+          default "false";
+        }
+        refine "packets/hello" {
+          default "false";
+        }
+        refine "packets/join-prune" {
+          default "false";
+        }
+        refine "packets/register" {
+          default "false";
+        }
+        refine "static" {
+          default "false";
+        }
+        refine "trace/detail" {
+          default "false";
+        }
+        refine "zebra" {
+          default "false";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common PIM logging operational state.";
+    container pim {
+      vrouter-extensions:feature "product";
+      presence "Make PIM common logging state available.";
+      description
+        "Operational logging state common to PIM.";
+      uses logging-common-config;
+    }
+  }
+
+  rpc show-pim {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "pim";
+    vr-api:internal;
+    description
+      "Show PIM information.";
+
+    input {
+      must
+        "count(assert) + count(assert-internal) + count(assert-metric) +
+                           count(assert-winner-metric) + count(bsm-database) + count(bsr) +
+                           count(bsrp-info) + count(channel) + count(group-type) + count(interface) +
+                           count(join) + count(join-prune-aggregation) + count(local-membership) +
+                           count(neighbor) + count(nexthop) + count(nexthop-lookup) +
+                           count(rp-info) + count(rpf) + count(secondary) + count(state) +
+                           count(statistics) + count(upstream) + count(upstream-join-desired) +
+                           count(upstream-rpf) <= 1" {
+        error-message
+          "The assert, assert-internal, assert-metric, assert-winner-metric,
+           bsm-database, bsr, bsrp-info, channel, group-type, interface, join, join-prune-aggregation,
+           local-membership, neighbor, nexthop, nexthop-lookup, rp-info, rpf, secondary,
+           state, statistics, upstream, upstream-join-desired, upstream-rpf
+           parameters are exclusive.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf detail {
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show detailed output.";
+      }
+      leaf assert {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM interface assert message.";
+      }
+      leaf assert-internal {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM interface internal assert state.";
+      }
+      leaf assert-metric {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM interface assert message metric.";
+      }
+      leaf assert-winner-metric {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM interface assert winner metric.";
+      }
+      leaf bsm-database {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM cached BSM packets information.";
+      }
+      leaf bsr {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show BSM (BootStrap Message) router information.";
+      }
+      leaf bsrp-info {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show BootStrap Rendezvous Point informations.";
+      }
+      leaf channel {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show PIM downstream channel info.";
+      }
+      container group-type {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show multicast group type.";
+        description
+          "Show multicast group type.";
+        leaf address {
+          type vr-inet-types:ip-address;
+          description
+            "Show group address.";
+        }
+      }
+      container interface {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        presence "Show interface information.";
+        description
+          "Show interface information.";
+        leaf traffic {
+          vrouter-extensions:nc-cli-group "show-pim-detail-command";
+          type empty;
+          description
+            "Show protocol packet counters.";
+        }
+        leaf name {
+          vrouter-extensions:nc-cli-group "show-pim-detail-command";
+          vrouter-extensions:nc-cli-no-name;
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-pim:vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-pim:vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          description
+            "Set the interface name. If not specified, show all interfaces.";
+        }
+      }
+      container join {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show interface join information.";
+        description
+          "Show interface join information.";
+        leaf source-address {
+          type vr-inet-types:ip-address;
+          description
+            "Set source or group address.";
+        }
+        leaf group-address {
+          type vr-inet-types:ip-address;
+          must 'count(../source-address) = 1' {
+            error-message
+              "Source address must be set before group address.";
+          }
+          description
+            "Set group address.";
+        }
+      }
+      leaf join-prune-aggregation {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show join prune aggregation list.";
+      }
+      leaf local-membership {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show interface local-membership.";
+      }
+      container neighbor {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        presence "Show neighbor information.";
+        description
+          "Show neighbor information.";
+        leaf name {
+          vrouter-extensions:nc-cli-group "show-pim-detail-command";
+          type string;
+          description
+            "Set name of interface or neighbor.";
+        }
+      }
+      leaf nexthop {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-json-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show cached nexthop RPF (Reverse Path Forwarding) information.";
+      }
+      container nexthop-lookup {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show cached nexthop RPF (Reverse Path Forwarding) lookup.";
+        description
+          "Show cached nexthop RPF (Reverse Path Forwarding) lookup.";
+        leaf source-address {
+          type vr-inet-types:ip-address;
+          description
+            "Set source/RP address.";
+        }
+        leaf group-address {
+          type vr-inet-types:ip-address;
+          must 'count(../source-address) = 1' {
+            error-message
+              "Source address must be set before group address.";
+          }
+          description
+            "Set multicast group address.";
+        }
+      }
+      leaf rp-info {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show RP information.";
+      }
+      leaf rpf {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show cached source RPF (Reverse Path Forwarding) information.";
+      }
+      leaf secondary {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show neighbor addresses.";
+      }
+      container state {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show state information.";
+        description
+          "Show state information.";
+        leaf unicast-address {
+          type vr-inet-types:ip-address;
+          description
+            "Set unicast or multicast address.";
+        }
+        leaf multicast-address {
+          type vr-inet-types:ip-address;
+          must 'count(../unicast-address) = 1' {
+            error-message
+              "Unicast address must be set before multicast address.";
+          }
+          description
+            "Set multicast address.";
+        }
+      }
+      container statistics {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show statistics.";
+        description
+          "Show statistics.";
+        leaf interface-name {
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-pim:vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-pim:vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          description
+            "Set the interface name. If not specified, show all interfaces.";
+        }
+      }
+      container upstream {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        presence "Show upstream information.";
+        description
+          "Show upstream information.";
+        leaf source-address {
+          type vr-inet-types:ip-address;
+          description
+            "Set source or group address.";
+        }
+        leaf group-address {
+          type vr-inet-types:ip-address;
+          must 'count(../source-address) = 1' {
+            error-message
+              "Source address must be set before group address.";
+          }
+          description
+            "Set group address.";
+        }
+      }
+      leaf upstream-join-desired {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show upstream join-desired.";
+      }
+      leaf upstream-rpf {
+        vrouter-extensions:nc-cli-group "show-pim-command";
+        vrouter-extensions:nc-cli-group "show-pim-detail-command";
+        type empty;
+        description
+          "Show upstream source RPF.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-pim {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "pim";
+    vr-api:internal;
+    description
+      "Flush PIM information.";
+
+    input {
+      must 'count(bsr-data) + count(interface-traffic) + count(interfaces) + count(oil) + count(statistics) <= 1' {
+        error-message
+          "The bsr-data, interface traffic, interfaces, oil, statistics parameters are exclusive.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf bsr-data {
+        vrouter-extensions:nc-cli-group "flush-pim-command";
+        type empty;
+        description
+          "Reset PIM BSR data.";
+      }
+      leaf interface-traffic {
+        vrouter-extensions:nc-cli-group "flush-pim-command";
+        type empty;
+        description
+          "Reset protocol packet counters.";
+      }
+      leaf interfaces {
+        vrouter-extensions:nc-cli-group "flush-pim-command";
+        type empty;
+        description
+          "Reset PIM interfaces.";
+      }
+      leaf oil {
+        vrouter-extensions:nc-cli-group "flush-pim-command";
+        type empty;
+        description
+          "Rescan PIM OIL (output interface list).";
+      }
+      leaf statistics {
+        vrouter-extensions:nc-cli-group "flush-pim-command";
+        type empty;
+        description
+          "Reset statistics.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}
