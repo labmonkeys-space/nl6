@@ -61,7 +61,10 @@ type YangPushExporter struct {
 	started bool
 	twins   operTwins // admin events whose oper twin is still to come
 
-	stop      chan struct{}
+	stop chan struct{}
+	// reset asks the run loop for the start burst again. One slot, so requests
+	// made before the loop reads collapse into one burst.
+	reset     chan struct{}
 	stopOnce  sync.Once
 	startOnce sync.Once
 	wg        sync.WaitGroup
@@ -111,6 +114,7 @@ func NewYangPushExporter(dev *DeviceSimulator, cfg *DeviceYangPushConfig, clock 
 		conn:      conn,
 		twins:     operTwins{},
 		stop:      make(chan struct{}),
+		reset:     make(chan struct{}, 1),
 	}
 	e.newTimer = func() ypTimer {
 		t := time.NewTimer(time.Hour)
@@ -170,6 +174,19 @@ func (e *YangPushExporter) Close() error {
 		}
 	})
 	return err
+}
+
+// Reset makes the device send its start burst again, as a publisher does when
+// a configured receiver is reset (RFC 8639): for a collector that was not
+// listening when the device first announced. It reports whether the device may
+// speak now. If not, the burst goes out at the device's next unmuted activity.
+// It never blocks and is safe from any goroutine, before Start and after Close.
+func (e *YangPushExporter) Reset() bool {
+	select {
+	case e.reset <- struct{}{}:
+	default:
+	}
+	return e.speaks(e.clock())
 }
 
 func (e *YangPushExporter) cycler() *IfCounterCycler {
@@ -247,18 +264,20 @@ func (e *YangPushExporter) run() {
 	}
 
 	// The number of periodic timers differs per type, so the loop selects
-	// with reflect.Select. Cases 0 to 2 are fixed, one per periodic timer
+	// with reflect.Select. Cases 0 to 3 are fixed, one per periodic timer
 	// follows. A nil channel never fires.
 	const (
 		caseStop = iota
 		caseEvent
 		caseDamp
+		caseReset
 		casePeriodic
 	)
 	cases := []reflect.SelectCase{
 		caseStop:  {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(e.stop)},
 		caseEvent: {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(sc)},
 		caseDamp:  {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(dampC)},
+		caseReset: {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(e.reset)},
 	}
 	for _, p := range periodics {
 		cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(p.timer.C())})
@@ -315,6 +334,9 @@ func (e *YangPushExporter) run() {
 			if e.emit(obs, func() []byte { return e.pub.ChangeUpdate(e, onChange, e.currentStates(idxs, obs), obs) }) {
 				openWindow()
 			}
+		case caseReset:
+			e.started = false
+			e.ensureStarted()
 		default:
 			fire(periodics[chosen-casePeriodic])
 		}
@@ -412,12 +434,12 @@ func (e *YangPushExporter) gateEvent(now time.Time) bool {
 }
 
 // ensureStarted sends a subscription-started notification per subscription,
-// then the sync push-update of each SyncAtStart subscription, once, at the
-// first moment the device may speak: fidelity off, or inside the window of
-// the scenario that claimed it. Each message is gated and counted on its
-// own. If one is refused, the rest is not sent and the device has not
-// announced. It sends them all again at its next activity, so a collector
-// never sees push-updates for a subscription it was not told about.
+// then the sync push-update of each SyncAtStart subscription. This start burst
+// goes out at the first moment the device may speak (fidelity off, or inside
+// the window of the scenario that claimed it) and again after a Reset. Each
+// message is gated and counted on its own. If the gate refuses one, the rest
+// is not sent and the whole burst is sent again at the device's next
+// activity.
 func (e *YangPushExporter) ensureStarted() {
 	now := e.clock()
 	if e.started || !e.speaks(now) {
