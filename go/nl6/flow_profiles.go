@@ -6,6 +6,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"math"
 	"math/rand"
@@ -300,33 +301,36 @@ var flowProfileMap = map[string]*FlowProfile{
 	"aws_s3_storage.json":          flowProfileStorage,
 }
 
-// flowIncapableTypes lists device types that natively export no flow
-// records at all, so nl6 must not either.
+// flowIncapableTypes maps each device type that must export no flow
+// records to why, and the reason is the text of the 400 that refuses a
+// flow block on it.
 //
 // This exists because absence has to be *implemented*, not merely
 // omitted: GetFlowProfile falls back to flowProfileEdgeRouter for any
 // unmapped type, so simply leaving a device out of flowProfileMap would
-// hand it edge-router flow ground truth. For a layer-1 optical transport
-// platform — which performs no layer-3/4 inspection and cannot observe
-// flows — that would emit plausible but entirely fictional NetFlow, and
-// a monitoring team could build on data that never appears in
-// production.
+// hand it edge-router flow ground truth, and a monitoring team could
+// build on flow data the profile never modelled.
 //
 // Callers MUST consult SupportsFlowExport before attaching a flow
 // exporter; GetFlowProfile deliberately keeps its non-nil contract so
 // existing call sites cannot nil-panic.
-var flowIncapableTypes = map[string]struct{}{
-	"ciena_waveserver5.json": {},
-	// The real vRouter exports IPFIX, but this profile models only its
-	// NETCONF and YANG-Push surface, and no flow capture backs a profile.
-	"6wind_vrouter.json": {},
+var flowIncapableTypes = map[string]string{
+	"ciena_waveserver5.json": "it is a layer-1 transport platform and performs no layer-3/4 inspection",
+	"6wind_vrouter.json":     "the real vRouter exports IPFIX, but this profile models only its NETCONF and YANG-Push surface and no flow capture backs it",
 }
 
-// SupportsFlowExport reports whether a device type natively exports flow
-// records. False for layer-1 transport platforms.
+// SupportsFlowExport reports whether nl6 may attach a flow exporter to a
+// device type. False for every type in flowIncapableTypes.
 func SupportsFlowExport(resourceFile string) bool {
 	_, incapable := flowIncapableTypes[resourceFileKey(resourceFile)]
 	return !incapable
+}
+
+// flowIncapableMessage is the 400 body for a flow block on a request whose
+// every device is the flow-incapable type rf.
+func flowIncapableMessage(rf string) string {
+	return fmt.Sprintf("device type %q does not support flow export: %s; remove the \"flow\" block",
+		rf, flowIncapableTypes[resourceFileKey(rf)])
 }
 
 // roundRobinTypesForCategory resolves the device types a round-robin
