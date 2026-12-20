@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -140,6 +141,25 @@ func dialYangPush(dev *DeviceSimulator, collector string) (net.Conn, error) {
 		return nil, err
 	}
 	return net.DialUDP("udp4", local, raddr)
+}
+
+// ypClearSocketError discards the error pending on a connected socket. The
+// kernel reports an ICMP port-unreachable on the NEXT write, which is then not
+// sent, so a stale one costs a message that had a listener. A conn that is not
+// a socket (a test wrapper) has none.
+func ypClearSocketError(c net.Conn) {
+	sc, ok := c.(syscall.Conn)
+	if !ok {
+		return
+	}
+	rc, err := sc.SyscallConn()
+	if err != nil {
+		return
+	}
+	// Reading SO_ERROR clears it. There is nothing to do about a failure.
+	_ = rc.Control(func(fd uintptr) {
+		_, _ = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_ERROR)
+	})
 }
 
 // Subscriptions lists the subscriptions this device serves, for the NETCONF
@@ -335,6 +355,9 @@ func (e *YangPushExporter) run() {
 				openWindow()
 			}
 		case caseReset:
+			// The error of the last push to a dead collector port is still
+			// pending and would refuse the first message of this burst.
+			ypClearSocketError(e.conn)
 			e.started = false
 			e.ensureStarted()
 		default:

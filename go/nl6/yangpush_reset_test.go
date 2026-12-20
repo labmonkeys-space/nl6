@@ -6,6 +6,7 @@
 package main
 
 import (
+	"net"
 	"sync"
 	"testing"
 	"time"
@@ -195,5 +196,62 @@ func TestSixwindResetRepeatsStartBurst(t *testing.T) {
 	again := readSixwindStart(t, c)
 	if want := uint32(len(sixwindStartKinds) + 1); again[0].MsgID != want {
 		t.Fatalf("first message of the reset burst has id %d, want %d", again[0].MsgID, want)
+	}
+}
+
+// newYPCollectorAt listens on a given loopback address, for a collector that
+// starts after the device.
+func newYPCollectorAt(t *testing.T, addr string) *ypCollector {
+	t.Helper()
+	ua, err := net.ResolveUDPAddr("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.ListenUDP("udp", ua)
+	if err != nil {
+		t.Fatalf("collector listen on %s: %v", addr, err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return &ypCollector{conn: conn}
+}
+
+// The socket is connected, so the ICMP port-unreachable for the last push to a
+// dead port stays pending and would fail the next write. A reset must not lose
+// its first subscription-started to that stale error.
+func TestYangPushResetAfterDeadPort(t *testing.T) {
+	dev, _ := newYangPushTestDevice(t)
+	dead, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := dead.LocalAddr().String()
+	_ = dead.Close()
+	e, fc := startYangPushTest(t, dev, addr)
+	waitArmed(t, fc)
+	// The run loop is idle. Leave an error pending as a push to the dead port
+	// does. A refused write shows that ICMP errors arrive (macOS rate-limits
+	// them after a burst) and consumes the one that was pending. The write
+	// after it is sent, and its own error is pending 100 ms later.
+	pending := false
+	for n, refused := 0, false; !pending; n++ {
+		if n == 50 {
+			t.Fatal("the dead port never refused a write")
+		}
+		_, err := e.conn.Write([]byte{0})
+		pending = refused && err == nil
+		refused = refused || err != nil
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	c := newYPCollectorAt(t, addr)
+	failures := e.sendFailures.Load()
+	e.Reset()
+	for i, want := range ne8000StartKinds {
+		if m := c.mustNext(t); m.Kind != want.kind || m.SubID != want.sub {
+			t.Fatalf("burst message %d = %s id %d, want %s id %d", i, m.Kind, m.SubID, want.kind, want.sub)
+		}
+	}
+	if n := e.sendFailures.Load(); n != failures {
+		t.Errorf("send_failures moved from %d to %d during the reset burst", failures, n)
 	}
 }
