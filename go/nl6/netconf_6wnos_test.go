@@ -141,6 +141,19 @@ func TestSixwindNetconfCapabilities(t *testing.T) {
 	}
 }
 
+// A filter that repeats a subtree gets that subtree once. Without that, a
+// request of 1 MiB could ask for the capabilities tens of thousands of times
+// and the reply would run to gigabytes.
+func TestSixwindNetconfRepeatedFilterNode(t *testing.T) {
+	c := startSixwindNetconfClient(t, newSixwindNetconfDevice(t, true))
+	const node = `<system-capabilities xmlns="urn:ietf:params:xml:ns:yang:ietf-system-capabilities"/>`
+	once := vrpDataInner(t, c.rpc(sixwindCapabilitiesReq))
+	got := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+strings.Repeat(node, 50)+`</filter></get>`))
+	if got != once {
+		t.Fatalf("50 repeated nodes returned %d bytes, one node returns %d", len(got), len(once))
+	}
+}
+
 // sixwindCapturedTargets are the datastore-xpath-filter elements of the six
 // served subscriptions, as the captured configuration writes them.
 var sixwindCapturedTargets = map[uint32]string{

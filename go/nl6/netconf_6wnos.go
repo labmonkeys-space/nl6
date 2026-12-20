@@ -93,21 +93,21 @@ func newSixwindNetconfSession(id uint32, dev *DeviceSimulator, rw io.ReadWriter,
 	}, id, dev, rw, reg)
 }
 
-// sixwindSubscriptionsXML renders e's subscriptions, only the one with id
-// when id is not 0, in the leaf set and order of the captured configuration,
+// sixwindSubscriptionsXML renders the subscriptions of e that selected
+// reports true for, in the leaf set and order of the captured configuration,
 // then the receiver instance naming the collector. The subscriptions are the
 // publisher's, so this view and the pushed subscription-started agree. The
 // captured per-receiver event counters and the source VRF are not sent: nl6
 // counts neither per subscription nor models the sending VRF. Nil when
 // nothing matches.
-func sixwindSubscriptionsXML(dev *DeviceSimulator, e *YangPushExporter, id uint32) []byte {
+func sixwindSubscriptionsXML(dev *DeviceSimulator, e *YangPushExporter, selected func(id uint32) bool) []byte {
 	if e == nil {
 		return nil
 	}
 	var b strings.Builder
 	matched := false
 	for _, sub := range e.Subscriptions() {
-		if id != 0 && sub.ID != id {
+		if !selected(sub.ID) {
 			continue
 		}
 		if !matched {

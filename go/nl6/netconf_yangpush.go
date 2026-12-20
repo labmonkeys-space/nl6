@@ -95,14 +95,18 @@ func (s *netconfSession) ypRPC(c ypNetconfContent, r netconfRPC) (done bool) {
 // ypSubtree is one top-level subtree of a dialect's <data>.
 type ypSubtree struct {
 	name xml.Name
-	// render returns the subtree for session s. filter is the filter
-	// element that selected it, or nil for a get with no filter.
-	render func(s *netconfSession, filter []byte) []byte
+	// render returns the subtree for session s, once. filters are the
+	// filter elements that selected it, in request order, or nil for a get
+	// with no filter.
+	render func(s *netconfSession, filters [][]byte) []byte
 }
 
 // ypGetData answers a get. With no filter it returns every subtree. With a
 // subtree filter each top-level filter element selects the subtree of its
-// name, in filter order; an unknown one selects nothing.
+// name, in the order the names first appear; an unknown one selects
+// nothing. Each subtree is rendered at most once, from every filter element
+// of its name, so a reply cannot outgrow the device's data, whatever the
+// request repeats.
 func (s *netconfSession) ypGetData(subtrees []ypSubtree, f netconfGetFilter) []byte {
 	var out []byte
 	if !f.filtered {
@@ -114,7 +118,7 @@ func (s *netconfSession) ypGetData(subtrees []ypSubtree, f netconfGetFilter) []b
 	for _, n := range f.nodes {
 		for _, t := range subtrees {
 			if t.name == n.name {
-				out = append(out, t.render(s, n.xml)...)
+				out = append(out, t.render(s, n.elems)...)
 			}
 		}
 	}
@@ -123,7 +127,7 @@ func (s *netconfSession) ypGetData(subtrees []ypSubtree, f netconfGetFilter) []b
 
 // ypStaticSubtree serves fixed bytes under name.
 func ypStaticSubtree(space, local string, data func() []byte) ypSubtree {
-	return ypSubtree{xml.Name{Space: space, Local: local}, func(*netconfSession, []byte) []byte { return data() }}
+	return ypSubtree{xml.Name{Space: space, Local: local}, func(*netconfSession, [][]byte) []byte { return data() }}
 }
 
 // ypSplitLibrary splits a get reply that holds <yang-library> followed by
@@ -139,18 +143,20 @@ func ypSplitLibrary(lib []byte) (yangLibrary, modulesState []byte) {
 }
 
 // ypSubscriptionsSubtree serves <subscriptions> through view, which renders
-// the subscription with the given id, or all of them for id 0. A filter may
-// select one subscription through <subscription><id>.
-func ypSubscriptionsSubtree(view func(dev *DeviceSimulator, e *YangPushExporter, id uint32) []byte) ypSubtree {
-	return ypSubtree{xml.Name{Space: netconfRFC8639, Local: "subscriptions"}, func(s *netconfSession, filter []byte) []byte {
-		id := uint32(0)
-		if filter != nil {
-			var ok bool
-			if id, ok = netconfSubscriptionIDFilter(filter); !ok {
-				return nil
+// the subscriptions selected reports true for. A filter element may select
+// one subscription through <subscription><id>; several elements select the
+// union of their subscriptions.
+func ypSubscriptionsSubtree(view func(dev *DeviceSimulator, e *YangPushExporter, selected func(id uint32) bool) []byte) ypSubtree {
+	return ypSubtree{xml.Name{Space: netconfRFC8639, Local: "subscriptions"}, func(s *netconfSession, filters [][]byte) []byte {
+		all := filters == nil
+		ids := map[uint32]bool{}
+		for _, f := range filters {
+			if id, ok := netconfSubscriptionIDFilter(f); ok {
+				all = all || id == 0
+				ids[id] = true
 			}
 		}
-		return view(s.dev, s.ypExporter(), id)
+		return view(s.dev, s.ypExporter(), func(id uint32) bool { return all || ids[id] })
 	}}
 }
 
@@ -175,14 +181,16 @@ func ypGetSchema(op []byte, module func(name, revision string) (yangModule, bool
 	return m.Source, ok && name != ""
 }
 
-// netconfFilterNode is one top-level element of a subtree filter.
+// netconfFilterNode is the top-level elements of a subtree filter that share
+// one name, in request order.
 type netconfFilterNode struct {
-	name xml.Name
-	xml  []byte
+	name  xml.Name
+	elems [][]byte
 }
 
-// netconfGetFilter is the filter of a get: its top-level elements, whether
-// the get has a filter at all, and whether that filter is an XPath filter.
+// netconfGetFilter is the filter of a get: its top-level elements grouped by
+// name, in the order the names first appear, whether the get has a filter at
+// all, and whether that filter is an XPath filter.
 type netconfGetFilter struct {
 	nodes    []netconfFilterNode
 	filtered bool
@@ -192,6 +200,7 @@ type netconfGetFilter struct {
 // parseNetconfGetFilter reads the <filter> child of a get.
 func parseNetconfGetFilter(op []byte) netconfGetFilter {
 	var f netconfGetFilter
+	node := map[xml.Name]int{}
 	dec := xml.NewDecoder(bytes.NewReader(op))
 	depth := 0
 	inFilter := false
@@ -217,7 +226,13 @@ func parseNetconfGetFilter(op []byte) netconfGetFilter {
 					return f
 				}
 				depth--
-				f.nodes = append(f.nodes, netconfFilterNode{name: t.Name, xml: op[start:dec.InputOffset()]})
+				i, ok := node[t.Name]
+				if !ok {
+					i = len(f.nodes)
+					node[t.Name] = i
+					f.nodes = append(f.nodes, netconfFilterNode{name: t.Name})
+				}
+				f.nodes[i].elems = append(f.nodes[i].elems, op[start:dec.InputOffset()])
 			}
 		case xml.EndElement:
 			depth--

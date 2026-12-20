@@ -181,9 +181,11 @@ The captures, the lab files and the probe client live in the planning artifacts 
 
 `huawei_ne8000` (VRP) and `6wind_vrouter` (6WNOS) serve NETCONF over SSH on `-netconf-port` for a YANG-Push collector.
 Both share `netconf_yangpush.go`: the RPC table (`get`, `get-schema`, `close-session`, `kill-session`, everything else `operation-not-supported`), the get-filter parser and the receiver-instances view.
-The parser keeps the first top-level filter element of each name and drops a repeat.
-So a `get` answers each subtree at most once.
-Without that, one request of 1 MiB that repeated `<system-capabilities/>` made a `6wind_vrouter` build a reply of about 12.5 GB (measured: 300 repeats in 7 KB gave 90 MB).
+The parser groups the top-level filter elements by name, and each subtree is rendered once from every element of its name.
+So a `get` answers each subtree at most once, and a reply cannot outgrow the device's data.
+Elements that repeat `<subscriptions>` with different ids select the union of those subscriptions, in one `<subscriptions>`.
+Do not render a subtree once per filter element.
+With that, one request of 1 MiB that repeated `<system-capabilities/>` made a `6wind_vrouter` build a reply of about 12.5 GB (measured: 300 repeats in 7 KB gave 90 MB).
 A dialect in `netconf_dialect.go` supplies its hello, its `get` data and its module lookup.
 The 6WNOS hello is nl6's own, because the capture holds none.
 The record is in `context/yang-push.md`.

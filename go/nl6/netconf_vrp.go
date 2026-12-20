@@ -51,7 +51,7 @@ var vrpLibraryParts = sync.OnceValues(func() ([]byte, []byte) { return ypSplitLi
 var vrpSubtrees = []ypSubtree{
 	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { l, _ := vrpLibraryParts(); return l }),
 	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { _, m := vrpLibraryParts(); return m }),
-	{xml.Name{Space: netconfRFC8639, Local: "filters"}, func(s *netconfSession, _ []byte) []byte { return vrpFiltersXML(s.ypExporter()) }},
+	{xml.Name{Space: netconfRFC8639, Local: "filters"}, func(s *netconfSession, _ [][]byte) []byte { return vrpFiltersXML(s.ypExporter()) }},
 	ypSubscriptionsSubtree(vrpSubscriptionsXML),
 }
 
@@ -83,17 +83,17 @@ func vrpFiltersXML(e *YangPushExporter) []byte {
 	return []byte(b.String())
 }
 
-// vrpSubscriptionsXML renders e's subscriptions, only the one with id when
-// id is not 0, in the shape of the captured VRP configuration, then the
+// vrpSubscriptionsXML renders the subscriptions of e that selected reports
+// true for, in the shape of the captured VRP configuration, then the
 // receiver instance naming the collector. Nil when nothing matches.
-func vrpSubscriptionsXML(dev *DeviceSimulator, e *YangPushExporter, id uint32) []byte {
+func vrpSubscriptionsXML(dev *DeviceSimulator, e *YangPushExporter, selected func(id uint32) bool) []byte {
 	if e == nil {
 		return nil
 	}
 	var b strings.Builder
 	matched := false
 	for _, sub := range e.Subscriptions() {
-		if id != 0 && sub.ID != id {
+		if !selected(sub.ID) {
 			continue
 		}
 		if !matched {

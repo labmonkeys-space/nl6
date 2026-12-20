@@ -101,6 +101,20 @@ func vrpNGSubscriptionReq(id int) string {
                 </subscriptions></filter></get>`, id)
 }
 
+// Two filter elements of one name select the union of their subscriptions,
+// in one <subscriptions>. A repeated id adds nothing.
+func TestVrpGetRepeatedSubscriptionsFilter(t *testing.T) {
+	c := startVrpTestClient(t, newVrpTestDevice(true))
+	node := func(id int) string {
+		return fmt.Sprintf(`<subscriptions xmlns="%s"><subscription><id>%d</id></subscription></subscriptions>`, netconfRFC8639, id)
+	}
+	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(9)+node(8)+node(77)+`</filter></get>`))
+	if strings.Count(in, "<subscriptions ") != 1 || strings.Count(in, "<subscription>") != 2 ||
+		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>9</id>") {
+		t.Fatalf("ids 8 and 9 selected:\n%s", in)
+	}
+}
+
 func vrpGetSchemaReq(name, version string) string {
 	v := ""
 	if version != "" {
@@ -322,7 +336,7 @@ func TestVrpGetFilterHandling(t *testing.T) {
 		t.Fatalf("element after the filter was selected:\n%.300s", in)
 	}
 	f := parseNetconfGetFilter([]byte(`<get><filter><a xmlns="x"/></filter><b xmlns="y"><c/></b></get>`))
-	if !f.filtered || f.xpath || len(f.nodes) != 1 || f.nodes[0].name.Local != "a" {
+	if !f.filtered || f.xpath || len(f.nodes) != 1 || f.nodes[0].name.Local != "a" || len(f.nodes[0].elems) != 1 {
 		t.Fatalf("parseNetconfGetFilter = %+v", f)
 	}
 }
