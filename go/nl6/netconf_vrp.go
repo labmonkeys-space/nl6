@@ -6,10 +6,11 @@
 package main
 
 import (
-	"bytes"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 )
 
 // The VRP dialect serves what a YANG-Push collector (NetGauze) reads over
@@ -25,9 +26,9 @@ const (
 // base:1.1 chunked framing when the client offers it.
 func newVrpNetconfSession(id uint32, dev *DeviceSimulator, rw io.ReadWriter, reg *netconfSessionRegistry, _ string) *netconfSession {
 	return newYangPushNetconfSession(ypNetconfContent{
-		hello:  vrpHelloCaps(),
-		data:   (*netconfSession).vrpGetData,
-		module: vrpYangModule,
+		hello:    vrpHelloCaps(),
+		subtrees: vrpSubtrees,
+		module:   vrpYangModule,
 	}, id, dev, rw, reg)
 }
 
@@ -41,34 +42,17 @@ func vrpHelloCaps() []string {
 	}
 }
 
-// vrpGetData answers a get with a subtree filter, or none. Each top-level
-// filter element selects one subtree; an unknown one selects nothing. No
-// filter returns everything.
-func (s *netconfSession) vrpGetData(f netconfGetFilter) []byte {
-	lib := vrpYangLibraryXML()
-	split := bytes.Index(lib, []byte("<modules-state "))
-	if !f.filtered {
-		e := s.ypExporter()
-		out := append([]byte(nil), lib...)
-		out = append(out, vrpFiltersXML(e)...)
-		return append(out, vrpSubscriptionsXML(s.dev, e, 0)...)
-	}
-	var out []byte
-	for _, n := range f.nodes {
-		switch {
-		case n.name.Space == yangLibNS && n.name.Local == "yang-library":
-			out = append(out, lib[:split]...)
-		case n.name.Space == yangLibNS && n.name.Local == "modules-state":
-			out = append(out, lib[split:]...)
-		case n.name.Space == netconfRFC8639 && n.name.Local == "filters":
-			out = append(out, vrpFiltersXML(s.ypExporter())...)
-		case n.name.Space == netconfRFC8639 && n.name.Local == "subscriptions":
-			if id, ok := netconfSubscriptionIDFilter(n.xml); ok {
-				out = append(out, vrpSubscriptionsXML(s.dev, s.ypExporter(), id)...)
-			}
-		}
-	}
-	return out
+// vrpLibraryParts are the two subtrees of the VRP library, which is built
+// from the embedded modules and so never changes.
+var vrpLibraryParts = sync.OnceValues(func() ([]byte, []byte) { return ypSplitLibrary(vrpYangLibraryXML()) })
+
+// vrpSubtrees is what a VRP get serves: the library, the filters and the
+// subscriptions.
+var vrpSubtrees = []ypSubtree{
+	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { l, _ := vrpLibraryParts(); return l }),
+	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { _, m := vrpLibraryParts(); return m }),
+	{xml.Name{Space: netconfRFC8639, Local: "filters"}, func(s *netconfSession, _ []byte) []byte { return vrpFiltersXML(s.ypExporter()) }},
+	ypSubscriptionsSubtree(vrpSubscriptionsXML),
 }
 
 // vrpXPathXML rewrites a JSON-style ietf-interfaces XPath

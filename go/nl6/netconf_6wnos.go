@@ -6,12 +6,10 @@
 package main
 
 import (
-	"bytes"
 	"embed"
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +51,19 @@ var sixwindYangModules = sync.OnceValue(func() []yangModule {
 // decimal, as the pushed subscription-started carries it.
 var sixwindContentIDHex, sixwindContentID = sixwindLibraryContentID(sixwindYangLibrary)
 
+// sixwindLibraryPart and sixwindModulesStatePart are the two subtrees of the
+// captured library reply.
+var sixwindLibraryPart, sixwindModulesStatePart = ypSplitLibrary(sixwindYangLibrary)
+
+// sixwindSubtrees is what a 6WNOS get serves: the library, the capabilities
+// and the subscriptions.
+var sixwindSubtrees = []ypSubtree{
+	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { return sixwindLibraryPart }),
+	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { return sixwindModulesStatePart }),
+	ypStaticSubtree(sixwindSysCapNS, "system-capabilities", func() []byte { return sixwindSystemCapabilities }),
+	ypSubscriptionsSubtree(sixwindSubscriptionsXML),
+}
+
 // sixwindLibraryContentID reads the hexadecimal content-id of a yang-library
 // and returns it as written and in decimal. The library is embedded, so one
 // without a readable content-id is a build defect and panics.
@@ -74,40 +85,12 @@ func sixwindLibraryContentID(lib []byte) (hex, dec string) {
 // the yang-library capability with the captured content-id.
 func newSixwindNetconfSession(id uint32, dev *DeviceSimulator, rw io.ReadWriter, reg *netconfSessionRegistry, _ string) *netconfSession {
 	return newYangPushNetconfSession(ypNetconfContent{
-		hello: []string{netconfBase10, netconfBase11, sixwindYangLibCapFmt + sixwindContentIDHex},
-		data:  (*netconfSession).sixwindGetData,
+		hello:    []string{netconfBase10, netconfBase11, sixwindYangLibCapFmt + sixwindContentIDHex},
+		subtrees: sixwindSubtrees,
 		module: func(name, revision string) (yangModule, bool) {
 			return findYangModule(sixwindYangModules(), name, revision)
 		},
 	}, id, dev, rw, reg)
-}
-
-// sixwindGetData answers a get with a subtree filter, or none. Each top-level
-// filter element selects one subtree; an unknown one selects nothing. No
-// filter returns the library, the capabilities and the subscriptions, in
-// that order.
-func (s *netconfSession) sixwindGetData(f netconfGetFilter) []byte {
-	lib := sixwindYangLibrary
-	if !f.filtered {
-		return slices.Concat(lib, sixwindSystemCapabilities, sixwindSubscriptionsXML(s.dev, s.ypExporter(), 0))
-	}
-	split := bytes.Index(lib, []byte("<modules-state "))
-	var out []byte
-	for _, n := range f.nodes {
-		switch {
-		case n.name.Space == yangLibNS && n.name.Local == "yang-library":
-			out = append(out, lib[:split]...)
-		case n.name.Space == yangLibNS && n.name.Local == "modules-state":
-			out = append(out, lib[split:]...)
-		case n.name.Space == sixwindSysCapNS && n.name.Local == "system-capabilities":
-			out = append(out, sixwindSystemCapabilities...)
-		case n.name.Space == netconfRFC8639 && n.name.Local == "subscriptions":
-			if id, ok := netconfSubscriptionIDFilter(n.xml); ok {
-				out = append(out, sixwindSubscriptionsXML(s.dev, s.ypExporter(), id)...)
-			}
-		}
-	}
-	return out
 }
 
 // sixwindSubscriptionsXML renders e's subscriptions, only the one with id

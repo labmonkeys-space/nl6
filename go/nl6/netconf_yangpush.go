@@ -37,9 +37,9 @@ const (
 type ypNetconfContent struct {
 	// hello lists the server hello capabilities.
 	hello []string
-	// data answers a get with filter f; f.filtered is false for a get with
-	// no filter. Nil or empty data is an empty <data/>.
-	data func(s *netconfSession, f netconfGetFilter) []byte
+	// subtrees are the top-level subtrees a get serves, in the order a get
+	// with no filter returns them.
+	subtrees []ypSubtree
 	// module returns the module get-schema names. An empty revision means
 	// the served revision.
 	module func(name, revision string) (yangModule, bool)
@@ -71,7 +71,7 @@ func (s *netconfSession) ypRPC(c ypNetconfContent, r netconfRPC) (done bool) {
 		if f.xpath {
 			return reply(netconfErrorReply(id, true, iosxeRPCError{Type: "protocol", Tag: "operation-not-supported"}, ""))
 		}
-		return reply(netconfDataReply(id, c.data(s, f)))
+		return reply(netconfDataReply(id, s.ypGetData(c.subtrees, f)))
 	case r.op == "get-schema" && r.ns == ypMonitoringNS:
 		src, ok := ypGetSchema(r.opXML, c.module)
 		if !ok {
@@ -90,6 +90,68 @@ func (s *netconfSession) ypRPC(c ypNetconfContent, r netconfRPC) (done bool) {
 		return reply(s.handleKill(r))
 	}
 	return reply(netconfErrorReply(id, true, iosxeRPCError{Type: "protocol", Tag: "operation-not-supported"}, ""))
+}
+
+// ypSubtree is one top-level subtree of a dialect's <data>.
+type ypSubtree struct {
+	name xml.Name
+	// render returns the subtree for session s. filter is the filter
+	// element that selected it, or nil for a get with no filter.
+	render func(s *netconfSession, filter []byte) []byte
+}
+
+// ypGetData answers a get. With no filter it returns every subtree. With a
+// subtree filter each top-level filter element selects the subtree of its
+// name, in filter order; an unknown one selects nothing.
+func (s *netconfSession) ypGetData(subtrees []ypSubtree, f netconfGetFilter) []byte {
+	var out []byte
+	if !f.filtered {
+		for _, t := range subtrees {
+			out = append(out, t.render(s, nil)...)
+		}
+		return out
+	}
+	for _, n := range f.nodes {
+		for _, t := range subtrees {
+			if t.name == n.name {
+				out = append(out, t.render(s, n.xml)...)
+			}
+		}
+	}
+	return out
+}
+
+// ypStaticSubtree serves fixed bytes under name.
+func ypStaticSubtree(space, local string, data func() []byte) ypSubtree {
+	return ypSubtree{xml.Name{Space: space, Local: local}, func(*netconfSession, []byte) []byte { return data() }}
+}
+
+// ypSplitLibrary splits a get reply that holds <yang-library> followed by
+// <modules-state> into the two subtrees. Every library nl6 serves is built
+// or embedded at compile time, so one without <modules-state> is a build
+// defect and panics.
+func ypSplitLibrary(lib []byte) (yangLibrary, modulesState []byte) {
+	i := bytes.Index(lib, []byte("<modules-state "))
+	if i < 0 {
+		panic("yang library: no <modules-state>")
+	}
+	return lib[:i], lib[i:]
+}
+
+// ypSubscriptionsSubtree serves <subscriptions> through view, which renders
+// the subscription with the given id, or all of them for id 0. A filter may
+// select one subscription through <subscription><id>.
+func ypSubscriptionsSubtree(view func(dev *DeviceSimulator, e *YangPushExporter, id uint32) []byte) ypSubtree {
+	return ypSubtree{xml.Name{Space: netconfRFC8639, Local: "subscriptions"}, func(s *netconfSession, filter []byte) []byte {
+		id := uint32(0)
+		if filter != nil {
+			var ok bool
+			if id, ok = netconfSubscriptionIDFilter(filter); !ok {
+				return nil
+			}
+		}
+		return view(s.dev, s.ypExporter(), id)
+	}}
 }
 
 // netconfDataReply wraps data in <data>, or sends <data/> when it is empty.
