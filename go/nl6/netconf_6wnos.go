@@ -42,7 +42,8 @@ const (
 )
 
 // sixwindYangModules is the embedded module set: the 168 modules of the
-// IETF 127 NetCalyx receiver cache, each at the revision the library lists.
+// IETF 127 NetCalyx receiver cache and the public iana-if-type, each at the
+// revision the library lists.
 var sixwindYangModules = sync.OnceValue(func() []yangModule {
 	return loadYangModules(sixwindYangFS, "resources/6wind_vrouter/yang")
 })

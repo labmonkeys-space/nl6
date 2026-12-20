@@ -350,8 +350,8 @@ func sixwindLibraryModules(t *testing.T) map[string][]string {
 
 func TestSixwindYangSources(t *testing.T) {
 	mods := sixwindYangModules()
-	if len(mods) != 168 {
-		t.Fatalf("%d embedded modules, want 168", len(mods))
+	if len(mods) != 169 {
+		t.Fatalf("%d embedded modules, want 169", len(mods))
 	}
 	lib := sixwindLibraryModules(t)
 	for _, m := range mods {
@@ -389,8 +389,8 @@ func TestSixwindYangSources(t *testing.T) {
 			served++
 		}
 	}
-	if served != 168 {
-		t.Errorf("get-schema served %d library modules, want 168", served)
+	if served != 169 {
+		t.Errorf("get-schema served %d library modules, want 169", served)
 	}
 	for _, want := range [][2]string{{"ietf-yp-notification", "2026-05-11"}, {"ietf-yang-types", "2025-12-22"},
 		{"ietf-udp-notif-transport", "2026-07-29"}} {
@@ -405,7 +405,7 @@ func TestSixwindYangSources(t *testing.T) {
 
 // sixwindEmbeddedLibrary returns the captured library with the entries
 // whose source nl6 does not embed removed. yanglint must load every module a
-// library names, and the 37 without a source would stop it.
+// library names, and the 36 without a source would stop it.
 func sixwindEmbeddedLibrary(t *testing.T, mods []yangModule) []byte {
 	t.Helper()
 	entry := regexp.MustCompile(`(?s)<(module|import-only-module)>.*?</(?:module|import-only-module)>`)
@@ -515,25 +515,9 @@ func TestSixwindPayloadsValidateWithYanglint(t *testing.T) {
 	if !bytes.Contains(hardware, []byte(`libyang warn: Duplicate instance of "component"`)) {
 		t.Errorf("yanglint -t data did not warn about the repeated component name in 102:\n%s", hardware)
 	}
-	// Every interface type in 100 is an iana-if-type identity. The library
-	// lists iana-if-type, as the real device's does, but none of its source
-	// is embedded, so libyang cannot map the prefix and reports an error per
-	// interface. This pins that documented gap: once the module is embedded
-	// the check fails and the limitations page needs updating.
-	var other []string
-	known := 0
-	for _, l := range errs["contents-100.data"] {
-		if strings.Contains(l, `Invalid identityref "iana-if-type:`) && strings.Contains(l, "unable to map prefix to YANG schema") {
-			known++
-		} else {
-			other = append(other, l)
-		}
-	}
-	if known == 0 {
-		t.Error("contents-100.data: yanglint no longer reports the unmapped iana-if-type prefix; " +
-			"update resources/6wind_vrouter_limitations.md and context/yang-push.md, then this check")
-	}
-	errs["contents-100.data"] = other
+	// Every interface type in 100 is an iana-if-type identity, which no
+	// embedded module imports. It resolves only because the module itself is
+	// embedded, so an error here on 100 means that source went missing.
 	for file, lines := range errs {
 		if len(lines) > 0 {
 			t.Errorf("%s: yanglint reported errors:\n%s", file, strings.Join(lines, "\n"))
