@@ -6,6 +6,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 )
 
@@ -31,7 +32,6 @@ func createSeedOf(t *testing.T, body string) *ExportSeed {
 // write-admission policy out: write_community alone created read-only devices,
 // and set_min_security_level "priv" alone admitted authNoPriv writes.
 func TestCreateHandlerPassesAFieldSentAloneToTheBatch(t *testing.T) {
-	const prefix = `{"start_ip":"10.42.5.1","device_count":1,"resource_file":"gategood.json"`
 	admission := func(community string, v3 *SNMPv3Config) setAdmissionConfig {
 		adm, err := newSetAdmission(community, v3)
 		if err != nil {
@@ -40,33 +40,51 @@ func TestCreateHandlerPassesAFieldSentAloneToTheBatch(t *testing.T) {
 		return adm
 	}
 	rows := []struct {
-		name          string
-		fields        string
-		wantAdmission setAdmissionConfig
-		wantFlap      IfFlapScenario
+		name     string
+		resource string // empty means gategood.json
+		fields   string
+		set      func(want *ExportSeed) // what the field changes on a clean seed
 	}{
-		{"nothing", ``, setAdmissionConfig{}, IfFlapClean},
-		{"write_community", `,"write_community":"writeme"`, admission("writeme", nil), IfFlapClean},
-		{"set_min_security_level priv", `,"snmpv3":{"set_min_security_level":"priv"}`,
-			admission("", &SNMPv3Config{SetMinSecurityLevel: "priv"}), IfFlapClean},
-		{"set_min_security_level none", `,"snmpv3":{"set_min_security_level":"none"}`,
-			admission("", &SNMPv3Config{SetMinSecurityLevel: "none"}), IfFlapClean},
-		{"if_flap_scenario", `,"if_flap_scenario":"rare"`, setAdmissionConfig{}, IfFlapRare},
+		{"nothing", "", ``, func(*ExportSeed) {}},
+		{"write_community", "", `,"write_community":"writeme"`,
+			func(want *ExportSeed) { want.SetAdmission = admission("writeme", nil) }},
+		{"set_min_security_level priv", "", `,"snmpv3":{"set_min_security_level":"priv"}`,
+			func(want *ExportSeed) {
+				want.SetAdmission = admission("", &SNMPv3Config{SetMinSecurityLevel: "priv"})
+			}},
+		{"set_min_security_level none", "", `,"snmpv3":{"set_min_security_level":"none"}`,
+			func(want *ExportSeed) {
+				want.SetAdmission = admission("", &SNMPv3Config{SetMinSecurityLevel: "none"})
+			}},
+		{"if_flap_scenario", "", `,"if_flap_scenario":"rare"`,
+			func(want *ExportSeed) { want.IfFlapScenario = IfFlapRare }},
+		{"if_error_scenario", "", `,"if_error_scenario":"degraded"`,
+			func(want *ExportSeed) { want.IfErrorScenario = IfErrorDegraded }},
+		// Only an optical type accepts a band other than clean.
+		{"optical_scenario", "ciena_waveserver5.json", `,"optical_scenario":"failing"`,
+			func(want *ExportSeed) { want.OpticalScenario = OpticalFailing }},
+		{"sys_name", "", `,"sys_name":"LYO01-SWA01"`,
+			func(want *ExportSeed) { want.SysName = "LYO01-SWA01" }},
+		{"location", "", `,"location":"Lyon"`,
+			func(want *ExportSeed) { want.Location = &WorldCity{Name: "Lyon", NoCoordinates: true} }},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
-			seed := createSeedOf(t, prefix+r.fields+`}`)
-			// setAdmissionOf is how both creation paths read the policy.
-			if got := setAdmissionOf(seed); got != r.wantAdmission {
-				t.Errorf("write admission = %+v, want %+v", got, r.wantAdmission)
+			resource := r.resource
+			if resource == "" {
+				resource = "gategood.json"
 			}
-			// No seed creates a clean device, as a clean seed does.
-			flap := IfFlapClean
-			if seed != nil {
-				flap = seed.IfFlapScenario
+			clean := ExportSeed{IfErrorScenario: IfErrorClean, IfFlapScenario: IfFlapClean, OpticalScenario: OpticalClean}
+			want := clean
+			r.set(&want)
+
+			got := createSeedOf(t, `{"start_ip":"10.42.5.1","device_count":1,"resource_file":"`+resource+`"`+r.fields+`}`)
+			// No seed creates the device a clean seed creates.
+			if got == nil {
+				got = &clean
 			}
-			if flap != r.wantFlap {
-				t.Errorf("if_flap_scenario = %q, want %q", flap, r.wantFlap)
+			if !reflect.DeepEqual(*got, want) {
+				t.Errorf("seed = %+v, want %+v", *got, want)
 			}
 		})
 	}
