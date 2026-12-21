@@ -310,7 +310,14 @@ func TestYangPushResetEndpoint(t *testing.T) {
 	}{
 		{"no body", func(*ypResetFleet) string { return "" }, 200, 2, a | b},
 		{"empty object", func(*ypResetFleet) string { return `{}` }, 200, 2, a | b},
-		{"null collector means all", func(*ypResetFleet) string { return `{"collector": null}` }, 200, 2, a | b},
+		{"null collector", func(*ypResetFleet) string { return `{"collector": null}` }, 400, 0, 0},
+		{"null body", func(*ypResetFleet) string { return `null` }, 400, 0, 0},
+		{"array body", func(*ypResetFleet) string { return `[]` }, 400, 0, 0},
+		{"number collector", func(*ypResetFleet) string { return `{"collector": 7}` }, 400, 0, 0},
+		{"duplicate key ending in null", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `", "collector": null}` }, 400, 0, 0},
+		{"stray closing brace", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `"}}` }, 400, 0, 0},
+		{"stray closing bracket", func(*ypResetFleet) string { return `{} ]` }, 400, 0, 0},
+		{"trailing whitespace", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `"}` + "\n " }, 200, 1, a},
 		{"one collector", func(f *ypResetFleet) string { return `{"collector": "` + f.a.addr() + `"}` }, 200, 1, a},
 		{"unknown collector", func(*ypResetFleet) string { return `{"collector": "192.0.2.9:1"}` }, 200, 0, 0},
 		{"empty collector", func(*ypResetFleet) string { return `{"collector": ""}` }, 400, 0, 0},
@@ -327,7 +334,7 @@ func TestYangPushResetEndpoint(t *testing.T) {
 				t.Fatalf("status %d, want %d", code, tc.status)
 			}
 			if code == http.StatusOK {
-				var req YangPushResetRequest
+				var req struct{ Collector *string }
 				_ = json.Unmarshal([]byte(body), &req)
 				want := YangPushResetResult{DevicesReset: tc.reset}
 				if req.Collector != nil {
