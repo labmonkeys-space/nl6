@@ -333,14 +333,6 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	// Collapse the seed to nil when the request set none of its fields, so
-	// CreateDevices receives the exact "no export" signal rather than an empty
-	// shell. Any other value keeps it, a scenario or a write-admission field
-	// included (carriesNothing).
-	if seed.carriesNothing() {
-		seed = nil
-	}
-
 	// Always route through CreateDevicesWithOptions with pre-allocation on:
 	// the former CreateDevices fallback was exactly CreateDevicesWithOptions
 	// with preAllocate=true, maxWorkers=0, so this preserves behaviour while

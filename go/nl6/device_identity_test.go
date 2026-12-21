@@ -812,22 +812,3 @@ func seedIdentityField(e ast.Expr) string {
 		}
 	}
 }
-
-// A request whose only non-default field is sys_name or location must keep its
-// seed, or the device would draw both at random.
-func TestSeedCarriesIdentity(t *testing.T) {
-	clean := ExportSeed{IfErrorScenario: IfErrorClean, IfFlapScenario: IfFlapClean, OpticalScenario: OpticalClean}
-	if !clean.carriesNothing() {
-		t.Fatal("an all-default seed should be dropped")
-	}
-	named := clean
-	named.SysName = "LYO01-SWA01"
-	if named.carriesNothing() {
-		t.Error("a seed carrying only sys_name was dropped")
-	}
-	located := clean
-	located.Location = &WorldCity{Name: "Lyon", NoCoordinates: true}
-	if located.carriesNothing() {
-		t.Error("a seed carrying only location was dropped")
-	}
-}
