@@ -6,8 +6,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"slices"
@@ -176,4 +179,116 @@ func (sm *SimulatorManager) GetYangPushStatus() YangPushStatus {
 func yangPushStatusHandler(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(manager.GetYangPushStatus())
+}
+
+// YangPushResetRequest is the optional body of POST /api/v1/yangpush/reset.
+// No body, or an object without collector, resets every streaming device.
+//
+// Collector is kept raw, so an absent key is told apart from an explicit null
+// or "". A client that built the body from an empty variable must not reset
+// the fleet while it believes it named one collector.
+type YangPushResetRequest struct {
+	Collector json.RawMessage `json:"collector"`
+}
+
+// YangPushResetResult is the JSON body of a successful reset.
+type YangPushResetResult struct {
+	Collector string `json:"collector"`
+	// DevicesReset counts the devices asked to send their start burst again.
+	DevicesReset int `json:"devices_reset"`
+	// DevicesDeferred counts those among them that may not speak now (fidelity,
+	// or outside a scenario window). Their burst goes out at their next
+	// unmuted activity.
+	DevicesDeferred int `json:"devices_deferred"`
+}
+
+// ResetYangPush makes every device that streams to collector send its start
+// burst again, and every streaming device when collector is empty. The match
+// is on the collector as the device was configured with it, the key of the
+// status rows. It returns how many devices were asked and how many of those
+// defer the burst. It does not wait for a burst.
+func (sm *SimulatorManager) ResetYangPush(collector string) (reset, deferred int) {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	for _, d := range sm.devices {
+		d.mu.RLock()
+		e := d.yangPushExporter
+		d.mu.RUnlock()
+		if e == nil || (collector != "" && e.collector != collector) {
+			continue
+		}
+		reset++
+		if !e.Reset() {
+			deferred++
+		}
+	}
+	return reset, deferred
+}
+
+// yangPushResetHandler serves POST /api/v1/yangpush/reset: for a collector
+// that started after the devices and so missed their start burst.
+func yangPushResetHandler(w http.ResponseWriter, r *http.Request) {
+	collector, err := yangPushResetCollector(w, r)
+	if err != nil {
+		status := http.StatusBadRequest
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		sendErrorResponse(w, err.Error(), status)
+		return
+	}
+	reset, deferred := manager.ResetYangPush(collector)
+	log.Printf("yang_push: reset for collector %q: %d devices, %d deferred", collector, reset, deferred)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(YangPushResetResult{Collector: collector, DevicesReset: reset, DevicesDeferred: deferred})
+}
+
+// yangPushResetCollector reads the collector a reset request names. It returns
+// "" for "every streaming device", which only an absent body or an absent
+// collector key means. Everything else that is not one object with a
+// non-empty collector string is an error: a request meant for one collector
+// must never widen to the fleet through a typo, a null or a stray byte.
+func yangPushResetCollector(w http.ResponseWriter, r *http.Request) (string, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	dec := json.NewDecoder(r.Body)
+	var body, rest json.RawMessage
+	err := dec.Decode(&body)
+	if err == nil {
+		// A second value, or a byte that starts none, must not follow.
+		if err = dec.Decode(&rest); err == nil {
+			err = errors.New("unexpected content after the request object")
+		}
+	}
+	if !errors.Is(err, io.EOF) {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return "", fmt.Errorf("request body exceeds the 4 KiB limit for this endpoint: %w", err)
+		}
+		return "", fmt.Errorf("invalid JSON: %w", err)
+	}
+	if body == nil {
+		return "", nil
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(body), []byte("{")) {
+		return "", errors.New("invalid JSON: the request body must be an object")
+	}
+	var req YangPushResetRequest
+	strict := json.NewDecoder(bytes.NewReader(body))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&req); err != nil {
+		return "", fmt.Errorf("invalid JSON: %w", err)
+	}
+	if req.Collector == nil {
+		return "", nil
+	}
+	var collector *string
+	if err := json.Unmarshal(req.Collector, &collector); err != nil {
+		return "", fmt.Errorf("invalid JSON: %w", err)
+	}
+	if collector == nil || *collector == "" {
+		return "", errors.New(`"collector" is null or empty; omit the field to reset every streaming device, ` +
+			`or name one as host:port`)
+	}
+	return *collector, nil
 }

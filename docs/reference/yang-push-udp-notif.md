@@ -206,6 +206,53 @@ A `get` returns the captured YANG library (392 module entries, 205 distinct modu
 
 The same drops also count in `state_events_dropped` of `GET /api/v1/gnmi/status`, which gNMI and NETCONF share.
 
+## Reset
+
+A device announces its subscriptions once, in its start burst: one `subscription-started` per subscription, then the sync `push-update` of each on-change subscription.
+UDP-notif has no delivery signal, so a collector that starts after the device never gets that burst.
+`POST /api/v1/yangpush/reset` makes the devices send it again.
+Call it once the collector listens.
+
+```sh
+# Every device that streams to one collector
+curl -X POST http://localhost:8080/api/v1/yangpush/reset -d '{"collector": "10.254.0.1:10000"}'
+
+# Every streaming device
+curl -X POST http://localhost:8080/api/v1/yangpush/reset
+```
+
+```json
+{
+  "collector": "10.254.0.1:10000",
+  "devices_reset": 3,
+  "devices_deferred": 0
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `collector` | The collector named in the request, empty when none was. |
+| `devices_reset` | Devices asked to send their start burst again. |
+| `devices_deferred` | Those among them that may not send now. Their burst goes out at their next unmuted activity. |
+
+- `collector` must equal the address the device was configured with, as the status rows show it.
+  A collector no device streams to answers `200` with `devices_reset` 0.
+- Only no body, or an object without `collector`, means every streaming device.
+  An unknown key, any byte after the object, a body that is not an object, or a `collector` that is `null`, empty or not a string answers `400`.
+  A typo or an empty variable never resets the whole fleet.
+- The burst is 4 messages on a `huawei_ne8000` and 9 on a `6wind_vrouter`.
+  The message id counts on, so the collector sees no sequence restart.
+- The call returns before the bursts are sent.
+  Every device it reaches sends at the same instant.
+  A collector with a small receive buffer can lose segments of a large fleet.
+  Reset one collector at a time to split the load.
+- `-fidelity` defers the burst, and so does a scenario that claimed the device and whose window is not open.
+  To get the burst on a muted fleet, lift fidelity with `POST /api/v1/fidelity` first.
+- A reset inside a running scenario window adds its messages to that run, and the report counts them.
+
+The call models the `reset` action of a configured receiver in RFC 8639.
+NETCONF does not serve that action.
+
 ## Fidelity
 
 `-fidelity` mutes all three subscriptions.

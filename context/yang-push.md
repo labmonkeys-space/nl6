@@ -119,6 +119,40 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   A failed bind fails the opt-in for that device, with no fallback.
 - `-fidelity` mutes all three subscriptions through `fidelityMutesBackground(sourceBackground)`.
   `subscription-started` is deferred until the first unmuted activity.
+- Receiver reset: `POST /api/v1/yangpush/reset` makes every device that streams to a collector send its start burst again.
+  The device announces once and UDP-notif has no delivery signal, so a collector that starts later never gets `subscription-started` or the sync `push-update`.
+  It is an operator action and not a retry after a failed write.
+  A write fails only after an ICMP port-unreachable came back, and a host that is down or filtered returns none.
+  A retry would also change the output of a device nobody asked.
+  The call models the `reset` action of a configured receiver in RFC 8639, which NETCONF does not serve here.
+  `Reset()` signals the run loop through a one-slot channel, so requests made while a burst is in flight collapse into one more burst.
+  The loop clears `started` and calls the unchanged `ensureStarted`.
+  The message ID and the patch ID count on, and an open dampening period keeps what it collected.
+- A reset clears the pending socket error first (`ypClearSocketError`, a read of `SO_ERROR`).
+  The socket is connected, so the ICMP error for the last push to a dead port stays pending and refuses the NEXT write, which is then not sent.
+  Without the clear the first `subscription-started` of the burst was lost in the main case: collector process down on a live host, then started.
+  Each refused write consumes the pending error, so whether one is pending depends on how many segments went out before.
+  A test that only ticks the periodic pushes against a dead port therefore passes without the clear; `TestYangPushResetAfterDeadPort` sets the state up with paced writes.
+  macOS rate-limits those ICMP errors after a burst.
+- A reset is not an on-demand fire and does not pass `-fidelity`.
+  The burst announces a stream, and a device that announces and then stays silent misleads the collector.
+  The response counts the deferred devices in `devices_deferred`.
+  A device claimed by a scenario sends the burst inside the window only, through `gate`, so the ledger counts it.
+- A reset is not paced: every device it reaches sends at the same instant, as a boot batch does.
+- Only an absent body or an absent `collector` key means "all".
+  `collector` is kept raw, so a `null` is told apart from an absent key: a client that serialises an empty variable sends `null`, and a pointer field read that as absent and reset the fleet.
+  A misspelled key, a `null` or empty value, a body that is not an object and any byte after the object are a `400`.
+  The body is read as one raw value and a second read must hit the end of the input, because `Decoder.More` reports nothing for a stray `}` or `]`.
+- A reset that arrives while a device starts, or during a burst, yields one more burst right after it.
+  The exporter is published before its run loop starts, and the request stays in the one-slot channel.
+  The collector then sees two start bursts back to back, which is harmless.
+- NetCalyx v0.4.0 does not depend on the reset for the subscriptions.
+  It buffers a `push-update` for a subscription it does not know and reads that subscription over NETCONF by its id, so it recovers on the first periodic push.
+  That comes from its source at the `v0.4.0` tag, not from a run.
+  Without a reset it misses only the sync `push-update` of the on-change subscriptions.
+- Not run yet: devices first, then NetCalyx, then the reset, on the Linux interop host.
+  It has to show that NetCalyx validates the sync `push-update` that follows `subscription-started` at once.
+  NetGauze v0.13.0 skipped validation of exactly that message at boot.
 - A `yang-push` scenario installs `scenPart` on the exporter.
   `gate` then decides per message: `backgroundSuppressed` outside the window, else `emitted` and one of `inWindow`, `drain`, `sendFailures` or `dropped`.
   One record is one message.

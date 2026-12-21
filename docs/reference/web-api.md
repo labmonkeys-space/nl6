@@ -54,6 +54,7 @@ The same port also serves the management web UI at `/`.
 | `/api/v1/tls/ca` | GET | PEM of the CA that signed the shared server certificate, as `application/x-pem-file`. `404` when no shared TLS certificate exists. |
 | `/api/v1/gnmi/dialout/status` | GET | gNMI dial-out status: per-(collector, flavor) streams, updates sent/dropped, reconnects, send failures. |
 | `/api/v1/yangpush/status` | GET | YANG-Push over UDP-notif status: per-collector devices, messages and segments sent, send failures, state events dropped, fidelity-suppressed messages. |
+| `/api/v1/yangpush/reset` | POST | Makes every device that streams to the `collector` in the body, or every streaming device without one, send its YANG-Push start burst again, for a collector that started late. Answers `devices_reset` and `devices_deferred`. See [YANG-Push over UDP-notif](yang-push-udp-notif.md#reset). |
 | `/api/v1/dns/status` | GET | DNS service-discovery status: zones + serials, publish counters, NOTIFY tallies. |
 | `/api/v1/prometheus/sd` | GET | Prometheus HTTP service discovery: one target group per running device, for snmp_exporter. See [Prometheus service discovery](prometheus-sd.md). |
 | `/api/v1/fidelity` | GET | Fidelity mode: the value **in force**, the startup flag it began from, and any pending auto-revert. |
