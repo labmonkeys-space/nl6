@@ -288,6 +288,11 @@ func probeCreateBatchStage(stage createBatchStage) error {
 	return createBatchStageProbe(stage)
 }
 
+// createBatchSeedProbe is nil in production and set only by a test, before a
+// batch starts. It receives the seed the batch was called with, so a test can
+// post a request to the create handler and read what the handler passed on.
+var createBatchSeedProbe func(*ExportSeed)
+
 // tryEnterCreateBatch takes the one-batch-at-a-time gate WITHOUT blocking, and
 // returns the release func on success.
 //
@@ -418,6 +423,9 @@ func (sm *SimulatorManager) CreateDevicesWithOptions(startIP string, count int, 
 // the gate requirement in the signature — nothing else can produce one — and
 // names the batch in the log so two batches in one log file are separable.
 func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInfo, startIP string, count int, netmask string, resourceFile string, v3Config *SNMPv3Config, preAllocate bool, maxWorkers int, roundRobin bool, category string, snmpPort int, seed *ExportSeed) (int, error) {
+	if createBatchSeedProbe != nil {
+		createBatchSeedProbe(seed)
+	}
 	if err := probeCreateBatchStage(stageBatchEntered); err != nil {
 		return 0, err
 	}

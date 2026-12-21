@@ -333,15 +333,6 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	// Collapse the seed to nil when no block was supplied so CreateDevices
-	// receives the exact "no export" signal rather than an empty shell.
-	// Scenario fields set to anything other than their clean defaults are
-	// also signals to keep the seed — they need to reach applyExportSeed
-	// for the per-device cycler and flap scheduler to pick them up.
-	if seedCarriesNothing(seed) {
-		seed = nil
-	}
-
 	// Always route through CreateDevicesWithOptions with pre-allocation on:
 	// the former CreateDevices fallback was exactly CreateDevicesWithOptions
 	// with preAllocate=true, maxWorkers=0, so this preserves behaviour while
