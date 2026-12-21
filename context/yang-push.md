@@ -139,7 +139,13 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   The response counts the deferred devices in `devices_deferred`.
   A device claimed by a scenario sends the burst inside the window only, through `gate`, so the ledger counts it.
 - A reset is not paced: every device it reaches sends at the same instant, as a boot batch does.
-- The body is decoded strictly and `collector` is a pointer, so a misspelled key or an empty value is a `400` and never means "all".
+- Only an absent body or an absent `collector` key means "all".
+  `collector` is kept raw, so a `null` is told apart from an absent key: a client that serialises an empty variable sends `null`, and a pointer field read that as absent and reset the fleet.
+  A misspelled key, a `null` or empty value, a body that is not an object and any byte after the object are a `400`.
+  The body is read as one raw value and a second read must hit the end of the input, because `Decoder.More` reports nothing for a stray `}` or `]`.
+- A reset that arrives while a device starts, or during a burst, yields one more burst right after it.
+  The exporter is published before its run loop starts, and the request stays in the one-slot channel.
+  The collector then sees two start bursts back to back, which is harmless.
 - NetCalyx v0.4.0 does not depend on the reset for the subscriptions.
   It buffers a `push-update` for a subscription it does not know and reads that subscription over NETCONF by its id, so it recovers on the first periodic push.
   That comes from its source at the `v0.4.0` tag, not from a run.

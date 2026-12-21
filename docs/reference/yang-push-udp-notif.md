@@ -237,7 +237,9 @@ curl -X POST http://localhost:8080/api/v1/yangpush/reset
 
 - `collector` must equal the address the device was configured with, as the status rows show it.
   A collector no device streams to answers `200` with `devices_reset` 0.
-- An unknown key, content after the object or an empty `collector` answers `400`, so a typo never resets the whole fleet.
+- Only no body, or an object without `collector`, means every streaming device.
+  An unknown key, any byte after the object, a body that is not an object, or a `collector` that is `null`, empty or not a string answers `400`.
+  A typo or an empty variable never resets the whole fleet.
 - The burst is 4 messages on a `huawei_ne8000` and 9 on a `6wind_vrouter`.
   The message id counts on, so the collector sees no sequence restart.
 - The call returns before the bursts are sent.
