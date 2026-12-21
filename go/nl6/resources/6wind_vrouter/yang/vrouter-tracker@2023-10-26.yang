@@ -1,0 +1,183 @@
+module vrouter-tracker {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/tracker";
+  prefix vrouter-tracker;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter tracker.";
+
+  revision 2023-10-26 {
+    description
+      "Add tracker logging configuration.";
+    reference
+      "";
+  }
+  revision 2019-07-29 {
+    description
+      "Move ICMP configuration in vrouter-pm routing module.";
+    reference
+      "";
+  }
+  revision 2019-05-27 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef tracker-name {
+    type string {
+      vr-ext:nc-cli-shortdesc "<tracker-name>";
+      length "1..128";
+      pattern '[-A-Za-z0-9._@]+';
+    }
+    description
+      "An tracker name.";
+  }
+
+  grouping logical-tracker {
+    description
+      "Logical tracker grouping.";
+    list logical {
+      key "name";
+      description
+        "Combine tracker states using a logical operator.
+         The state of this logical tracker is up if the operator condition is met.";
+      leaf name {
+        type tracker-name;
+        description
+          "The logical tracker unique name.";
+      }
+      leaf operator {
+        type enumeration {
+          enum "and" {
+            description
+              "Mark this tracker as up if all trackers are up.";
+          }
+          enum "or" {
+            description
+              "Mark this tracker as up if at least one tracker is up.";
+          }
+          enum "not" {
+            description
+              "Mark this tracker as down if the single referenced tracker is up.";
+          }
+        }
+        default "and";
+        description
+          "The operator to apply between both trackers.";
+      }
+      leaf-list sub-tracker {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-tracker:tracker/*[.!=current()]/*[local-name()='name']";
+        type tracker-name;
+        description
+          "The list of child trackers to monitor in this logical tracker.";
+      }
+    }
+  }
+
+  augment "/vrouter:config" {
+    description
+      "The tracker configuration.";
+    container tracker {
+      ext-cond:unique-values "*/name" {
+        error-message
+          "This name is already used by another tracker.";
+      }
+      vr-ext:feature "product";
+      vr-api:extension-added "extra-conditions:unique-values '*/name'";
+      presence "Makes tracker available";
+      description
+        "Track IP addresses.";
+      container logging {
+        presence "Make trackers logging configuration available.";
+        description
+          "Tracker logging configuration.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Global trackers logging configurations.";
+        }
+      }
+      uses logical-tracker {
+        refine "logical/sub-tracker" {
+          must 'not(. = ../name)' {
+            error-message
+              "A tracker cannot reference itself in its tracker names.";
+          }
+        }
+        refine "logical" {
+          vr-api:must-added "operator != \"not\" or count(sub-tracker) = 1";
+          vr-api:must-added "operator = \"not\" or count(sub-tracker) >= 2";
+          must 'operator != "not" or count(sub-tracker) = 1' {
+            error-message
+              "With operator 'not', exactly one sub-tracker must be configured.";
+          }
+          must 'operator = "not" or count(sub-tracker) >= 2' {
+            error-message
+              "With operator 'and' or 'or', at least two sub-trackers must be configured.";
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state" {
+    description
+      "The tracker state.";
+    container tracker {
+      vr-ext:feature "product";
+      presence "Makes tracker state available.";
+      description
+        "The tracker operational state data.";
+      container logging {
+        presence "Make trackers logging state available.";
+        description
+          "Tracker logging state.";
+        leaf enabled {
+          type boolean;
+          description
+            "Global trackers logging state.";
+        }
+      }
+      uses logical-tracker {
+        augment "logical" {
+          vr-ext:pushed;
+          description
+            "Augment logical tracker state.";
+          leaf state {
+            type enumeration {
+              enum "up" {
+                description
+                  "The logical tracker is up.";
+              }
+              enum "down" {
+                description
+                  "The logical tracker is down.";
+              }
+            }
+            description
+              "The logical tracker state.";
+          }
+        }
+      }
+    }
+  }
+}

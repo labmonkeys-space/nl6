@@ -1,0 +1,1092 @@
+module vrouter-ddos-protection {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ddos-protection";
+  prefix vrouter-ddos-protection;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-fast-path {
+    prefix vrouter-fast-path;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND DDOS.";
+
+  revision 2024-01-16 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity fp-ddos-stats {
+    vrouter-extensions:feature "ddos-protection";
+    base vrouter-types:METRIC;
+    description
+      "The fast path DDoS protection statistics (requires DDoS protection license).";
+  }
+
+  typedef ddos-threshold-rate {
+    type uint64 {
+      vrouter-extensions:nc-cli-int-multiplier;
+    }
+    description
+      "Rate in pps/bps. K/M/G/T multipliers are supported.";
+  }
+
+  typedef ddos-threshold-unit {
+    type enumeration {
+      enum "pps" {
+        description
+          "Thresholds are expressed in packets per second.";
+      }
+      enum "bps" {
+        description
+          "Thresholds are expressed in bits per second.";
+      }
+    }
+    description
+      "Thresholds units.";
+  }
+
+  grouping ddos-thresholds {
+    description
+      "DDoS Thresholds group.";
+    leaf global {
+      type ddos-threshold-rate;
+      description
+        "System global rate limitation threshold.";
+    }
+    leaf source {
+      type ddos-threshold-rate;
+      description
+        "Per source IP address rate limitation threshold.";
+    }
+    leaf destination {
+      type ddos-threshold-rate;
+      description
+        "Per destination IP address rate limitation threshold.";
+    }
+    leaf global-detection {
+      type ddos-threshold-rate;
+      description
+        "System global rate detection threshold.";
+    }
+    leaf source-detection {
+      type ddos-threshold-rate;
+      description
+        "Per source IP address rate detection threshold.";
+    }
+    leaf destination-detection {
+      type ddos-threshold-rate;
+      description
+        "Per destination IP address rate detection threshold.";
+    }
+    leaf unit {
+      type ddos-threshold-unit;
+      default "pps";
+      description
+        "Thresholds unit.";
+    }
+  }
+
+  grouping ddos-traffic-thresholds {
+    description
+      "UDP, TCP and ICMP Thresholds group.";
+    container tcp {
+      presence "Makes TCP DDoS protection available.";
+      description
+        "Thresholds limiting TCP packets.";
+      container syn {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "TCP SYN DDoS protection thresholds.";
+        description
+          "Thresholds limiting TCP SYN packets.";
+        uses ddos-thresholds;
+      }
+      container syn-ack {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "TCP SYN-ACK DDoS protection thresholds.";
+        description
+          "Thresholds limiting TCP SYN-ACK packets.";
+        uses ddos-thresholds;
+      }
+      container ack {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "TCP ACK DDoS protection thresholds.";
+        description
+          "Thresholds limiting TCP ACK packets.";
+        uses ddos-thresholds;
+      }
+      container rst {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "TCP RST DDoS protection thresholds.";
+        description
+          "Thresholds limiting TCP RST packets.";
+        uses ddos-thresholds;
+      }
+    }
+    container udp {
+      presence "Makes UDP DDoS protection available.";
+      description
+        "Thresholds limiting UDP packets.";
+      container dns {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "UDP DNS DDoS protection thresholds.";
+        description
+          "Thresholds limiting UDP DNS packets.";
+        uses ddos-thresholds;
+      }
+      container quic {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "UDP QUIC DDoS protection thresholds.";
+        description
+          "Thresholds limiting UDP QUIC packets.";
+        uses ddos-thresholds;
+      }
+      container raw {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "UDP raw DDoS protection thresholds.";
+        description
+          "Thresholds limiting UDP RAW (i.e. neither DNS or QUIC) packets.";
+        uses ddos-thresholds;
+      }
+    }
+    container icmp {
+      presence "Makes ICMP DDoS protection available.";
+      description
+        "Thresholds limiting ICMP packets.";
+      container echo {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "ICMP echo DDoS protection thresholds.";
+        description
+          "Thresholds limiting ICMP ECHO packets.";
+        uses ddos-thresholds;
+      }
+    }
+  }
+
+  grouping ddos-trusted {
+    description
+      "List of trusted IP addresses.";
+    container trusted {
+      presence "Makes trusted adresses for DDoS protection available.";
+      description
+        "Trusted IP addresses.";
+      leaf-list ipv4 {
+        type vrouter-inet-types:ipv4-non-multicast-address;
+        max-elements 16;
+        description
+          "Trusted IPv4 address.";
+      }
+      leaf-list ipv6 {
+        type vrouter-inet-types:ipv6-non-multicast-address;
+        max-elements 16;
+        description
+          "Trusted IPv6 address.";
+      }
+    }
+  }
+
+  augment "/vrouter:config" {
+    description
+      "Global DDoS protection configuration.";
+    container ddos-protection {
+      vrouter-extensions:feature "ddos-protection";
+      presence "Make Ddos protection available.";
+      description
+        "Global DDoS protection configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable/Disable DDoS protection feature.";
+      }
+      uses ddos-traffic-thresholds;
+      uses ddos-trusted;
+    }
+  }
+  augment "/vrouter:state" {
+    description
+      "DDoS protection state.";
+    container ddos-protection {
+      vrouter-extensions:feature "ddos-protection";
+      presence "Make Ddos protection available.";
+      description
+        "DDoS protection state.";
+      leaf enabled {
+        type boolean;
+        description
+          "Enabled if DDoS protection is enabled.";
+      }
+      leaf ongoing {
+        vrouter-extensions:pushed;
+        type boolean;
+        description
+          "Whether ongoing DDoS attacks have been detected.";
+      }
+      leaf duration {
+        vrouter-extensions:pushed;
+        type uint32;
+        units "seconds";
+        description
+          "Aggregated duration of ongoing DDoS attacks.";
+      }
+      uses ddos-traffic-thresholds;
+      uses ddos-trusted;
+    }
+  }
+  augment "/vrouter:config/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path DDoS protection limits configuration.";
+    container ddos-protection {
+      vrouter-extensions:change-implies-service-restart;
+      vrouter-extensions:feature "ddos-protection";
+      description
+        "Fast path DDoS protection limits configuration.";
+      leaf max-entries {
+        type uint32 {
+          range "1..16777216";
+        }
+        description
+          "Maximum number of DDoS monitored IP addresses that can be allocated globally.";
+      }
+      leaf hash-slots {
+        type uint32 {
+          range "1..16777216";
+        }
+        description
+          "Number of slots in the DDoS hash table. The actual number of slots
+           is rounded to the next power of two.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-fast-path:fast-path/vrouter-fast-path:limits" {
+    description
+      "Fast path DDoS protection limits state.";
+    container ddos-protection {
+      vrouter-extensions:feature "ddos-protection";
+      description
+        "Fast path DDoS protection limits state.";
+      leaf cur-entries {
+        vrouter-extensions:metric-alias "ddos-entries-current";
+        vrouter-extensions:pushed;
+        type uint32;
+        description
+          "Current number of DDoS monitored IP addresses.";
+      }
+      leaf max-entries {
+        vrouter-extensions:metric-alias "ddos-entries-max";
+        vrouter-extensions:pushed;
+        type uint32;
+        description
+          "Maximum number of DDoS monitored IP addresses.";
+      }
+    }
+  }
+
+  rpc show-ddos-protection-statistics {
+    vrouter-extensions:feature "ddos-protection";
+    vrouter-extensions:nc-cli-show "ddos-protection statistics";
+    vrouter-extensions:rpc-metric "fp-ddos-stats";
+    description
+      "Show statistics of DDoS protection.";
+
+    input {
+      leaf all {
+        type empty;
+        description
+          "Show all fast-path DDoS protection statistics.";
+      }
+    }
+    output {
+      leaf pool-shortage-error {
+        type uint64;
+        description
+          "Number of IP addresses not handled by the DDoS protection due to entry
+           pool shortage.";
+      }
+      leaf tcp-header-error {
+        type uint64;
+        description
+          "Number of packets dropped due to invalid TCP header.";
+      }
+      leaf udp-header-error {
+        type uint64;
+        description
+          "Number of packets dropped due to invalid UDP header.";
+      }
+      leaf icmp-header-error {
+        type uint64;
+        description
+          "Number of packets dropped due to invalid ICMP header.";
+      }
+      leaf whitelist-hit {
+        type uint64;
+        description
+          "Number of packets forwarded because IP address is present in whitelist.";
+      }
+      leaf global-icmp-echo-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global ICMP echo threshold reached.";
+      }
+      leaf global-icmp-echo-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global ICMP echo threshold reached.";
+      }
+      leaf global-icmp-echo-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global ICMP echo threshold reached.";
+      }
+      leaf global-icmp-echo-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global ICMP echo threshold reached.";
+      }
+      leaf global-icmp-echo-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global ICMP echo.";
+      }
+      leaf global-icmp-echo-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global ICMP echo.";
+      }
+      leaf global-tcp-syn-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global TCP syn echo threshold reached.";
+      }
+      leaf global-tcp-syn-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global TCP syn echo threshold reached.";
+      }
+      leaf global-tcp-syn-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global TCP syn threshold reached.";
+      }
+      leaf global-tcp-syn-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global TCP syn threshold reached.";
+      }
+      leaf global-tcp-syn-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global TCP syn.";
+      }
+      leaf global-tcp-syn-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global TCP syn.";
+      }
+      leaf global-tcp-syn-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global TCP syn-ack threshold reached.";
+      }
+      leaf global-tcp-syn-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global TCP syn-ack threshold reached.";
+      }
+      leaf global-tcp-syn-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global TCP syn-ack threshold reached.";
+      }
+      leaf global-tcp-syn-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global TCP syn-ack threshold reached.";
+      }
+      leaf global-tcp-syn-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global TCP syn-ack.";
+      }
+      leaf global-tcp-syn-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global TCP syn-ack.";
+      }
+      leaf global-tcp-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global TCP ack threshold reached.";
+      }
+      leaf global-tcp-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global TCP ack threshold reached.";
+      }
+      leaf global-tcp-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global TCP ack threshold reached.";
+      }
+      leaf global-tcp-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global TCP ack threshold reached.";
+      }
+      leaf global-tcp-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global TCP ack.";
+      }
+      leaf global-tcp-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global TCP ack.";
+      }
+      leaf global-tcp-rst-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global TCP rst threshold reached.";
+      }
+      leaf global-tcp-rst-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global TCP rst threshold reached.";
+      }
+      leaf global-tcp-rst-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global TCP rst threshold reached.";
+      }
+      leaf global-tcp-rst-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global TCP rst threshold reached.";
+      }
+      leaf global-tcp-rst-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global TCP rst.";
+      }
+      leaf global-tcp-rst-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global TCP rst.";
+      }
+      leaf global-udp-dns-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global UDP DNS threshold reached.";
+      }
+      leaf global-udp-dns-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global UDP DNS threshold reached.";
+      }
+      leaf global-udp-dns-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global UDP DNS threshold reached.";
+      }
+      leaf global-udp-dns-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global UDP DNS threshold reached.";
+      }
+      leaf global-udp-dns-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global UDP DNS.";
+      }
+      leaf global-udp-dns-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global UDP DNS.";
+      }
+      leaf global-udp-quic-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global UDP QUIC threshold reached.";
+      }
+      leaf global-udp-quic-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global UDP QUIC threshold reached.";
+      }
+      leaf global-udp-quic-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global UDP QUIC threshold reached.";
+      }
+      leaf global-udp-quic-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global UDP QUIC threshold reached.";
+      }
+      leaf global-udp-quic-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global UDP QUIC.";
+      }
+      leaf global-udp-quic-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global UDP QUIC.";
+      }
+      leaf global-udp-raw-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after global UDP raw threshold reached.";
+      }
+      leaf global-udp-raw-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after global UDP raw threshold reached.";
+      }
+      leaf global-udp-raw-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after global UDP raw threshold reached.";
+      }
+      leaf global-udp-raw-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after global UDP raw threshold reached.";
+      }
+      leaf global-udp-raw-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type global UDP raw.";
+      }
+      leaf global-udp-raw-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type global UDP raw.";
+      }
+      leaf source-icmp-echo-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source ICMP echo threshold reached.";
+      }
+      leaf source-icmp-echo-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source ICMP echo threshold reached.";
+      }
+      leaf source-icmp-echo-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source ICMP echo threshold reached.";
+      }
+      leaf source-icmp-echo-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source ICMP echo threshold reached.";
+      }
+      leaf source-icmp-echo-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source ICMP echo.";
+      }
+      leaf source-icmp-echo-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source ICMP echo.";
+      }
+      leaf source-tcp-syn-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source TCP syn echo threshold reached.";
+      }
+      leaf source-tcp-syn-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source TCP syn echo threshold reached.";
+      }
+      leaf source-tcp-syn-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source TCP syn threshold reached.";
+      }
+      leaf source-tcp-syn-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source TCP syn threshold reached.";
+      }
+      leaf source-tcp-syn-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source TCP syn.";
+      }
+      leaf source-tcp-syn-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source TCP syn.";
+      }
+      leaf source-tcp-syn-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source TCP syn-ack threshold reached.";
+      }
+      leaf source-tcp-syn-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source TCP syn-ack threshold reached.";
+      }
+      leaf source-tcp-syn-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source TCP syn-ack threshold reached.";
+      }
+      leaf source-tcp-syn-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source TCP syn-ack threshold reached.";
+      }
+      leaf source-tcp-syn-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source TCP syn-ack.";
+      }
+      leaf source-tcp-syn-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source TCP syn-ack.";
+      }
+      leaf source-tcp-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source TCP ack threshold reached.";
+      }
+      leaf source-tcp-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source TCP ack threshold reached.";
+      }
+      leaf source-tcp-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source TCP ack threshold reached.";
+      }
+      leaf source-tcp-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source TCP ack threshold reached.";
+      }
+      leaf source-tcp-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source TCP ack.";
+      }
+      leaf source-tcp-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source TCP ack.";
+      }
+      leaf source-tcp-rst-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source TCP rst threshold reached.";
+      }
+      leaf source-tcp-rst-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source TCP rst threshold reached.";
+      }
+      leaf source-tcp-rst-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source TCP rst threshold reached.";
+      }
+      leaf source-tcp-rst-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source TCP rst threshold reached.";
+      }
+      leaf source-tcp-rst-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source TCP rst.";
+      }
+      leaf source-tcp-rst-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source TCP rst.";
+      }
+      leaf source-udp-dns-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source UDP DNS threshold reached.";
+      }
+      leaf source-udp-dns-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source UDP DNS threshold reached.";
+      }
+      leaf source-udp-dns-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source UDP DNS threshold reached.";
+      }
+      leaf source-udp-dns-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source UDP DNS threshold reached.";
+      }
+      leaf source-udp-dns-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source UDP DNS.";
+      }
+      leaf source-udp-dns-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source UDP DNS.";
+      }
+      leaf source-udp-quic-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source UDP QUIC threshold reached.";
+      }
+      leaf source-udp-quic-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source UDP QUIC threshold reached.";
+      }
+      leaf source-udp-quic-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source UDP QUIC threshold reached.";
+      }
+      leaf source-udp-quic-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source UDP QUIC threshold reached.";
+      }
+      leaf source-udp-quic-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source UDP QUIC.";
+      }
+      leaf source-udp-quic-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source UDP QUIC.";
+      }
+      leaf source-udp-raw-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after source UDP raw threshold reached.";
+      }
+      leaf source-udp-raw-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after source UDP raw threshold reached.";
+      }
+      leaf source-udp-raw-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after source UDP raw threshold reached.";
+      }
+      leaf source-udp-raw-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after source UDP raw threshold reached.";
+      }
+      leaf source-udp-raw-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type source UDP raw.";
+      }
+      leaf source-udp-raw-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type source UDP raw.";
+      }
+      leaf dest-icmp-echo-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest ICMP echo threshold reached.";
+      }
+      leaf dest-icmp-echo-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest ICMP echo threshold reached.";
+      }
+      leaf dest-icmp-echo-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest ICMP echo threshold reached.";
+      }
+      leaf dest-icmp-echo-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest ICMP echo threshold reached.";
+      }
+      leaf dest-icmp-echo-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest ICMP echo.";
+      }
+      leaf dest-icmp-echo-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest ICMP echo.";
+      }
+      leaf dest-tcp-syn-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest TCP syn echo threshold reached.";
+      }
+      leaf dest-tcp-syn-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest TCP syn echo threshold reached.";
+      }
+      leaf dest-tcp-syn-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest TCP syn threshold reached.";
+      }
+      leaf dest-tcp-syn-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest TCP syn threshold reached.";
+      }
+      leaf dest-tcp-syn-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest TCP syn.";
+      }
+      leaf dest-tcp-syn-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest TCP syn.";
+      }
+      leaf dest-tcp-syn-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest TCP syn-ack threshold reached.";
+      }
+      leaf dest-tcp-syn-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest TCP syn-ack threshold reached.";
+      }
+      leaf dest-tcp-syn-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest TCP syn-ack threshold reached.";
+      }
+      leaf dest-tcp-syn-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest TCP syn-ack threshold reached.";
+      }
+      leaf dest-tcp-syn-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest TCP syn-ack.";
+      }
+      leaf dest-tcp-syn-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest TCP syn-ack.";
+      }
+      leaf dest-tcp-ack-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest TCP ack threshold reached.";
+      }
+      leaf dest-tcp-ack-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest TCP ack threshold reached.";
+      }
+      leaf dest-tcp-ack-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest TCP ack threshold reached.";
+      }
+      leaf dest-tcp-ack-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest TCP ack threshold reached.";
+      }
+      leaf dest-tcp-ack-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest TCP ack.";
+      }
+      leaf dest-tcp-ack-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest TCP ack.";
+      }
+      leaf dest-tcp-rst-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest TCP rst threshold reached.";
+      }
+      leaf dest-tcp-rst-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest TCP rst threshold reached.";
+      }
+      leaf dest-tcp-rst-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest TCP rst threshold reached.";
+      }
+      leaf dest-tcp-rst-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest TCP rst threshold reached.";
+      }
+      leaf dest-tcp-rst-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest TCP rst.";
+      }
+      leaf dest-tcp-rst-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest TCP rst.";
+      }
+      leaf dest-udp-dns-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest UDP DNS threshold reached.";
+      }
+      leaf dest-udp-dns-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest UDP DNS threshold reached.";
+      }
+      leaf dest-udp-dns-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest UDP DNS threshold reached.";
+      }
+      leaf dest-udp-dns-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest UDP DNS threshold reached.";
+      }
+      leaf dest-udp-dns-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest UDP DNS.";
+      }
+      leaf dest-udp-dns-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest UDP DNS.";
+      }
+      leaf dest-udp-quic-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest UDP QUIC threshold reached.";
+      }
+      leaf dest-udp-quic-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest UDP QUIC threshold reached.";
+      }
+      leaf dest-udp-quic-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest UDP QUIC threshold reached.";
+      }
+      leaf dest-udp-quic-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest UDP QUIC threshold reached.";
+      }
+      leaf dest-udp-quic-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest UDP QUIC.";
+      }
+      leaf dest-udp-quic-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest UDP QUIC.";
+      }
+      leaf dest-udp-raw-dropped-packets {
+        type uint64;
+        description
+          "Number of packets dropped after dest UDP raw threshold reached.";
+      }
+      leaf dest-udp-raw-detected-packets {
+        type uint64;
+        description
+          "Number of packets detected after dest UDP raw threshold reached.";
+      }
+      leaf dest-udp-raw-dropped-bytes {
+        type uint64;
+        description
+          "Number of bytes dropped after dest UDP raw threshold reached.";
+      }
+      leaf dest-udp-raw-detected-bytes {
+        type uint64;
+        description
+          "Number of bytes detected after dest UDP raw threshold reached.";
+      }
+      leaf dest-udp-raw-ongoing {
+        type boolean;
+        description
+          "Ongoing attack type dest UDP raw.";
+      }
+      leaf dest-udp-raw-duration {
+        type uint32;
+        units "seconds";
+        description
+          "Duration of ongoing attack type dest UDP raw.";
+      }
+    }
+  }
+}

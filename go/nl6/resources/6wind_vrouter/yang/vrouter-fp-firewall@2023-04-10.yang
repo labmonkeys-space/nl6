@@ -1,0 +1,1253 @@
+module vrouter-fp-firewall {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/fp-firewall";
+  prefix vrouter-fp-firewall;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-firewall-types {
+    prefix vr-fwt;
+  }
+  import vrouter-firewall {
+    prefix vr-fw;
+  }
+  import vrouter-firewall6 {
+    prefix vr-fw6;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-application {
+    prefix vrouter-application;
+  }
+  import vrouter-group {
+    prefix vrouter-group;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND Support - <support@6wind.com>";
+  description
+    "Fast path firewall service.";
+
+  revision 2023-04-10 {
+    description
+      "Initial revision.";
+    reference
+      "";
+  }
+
+  identity fp-firewall-stats {
+    vr-ext:feature "fp-firewall";
+    base vr-types:METRIC;
+    description
+      "The fast path firewall statistics (requires Firewall license).";
+  }
+
+  typedef protocol-ipv4 {
+    type union {
+      type uint8;
+      type enumeration {
+        enum "icmp" {
+          value 1;
+          description
+            "ICMP protocol.";
+        }
+        enum "tcp" {
+          value 6;
+          description
+            "TCP protocol.";
+        }
+        enum "udp" {
+          value 17;
+          description
+            "UDP protocol.";
+        }
+      }
+    }
+    description
+      "Layer 4 protocol (TCP, UDP, ICMP or other).";
+  }
+
+  typedef protocol-ipv6 {
+    type union {
+      type uint8;
+      type enumeration {
+        enum "tcp" {
+          value 6;
+          description
+            "TCP protocol.";
+        }
+        enum "udp" {
+          value 17;
+          description
+            "UDP protocol.";
+        }
+        enum "icmpv6" {
+          value 58;
+          description
+            "ICMPv6 protocol.";
+        }
+      }
+    }
+    description
+      "Layer 4 protocol (TCP, UDP, ICMP or other).";
+  }
+
+  typedef protocol-any {
+    type union {
+      type uint8;
+      type enumeration {
+        enum "tcp" {
+          value 6;
+          description
+            "TCP protocol.";
+        }
+        enum "udp" {
+          value 17;
+          description
+            "UDP protocol.";
+        }
+      }
+    }
+    description
+      "Layer 4 protocol (TCP, UDP or other).";
+  }
+
+  typedef ipv4-address {
+    type union {
+      type vr-inet:ipv4-address;
+      type vr-inet:masked-ipv4-address;
+    }
+    description
+      "Set IPv4 addresses with optional mask.";
+  }
+
+  typedef ipv6-address {
+    type union {
+      type vr-inet:ipv6-address;
+      type vr-inet:masked-ipv6-address;
+    }
+    description
+      "Set IPv6 addresses with optional mask.";
+  }
+
+  grouping ipv4-flow {
+    description
+      "Match on source or destination IPv4 address or IPv4 group.";
+    leaf not {
+      vr-ext:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    leaf-list value {
+      vr-ext:nc-cli-no-name;
+      type union {
+        type ipv4-address;
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv4/vrouter-group:address-group/vrouter-group:name";
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv4/vrouter-group:network-group/vrouter-group:name";
+        }
+      }
+      min-elements 1;
+      max-elements 1;
+      description
+        "The IPv4 address or group name to match.";
+    }
+  }
+
+  grouping ipv6-flow {
+    description
+      "Match on source or destination IPv6 address or IPv6 group.";
+    leaf not {
+      vr-ext:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    leaf-list value {
+      vr-ext:nc-cli-no-name;
+      type union {
+        type ipv6-address;
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv6/vrouter-group:address-group/vrouter-group:name";
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:ipv6/vrouter-group:network-group/vrouter-group:name";
+        }
+      }
+      min-elements 1;
+      max-elements 1;
+      description
+        "The IPv6 address or group address to match.";
+    }
+  }
+
+  grouping port {
+    description
+      "Match on port.";
+    leaf not {
+      vr-ext:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    leaf-list value {
+      vr-ext:nc-cli-no-name;
+      vr-api:range-added "1..max";
+      type union {
+        type uint16 {
+          range "1..max";
+        }
+        type vr-inet:port-range;
+      }
+      min-elements 1;
+      description
+        "The port, port-range to match.";
+    }
+  }
+
+  grouping port-flow {
+    description
+      "Match on source or destination port.";
+    container source-port {
+      vr-ext:nc-cli-one-liner;
+      presence "Source port match.";
+      description
+        "Source port match.";
+      uses port;
+    }
+    container destination-port {
+      vr-ext:nc-cli-one-liner;
+      presence "Destination port match.";
+      description
+        "Destination port match.";
+      uses port;
+    }
+  }
+
+  grouping proto-any-flow {
+    description
+      "Match any protocol and source or destination ports.";
+    container any {
+      presence "Match any protocol.";
+      description
+        "Match any protocol.";
+      uses port-flow;
+    }
+  }
+
+  grouping proto-tcp-flow {
+    description
+      "Match TCP protocol and source or destination ports.";
+    container tcp {
+      presence "Match TCP protocol.";
+      description
+        "Match TCP protocol.";
+      uses port-flow;
+    }
+  }
+
+  grouping proto-udp-flow {
+    description
+      "Match UDP protocol and source or destination ports.";
+    container udp {
+      presence "Match UDP protocol.";
+      description
+        "Match UDP protocol.";
+      uses port-flow;
+    }
+  }
+
+  grouping proto-number {
+    description
+      "Match on protocol number.";
+    container number {
+      presence "Match on protocol number.";
+      description
+        "Match on protocol number.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type uint8;
+        mandatory true;
+        description
+          "The protocol number to match.";
+      }
+    }
+  }
+
+  grouping source-application-flow {
+    description
+      "Match on source application or application-group.";
+    container source-application {
+      vr-ext:nc-cli-one-liner;
+      presence "Match on source application or application-group.";
+      description
+        "Match on source application or application-group.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type union {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:application-group/vrouter-group:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vrouter-group:group/vrouter-group:application-group/vrouter-group:name";
+          }
+        }
+        mandatory true;
+        description
+          "The application or application group to match.";
+      }
+    }
+  }
+
+  grouping destination-application-flow {
+    description
+      "Match on destination application or application-group.";
+    container destination-application {
+      vr-ext:nc-cli-one-liner;
+      presence "Match on destination application or application-group.";
+      description
+        "Match on destination application or application-group.";
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type union {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter-group:group/vrouter-group:application-group/vrouter-group:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+          }
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vrouter-group:group/vrouter-group:application-group/vrouter-group:name";
+          }
+        }
+        mandatory true;
+        description
+          "The application or application group to match.";
+      }
+    }
+  }
+
+  grouping dscp {
+    description
+      "Match on dscp.";
+    container dscp {
+      vr-ext:nc-cli-one-liner;
+      presence "Match only this dscp number.";
+      description
+        "Match only this dscp number.";
+      leaf not {
+        vr-ext:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vr-ext:nc-cli-no-name;
+        type uint32;
+        mandatory true;
+        description
+          "The dscp value to match.";
+      }
+    }
+  }
+
+  grouping conntrack-rule-list-config {
+    description
+      "Group configuration for a list of conntrack rule set.";
+    list conntrack-rule-set {
+      key "name";
+      description
+        "Set a conntrack rule set.";
+      uses conntrack-rule-config;
+    }
+  }
+
+  grouping conntrack-rule-config-action {
+    description
+      "Group configuration for a conntrack rule set direction.";
+    container action {
+      description
+        "Set a conntrack rule set action.";
+      leaf set-mark {
+        type union {
+          type string {
+            vr-ext:nc-cli-shortdesc "0x<0-F>";
+            pattern '0[xX][0-9a-fA-F]+';
+          }
+          type uint32;
+        }
+        description
+          "Apply a mark (i.e. user metadata) on the packet.";
+      }
+      leaf set-mss {
+        type uint32;
+        description
+          "Modify TCP SYN packet to limit the advertised MSS to the specified value.";
+      }
+      leaf set-dscp {
+        vr-api:base-type-removed "uint32";
+        vr-api:range-added "0..63";
+        type uint8 {
+          range "0..63";
+        }
+        description
+          "Update the DSCP field of the packet.";
+      }
+      leaf save-dscp {
+        type empty;
+        description
+          "Record current packet DSCP into conntrack.";
+      }
+      leaf restore-dscp {
+        type empty;
+        description
+          "Restore previously recorded DSCP value (if any) into packet.";
+      }
+    }
+  }
+
+  grouping conntrack-rule-config {
+    description
+      "Group configuration for a conntrack rule set.";
+    leaf name {
+      type string {
+        vr-ext:nc-cli-shortdesc "[a-zA-Z0-9_-]";
+        pattern '[-_a-zA-Z0-9]+' {
+          error-message
+            "The conntrack rule set name should only contain alphanumerical
+             characters, underscores and dashes.";
+        }
+      }
+      mandatory true;
+      description
+        "Set the name of the conntrack rule set.";
+    }
+    container origin {
+      description
+        "Configure the origin direction.";
+      uses conntrack-rule-config-action;
+    }
+    container reply {
+      description
+        "Configure the reply direction.";
+      uses conntrack-rule-config-action {
+        augment "action" {
+          description
+            "Set a conntrack rule set action.";
+          leaf conntrack-based-routing {
+            type empty;
+            description
+              "Enable conntrack-based routing. Steer reply traffic using
+               conntrack information about its origin (source interface,
+               MAC address) instead of relying on standard route lookup and
+               neighbor discovery mechanisms. This allows it to get through
+               even if host is otherwise unreachable (e.g. due to a missing
+               route).";
+          }
+        }
+      }
+    }
+  }
+
+  grouping rule-list-config {
+    description
+      "Group configuration for a list of rules.";
+    list rule {
+      key "name";
+      description
+        "Set a rule to handle packet.";
+      uses rule-config;
+    }
+  }
+
+  grouping rule-config {
+    description
+      "Group configuration for a rule.";
+    leaf name {
+      vr-api:length-added "1..255";
+      vr-api:pattern-added "[^\"]*";
+      type string {
+        length "1..255";
+        pattern '[^"]*';
+      }
+      mandatory true;
+      description
+        "Set the name of the rule.";
+    }
+    choice decision-choice {
+      mandatory true;
+      description
+        "Set the way to accept or reject the packet.";
+      case accept {
+        container accept {
+          presence "Let the packet through.";
+          description
+            "Accept packet and let pass it through the network stack.";
+          container action {
+            presence "Apply actions on the packet.";
+            description
+              "Apply actions on the packet.";
+            leaf set-mark {
+              type union {
+                type string {
+                  vr-ext:nc-cli-shortdesc "0x<0-F>";
+                  pattern '0[xX][0-9a-fA-F]+';
+                }
+                type uint32;
+              }
+              description
+                "Apply a mark (i.e. user metadata) on the packet.";
+            }
+            leaf set-dscp {
+              type uint32;
+              description
+                "Update the DSCP field of the packet.";
+            }
+            leaf set-mss {
+              type union {
+                type uint32;
+                type enumeration {
+                  enum "auto" {
+                    description
+                      "Rely on path MTU for the mss value.";
+                  }
+                }
+              }
+              description
+                "Modify TCP SYN packet to limit the advertised MSS to the specified value.";
+            }
+          }
+        }
+      }
+      case drop {
+        container drop {
+          presence "Drop the packet.";
+          description
+            "Drop the packet.";
+          container action {
+            presence "Apply actions on the packet.";
+            description
+              "Apply actions on the packet.";
+          }
+        }
+      }
+      case reject {
+        container reject {
+          presence "Reject the packet and notify the sender.";
+          description
+            "Reject the packet and notify the sender.";
+          container action {
+            presence "Apply actions on the packet.";
+            description
+              "Apply actions on the packet.";
+          }
+        }
+      }
+      case track {
+        container track {
+          presence "Track the packet. It will create a conntrack.";
+          description
+            "Track the packet. It will create a conntrack.";
+          leaf apply {
+            type leafref {
+              path "../../../conntrack-rule-set/name";
+            }
+            description
+              "Apply the conntrack rule set.";
+          }
+          container action {
+            presence "Apply actions on the packet.";
+            description
+              "Apply actions on the packet.";
+          }
+        }
+      }
+    }
+    container match {
+      vr-api:tree-removed "source";
+      vr-api:tree-removed "destination";
+      vr-api:tree-removed "protocol";
+      vr-api:tree-removed "icmp-type";
+      vr-api:tree-removed "icmp6-type";
+      vr-api:tree-removed "dscp";
+      description
+        "Set packet filters.";
+      container family {
+        vr-api:node-type-removed "leaf";
+        vr-api:node-type-added "container";
+        description
+          "Match IPv4, IPv6 packets or both.";
+        choice family {
+          description
+            "Choose IPv4, IPv6 or any.";
+          case ipv4 {
+            container ipv4 {
+              presence "Match only IPv4 packets.";
+              description
+                "Match only IPv4 packets.";
+              container source-address {
+                vr-ext:nc-cli-one-liner;
+                presence "Match source IPv4 address or IPv4 group.";
+                description
+                  "Match source IPv4 address or IPv4 group.";
+                uses ipv4-flow;
+              }
+              container destination-address {
+                vr-ext:nc-cli-one-liner;
+                presence "Match destination IPv4 address or IPv4 group.";
+                description
+                  "Match destination IPv4 address or IPv4 group.";
+                uses ipv4-flow;
+              }
+              choice proto-app {
+                description
+                  "Choose between protocol, source-application or destination-application.";
+                case protocol {
+                  container protocol {
+                    presence "Select protocol to match.";
+                    description
+                      "Select protocol to match.";
+                    choice protocol {
+                      description
+                        "Choose a protocol.";
+                      case not {
+                        container not {
+                          presence "Invert the match.";
+                          description
+                            "Invert the match.";
+                          leaf value {
+                            vr-ext:nc-cli-no-name;
+                            type protocol-ipv4;
+                            mandatory true;
+                            description
+                              "The protocol value to match.";
+                          }
+                        }
+                      }
+                      case any {
+                        uses proto-any-flow;
+                      }
+                      case tcp {
+                        uses proto-tcp-flow;
+                      }
+                      case udp {
+                        uses proto-udp-flow;
+                      }
+                      case icmp {
+                        container icmp {
+                          presence "Match ICMP protocol.";
+                          description
+                            "Match ICMP protocol.";
+                          container icmp-type {
+                            vr-ext:nc-cli-one-liner;
+                            presence "Match ICMP message type.";
+                            description
+                              "Match ICMP message type.";
+                            leaf not {
+                              vr-ext:nc-cli-order "1";
+                              type empty;
+                              description
+                                "Invert the match.";
+                            }
+                            leaf value {
+                              vr-ext:nc-cli-no-name;
+                              type union {
+                                type vr-fwt:icmp-types;
+                                type string {
+                                  vr-ext:nc-cli-shortdesc "<0-255>[/<0-255>]";
+                                  pattern '(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2})(/(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}))?';
+                                }
+                              }
+                              mandatory true;
+                              description
+                                "The ICMP message type value to match.";
+                            }
+                          }
+                        }
+                      }
+                      case number {
+                        uses proto-number;
+                      }
+                    }
+                  }
+                }
+                case source-application {
+                  uses source-application-flow;
+                }
+                case destination-application {
+                  uses destination-application-flow;
+                }
+              }
+              uses dscp;
+            }
+          }
+          case ipv6 {
+            container ipv6 {
+              presence "Match only IPv6 packets.";
+              description
+                "Match only IPv6 packets.";
+              container source-address {
+                vr-ext:nc-cli-one-liner;
+                presence "Match source IPv6 address or IPv6 group.";
+                description
+                  "Match source IPv6 address or IPv6 group.";
+                uses ipv6-flow;
+              }
+              container destination-address {
+                vr-ext:nc-cli-one-liner;
+                presence "Match destination IPv6 address or IPv6 group.";
+                description
+                  "Match destination IPv6 address or IPv6 group.";
+                uses ipv6-flow;
+              }
+              choice proto-app {
+                description
+                  "Choose between protocol, source-application or destination-application.";
+                case protocol {
+                  container protocol {
+                    presence "Select protocol to match.";
+                    description
+                      "Select protocol to match.";
+                    choice protocol {
+                      description
+                        "Choose a protocol.";
+                      case not {
+                        container not {
+                          presence "Invert the match.";
+                          description
+                            "Invert the match.";
+                          leaf value {
+                            vr-ext:nc-cli-no-name;
+                            type protocol-ipv6;
+                            mandatory true;
+                            description
+                              "The protocol value to match.";
+                          }
+                        }
+                      }
+                      case any {
+                        uses proto-any-flow;
+                      }
+                      case tcp {
+                        uses proto-tcp-flow;
+                      }
+                      case udp {
+                        uses proto-udp-flow;
+                      }
+                      case icmpv6 {
+                        container icmpv6 {
+                          presence "Match ICMPv6 protocol.";
+                          description
+                            "Match ICMPv6 protocol.";
+                          container icmp-type {
+                            vr-ext:nc-cli-one-liner;
+                            presence "Match ICMPv6 message type.";
+                            description
+                              "Match ICMPv6 message type.";
+                            leaf not {
+                              vr-ext:nc-cli-order "1";
+                              type empty;
+                              description
+                                "Invert the match.";
+                            }
+                            leaf value {
+                              vr-ext:nc-cli-no-name;
+                              type union {
+                                type vr-fwt:icmp6-types;
+                                type string {
+                                  vr-ext:nc-cli-shortdesc "<0-255>[/<0-255>]";
+                                  pattern '(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2})(/(25[0-5]|2[0-4][0-9]|[01]?[0-9]{1,2}))?';
+                                }
+                              }
+                              mandatory true;
+                              description
+                                "The ICMPv6 message type value to match.";
+                            }
+                          }
+                        }
+                      }
+                      case number {
+                        uses proto-number;
+                      }
+                    }
+                  }
+                }
+                case source-application {
+                  uses source-application-flow;
+                }
+                case destination-application {
+                  uses destination-application-flow;
+                }
+              }
+              uses dscp;
+            }
+          }
+          case any {
+            container any {
+              presence "Match IPv4 and IPv6 packets.";
+              description
+                "Match IPv4 and IPv6 packets.";
+              choice proto-app {
+                description
+                  "Choose between protocol, source-application or destination-application.";
+                case protocol {
+                  container protocol {
+                    presence "Select protocol to match.";
+                    description
+                      "Select protocol to match.";
+                    choice protocol {
+                      description
+                        "Choose a protocol.";
+                      case not {
+                        container not {
+                          presence "Invert the match.";
+                          description
+                            "Invert the match.";
+                          leaf value {
+                            vr-ext:nc-cli-no-name;
+                            type protocol-any;
+                            mandatory true;
+                            description
+                              "The protocol value to match.";
+                          }
+                        }
+                      }
+                      case any {
+                        uses proto-any-flow;
+                      }
+                      case tcp {
+                        uses proto-tcp-flow;
+                      }
+                      case udp {
+                        uses proto-udp-flow;
+                      }
+                      case number {
+                        uses proto-number;
+                      }
+                    }
+                  }
+                }
+                case source-application {
+                  uses source-application-flow;
+                }
+                case destination-application {
+                  uses destination-application-flow;
+                }
+              }
+              uses dscp;
+            }
+          }
+        }
+      }
+      container mark {
+        vr-ext:nc-cli-one-liner;
+        presence "Match only this mark.";
+        description
+          "Match only this mark.";
+        leaf not {
+          vr-ext:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vr-ext:nc-cli-no-name;
+          type union {
+            type string {
+              vr-ext:nc-cli-shortdesc "0x<0-F>";
+              pattern '0[xX][0-9a-fA-F]+';
+            }
+            type uint32;
+          }
+          mandatory true;
+          description
+            "The mark value to match.";
+        }
+      }
+    }
+  }
+
+  grouping default-rule {
+    description
+      "Group for the default rule.";
+    list rule {
+      vr-ext:nc-cli-sort-by "id";
+      key "id";
+      unique "rule-name";
+      description
+        "Add a default rule.";
+      leaf id {
+        vr-api:range-added "0..4294967294";
+        type uint32 {
+          range "0..4294967294";
+        }
+        description
+          "The priority of the rule. A higher number means a lower priority.";
+      }
+      leaf rule-name {
+        type leafref {
+          path "../../../rule/name";
+        }
+        mandatory true;
+        description
+          "The name of the rule that should be applied.";
+      }
+    }
+  }
+
+  grouping rules-ingress-egress {
+    description
+      "Group configuration for application of rules egress or ingress.";
+    container ingress {
+      description
+        "Set the ingress rules.";
+      uses rules-apply-config;
+    }
+    container egress {
+      description
+        "Set the egress rules.";
+      uses rules-apply-config;
+    }
+  }
+
+  grouping rules-apply-config {
+    description
+      "Group configuration for application of rules.";
+    list rule {
+      vr-ext:nc-cli-sort-by "id";
+      key "id";
+      unique "rule-name";
+      description
+        "Add a rule to this interface.";
+      leaf id {
+        type uint32;
+        description
+          "The priority of the rule. A higher number means a lower priority.";
+      }
+      leaf rule-name {
+        vr-api:mandatory-added;
+        type leafref {
+          path "../../../../rule/name";
+        }
+        mandatory true;
+        description
+          "The name of the rule that should be applied.";
+      }
+    }
+  }
+
+  grouping interfaces-config {
+    description
+      "Group configuration for interfaces.";
+    list interface {
+      key "name";
+      description
+        "Configure the rules applying to an interface.";
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:config/vrouter:vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/../../*[local-name()='name'])]/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        mandatory true;
+        description
+          "The interface name.";
+      }
+      uses rules-ingress-egress;
+    }
+  }
+
+  grouping rule-statistics-data {
+    description
+      "The number of packets and bytes for a statistic.";
+    leaf packets {
+      type uint64;
+      description
+        "The number of packets that matched this rule.";
+    }
+    leaf bytes {
+      type uint64;
+      description
+        "The number of bytes that matched this rule.";
+    }
+  }
+
+  grouping rule-statistics {
+    description
+      "Statistics for a rule.";
+    container match {
+      description
+        "The number of packets and bytes that matched this rule.";
+      uses rule-statistics-data;
+    }
+    container conntrack {
+      description
+        "The number of packets and bytes that matched a conntrack created by this rule.";
+      container origin {
+        description
+          "The number of packets and bytes that matched a conntrack in the origin way.";
+        uses rule-statistics-data;
+      }
+      container reply {
+        description
+          "The number of packets and bytes that matched a conntrack in the reply way.";
+        uses rule-statistics-data;
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-fw:firewall" {
+    description
+      "Firewall configuration.";
+    container fast-path {
+      vr-ext:feature "fp-firewall";
+      presence "Firewall service list";
+      description
+        "Firewall configuration.";
+      leaf enabled {
+        vr-api:must-added
+          "
+           (
+           count(../../vr-fw:ipv4/vr-fw:enabled) = 0 or
+           ../../vr-fw:ipv4/vr-fw:enabled != 'true'
+           ) and
+           (
+           count(../../vr-fw6:ipv6/vr-fw6:enabled) = 0 or
+           ../../vr-fw6:ipv6/vr-fw6:enabled != 'true'
+           )";
+        type boolean;
+        must
+          "
+           (
+           count(../../vr-fw:ipv4/vr-fw:enabled) = 0 or
+           ../../vr-fw:ipv4/vr-fw:enabled != 'true'
+           ) and
+           (
+           count(../../vr-fw6:ipv6/vr-fw6:enabled) = 0 or
+           ../../vr-fw6:ipv6/vr-fw6:enabled != 'true'
+           )" {
+          error-message
+            "Fast-path firewall and Linux firewall can't be configured at the same time in a vrf.";
+        }
+        default "true";
+        description
+          "Enable Fast path firewall.";
+      }
+      uses conntrack-rule-list-config;
+      uses rule-list-config;
+      uses interfaces-config;
+      container default {
+        must 'count(./rule) > 0' {
+          error-message
+            "You must put at least one default rule.";
+        }
+        description
+          "Add a rule to the default, called for packets matching no other rule.";
+        uses default-rule;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-fw:firewall" {
+    description
+      "Firewall state.";
+    container fast-path {
+      vr-ext:feature "fp-firewall";
+      presence "Firewall service list";
+      description
+        "Firewall state.";
+      leaf enabled {
+        type boolean;
+        description
+          "Indicate wether the Fast path firewall is enabled or not.";
+      }
+      uses conntrack-rule-list-config;
+      uses rule-list-config {
+        augment "rule" {
+          description
+            "Show stats in rule state.";
+          container statistics {
+            vr-api:child-removed "bytes";
+            vr-api:child-removed "packets";
+            description
+              "The statistics for this rule.";
+            uses rule-statistics;
+          }
+        }
+      }
+      uses interfaces-config {
+        augment "interface/ingress/rule" {
+          description
+            "Show stats in rule state.";
+          container statistics {
+            vr-api:child-removed "bytes";
+            vr-api:child-removed "packets";
+            description
+              "The statistics for this rule.";
+            uses rule-statistics;
+          }
+        }
+        augment "interface/egress/rule" {
+          description
+            "Show stats in rule state.";
+          container statistics {
+            vr-api:child-removed "bytes";
+            vr-api:child-removed "packets";
+            description
+              "The statistics for this rule.";
+            uses rule-statistics;
+          }
+        }
+      }
+      container default {
+        description
+          "Default rule, called for packets matching no other rule.";
+        container implicit-rule {
+          description
+            "Default implicit rule that allows packets pass when matching a conntrack.";
+          leaf rule-name {
+            type string;
+            description
+              "The name of the rule.";
+          }
+          container statistics {
+            description
+              "The statistics for this rule.";
+            uses rule-statistics;
+          }
+        }
+        uses default-rule {
+          augment "rule" {
+            description
+              "Show stats in rule state.";
+            container statistics {
+              vr-api:child-removed "bytes";
+              vr-api:child-removed "packets";
+              description
+                "The statistics for this rule.";
+              uses rule-statistics;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-statistics {
+    vr-ext:feature "fp-firewall";
+    vr-ext:nc-cli-show "fp-firewall statistics";
+    vr-ext:rpc-metric "fp-firewall-stats";
+    vr-api:internal;
+    description
+      "Show fp-firewall statistics.";
+
+    output {
+      container accepted-packets {
+        description
+          "Accepted packet statistics.";
+        leaf rule {
+          vr-ext:metric-alias "rule-accepted-packets";
+          type uint64;
+          description
+            "Number of packets accepted by matching a rule.";
+        }
+        leaf conntrack {
+          vr-ext:metric-alias "conntrack-accepted-packets";
+          type uint64;
+          description
+            "Number of packets accepted by matching a conntrack.";
+        }
+      }
+      container dropped-packets {
+        description
+          "Dropped packet statistics.";
+        leaf default {
+          vr-ext:metric-alias "default-dropped-packets";
+          type uint64;
+          description
+            "Number of packets dropped for not matching any rules.";
+        }
+        leaf rule {
+          vr-ext:metric-alias "rule-dropped-packets";
+          type uint64;
+          description
+            "Number of packets dropped by a rule.";
+        }
+      }
+      container actions {
+        description
+          "Action statistics.";
+        leaf set-mark {
+          vr-ext:metric-alias "set-mark-actions";
+          type uint64;
+          description
+            "Number of set mark actions.";
+        }
+        leaf set-mss {
+          vr-ext:metric-alias "set-mss-actions";
+          type uint64;
+          description
+            "Number of set MSS actions.";
+        }
+        leaf set-dscp {
+          vr-ext:metric-alias "set-dscp-actions";
+          type uint64;
+          description
+            "Number of set DSCP actions.";
+        }
+        leaf save-dscp {
+          vr-ext:metric-alias "save-dscp-actions";
+          type uint64;
+          description
+            "Number of save DSCP actions.";
+        }
+        leaf restore-dscp {
+          vr-ext:metric-alias "restore-dscp-actions";
+          type uint64;
+          description
+            "Number of restore DSCP actions.";
+        }
+        leaf conntrack-based-routing {
+          vr-ext:metric-alias "conntrack-based-routing-actions";
+          type uint64;
+          description
+            "Number of conntrack-based-routing actions.";
+        }
+      }
+    }
+  }
+  rpc flush-statistics {
+    vr-ext:feature "fp-firewall";
+    vr-ext:nc-cli-flush "fp-firewall statistics";
+    description
+      "Reset statistics.";
+  }
+}

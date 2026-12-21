@@ -1,0 +1,597 @@
+module vrouter-vxlan {
+  namespace "urn:6wind:vrouter/vxlan";
+  prefix vrouter-vxlan;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-tunnel {
+    prefix vrouter-tunnel;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-extensions {
+    prefix ext;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter VxLAN tunnel interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2021-05-03 {
+    description
+      "Add FDB support.";
+    reference
+      "";
+  }
+  revision 2018-10-15 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity vxlan {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "VxLAN interface.";
+  }
+
+  typedef vni {
+    type uint32 {
+      range "0..16777215";
+    }
+    description
+      "Type definition representing VXLAN Segment ID / VXLAN Network Identifier value.";
+  }
+
+  typedef vsi {
+    type uint32 {
+      range "0..16777215";
+    }
+    description
+      "Type definition representing VPWS Service Instance Identifier (VSI) value.";
+  }
+
+  grouping vxlan-config {
+    description
+      "VxLAN configuration container.";
+    leaf vni {
+      type vni;
+      mandatory true;
+      description
+        "Interface VXLAN Network ID. This ID must be unique.";
+    }
+    leaf group {
+      type vrouter-inet-types:ip-multicast-address;
+      must 'count(../link-interface) = 1' {
+        error-message
+          "link-interface required if group is set.";
+      }
+      description
+        "The group multicast IP address.";
+    }
+    leaf remote {
+      type vrouter-inet-types:ip-non-multicast-address;
+      must 'not(../group)' {
+        error-message
+          "group must be unset if remote is.";
+      }
+      description
+        "The remote IP address, which is no a multicast group.";
+    }
+    leaf local {
+      type vrouter-inet-types:ip-address;
+      must 'count(../group) = 0 or contains(., ":") = contains(../group, ":")' {
+        error-message
+          "Ip version of local and group must be the same";
+      }
+      description
+        "The source address that should be used for the Vxlan tunnel. If none
+         is specified an address of the link interface will be used.";
+    }
+    uses vrouter-tunnel:tunnel-common-config;
+    leaf learning {
+      type boolean;
+      default "true";
+      description
+        "Enable the registration of unknown source link layer addresses
+         and IP addresses into the VxLAN forwarding database.";
+    }
+    leaf gbp {
+      type boolean;
+      default "false";
+      description
+        "Enable the Group Policy extension.";
+    }
+    leaf fragmentation {
+      type union {
+        type boolean;
+        type enumeration {
+          enum "inherit" {
+            description
+              "Enable fragmentation if it is supported by the encapsulated packet.";
+          }
+        }
+      }
+      default "true";
+      description
+        "Fragmentation behavior for IPv4 remotes (set or not outer IPv4 DF flag).";
+    }
+    leaf dst {
+      type uint16;
+      default "4789";
+      description
+        "UDP destination port.";
+    }
+    container src-range {
+      must 'min <= max' {
+        error-message
+          "src-range value must be ordered.";
+      }
+      description
+        "Range of UDP source ports.";
+      leaf min {
+        ext:nc-cli-no-name;
+        type uint16;
+        default "49152";
+        description
+          "Minimal value of source port range.";
+      }
+      leaf max {
+        ext:nc-cli-no-name;
+        type uint16;
+        default "65535";
+        description
+          "Maximal value of source port range.";
+      }
+    }
+  }
+
+  grouping fdb-common-config {
+    description
+      "VXLAN FDB IPv4/IPv6 common configuration data.";
+    leaf link-interface {
+      ext:nc-cli-completion-xpath "../../../*[local-name()!='vxlan']/*[local-name()='name']";
+      type vrouter-types:ifname;
+      description
+        "The outgoing interface for the VXLAN device driver to reach the
+         remote VXLAN tunnel endpoint.";
+    }
+    leaf port {
+      type vrouter-inet-types:port-number;
+      description
+        "The UDP destination PORT number to use to connect to the remote VXLAN
+         tunnel endpoint (default: the VXLAN dst).";
+    }
+    leaf vni {
+      type vni;
+      description
+        "The VXLAN VNI Network Identifier (or VXLAN Segment ID) to use to
+         connect to the remote VXLAN tunnel endpoint (default: the VXLAN vni).";
+    }
+  }
+
+  grouping fdb-ipv4-config {
+    description
+      "VXLAN FDB IPv4 configuration data.";
+    leaf link-layer-address {
+      type vr-if:mac-address;
+      description
+        "The link-layer address of the FDB node.";
+    }
+    leaf ip {
+      type vrouter-inet-types:ipv4-address;
+      mandatory true;
+      description
+        "The IP address of the destination VXLAN tunnel endpoint where the
+         Ethernet MAC ADDRESS resides.";
+    }
+    uses fdb-common-config;
+  }
+
+  grouping fdb-ipv6-config {
+    description
+      "VXLAN FDB IPv6 configuration data.";
+    leaf link-layer-address {
+      type vr-if:mac-address;
+      description
+        "The link-layer address of the FDB node.";
+    }
+    leaf ip {
+      type vrouter-inet-types:ipv6-address;
+      mandatory true;
+      description
+        "The IP address of the destination VXLAN tunnel endpoint where the
+         Ethernet MAC ADDRESS resides.";
+    }
+    uses fdb-common-config;
+  }
+
+  grouping fdb-common-state {
+    description
+      "VXLAN FDB IPv4/IPv6 common state data.";
+    leaf state {
+      type vr-if:fdb-state;
+      description
+        "FDB operational state.";
+    }
+  }
+
+  grouping fdb-ipv4-state {
+    description
+      "VXLAN FDB IPv4 state data.";
+    leaf link-layer-address {
+      type vr-if:mac-address;
+      description
+        "The link-layer address of the FDB node.";
+    }
+    leaf ip {
+      type vrouter-inet-types:ipv4-address;
+      mandatory true;
+      description
+        "The IP address of the destination VXLAN tunnel endpoint where the
+         Ethernet MAC ADDRESS resides.";
+    }
+    uses fdb-common-config;
+    uses fdb-common-state;
+  }
+
+  grouping fdb-ipv6-state {
+    description
+      "VXLAN FDB IPv6 state data.";
+    leaf link-layer-address {
+      type vr-if:mac-address;
+      description
+        "The link-layer address of the FDB node.";
+    }
+    leaf ip {
+      type vrouter-inet-types:ipv6-address;
+      mandatory true;
+      description
+        "The IP address of the destination VXLAN tunnel endpoint where the
+         Ethernet MAC ADDRESS resides.";
+    }
+    uses fdb-common-config;
+    uses fdb-common-state;
+  }
+
+  grouping vxlan-config-top {
+    description
+      "Network vxlan top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-interface:eth-config;
+    uses vrouter-ip:vrouter-ipv6-config {
+      augment "ipv6" {
+        description
+          "Add VXLAN specific FDB configuration.";
+        list fdb {
+          ext:nc-cli-one-liner;
+          ext:nc-cli-show-key-name;
+          must
+            "count(current()/../fdb[link-layer-address!='00:00:00:00:00:00' and
+                                    link-layer-address=current()/link-layer-address]) <= 1" {
+            error-message
+              "Only one IP address can be set for the same
+               link-layer-address excepted for 00:00:00:00:00:00.";
+          }
+          key "link-layer-address ip";
+          description
+            "IPv6 FDB configuration.";
+          uses fdb-ipv6-config;
+        }
+      }
+    }
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vxlan-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping vxlan-state-top {
+    description
+      "Network vxlan top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-interface:eth-state;
+    uses vrouter-ip:vrouter-ipv4-state {
+      augment "ipv4" {
+        description
+          "Add VXLAN specific FDB state data.";
+        list fdb {
+          ext:nc-cli-one-liner;
+          ext:nc-cli-show-key-name;
+          key "link-layer-address ip";
+          description
+            "IPv4 FDB operational state data.";
+          uses fdb-ipv4-state;
+        }
+      }
+    }
+    uses vrouter-ip:vrouter-ipv6-state {
+      augment "ipv6" {
+        description
+          "Add VXLAN specific FDB state data.";
+        list fdb {
+          ext:nc-cli-one-liner;
+          ext:nc-cli-show-key-name;
+          key "link-layer-address ip";
+          description
+            "IPv6 FDB operational state data.";
+          uses fdb-ipv6-state;
+        }
+      }
+    }
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vxlan-config;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network vxlan configuration.";
+    list vxlan {
+      ext:feature "product";
+      ext-cond:unique-tuple "vni dst link-vrf (contains(./local, ':'))" {
+        error-message
+          "A VXLAN interface is unique by IP version of local (default v4), vni, dst and link-vrf.";
+      }
+      vr-api:extension-added "extra-conditions:unique-tuple \"vni dst link-vrf (contains(./local, ':'))\"";
+      key "name";
+      description
+        "The list of VxLAN interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config {
+        augment "ipv4" {
+          description
+            "Add VXLAN specific FDB configuration.";
+          list fdb {
+            ext:nc-cli-one-liner;
+            ext:nc-cli-show-key-name;
+            must
+              "count(current()/../fdb[link-layer-address!='00:00:00:00:00:00' and
+                                      link-layer-address=current()/link-layer-address]) <= 1" {
+              error-message
+                "Only one IP address can be set for the same
+                 link-layer-address excepted for 00:00:00:00:00:00.";
+            }
+            key "link-layer-address ip";
+            description
+              "IPv4 FDB configuration.";
+            uses fdb-ipv4-config;
+          }
+        }
+      }
+      uses vxlan-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network vxlan operational state data.";
+    list vxlan {
+      ext:feature "product";
+      key "name";
+      description
+        "The list of VxLAN interfaces on the device.";
+      uses vxlan-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network vxlan configuration.";
+    list vxlan {
+      ext:feature "product";
+      ext-cond:unique-tuple "vni link-vrf" {
+        error-message
+          "The (vni, link-vrf) tuple must be unique.";
+      }
+      key "name";
+      description
+        "The list of VxLAN interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config {
+        augment "ipv4" {
+          description
+            "Add VXLAN specific FDB configuration.";
+          list fdb {
+            ext:nc-cli-one-liner;
+            ext:nc-cli-show-key-name;
+            must
+              "count(current()/../fdb[link-layer-address!='00:00:00:00:00:00' and
+                                      link-layer-address=current()/link-layer-address]) <= 1" {
+              error-message
+                "Only one IP address can be set for the same
+                 link-layer-address excepted for 00:00:00:00:00:00.";
+            }
+            key "link-layer-address ip";
+            description
+              "IPv4 FDB configuration.";
+            uses fdb-ipv4-config;
+          }
+        }
+      }
+      uses vxlan-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network vxlan operational state data.";
+    list vxlan {
+      ext:feature "product";
+      key "name";
+      description
+        "The list of VxLAN interfaces on the device.";
+      uses vxlan-state-top;
+    }
+  }
+
+  rpc show-vxlan-fdb {
+    ext:nc-cli-text-output;
+    ext:nc-cli-show "vxlan fdb";
+    vr-api:internal;
+    description
+      "Show VXLAN FDB information.";
+
+    input {
+      leaf vrf {
+        ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-vxlan:vrf) or (
+             string(current()/vrouter-vxlan:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/vrouter-vxlan:vxlan/vrouter-vxlan:name";
+        type vrouter-types:ifname;
+        description
+          "Show FDB per interface.";
+      }
+    }
+    output {
+      list vxlan {
+        key "name";
+        description
+          "VXLAN interface list.";
+        leaf name {
+          type vrouter-types:ifname;
+          description
+            "VXLAN interface name.";
+        }
+        container ipv4 {
+          description
+            "IPv4 FDB operational state data.";
+          list fdb {
+            key "link-layer-address ip";
+            description
+              "IPv4 FDB operational state data.";
+            uses fdb-ipv4-state;
+          }
+        }
+        container ipv6 {
+          description
+            "IPv4 FDB operational state data.";
+          list fdb {
+            key "link-layer-address ip";
+            description
+              "IPv6 FDB operational state data.";
+            uses fdb-ipv6-state;
+          }
+        }
+      }
+    }
+  }
+  rpc flush-vxlan-fdb {
+    ext:nc-cli-flush "vxlan fdb";
+    vr-api:internal;
+    description
+      "Flush VXLAN FDB entries.";
+
+    input {
+      leaf vrf {
+        ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf name {
+        ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-vxlan:vrf) or (
+             string(current()/vrouter-vxlan:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/vrouter-vxlan:vxlan/vrouter-vxlan:name";
+        type vrouter-types:ifname;
+        mandatory true;
+        description
+          "Show FDB per interface.";
+      }
+      leaf link-layer-address {
+        type vr-if:mac-address;
+        description
+          "The link-layer address of the FDB entry.";
+      }
+      leaf neighbor {
+        type vrouter-inet-types:ip-address;
+        must '../link-layer-address' {
+          error-message
+            "The link-layer-address must be set.";
+        }
+        description
+          "The IP address of the destination VXLAN tunnel endpoint where the
+           Ethernet MAC ADDRESS resides.";
+      }
+      leaf link-interface {
+        ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-vxlan:vrf) or (
+             string(current()/vrouter-vxlan:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/*[local-name()!='vxlan']/*[local-name()='name']";
+        type vrouter-types:ifname;
+        must '../neighbor and ../link-layer-address' {
+          error-message
+            "Link-layer-address and neighbor address must be set.";
+        }
+        description
+          "The outgoing interface for the VXLAN device driver to reach the
+           remote VXLAN tunnel endpoint.";
+      }
+      leaf port {
+        type vrouter-inet-types:port-number;
+        must '../neighbor and ../link-layer-address' {
+          error-message
+            "Link-layer-address and neighbor address must be set.";
+        }
+        description
+          "The UDP destination PORT number used to connect to the remote VXLAN
+           tunnel endpoint.";
+      }
+      leaf vni {
+        type vni;
+        must '../neighbor and ../link-layer-address' {
+          error-message
+            "Link-layer-address and neighbor address must be set.";
+        }
+        description
+          "The VXLAN VNI Network Identifier (or VXLAN Segment ID) used to
+           connect to the remote VXLAN tunnel endpoint.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

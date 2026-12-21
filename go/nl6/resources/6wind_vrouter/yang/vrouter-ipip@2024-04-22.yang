@@ -1,0 +1,143 @@
+module vrouter-ipip {
+  namespace "urn:6wind:vrouter/ipip";
+  prefix vrouter-ipip;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-tunnel {
+    prefix vrouter-tunnel;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter ipip tunnel interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2018-10-15 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ipip {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Ipip interface.";
+  }
+
+  grouping ipip-config-top {
+    description
+      "Network ipip top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-ip:vrouter-ipv4-ptp-config;
+    uses vrouter-ip:vrouter-ipv6-ptp-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-tunnel:tunnel-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping ipip-state-top {
+    description
+      "Network ipip top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-ip:vrouter-ipv4-ptp-state;
+    uses vrouter-ip:vrouter-ipv6-ptp-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses vrouter-tunnel:tunnel-config;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network ipip configuration.";
+    list ipip {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf" {
+        error-message
+          "The (local, remote, link-vrf) tuple must be unique.";
+      }
+      must 'not(count(tos) and contains(local, ":"))' {
+        error-message
+          "tos can not be defined for tunnels encapsulates traffic in an explicit IPv6 tunnel";
+      }
+      key "name";
+      description
+        "The list of ipip interfaces on the device.";
+      uses ipip-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network ipip operational state data.";
+    list ipip {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of ipip interfaces on the device.";
+      uses ipip-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network ipip configuration.";
+    list ipip {
+      vr-ext:feature "product";
+      ext-cond:unique-tuple "local remote link-vrf" {
+        error-message
+          "The (local, remote, link-vrf) tuple must be unique.";
+      }
+      must 'not(count(tos) and contains(local, ":"))' {
+        error-message
+          "tos can not be defined for tunnels encapsulates traffic in an explicit IPv6 tunnel";
+      }
+      key "name";
+      description
+        "The list of ipip interfaces on the device.";
+      uses ipip-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network ipip operational state data.";
+    list ipip {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "The list of ipip interfaces on the device.";
+      uses ipip-state-top;
+    }
+  }
+}

@@ -281,7 +281,11 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // shippedTagDigestBeforeC9500FixedPorts. Reversed by
 // TestCatalyst9500FixedPortsReproduceTheParentCorpus in
 // snmp_shipped_c9500_fixed_ports_ledger_test.go.
-const shippedTagDigest = "552c5eb2f80a98662a62d7dad68dc06b5037a5c722ff408e206efd6efcdf7f62"
+// Re-pinned by the 6wind_vrouter device type, whose rows add triples,
+// pre-change value shippedTagDigestBefore6windVrouter. Reversed by
+// TestSixwindVrouterAdditionReproducesTheParentCorpus in
+// snmp_shipped_6wind_vrouter_ledger_test.go.
+const shippedTagDigest = "4ad272fb4ea13db4de3d3561bb3bd2fdc529d861376cf442a0b9683946045f9c"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

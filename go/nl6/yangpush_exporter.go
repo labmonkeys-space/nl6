@@ -7,9 +7,10 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"fmt"
 	"net"
+	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -34,9 +35,9 @@ func (r *ypRealTimer) C() <-chan time.Time  { return r.t.C }
 func (r *ypRealTimer) ResetAt(at time.Time) { r.t.Reset(at.Sub(r.clock())) }
 func (r *ypRealTimer) Stop()                { r.t.Stop() }
 
-// YangPushExporter streams the three VRP subscriptions (vrpSubs) of one
-// huawei_ne8000 device to a collector over UDP-notif. One goroutine per device
-// owns the socket, both periodic timers and the state listener, so the
+// YangPushExporter streams the subscriptions of one device to a collector
+// over UDP-notif, as its type's publisher description says. One goroutine per
+// device owns the socket, the periodic timers and the state listener, so the
 // message id needs no locking.
 //
 // The device keeps its own schedule inside a load-test scenario. A scenario
@@ -47,10 +48,11 @@ type YangPushExporter struct {
 	dev       *DeviceSimulator
 	collector string
 	segSize   int
+	pub       *ypPublisher
 	pubID     uint32
 	clock     func() time.Time
 	newTimer  func() ypTimer
-	subs      [3]ypSub
+	subs      []ypSub
 	conn      net.Conn
 
 	// Run-loop state, touched only by the run goroutine.
@@ -86,6 +88,10 @@ func NewYangPushExporter(dev *DeviceSimulator, cfg *DeviceYangPushConfig, clock 
 	if ip4 == nil {
 		return nil, fmt.Errorf("yang_push: device IP %v is not IPv4", dev.IP)
 	}
+	pub, ok := ypPublisherFor(dev)
+	if !ok {
+		return nil, fmt.Errorf("yang_push: device type %q cannot stream YANG-Push (only %s can)", dev.resourceFile, ypPublisherTypes())
+	}
 	segSize := cfg.SegmentSize
 	if segSize == 0 {
 		segSize = defaultYangPushSegmentSize
@@ -98,9 +104,10 @@ func NewYangPushExporter(dev *DeviceSimulator, cfg *DeviceYangPushConfig, clock 
 		dev:       dev,
 		collector: cfg.Collector,
 		segSize:   segSize,
-		pubID:     binary.BigEndian.Uint32(ip4),
+		pub:       pub,
+		pubID:     pub.PublisherID(ip4),
 		clock:     clock,
-		subs:      vrpSubs,
+		subs:      pub.Subs,
 		conn:      conn,
 		twins:     operTwins{},
 		stop:      make(chan struct{}),
@@ -135,7 +142,7 @@ func dialYangPush(dev *DeviceSimulator, collector string) (net.Conn, error) {
 // subscriptions answer.
 func (e *YangPushExporter) Subscriptions() []ypSub {
 	out := make([]ypSub, len(e.subs))
-	copy(out, e.subs[:])
+	copy(out, e.subs)
 	return out
 }
 
@@ -174,10 +181,18 @@ func (e *YangPushExporter) cycler() *IfCounterCycler {
 
 func (e *YangPushExporter) run() {
 	defer e.wg.Done()
+	// The on-change subscription, when the type sends change-updates.
+	var onChange ypSub
+	listens := false
+	if e.pub.ChangeUpdate != nil {
+		if i := slices.IndexFunc(e.subs, func(s ypSub) bool { return !s.Periodic }); i >= 0 {
+			onChange, listens = e.subs[i], true
+		}
+	}
 	// Register before the sync-on-start snapshot, as gNMI ON_CHANGE does, so a
 	// transition racing the snapshot is not lost.
 	var sc chan StateChange
-	if st := e.cycler().State(); st != nil {
+	if st := e.cycler().State(); st != nil && listens {
 		sc = make(chan StateChange, onChangeBufferDepth)
 		// A full listener drops its oldest event, counted here, so the latest
 		// transition always goes out.
@@ -189,44 +204,73 @@ func (e *YangPushExporter) run() {
 	// is what makes those reads complete.
 	e.ensureStarted()
 
-	// One timer per periodic subscription. Subscription 9 fires 3 s after 8.
-	offsets := [2]time.Duration{0, 3 * time.Second}
-	var next [2]time.Time
-	var timers [2]ypTimer
-	for i := range timers {
-		timers[i] = e.newTimer()
-		defer timers[i].Stop()
-		next[i] = ypNextFire(e.subs[i], offsets[i], e.clock())
-		timers[i].ResetAt(next[i])
+	// One timer per periodic subscription, in Subs order.
+	type periodicTimer struct {
+		sub   ypSub
+		timer ypTimer
+		next  time.Time
 	}
-	periodic := func(i int) {
-		obs := next[i]
+	var periodics []*periodicTimer
+	for _, s := range e.subs {
+		if !s.Periodic {
+			continue
+		}
+		p := &periodicTimer{sub: s, timer: e.newTimer(), next: ypNextFire(s, e.clock())}
+		defer p.timer.Stop()
+		p.timer.ResetAt(p.next)
+		periodics = append(periodics, p)
+	}
+	fire := func(p *periodicTimer) {
+		obs := p.next
 		e.ensureStarted()
-		e.emit(i, e.clock(), func() []byte { return encodePushUpdate(e.subs[i], obs, e.pubID, e.interfaces(obs)) })
-		next[i] = ypNextFire(e.subs[i], offsets[i], later(obs, e.clock()))
-		timers[i].ResetAt(next[i])
+		e.emit(e.clock(), func() []byte { return e.pub.PushUpdate(e, p.sub, obs) })
+		p.next = ypNextFire(p.sub, later(obs, e.clock()))
+		p.timer.ResetAt(p.next)
 	}
 
 	// On-change dampening (RFC 8641): after a change-update, further changes
-	// are collected for ypDampening and go out as one update when it ends.
-	damp := e.newTimer()
-	defer damp.Stop()
+	// are collected for the dampening period and go out as one update when it
+	// ends. A type without change-updates arms no dampening timer.
+	var dampC <-chan time.Time
+	var damp ypTimer
+	if listens {
+		damp = e.newTimer()
+		defer damp.Stop()
+		dampC = damp.C()
+	}
+	dampening := time.Duration(onChange.DampeningCs) * 10 * time.Millisecond
 	inWindow := false
 	pending := map[int]struct{}{}
 	openWindow := func() {
 		inWindow = true
-		damp.ResetAt(e.clock().Add(ypDampening))
+		damp.ResetAt(e.clock().Add(dampening))
+	}
+
+	// The number of periodic timers differs per type, so the loop selects
+	// with reflect.Select. Cases 0 to 2 are fixed, one per periodic timer
+	// follows. A nil channel never fires.
+	const (
+		caseStop = iota
+		caseEvent
+		caseDamp
+		casePeriodic
+	)
+	cases := []reflect.SelectCase{
+		caseStop:  {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(e.stop)},
+		caseEvent: {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(sc)},
+		caseDamp:  {Dir: reflect.SelectRecv, Chan: reflect.ValueOf(dampC)},
+	}
+	for _, p := range periodics {
+		cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(p.timer.C())})
 	}
 
 	for {
-		select {
-		case <-e.stop:
+		chosen, recv, _ := reflect.Select(cases)
+		switch chosen {
+		case caseStop:
 			return
-		case <-timers[0].C():
-			periodic(0)
-		case <-timers[1].C():
-			periodic(1)
-		case evt := <-sc:
+		case caseEvent:
+			evt := recv.Interface().(StateChange)
 			if e.twins.twin(evt) {
 				continue
 			}
@@ -238,10 +282,10 @@ func (e *YangPushExporter) run() {
 				pending[evt.IfIndex] = struct{}{}
 				continue
 			}
-			if e.emit(2, e.clock(), func() []byte { return e.changeUpdate(evt) }) {
+			if e.emit(e.clock(), func() []byte { return e.pub.ChangeUpdate(e, onChange, []StateChange{evt}, evt.At) }) {
 				openWindow()
 			}
-		case <-damp.C():
+		case caseDamp:
 			// Take what is already queued, so a change that raced the timer
 			// belongs to this period and not to the next.
 			for n := len(sc); n > 0; n-- {
@@ -268,18 +312,21 @@ func (e *YangPushExporter) run() {
 			sort.Ints(idxs)
 			clear(pending)
 			obs := e.clock()
-			if e.emit(2, obs, func() []byte { return e.collectedUpdate(idxs, obs) }) {
+			if e.emit(obs, func() []byte { return e.pub.ChangeUpdate(e, onChange, e.currentStates(idxs, obs), obs) }) {
 				openWindow()
 			}
+		default:
+			fire(periodics[chosen-casePeriodic])
 		}
 	}
 }
 
 // ypInWindow reports whether a claimed device may send at now. It is the
-// scenario gate, closed one step earlier at the end: the report states T1 in
-// milliseconds and the envelope event-time has milliseconds too, so a message
-// in the last partial millisecond before T1 would carry an event-time equal to
-// the reported T1. A receiver that selects [T0,T1) by event-time would not
+// scenario gate, closed one step earlier at the end: the report states T1
+// truncated to milliseconds. The envelope event-time has milliseconds on the
+// NE8000 and nanoseconds on the 6WIND, and either way a message in the last
+// partial millisecond before T1 would carry an event-time at or after the
+// reported T1. A receiver that selects [T0,T1) by event-time would not
 // count it, and the run would show a loss that did not happen.
 //
 // It also has a lower bound, which the scenario gate lacks. A caller reads the
@@ -364,50 +411,56 @@ func (e *YangPushExporter) gateEvent(now time.Time) bool {
 	return true
 }
 
-// ensureStarted sends the three subscription-started notifications and the
-// subscription-10 sync-on-start push-update, once, at the first moment the
-// device may speak: fidelity off, or inside the window of the scenario that
-// claimed it. Each of the four messages is gated and counted on its own. If
-// one is refused, the rest is not sent and the device has not announced. It
-// sends all four again at its next activity, so a collector never sees
-// push-updates for a subscription it was not told about.
+// ensureStarted sends a subscription-started notification per subscription,
+// then the sync push-update of each SyncAtStart subscription, once, at the
+// first moment the device may speak: fidelity off, or inside the window of
+// the scenario that claimed it. Each message is gated and counted on its
+// own. If one is refused, the rest is not sent and the device has not
+// announced. It sends them all again at its next activity, so a collector
+// never sees push-updates for a subscription it was not told about.
 func (e *YangPushExporter) ensureStarted() {
 	now := e.clock()
 	if e.started || !e.speaks(now) {
 		return
 	}
-	for i := range e.subs {
-		if !e.emit(i, now, func() []byte { return encodeSubscriptionStarted(e.subs[i], e.pubID) }) {
+	for _, s := range e.subs {
+		if !e.emit(now, func() []byte { return e.pub.SubscriptionStarted(e, s) }) {
 			return
 		}
 	}
-	// Subscription 10's sync push-update carries every interface entry and
-	// point-in-time initial-state.
-	e.started = e.emit(2, now, func() []byte { return encodePushUpdate(e.subs[2], now, e.pubID, e.interfaces(now)) })
+	for _, s := range e.subs {
+		if !s.SyncAtStart {
+			continue
+		}
+		if !e.emit(now, func() []byte { return e.pub.PushUpdate(e, s, now) }) {
+			return
+		}
+	}
+	e.started = true
 }
 
-// emit sends one push for subscription i if the gate lets it out, and reports
-// whether it was let out. The contents are built only then.
-func (e *YangPushExporter) emit(i int, eventTime time.Time, contents func() []byte) bool {
+// emit sends one push if the gate lets it out, and reports whether it was
+// let out. The contents are built only then.
+func (e *YangPushExporter) emit(eventTime time.Time, contents func() []byte) bool {
 	ok, done := e.gate(eventTime)
 	if !ok {
 		return false
 	}
-	done(e.send(i, eventTime, contents()))
+	done(e.send(eventTime, contents()))
 	return true
 }
 
-// send frames one message for subscription i and reports whether every
+// send frames one message and reports whether every
 // segment was written. Message id and envelope sequence-number are the same
 // counter. It is one counter per device over all its subscriptions and starts
 // at 1, as in the IETF 127 capture. The IETF 125 capture counted per
 // subscription from 0. A failed segment aborts the rest of the message; the id
 // stays consumed.
-func (e *YangPushExporter) send(i int, eventTime time.Time, contents []byte) bool {
+func (e *YangPushExporter) send(eventTime time.Time, contents []byte) bool {
 	e.msgID++
 	id := e.msgID
-	payload := encodeEnvelope(eventTime, gnmiDeviceSysName(e.dev), uint64(id), contents)
-	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize) {
+	payload := encodeEnvelope(e.pub.Timestamp(eventTime), gnmiDeviceSysName(e.dev), uint64(id), contents)
+	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall) {
 		if _, err := e.conn.Write(seg); err != nil {
 			e.sendFailures.Add(1)
 			return false
@@ -468,26 +521,20 @@ func (e *YangPushExporter) interfaces(obs time.Time) []ypIface {
 	return out
 }
 
-// changeUpdate renders the push-change-update for one transition. The entry
-// is the interface as read at the event time, with the status leaves and
-// last-change taken from the event rather than the engine's current state.
-// Later events inside the dampening period go out through collectedUpdate.
-func (e *YangPushExporter) changeUpdate(evt StateChange) []byte {
-	row := e.row(evt.IfIndex, evt.At)
-	row.Admin = iosxeAdminStatus(evt.Admin)
-	row.Oper = iosxeOperStatus(evt.Admin, evt.Oper)
-	row.LastChange = iosxeTimestamp(time.Unix(0, int64(evt.LastChangeNs)))
-	return encodePushChangeUpdate(e.subs[2], evt.At, e.pubID, e.nextPatchID(), []ypIface{e.entry(row)})
-}
-
-// collectedUpdate renders the push-change-update that ends a dampening
-// period: one edit per interface in idxs, each as it is at now.
-func (e *YangPushExporter) collectedUpdate(idxs []int, now time.Time) []byte {
-	ifcs := make([]ypIface, 0, len(idxs))
+// currentStates returns the state of each interface in idxs as an event at
+// now, the form ChangeUpdate takes for the update that ends a dampening
+// period. An index the state engine does not hold is left out.
+func (e *YangPushExporter) currentStates(idxs []int, now time.Time) []StateChange {
+	st := e.cycler().State()
+	evts := make([]StateChange, 0, len(idxs))
 	for _, idx := range idxs {
-		ifcs = append(ifcs, e.entry(e.row(idx, now)))
+		snap := st.Snapshot(idx)
+		if !snap.Found {
+			continue
+		}
+		evts = append(evts, StateChange{IfIndex: idx, Admin: snap.Admin, Oper: snap.Oper, LastChangeNs: snap.LastChangeNs, At: now})
 	}
-	return encodePushChangeUpdate(e.subs[2], now, e.pubID, e.nextPatchID(), ifcs)
+	return evts
 }
 
 // nextPatchID numbers the change-updates of this device from 0. Only the run
@@ -500,8 +547,8 @@ func (e *YangPushExporter) nextPatchID() uint64 {
 
 // ypNextFire is the first instant strictly after t on subscription s's grid
 // (anchor + offset + k*period).
-func ypNextFire(s ypSub, offset time.Duration, t time.Time) time.Time {
-	base := s.Anchor.Add(offset)
+func ypNextFire(s ypSub, t time.Time) time.Time {
+	base := s.Anchor.Add(s.Offset)
 	period := time.Duration(s.PeriodCs) * 10 * time.Millisecond
 	if t.Before(base) {
 		return base

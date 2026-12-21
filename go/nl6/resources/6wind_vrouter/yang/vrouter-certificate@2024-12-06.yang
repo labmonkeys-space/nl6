@@ -1,0 +1,1822 @@
+module vrouter-certificate {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/certificate";
+  prefix vrouter-certificate;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter X509 certificate management.";
+
+  revision 2024-12-06 {
+    description
+      "Add l3vrf to certificate import/export cmds.";
+    reference
+      "";
+  }
+  revision 2024-12-02 {
+    description
+      "Add l3vrf to cmp configuration.";
+    reference
+      "";
+  }
+  revision 2023-12-21 {
+    description
+      "Extend the list of supported private-key-algorithms.";
+    reference
+      "";
+  }
+  revision 2023-09-29 {
+    description
+      "Add pki options to set the CRL fetch netns and source IP.";
+    reference
+      "";
+  }
+  revision 2023-09-21 {
+    description
+      "Replace private-key-length by private-key-algorithm.";
+    reference
+      "";
+  }
+  revision 2023-09-12 {
+    description
+      "Remove restrictions on cmp enroll secret.";
+    reference
+      "";
+  }
+  revision 2023-09-11 {
+    description
+      "Add commands to show and flush cmp scheduled updates.";
+    reference
+      "";
+  }
+  revision 2023-09-10 {
+    description
+      "Add support of password-encrypted private keys.";
+    reference
+      "";
+  }
+  revision 2023-08-19 {
+    description
+      "Add ability to install CA certificates received in a cmp enrollment
+       response.";
+    reference
+      "";
+  }
+  revision 2023-08-18 {
+    description
+      "Replace san format in cmp commands: comma separated string is replaced by
+       a yang list.";
+    reference
+      "";
+  }
+  revision 2023-08-17 {
+    description
+      "Add CMP parameters in pki ca-profile.";
+    reference
+      "";
+  }
+  revision 2023-08-16 {
+    description
+      "Move certificate state in a 'pki' container:
+       /state/certificate -> /state/pki/certificate.";
+    reference
+      "";
+  }
+  revision 2023-06-29 {
+    description
+      "Add pki container to configure ca-profiles.";
+    reference
+      "";
+  }
+  revision 2023-06-09 {
+    description
+      "Add certificate-request commands.";
+    reference
+      "";
+  }
+  revision 2023-06-04 {
+    description
+      "Add ability to install certificate and key separately.";
+    reference
+      "";
+  }
+  revision 2023-05-25 {
+    description
+      "Add format option in show commands.";
+    reference
+      "";
+  }
+  revision 2022-05-31 {
+    description
+      "Support certificate import/export in vrf.";
+    reference
+      "";
+  }
+  revision 2022-05-19 {
+    description
+      "Support CMP in vrf.";
+    reference
+      "";
+  }
+  revision 2022-05-04 {
+    description
+      "Extend CMP secret pattern (add !).";
+    reference
+      "";
+  }
+  revision 2022-05-03 {
+    description
+      "CMP RA case:
+       - add issuer option in cmp-enroll,
+       - ca-name is CMP server certificate.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  feature cmp-protocol {
+    description
+      "Enroll, Update certificates via CMPv2 protocol.";
+  }
+
+  typedef distinguished-name {
+    type string {
+      vr-ext:nc-cli-shortdesc "/CN=<CommonName>/O=<Org>/...";
+      pattern '(/(CN|L|ST|O|OU|C|STREET|DC|UID)=[^/+]+)+';
+    }
+    description
+      "X500 Distinguished Name.";
+  }
+
+  typedef email-address {
+    type string {
+      vr-ext:nc-cli-shortdesc "<user@domain>";
+      pattern '[a-zA-Z0-9_+/=.-]+@[a-zA-Z0-9.-]+';
+    }
+    description
+      "E-mail address.";
+  }
+
+  typedef subject-alternative-name {
+    type union {
+      type string {
+        vr-ext:nc-cli-shortdesc "dns:<domain-name>";
+        pattern 'dns:[!#$%&()*+,./0-9:;<=>?@A-Z^_a-z{|}~-]+';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "ip:<ipv4-address>";
+        pattern 'ip:(([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.){3}([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5])';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "ip:<ipv6-address>";
+        pattern 'ip:((:|[0-9a-fA-F]{0,4}):)([0-9a-fA-F]{0,4}:){0,5}((([0-9a-fA-F]{0,4}:)?(:|[0-9a-fA-F]{0,4}))|(((25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])))';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "email:<email-address>";
+        pattern 'email:[!#$%&()*+,./0-9:;<=>?@A-Z^_a-z{|}~-]+';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "uri:<uri>";
+        pattern 'uri:[!#$%&()*+,./0-9:;<=>?@A-Z^_a-z{|}~-]+';
+      }
+    }
+    description
+      "X509v3 Subject Alternative Name.";
+  }
+
+  typedef private-key-algorithm {
+    type enumeration {
+      enum "rsa-512" {
+        description
+          "RSA with 512 bit key.";
+      }
+      enum "rsa-1024" {
+        description
+          "RSA with 1024 bit key.";
+      }
+      enum "rsa-2048" {
+        description
+          "RSA with 2048 bit key.";
+      }
+      enum "rsa-4096" {
+        description
+          "RSA with 4096 bit key.";
+      }
+      enum "rsa-8192" {
+        description
+          "RSA with 8192 bit key.";
+      }
+      enum "rsa-pss-512" {
+        description
+          "RSA Probabilistic Signature Scheme with 512 bit key
+           (a.k.a. RSASSA-PSS, defined in RFC3447).";
+      }
+      enum "rsa-pss-1024" {
+        description
+          "RSA Probabilistic Signature Scheme with 1024 bit key
+           (a.k.a. RSASSA-PSS, defined in RFC3447).";
+      }
+      enum "rsa-pss-2048" {
+        description
+          "RSA Probabilistic Signature Scheme with 2048 bit key
+           (a.k.a. RSASSA-PSS, defined in RFC3447).";
+      }
+      enum "rsa-pss-4096" {
+        description
+          "RSA Probabilistic Signature Scheme with 4096 bit key
+           (a.k.a. RSASSA-PSS, defined in RFC3447).";
+      }
+      enum "rsa-pss-8192" {
+        description
+          "RSA Probabilistic Signature Scheme with 8192 bit key
+           (a.k.a. RSASSA-PSS, defined in RFC3447).";
+      }
+      enum "ecdsa-nistp256" {
+        description
+          "ECDSA with 256-bit prime field Weierstrass curve
+           (a.k.a. NIST P-256, secp256r1, prime256v1).";
+      }
+      enum "ecdsa-nistp384" {
+        description
+          "ECDSA with 384-bit prime field Weierstrass curve
+           (a.k.a. NIST P-384, secp384r1, ansip384r1).";
+      }
+      enum "ecdsa-nistp521" {
+        description
+          "ECDSA with 521-bit prime field Weierstrass curve
+           (a.k.a. NIST P-521, secp521r1, ansip521r1).";
+      }
+      enum "ecdsa-brainpoolp256r1" {
+        description
+          "ECDSA with 256-bit prime field Brainpool curve
+           (a.k.a. brainpoolP256r1, defined in RFC5639).";
+      }
+      enum "ecdsa-brainpoolp384r1" {
+        description
+          "ECDSA with 384-bit prime field Brainpool curve
+           (a.k.a. brainpoolP384r1, defined in RFC5639).";
+      }
+      enum "ecdsa-brainpoolp512r1" {
+        description
+          "ECDSA with 512-bit prime field Brainpool curve
+           (a.k.a. brainpoolP512r1, defined in RFC5639).";
+      }
+      enum "ed25519" {
+        description
+          "EdDSA using SHA512 and Curve25519
+           (a.k.a. Ed25519, defined in RFC8032).";
+      }
+      enum "ed448" {
+        description
+          "EdDSA using SHAKE256 and Curve448
+           (a.k.a. Ed448, defined in RFC8032).";
+      }
+    }
+    description
+      "Private key algorithm type.";
+  }
+
+  grouping certificate-update-params {
+    description
+      "The certificate update parameters.";
+    leaf ca-profile {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-certificate:pki/vrouter-certificate:ca-profile/vrouter-certificate:name";
+      type vr-types:cert-name;
+      description
+        "The name of the CA profile.";
+    }
+    leaf name {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+      type vr-types:cert-name;
+      mandatory true;
+      description
+        "The name of the certificate to be updated.";
+    }
+  }
+
+  grouping pki-config {
+    description
+      "Public Key Infrastructure configuration.";
+    list ca-profile {
+      key "name";
+      description
+        "List of Certificate Authority profiles.";
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "Name of the Certificate Authority profile.";
+      }
+      container cmp {
+        if-feature "cmp-protocol";
+        presence "Certificate Management Protocol parameters available";
+        description
+          "Certificate Management Protocol parameters (RFC4210).";
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type vrouter:vrf-name;
+          default "main";
+          description
+            "The vrf in which CMP exchanges are performed.";
+        }
+        leaf l3vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name";
+          type vrouter:l3vrf-name;
+          description
+            "The l3vrf in which CMP exchanges are performed.";
+        }
+        leaf url {
+          type vr-types:http-url;
+          mandatory true;
+          description
+            "The HTTP URL of the CMP server where
+             enrollment requests will be addressed.";
+        }
+        leaf initial-certificate {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+          type vr-types:cert-name;
+          description
+            "End-entity certificate used to authenticate the local device to the EST server
+             during the initial enrollment, if signature-based authentication is used.";
+        }
+        leaf server-certificate {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+          type vr-types:cert-name;
+          description
+            "The name of the CMP server certificate. It may be the certificate
+             authority itself, or a registration authority.";
+        }
+        leaf issuer {
+          type distinguished-name;
+          description
+            "The distinguished name (DN) of the issuer to use in the requested certificate,
+             i.e. the name of the certificate authority that should issue this certificate,
+             example: '/CN=CA/O=6WIND'. By default, the subject of the server-certificate,
+             if one is specified.";
+        }
+        leaf private-key-algorithm {
+          type private-key-algorithm;
+          default "rsa-2048";
+          description
+            "The private key algorithm.";
+        }
+        leaf source {
+          type vr-inet-types:ip-address;
+          description
+            "The source address used to reach the CMP server.";
+        }
+        leaf install-ca-certificates {
+          type boolean;
+          default "true";
+          description
+            "Whether to install and trust the CA certificates returned by the CMP server
+             in the caPubs section.";
+        }
+        container automatic-update {
+          presence "CMP automatic update available";
+          description
+            "CMP automatic update parameters.";
+          leaf remaining-time {
+            type uint32;
+            units "days";
+            default "5";
+            description
+              "The remaining days of validity of the certificate before the scheduled update is triggered.";
+          }
+          leaf retry-delay {
+            type uint32;
+            units "seconds";
+            default "30";
+            description
+              "The time between two update retries in case of failed update.";
+          }
+        }
+      }
+      container est {
+        presence "Enrollment over Secured Transport parameters available";
+        description
+          "Enrollment over Secured Transport parameters (RFC7030).";
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type vrouter:vrf-name;
+          default "main";
+          description
+            "The vrf in which EST exchanges are performed.";
+        }
+        leaf l3vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name";
+          type vrouter:l3vrf-name;
+          description
+            "The l3vrf in which EST exchanges are performed.";
+        }
+        leaf url {
+          type vr-types:http-url {
+            pattern 'https://.*';
+          }
+          mandatory true;
+          description
+            "The HTTPs URL of the EST server where enrollment requests will be addressed.";
+        }
+        leaf initial-certificate {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+          type vr-types:cert-name;
+          description
+            "End-entity certificate used to authenticate the local device to the EST server
+             during the initial enrollment.";
+        }
+        leaf private-key-algorithm {
+          type private-key-algorithm;
+          default "rsa-2048";
+          description
+            "The private key algorithm.";
+        }
+        leaf source {
+          type vr-inet-types:ip-address;
+          description
+            "The source address used to reach the EST server.";
+        }
+        leaf ca-certificate-store {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+          type vr-types:cacert-store-name;
+          description
+            "CA certificate store used as a Explicit Trust Anchor for authenticating
+             the EST server and for signing the end-entity certificates.";
+        }
+        leaf use-ocsp-stapling {
+          type boolean;
+          default "false";
+          description
+            "Whether to verify the status of the EST server certificate by using the Certificate
+             Status Request TLS extension (a.k.a. OCSP stapling).";
+        }
+        leaf update-ca-certificates {
+          type boolean;
+          default "false";
+          description
+            "Whether to update the CA certificates before every EST request.";
+        }
+        container automatic-update {
+          presence "EST automatic update available";
+          description
+            "EST automatic update parameters.";
+          leaf remaining-time {
+            type uint32;
+            units "days";
+            default "5";
+            description
+              "The remaining days of validity of the certificate before the scheduled update is triggered.";
+          }
+          leaf retry-delay {
+            type uint32;
+            units "seconds";
+            default "30";
+            description
+              "The time between two update retries in case of failed update.";
+          }
+        }
+      }
+      container certificate-extensions {
+        presence "Certificate Extensions available.";
+        description
+          "X509v3 extensions to request when enrolling a certificate.";
+        container key-usage {
+          description
+            "Key Usage.";
+          leaf critical {
+            type empty;
+            description
+              "The key-usage extension is critical.";
+          }
+          leaf digital-signature {
+            type empty;
+            description
+              "Digital Signature.";
+          }
+          leaf non-repudiation {
+            type empty;
+            description
+              "Non repudiation.";
+          }
+          leaf key-encipherment {
+            type empty;
+            description
+              "Key encryption.";
+          }
+          leaf data-encipherment {
+            type empty;
+            description
+              "Data encryption with the key contained in the certificate.";
+          }
+          leaf key-agreement {
+            type empty;
+            description
+              "Key agreement (e.g. for Diffie-Hellman exchanges).";
+          }
+          leaf key-cert-sign {
+            type empty;
+            description
+              "Signing certificates.";
+          }
+          leaf crl-sign {
+            type empty;
+            description
+              "Signing revocation lists.";
+          }
+          leaf encipher-only {
+            type empty;
+            description
+              "Encrypt only, in conjunction with keyAgreement.";
+          }
+          leaf decipher-only {
+            type empty;
+            description
+              "Decrypt only, in conjunction with keyAgreement.";
+          }
+        }
+        container extended-key-usage {
+          description
+            "Extended Key Usage.";
+          leaf critical {
+            type empty;
+            description
+              "The extended-key-usage extension is critical.";
+          }
+          leaf server-auth {
+            type empty;
+            description
+              "SSL/TLS Web Server Authentication.";
+          }
+          leaf client-auth {
+            type empty;
+            description
+              "SSL/TLS Web Client Authentication.";
+          }
+          leaf code-signing {
+            type empty;
+            description
+              "Code signing.";
+          }
+          leaf email-protection {
+            type empty;
+            description
+              "E-mail Protection (S/MIME).";
+          }
+          leaf time-stamping {
+            type empty;
+            description
+              "Trusted Timestamping.";
+          }
+          leaf ocsp-signing {
+            type empty;
+            description
+              "OCSP Signing.";
+          }
+          leaf ipsec-ike {
+            type empty;
+            description
+              "IPsec Internet Key Exchange.";
+          }
+          leaf ms-individual-code-signing {
+            type empty;
+            description
+              "Microsoft Individual Code Signing (authenticode).";
+          }
+          leaf ms-commercial-code-signing {
+            type empty;
+            description
+              "Microsoft Commercial Code Signing (authenticode).";
+          }
+          leaf ms-cert-trust-list-signing {
+            type empty;
+            description
+              "Microsoft Certificate Trust List Signing.";
+          }
+          leaf ms-encrypted-file-system {
+            type empty;
+            description
+              "Microsoft Encrypted File System.";
+          }
+        }
+        leaf subject-key-identifier {
+          type union {
+            type enumeration {
+              enum "hash" {
+                description
+                  "160-bit SHA-1 hash of the subjectPublicKey.";
+              }
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "<XX:XX:...>";
+              pattern '[0-9a-fA-F]{2}(:[0-9a-fA-F]{2})*';
+            }
+            type string {
+              vr-ext:nc-cli-shortdesc "<XXXX...>";
+              pattern '([0-9a-fA-F]{2})+';
+            }
+          }
+          description
+            "Subject Key Identifier.";
+        }
+      }
+      container revocation {
+        presence "Revocation check available.";
+        description
+          "Revocation check parameters.";
+        container crl {
+          presence "Certificate Revocation List available";
+          description
+            "Certificate Revocation List parameters.";
+          leaf-list url {
+            type vr-inet-types:uri;
+            description
+              "List of CRL distribution point URLs (http or ldap).";
+          }
+        }
+        container ocsp {
+          presence "Online Certificate Status Protocol available";
+          description
+            "Online Certificate Status Protocol parameters.";
+          leaf-list url {
+            type vr-inet-types:uri;
+            description
+              "List of OCSP responder URLs (http).";
+          }
+        }
+      }
+    }
+    container revocation {
+      presence "Revocation check available.";
+      description
+        "Certificate revocation global parameters.";
+      container crl {
+        presence "Certificate Revocation List available";
+        description
+          "Certificate Revocation List global parameters.";
+        leaf vrf {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter:name";
+            require-instance false;
+          }
+          description
+            "The VRF in which CRLs are fetched.";
+        }
+        leaf source {
+          type vr-inet-types:ip-address;
+          description
+            "The source address used to fetch the CRLs.";
+        }
+      }
+      container ocsp {
+        presence "Online Certificate Status Protocol available";
+        description
+          "Online Certificate Status Protocol global parameters.";
+        leaf vrf {
+          type leafref {
+            path "/vrouter:config/vrouter:vrf/vrouter:name";
+            require-instance false;
+          }
+          description
+            "The VRF in which OCSP requests are sent.";
+        }
+        leaf source {
+          type vr-inet-types:ip-address;
+          description
+            "The source address used to send OCSP requests.";
+        }
+      }
+    }
+  }
+
+  grouping certificate-state {
+    description
+      "Certificate state.";
+    leaf name {
+      vr-ext:pushed;
+      type string;
+      description
+        "The name of the certificate.";
+    }
+    leaf subject {
+      vr-ext:pushed;
+      type string;
+      description
+        "The subject of the certificate.";
+    }
+    leaf issuer {
+      vr-ext:pushed;
+      type string;
+      description
+        "The issuer of the certificate.";
+    }
+    leaf validity-not-before {
+      vr-ext:pushed;
+      type string;
+      description
+        "The validity the certificate: not before this date.";
+    }
+    leaf validity-not-after {
+      vr-ext:pushed;
+      type string;
+      description
+        "The validity the certificate: not after this date.";
+    }
+    leaf has-private-key {
+      vr-ext:pushed;
+      type boolean;
+      description
+        "There is a private key associated to this certificate.";
+    }
+    leaf is-ca {
+      vr-ext:pushed;
+      type boolean;
+      description
+        "Whether this is a CA certificate.";
+    }
+    leaf automatic-update-threshold {
+      vr-ext:pushed;
+      type uint32;
+      units "days";
+      description
+        "The remaining days of validity before an automatic update is triggered.";
+    }
+    leaf automatic-update-failures {
+      vr-ext:pushed;
+      type uint32;
+      description
+        "Number of certificate automatic update failures.";
+    }
+  }
+
+  augment "/vrouter:state" {
+    vr-api:tree-removed "certificate";
+    vr-api:tree-removed "certificate-request";
+    description
+      "Global X509 certificate state.";
+    container pki {
+      presence "Makes pki state available.";
+      description
+        "Public Key Infrastructure state.";
+      list certificate {
+        vr-ext:feature "product";
+        key "name";
+        description
+          "List of X509 Certificates.";
+        uses certificate-state;
+      }
+      list certificate-request {
+        vr-ext:feature "product";
+        key "name";
+        description
+          "List of X509 certificate signing requests.";
+        leaf name {
+          vr-ext:pushed;
+          type string;
+          description
+            "The name of the certificate request.";
+        }
+        leaf subject {
+          vr-ext:pushed;
+          type string;
+          description
+            "The subject of the certificate request.";
+        }
+      }
+      list ca-certificate-store {
+        vr-ext:feature "product";
+        key "name";
+        description
+          "List of CA certificate stores.";
+        leaf name {
+          vr-ext:pushed;
+          type string;
+          description
+            "The name of the certificate store.";
+        }
+        list certificate {
+          vr-ext:feature "product";
+          key "name";
+          description
+            "List of X509 Certificates.";
+          uses certificate-state;
+        }
+      }
+      uses pki-config;
+    }
+  }
+  augment "/vrouter:config" {
+    description
+      "Global X509 certificate configuration.";
+    container pki {
+      presence "Makes pki configuration available.";
+      description
+        "Public Key Infrastructure configuration.";
+      uses pki-config;
+    }
+  }
+
+  rpc certificate-import {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate import";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Import an X509 certificate from network, in PEM format.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The vrf in which the import is performed.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "The l3vrf in which the import is performed.";
+      }
+      leaf name {
+        type vr-types:cert-name;
+        description
+          "The name to assign of the certificate.";
+      }
+      leaf url {
+        vr-ext:nc-cli-hidden-credentials-url;
+        type union {
+          type vr-types:http-url;
+          type vr-types:sftp-url;
+          type vr-types:scp-url;
+          type vr-types:ftp-url;
+          type vr-types:tftp-url;
+        }
+        description
+          "The URL from which to download the certificate in PEM format.";
+      }
+      leaf private-key-url {
+        vr-ext:nc-cli-hidden-credentials-url;
+        type union {
+          type vr-types:http-url;
+          type vr-types:sftp-url;
+          type vr-types:scp-url;
+          type vr-types:ftp-url;
+          type vr-types:tftp-url;
+        }
+        description
+          "The URL from which to download the certificate private key in
+           PEM format.";
+      }
+      leaf private-key-password {
+        vr-ext:nc-cli-hidden-secret;
+        type string {
+          length "1..128";
+        }
+        description
+          "Optional password to decrypt the private key.";
+      }
+      uses vr-types:url-user-password {
+        refine "user" {
+          description
+            "Both the url and private-key-url user name (NOT URL-encoded).
+             If specified, the user name must NOT be included in the URLs.";
+        }
+        refine "password" {
+          description
+            "Both the url and private-key-url password (NOT URL-encoded).
+             If specified, the password must NOT be included in the URLs.";
+        }
+      }
+      leaf certificate-store {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+        type vr-types:cacert-store-name;
+        description
+          "CA certificate store where the certificate must be installed.";
+      }
+      leaf force {
+        type empty;
+        description
+          "Delete the certificate if it exists, this will allow update
+           behavior for the import command.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-export {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate export";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Export an X509 certificate in PEM format.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The vrf in which the export is performed.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "The l3vrf in which the export is performed.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name |
+           /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        description
+          "The name of the certificate.";
+      }
+      leaf url {
+        vr-ext:nc-cli-hidden-credentials-url;
+        type union {
+          type vr-types:http-url;
+          type vr-types:sftp-url;
+          type vr-types:scp-url;
+          type vr-types:ftp-url;
+          type vr-types:tftp-url;
+        }
+        mandatory true;
+        description
+          "The URL where the certificate is uploaded.";
+      }
+      uses vr-types:url-user-password;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc ca-certificate-store-add {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "ca-certificate-store add";
+    description
+      "Create a CA certificate store.";
+
+    input {
+      leaf name {
+        type vr-types:cacert-store-name;
+        description
+          "The name of the CA certificate store.";
+      }
+      leaf force {
+        type empty;
+        description
+          "Do not complain if the ca-certificate-store already exists.";
+      }
+    }
+  }
+  rpc ca-certificate-store-delete {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "ca-certificate-store delete";
+    description
+      "Delete a CA certificate store.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+        type vr-types:cacert-store-name;
+        description
+          "The name of the CA certificate store.";
+      }
+      leaf force {
+        type empty;
+        description
+          "Delete certificates from this store if it is not empty.
+           Do not complain if the ca-certificate-store does not exist.";
+      }
+    }
+  }
+  rpc ca-certificate-store-show-list {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "ca-certificate-store list";
+    vr-ext:nc-cli-text-output;
+    description
+      "List CA certificate stores.";
+
+    output {
+      leaf-list ca-certificate-store {
+        type vr-types:cacert-store-name;
+        description
+          "The name of the CA certificate store.";
+      }
+    }
+  }
+  rpc certificate-add {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate add";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Add an X509 certificate in PEM format.";
+
+    input {
+      leaf name {
+        type vr-types:cert-name;
+        description
+          "The name to assign to the certificate.";
+      }
+      leaf data {
+        type string;
+        description
+          "PEM-encoded X509 certificate.";
+      }
+      leaf private-key {
+        vr-ext:nc-cli-hidden-secret;
+        type string;
+        description
+          "PEM-encoded X509 private key.";
+      }
+      leaf private-key-password {
+        vr-ext:nc-cli-hidden-secret;
+        type string {
+          length "1..128";
+        }
+        description
+          "Optional password to decrypt the private key.";
+      }
+      leaf certificate-store {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+        type vr-types:cacert-store-name;
+        description
+          "CA certificate store where the certificate must be installed.";
+      }
+      leaf force {
+        type empty;
+        description
+          "Overwrite the certificate or private-key if it exists.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-delete {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate delete";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Delete an X509 certificate.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name |
+           /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-rename {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate rename";
+    vr-ext:protected;
+    description
+      "Rename an X509 certificate.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name |
+           /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The current name of the certificate.";
+      }
+      leaf new-name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The new name of the certificate.";
+      }
+    }
+  }
+  rpc certificate-request-generate {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate-request generate";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Generate an X509 certificate signing request (PKCS #10).";
+
+    input {
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name to assign to the certificate.";
+      }
+      leaf ca-profile {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-certificate:pki/vrouter-certificate:ca-profile/vrouter-certificate:name";
+        type vr-types:cert-name;
+        description
+          "Optional name of a CA profile.";
+      }
+      leaf subject {
+        type distinguished-name;
+        mandatory true;
+        description
+          "The distinguished name (DN) of the subject to use in the requested certificate,
+           example: /CN=6WIND/O=IT.";
+      }
+      leaf private-key-algorithm {
+        type private-key-algorithm;
+        default "rsa-2048";
+        description
+          "The private key algorithm.";
+      }
+      leaf-list san {
+        type subject-alternative-name;
+        description
+          "List of Subject Alternative Names.";
+      }
+      leaf force {
+        type empty;
+        description
+          "Overwrite the certificate-request if it exists.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-request-delete {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate-request delete";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Delete an X509 certificate signing request (PKCS #10).";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate-request/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-show {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "certificate list";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show X509 certificates list.";
+
+    input {
+      leaf certificate-store {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+        type vr-types:cert-store-name;
+        description
+          "Only list this certificate store.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-show-key {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "certificate key";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show X509 certificate private key.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate[vrouter-certificate:has-private-key='true']/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+      choice format {
+        description
+          "The output format.";
+        case pem {
+          leaf pem {
+            type empty;
+            description
+              "Show the keypair in PEM format.";
+          }
+        }
+        case details {
+          leaf details {
+            type empty;
+            description
+              "Show the keypair details.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-show-detail {
+    vr-ext:nc-cli-show "certificate";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show X509 certificate details.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name |
+           /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+      choice format {
+        description
+          "The output format.";
+        case pem {
+          leaf pem {
+            type empty;
+            description
+              "Show the certificate in PEM format.";
+          }
+        }
+        case details {
+          leaf details {
+            type empty;
+            description
+              "Show the certificate details.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-request-show-list {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "certificate-request list";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show X509 certificate signing request (PKCS #10) list.";
+
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-request-show-key {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "certificate-request key";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show X509 certificate signing request (PKCS #10) key.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate-request/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate request.";
+      }
+      choice format {
+        description
+          "The output format.";
+        case pem {
+          leaf pem {
+            type empty;
+            description
+              "Show the keypair in PEM format (default).";
+          }
+        }
+        case details {
+          leaf details {
+            type empty;
+            description
+              "Show the keypair details.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-request-show {
+    vr-ext:nc-cli-show "certificate-request";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Show an X509 certificate signing request (PKCS #10).";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate-request/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate request.";
+      }
+      choice format {
+        description
+          "The output format.";
+        case pem {
+          leaf pem {
+            type empty;
+            description
+              "Show the certificate-request in PEM format (default).";
+          }
+        }
+        case details {
+          leaf details {
+            type empty;
+            description
+              "Show the certificate-request details.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-request-export {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-cmd "certificate-request export";
+    vr-api:internal;
+    vr-ext:protected;
+    description
+      "Export an X509 certificate signing request (PKCS #10).";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The vrf in which the export is performed.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-certificate:vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "The l3vrf in which the export is performed.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate-request/vrouter-certificate:name |
+           /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        description
+          "The name of the certificate request.";
+      }
+      leaf url {
+        vr-ext:nc-cli-hidden-credentials-url;
+        type union {
+          type vr-types:http-url;
+          type vr-types:sftp-url;
+          type vr-types:scp-url;
+          type vr-types:ftp-url;
+          type vr-types:tftp-url;
+        }
+        mandatory true;
+        description
+          "The URL where the certificate request is uploaded.";
+      }
+      uses vr-types:url-user-password;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc certificate-cmp-enroll {
+    vr-ext:nc-cli-cmd "certificate cmp enroll";
+    vr-api:internal;
+    if-feature "cmp-protocol";
+    description
+      "Enroll a certificate using CMP protocol.";
+
+    input {
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The Name of the certificate to be enrolled.";
+      }
+      leaf ca-profile {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-certificate:pki/vrouter-certificate:ca-profile/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the CA profile.";
+      }
+      leaf secret {
+        vr-ext:nc-cli-hidden-secret;
+        type string {
+          length "1..128";
+        }
+        description
+          "The shared secret used to authenticate the origin of any messages from the end entity
+           to the CMP server if PBM (Password-Based MAC) authentication is used.
+           Also known as IAK (Initial Authentication Key).";
+      }
+      leaf reference {
+        type string {
+          length "1..128";
+        }
+        description
+          "Reference string that informs the CMP server which secret was used. Also known as
+           SenderKID (Sender Key ID).";
+      }
+      leaf subject {
+        type distinguished-name;
+        mandatory true;
+        description
+          "The distinguished name (DN) of the subject to use in the requested certificate,
+           example: /CN=6WIND/O=IT.";
+      }
+      leaf-list san {
+        type subject-alternative-name;
+        description
+          "List of Subject Alternative Names.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-cmp-update {
+    vr-ext:nc-cli-cmd "certificate cmp update";
+    vr-api:internal;
+    if-feature "cmp-protocol";
+    description
+      "Update a certificate using CMP protocol.";
+
+    input {
+      uses certificate-update-params;
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-cmp-scheduled-update {
+    vr-ext:nc-cli-cmd "certificate cmp scheduled-update";
+    vr-api:internal;
+    if-feature "cmp-protocol";
+    description
+      "Schedule updates of a certificate using CMP protocol.";
+
+    input {
+      uses certificate-update-params;
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-cmp-scheduled-update-show {
+    vr-ext:nc-cli-show "certificate cmp scheduled-update";
+    vr-api:internal;
+    if-feature "cmp-protocol";
+    description
+      "Show status of certificate scheduled updates via CMP.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-cmp-scheduled-update-flush {
+    vr-ext:nc-cli-flush "certificate cmp scheduled-update";
+    vr-api:internal;
+    if-feature "cmp-protocol";
+    description
+      "Stop certificate scheduled updates via CMP.";
+
+    input {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-enroll {
+    vr-ext:nc-cli-cmd "certificate est enroll";
+    vr-api:internal;
+    description
+      "Enroll a certificate using EST protocol.";
+
+    input {
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The Name of the certificate to be enrolled.";
+      }
+      leaf ca-profile {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-certificate:pki/vrouter-certificate:ca-profile/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the CA profile.";
+      }
+      leaf subject {
+        type distinguished-name;
+        mandatory true;
+        description
+          "The distinguished name (DN) of the subject to use in the requested certificate,
+           example: /CN=6WIND/O=IT.";
+      }
+      leaf-list san {
+        type subject-alternative-name;
+        description
+          "List of Subject Alternative Names.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-update {
+    vr-ext:nc-cli-cmd "certificate est update";
+    vr-api:internal;
+    description
+      "Update a certificate using EST protocol.";
+
+    input {
+      uses certificate-update-params;
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-scheduled-update {
+    vr-ext:nc-cli-cmd "certificate est scheduled-update";
+    vr-api:internal;
+    description
+      "Schedule updates of a certificate using EST protocol.";
+
+    input {
+      uses certificate-update-params;
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-scheduled-update-show {
+    vr-ext:nc-cli-show "certificate est scheduled-update";
+    vr-api:internal;
+    description
+      "Show status of certificate scheduled updates via EST.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-scheduled-update-flush {
+    vr-ext:nc-cli-flush "certificate est scheduled-update";
+    vr-api:internal;
+    description
+      "Stop certificate scheduled updates via EST.";
+
+    input {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+      leaf name {
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the certificate.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-est-update-ca-certificates {
+    vr-ext:nc-cli-cmd "certificate est update-ca-certificates";
+    vr-api:internal;
+    description
+      "Update CA certificates using EST protocol.";
+
+    input {
+      leaf ca-profile {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-certificate:pki/vrouter-certificate:ca-profile/vrouter-certificate:name";
+        type vr-types:cert-name;
+        mandatory true;
+        description
+          "The name of the CA profile.";
+      }
+      leaf method {
+        type enumeration {
+          enum "merge" {
+            description
+              "Merge the CA certificate store with the new downloaded CA certificates.
+               Remove cross-signed certificates.";
+          }
+          enum "cherry-pick" {
+            description
+              "Iteratively update the CA certificate store by only adding certificates that can
+               be validated against the current store. New root certificates may be added by using
+               cross-signed certificates. Typically used in conjunction with option 'insecure' to
+               bootstrap the trust anchor, when the store does not have the latest root CA
+               installed. Remove cross-signed certificates.";
+          }
+        }
+        default "merge";
+        description
+          "Update method.";
+      }
+      leaf insecure {
+        type empty;
+        description
+          "Do not perform TLS verifications.";
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+  rpc certificate-check-revocation {
+    vr-ext:nc-cli-cmd "certificate check-revocation";
+    vr-ext:nc-cli-text-output;
+    description
+      "Download a CRL and check the revocation status of one or more certificates.";
+
+    input {
+      leaf-list serial {
+        type union {
+          type string {
+            vr-ext:nc-cli-shortdesc "<XX:XX:...>";
+            pattern '[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){1,19}';
+          }
+          type string {
+            vr-ext:nc-cli-shortdesc "<XXXX...>";
+            pattern '([0-9a-fA-F]{2}){1,20}';
+          }
+        }
+        min-elements 1;
+        description
+          "List of certificate serial numbers, encoded as hex strings (c0e3893305)
+           or colon-delimited hex strings (c0:e3:89:33:05).";
+      }
+      leaf url {
+        type vr-types:http-url;
+        mandatory true;
+        description
+          "CRL distribution point URL.";
+      }
+    }
+    output {
+      list certificate {
+        description
+          "List of certificate revocation status.";
+        leaf serial {
+          type string;
+          description
+            "Certificate serial number.";
+        }
+        leaf revoked {
+          type boolean;
+          description
+            "Whether this serial number is revoked.";
+        }
+        leaf date {
+          type string;
+          description
+            "Revocation date and time in ISO 8601 format.";
+        }
+        leaf reason {
+          type union {
+            type enumeration {
+              enum "unspecified" {
+                description
+                  "No specific reason was specified.";
+              }
+              enum "key-compromise" {
+                description
+                  "The certificate private key has been compromised.";
+              }
+              enum "ca-compromise" {
+                description
+                  "The certificate authority private key has been compromised.";
+              }
+              enum "affiliation-changed" {
+                description
+                  "The subject's affiliation has changed.";
+              }
+              enum "superseded" {
+                description
+                  "The certificate has been replaced by a new one before expiration.";
+              }
+              enum "cessation-of-operation" {
+                description
+                  "The service associated with the certificate has been decommissioned.";
+              }
+              enum "certificate-hold" {
+                description
+                  "The certificate has been temporarily revoked.";
+              }
+              enum "privilege-withdrawn" {
+                description
+                  "The owner violated the CA's terms of service or policies.";
+              }
+              enum "aa-compromise" {
+                description
+                  "The private key of an attribute authority has been compromised.";
+              }
+              enum "remove-from-crl" {
+                description
+                  "The certificate is valid again after being placed on hold.";
+              }
+            }
+            type string;
+          }
+          description
+            "Revocation reason.";
+        }
+      }
+    }
+  }
+}

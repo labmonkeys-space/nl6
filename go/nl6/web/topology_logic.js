@@ -205,7 +205,7 @@
     // Data-center switches
     'Cisco Nexus 9500': 1, 'Arista 7280R3': 1,
     // Edge routers
-    'Juniper MX240': 2, 'NEC IX3315': 2, 'Cisco IOS': 2,
+    'Juniper MX240': 2, 'NEC IX3315': 2, 'Cisco IOS': 2, '6WIND vRouter': 2,
     // Campus switches
     'Cisco Catalyst 9500': 3, 'Extreme VSP 4450': 3, 'D-Link DGS-3630': 3,
     // Firewalls

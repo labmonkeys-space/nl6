@@ -1,0 +1,76 @@
+module vrouter-linux-audit {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/linux-audit";
+  prefix vrouter-linux-audit;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-logging {
+    prefix vrouter-logging;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Linux audit service management.";
+
+  revision 2026-05-19 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity linux-audit {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Linux audit service. Used as a service filter for the show-log
+       RPC so that 'show log service linux-audit' returns the audit
+       service journal entries.";
+  }
+
+  grouping linux-audit-common {
+    description
+      "Linux audit common configuration.";
+    container linux-audit {
+      description
+        "Linux auditing service configuration. This service monitors
+         changes to the system administration scope (sudoer), loading
+         and unloading of kernel modules and file system mount
+         operations.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable the Linux audit service.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system/vrouter-logging:logging" {
+    description
+      "Linux audit service config.";
+    uses linux-audit-common;
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-logging:logging" {
+    description
+      "Linux audit service state.";
+    uses linux-audit-common {
+      refine "linux-audit/enabled" {
+        vr-ext:pushed;
+      }
+    }
+  }
+}

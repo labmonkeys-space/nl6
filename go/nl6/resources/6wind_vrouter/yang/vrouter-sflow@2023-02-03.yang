@@ -1,0 +1,303 @@
+module vrouter-sflow {
+  namespace "urn:6wind:vrouter/sflow";
+  prefix vrouter-sflow;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter sFlow.";
+
+  revision 2023-02-03 {
+    description
+      "Add sflow-interface completion for L3VRFs.";
+    reference
+      "";
+  }
+  revision 2019-01-03 {
+    description
+      "Add port to receive sflow samples.";
+    reference
+      "";
+  }
+  revision 2018-12-13 {
+    description
+      "Add agent-interface.";
+    reference
+      "";
+  }
+  revision 2018-11-29 {
+    description
+      "Improve descriptions.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity sflow {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "SFlow service.";
+  }
+
+  typedef vrouter-sflow-sampling-type-custom {
+    type string {
+      pattern '([1-9][0-9]{0,2}[MG])';
+    }
+    description
+      "Custom speed interfaces with the xxx[M|G] format.";
+  }
+
+  typedef vrouter-sflow-sampling-type {
+    type union {
+      type vrouter-sflow-sampling-type-custom;
+      type enumeration {
+        enum "100M" {
+          description
+            "100Mbps interface.";
+        }
+        enum "1G" {
+          description
+            "1Gbps interface.";
+        }
+        enum "10G" {
+          description
+            "10Gbps interface.";
+        }
+        enum "40G" {
+          description
+            "40Gbps interface.";
+        }
+        enum "100G" {
+          description
+            "100Gbps interface.";
+        }
+        enum "other" {
+          description
+            "Interface with no speed.";
+        }
+      }
+    }
+    description
+      "Type for sFlow sampling by interface speed.
+       For interface with a speed not specified the applied rate will be interface_speed/1000000.";
+  }
+
+  typedef vrouter-sflow-sampling-rate-type {
+    type union {
+      type enumeration {
+        enum "auto" {
+          description
+            "Automatically derived from link speed.";
+        }
+      }
+      type uint32;
+    }
+    description
+      "SFlow sampling rate.";
+  }
+
+  typedef vrouter-sflow-polling-type {
+    type union {
+      type enumeration {
+        enum "disabled" {
+          description
+            "Polling disabled.";
+        }
+      }
+      type uint32;
+    }
+    description
+      "Polling interval in seconds.";
+  }
+
+  grouping vrouter-sflow-collector {
+    description
+      "Configuration for sFlow collectors.";
+    leaf address {
+      type vr-inet:host;
+      description
+        "The address or hostname of the sFlow collector.";
+    }
+    leaf port {
+      type vr-inet:port-number;
+      default "6343";
+      description
+        "The port number of the sFlow collector.";
+    }
+    leaf source-ip {
+      type vr-inet:ip-address;
+      description
+        "The source IP address used in packets sent to the collector. The
+         address must be a valid address on one of the host's network
+         interfaces.";
+    }
+  }
+
+  grouping vrouter-sflow-interface {
+    description
+      "Configuration for sFlow capture interface.";
+    leaf name {
+      vrouter-extensions:nc-cli-completion-xpath
+        "../vrouter-interface:interface/*/*[local-name()='name'] |
+         ../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The interface to capture from.";
+    }
+  }
+
+  grouping vrouter-sflow-sampling {
+    description
+      "SFlow sampling.";
+    leaf speed {
+      type vrouter-sflow-sampling-type;
+      description
+        "Interface speed for which the sampling rate applies.";
+    }
+    leaf rate {
+      type vrouter-sflow-sampling-rate-type;
+      default "auto";
+      description
+        "Sampling rate in number of packets. For better performance, it
+         should be set to a power of two.";
+    }
+  }
+
+  grouping vrouter-sflow-config {
+    description
+      "SFlow configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the sFlow daemon for perf measurement.";
+    }
+    leaf agent-interface {
+      type string;
+      description
+        "Use this interface IP in the reports sent to the collector.";
+    }
+    leaf polling {
+      type vrouter-sflow-polling-type;
+      default "disabled";
+      description
+        "Polling type (disabled or interval in seconds). Every interval, an sFlow frame containing interface statistics is sent to the collector.";
+    }
+    list sflow-collector {
+      vrouter-extensions:nc-cli-one-liner;
+      key "address";
+      description
+        "List of sFlow collectors.";
+      uses vrouter-sflow:vrouter-sflow-collector;
+    }
+    list sflow-interface {
+      vrouter-extensions:nc-cli-one-liner;
+      key "name";
+      description
+        "List of sFlow interfaces.";
+      uses vrouter-sflow:vrouter-sflow-interface;
+    }
+    leaf sflow-port {
+      type vr-inet:port-number;
+      default "36343";
+      description
+        "The port number to receive sFlow sample from 6WIND products.";
+    }
+    leaf if-error {
+      type union {
+        type enumeration {
+          enum "1073741823" {
+            description
+              "Last index 0x3FFFFFFF.";
+          }
+          enum "1073741824" {
+            description
+              "Generic error 0x40000000.";
+          }
+        }
+        type uint32 {
+          range "0..3221225471";
+        }
+      }
+      description
+        "Force the output ifindex value used for drop packets.";
+    }
+    leaf if-unknown {
+      type union {
+        type enumeration {
+          enum "1073741823" {
+            description
+              "Last index 0x3FFFFFFF.";
+          }
+          enum "0" {
+            description
+              "Generic error 0.";
+          }
+        }
+        type uint32 {
+          range "0..3221225471";
+        }
+      }
+      description
+        "Force the output ifindex value used for packets where the output is not known.";
+    }
+    list sflow-sampling {
+      vrouter-extensions:nc-cli-one-liner;
+      vrouter-extensions:nc-cli-show-key-name;
+      key "speed";
+      description
+        "List of sampling rate by interface speed.";
+      uses vrouter-sflow:vrouter-sflow-sampling;
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "SFlow configuration.";
+    container sflow {
+      vrouter-extensions:feature "product";
+      must "enabled = 'false' or count(sflow-collector) * count(sflow-interface) > 0" {
+        error-message
+          "At least one sflow collector and one sflow interface must be specified.";
+      }
+      presence "Make sFlow available";
+      description
+        "SFlow configuration.";
+      uses vrouter-sflow-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "SFlow operational state.";
+    container sflow {
+      vrouter-extensions:feature "product";
+      description
+        "SFlow state.";
+      uses vrouter-sflow-config {
+        refine "enabled" {
+          vrouter-extensions:pushed;
+        }
+      }
+    }
+  }
+}

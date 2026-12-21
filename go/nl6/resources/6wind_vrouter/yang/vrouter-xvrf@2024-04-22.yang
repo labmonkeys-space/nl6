@@ -1,0 +1,243 @@
+module vrouter-xvrf {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/xvrf";
+  prefix vrouter-xvrf;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter xvrf interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2019-04-05 {
+    description
+      "Add qos context.";
+    reference
+      "";
+  }
+  revision 2018-12-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity xvrf {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Xvrf interface.";
+  }
+
+  grouping xvrf-config {
+    description
+      "Xvrf configuration container.";
+    leaf link-interface {
+      type union {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-xvrf:xvrf/vrouter-xvrf:name";
+          require-instance false;
+        }
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf/vrouter-xvrf:name";
+          require-instance false;
+        }
+      }
+      must '. != ../name or ../link-vrf != ../../../vrouter:name' {
+        error-message
+          "Cannot bind our own interface";
+      }
+      mandatory true;
+      description
+        "The other endpoint of the xvrf pair.";
+    }
+    leaf link-vrf {
+      vrouter-extensions:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      vr-api:must-added ". = /vrouter:config/vrouter:vrf/vrouter:name";
+      type string;
+      must '. = /vrouter:config/vrouter:vrf/vrouter:name' {
+        error-message
+          "link-vrf must reference an existing vrf.";
+      }
+      mandatory true;
+      description
+        "The link vrf name.";
+    }
+  }
+
+  grouping xvrf-config-top {
+    description
+      "Network xvrf top config.";
+    uses vrouter-interface:interface-config {
+      refine "name" {
+        must 'not(starts-with(string(.),"xvrf"))' {
+          error-message
+            "interface name xvrf* are reserved.";
+        }
+      }
+    }
+    uses xvrf-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping xvrf-state-top {
+    description
+      "Network xvrf top state.";
+    uses vrouter-interface:interface-state;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses xvrf-config;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network xvrf configuration.";
+    list xvrf {
+      vrouter-extensions:feature "product";
+      vr-api:must-added
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0";
+      vr-api:must-added
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../vrouter:name]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../vrouter:name]) != 0";
+      must
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0" {
+        error-message
+          "Xvrf endpoint does not exist.";
+      }
+      must
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../vrouter:name]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../vrouter:name]) != 0" {
+        error-message
+          "Xvrf endpoints should bind each other.";
+      }
+      key "name";
+      description
+        "The list of xvrf interfaces on the device.";
+      uses xvrf-config-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network xvrf configuration.";
+    list xvrf {
+      vrouter-extensions:feature "product";
+      must
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]) != 0" {
+        error-message
+          "Xvrf endpoint does not exist.";
+      }
+      must
+        "count(vrouter-xvrf:link-interface) = 0 or
+         count(vrouter-xvrf:link-vrf) = 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter:l3vrf/vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../../vrouter:name]) != 0 or
+         count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-xvrf:link-vrf]/
+               vrouter-interface:interface/vrouter-xvrf:xvrf
+                 [vrouter-xvrf:name=current()/vrouter-xvrf:link-interface]
+                 [vrouter-xvrf:link-interface=current()/vrouter-xvrf:name]
+                 [vrouter-xvrf:link-vrf=current()/../../../vrouter:name]) != 0" {
+        error-message
+          "Xvrf endpoints should bind each other.";
+      }
+      key "name";
+      description
+        "The list of xvrf interfaces on the device.";
+      uses xvrf-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network xvrf operational state data.";
+    list xvrf {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of xvrf interfaces on the device.";
+      uses xvrf-state-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network xvrf operational state data.";
+    list xvrf {
+      vrouter-extensions:feature "product";
+      key "name";
+      description
+        "The list of xvrf interfaces on the device.";
+      uses xvrf-state-top;
+    }
+  }
+}

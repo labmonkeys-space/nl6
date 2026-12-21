@@ -1,14 +1,14 @@
 ---
 sidebar_label: "Resource files"
-description: "The JSON layout of a device-type profile, how nl6 loads and merges its SNMP, SSH, REST and optical sections, and how to reload one."
+description: "The JSON layout of a device-type profile, how nl6 loads and merges its SNMP, SSH, REST, optical and hardware sections, and how to reload one."
 ---
 
 # Resource files
 
 A device type ships as a directory under `go/nl6/resources/<slug>/` holding one or more JSON files, or as a legacy single file `go/nl6/resources/<slug>.json`.
 The directory wins when both exist.
-`resources.go` loads and caches a device type the first time a device of that type is created (the startup default, `asr9k`, at startup), merging the `snmp`, `ssh`, and (optionally) `api` and `optical` sections of every `*.json` file in its directory.
-The JSON files live in 31 device-type directories, plus 3 shared catalogs under `_common/`.
+`resources.go` loads and caches a device type the first time a device of that type is created (the startup default, `asr9k`, at startup), merging the `snmp`, `ssh`, and (optionally) `api`, `optical` and `hardware` sections of every `*.json` file in its directory.
+The JSON files live in 32 device-type directories, plus 3 shared catalogs under `_common/`.
 
 **Editing a profile on a running simulator.** A cached profile is not re-read on its own.
 `POST /api/v1/resources/reload` evicts the cache so the next device creation reads the file as it is now; devices already created keep the set they were built from until they are recreated.
@@ -23,7 +23,7 @@ A GET and a walk serve the same one of those entries, and which one is not speci
 
 ## JSON schema
 
-Each file is a JSON object with up to four top-level keys: `snmp`, `ssh`, `api` and `optical`.
+Each file is a JSON object with up to five top-level keys: `snmp`, `ssh`, `api`, `optical` and `hardware`.
 The example shows the first three:
 
 ```json
@@ -60,6 +60,19 @@ The `optical` section is the OCH inventory of an optical transport type.
 Each entry has `name`, `line_port`, `frequency_mhz`, `operational_mode` and `target_output_power_dbm`.
 Only `ciena_waveserver5` ships one, in `ciena_waveserver5_optical.json`.
 See [Optical telemetry](optical-telemetry.md).
+
+The `hardware` section is the component inventory of a device type, in `ietf-hardware` (RFC 8348) terms.
+Each entry is one component, and its keys are the YANG leaf names: `name`, `class` (an `iana-hardware:` identity such as `iana-hardware:port`), and the optional `physical-index`, `description`, `hardware-rev`, `software-rev`, `serial-num`, `model-name`, `state` (`oper-state`, `usage-state`) and `sensor-data` (`value-type`, `value-scale`, `value-precision`, `units-display`).
+A component captured from a real device pastes in unchanged.
+Two nl6 keys bind a leaf to an engine and never appear on the wire:
+
+- `nl6-oper-state-ifindex` binds `state/oper-state` to an interface: `enabled` while its oper status is up, `disabled` otherwise.
+- `sensor-data/nl6-metric` binds the sensor value to the device's metrics curve: `temperature` or `cpu`.
+
+Every other leaf is static.
+The load fails on an empty `name`, a `class` outside `iana-hardware` or without its prefix, an `nl6-oper-state-ifindex` the device type has no interface for, a `sensor-data` without `value-type` or without `nl6-metric`, an unknown `nl6-metric`, and a bound component whose `name` appears more than once.
+An unbound repeated `name` loads and is logged once.
+Only `6wind_vrouter` ships one, in `6wind_vrouter_hardware.json`, and YANG-Push subscriptions 102 and 103 serve it.
 
 ### Junos CLI outputs agree with each other
 
@@ -214,8 +227,8 @@ See [SNMP reference → The first OID sub-identifier is a varint](snmp.md#the-fi
 ## Round-robin and category selection
 
 The REST API's [`/api/v1/devices`](web-api.md#create-devices) endpoint supports `round_robin: true` (spread device creation across the round-robin list) and `category: "<name>"` (restrict to a single category).
-The round-robin list holds 29 of the 31 types.
-It leaves out `cisco_asr9902` and `juniper_mx10004`, so a round-robin batch never creates them.
+The round-robin list holds 29 of the 32 types.
+It leaves out `cisco_asr9902`, `juniper_mx10004` and `6wind_vrouter`, so a round-robin batch never creates them.
 `category` accepts exactly five strings: `Network Devices`, `GPU Servers`, `Storage`, `Servers`, `Optical Transport`.
 Anything else matches no device type and is rejected with 400. The catalog of categories and per-category device lists lives in [Device types](device-types.md).
 

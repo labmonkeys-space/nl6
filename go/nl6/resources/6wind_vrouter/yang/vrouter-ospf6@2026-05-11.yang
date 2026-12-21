@@ -1,0 +1,1398 @@
+module vrouter-ospf6 {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ospf6";
+  prefix vrouter-ospf6;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter OSPFv3.";
+
+  revision 2026-05-11 {
+    description
+      "Add L3VRF input support to OSPFv3 RPCs.";
+    reference
+      "";
+  }
+  revision 2026-05-07 {
+    description
+      "Add OSPFv3 L3VRF configuration.";
+    reference
+      "";
+  }
+  revision 2024-02-27 {
+    description
+      "Move show ospf6 neighbor to its own RPC and make its output an API.";
+    reference
+      "";
+  }
+  revision 2020-06-26 {
+    description
+      "Add flush ospf6 interface RPC.";
+    reference
+      "";
+  }
+  revision 2019-06-06 {
+    description
+      "Add logging configuration.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ospf6 {
+    vrouter-extensions:nc-cli-identity-name "routing ospf6";
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing OSPF6 protocol.";
+  }
+
+  identity route-ospf6 {
+    vrouter-extensions:nc-cli-identity-name "ospf6";
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "OSPF6 routes.";
+  }
+
+  grouping ospf6-config {
+    description
+      "OSPFv3 configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable OSPFv3.";
+    }
+    leaf router-id {
+      type vr-inet:ipv4-address;
+      description
+        "OSPFv3 router identifier in IP address format.";
+    }
+    list area {
+      key "area-id";
+      description
+        "OSPFv3 area parameters.";
+      leaf area-id {
+        type union {
+          type uint32;
+          type vr-inet:ipv4-address;
+        }
+        description
+          "OSPF area ID.";
+      }
+      container stub {
+        presence "Makes stub available";
+        description
+          "Configure area as stub.";
+        leaf summary {
+          type boolean;
+          default "true";
+          description
+            "Inject inter-area routes into stub.";
+        }
+      }
+      leaf export-list {
+        type string {
+          length "1..max";
+        }
+        description
+          "Set the filter for networks announced to other areas (access-list name).";
+      }
+      container filter-list {
+        description
+          "Filter networks between areas.";
+        leaf input {
+          type string {
+            length "1..max";
+          }
+          description
+            "Filter networks sent to this area (prefix-list name).";
+        }
+        leaf output {
+          type string {
+            length "1..max";
+          }
+          description
+            "Filter networks sent from this area (prefix-list name).";
+        }
+      }
+      leaf import-list {
+        type string {
+          length "1..max";
+        }
+        description
+          "Set the filter for networks from other areas announced to the specified one
+           (access-list name).";
+      }
+      list range {
+        vrouter-extensions:nc-cli-one-liner;
+        key "prefix";
+        description
+          "Summarize routes matching address/mask (border routers only).";
+        leaf prefix {
+          type vr-inet:ipv6-prefix;
+          description
+            "Area range prefix.";
+        }
+        leaf advertise {
+          type boolean;
+          default "true";
+          description
+            "Advertise this range.";
+        }
+        leaf cost {
+          type uint32 {
+            range "0..16777215";
+          }
+          must "../advertise = 'true'" {
+            error-message
+              "Cost cannot be set if action is not advertise.";
+          }
+          description
+            "User specified metric for this range.";
+        }
+      }
+    }
+    leaf auto-cost {
+      type uint32 {
+        range "1..4294967";
+      }
+      default "100000";
+      description
+        "Calculate OSPF interface cost according to reference bandwidth (Mbits per second).";
+    }
+    container default-information {
+      presence "Enables default information";
+      description
+        "Control distribution of default information.";
+      leaf always {
+        type boolean;
+        description
+          "If true, always advertise default route.";
+      }
+      leaf metric {
+        type uint32 {
+          range "0..16777214";
+        }
+        description
+          "OSPF default metric.";
+      }
+      leaf metric-type {
+        type uint8 {
+          range "1..2";
+        }
+        default "2";
+        description
+          "OSPF metric type for default routes.";
+      }
+      leaf route-map {
+        type string {
+          length "1..max";
+        }
+        description
+          "Route map reference.";
+      }
+    }
+    container distance {
+      description
+        "OSPF administrative distance.";
+      leaf all {
+        type uint8 {
+          range "1..255";
+        }
+        description
+          "Default OSPF administrative distance.";
+      }
+      leaf external {
+        type uint8 {
+          range "1..255";
+        }
+        description
+          "OSPF administrative distance for external routes.";
+      }
+      leaf inter-area {
+        type uint8 {
+          range "1..255";
+        }
+        description
+          "OSPF administrative distance for inter-area routes.";
+      }
+      leaf intra-area {
+        type uint8 {
+          range "1..255";
+        }
+        description
+          "OSPF administrative distance for intra-area routes.";
+      }
+    }
+    leaf log-adjacency-changes {
+      type enumeration {
+        enum "standard" {
+          description
+            "Standard logs.";
+        }
+        enum "detail" {
+          description
+            "Log all state changes.";
+        }
+      }
+      description
+        "Log changes in adjacency state.";
+    }
+    list redistribute {
+      vrouter-extensions:nc-cli-one-liner;
+      key "protocol";
+      description
+        "Redistribute information from another routing protocol.";
+      leaf protocol {
+        type enumeration {
+          enum "babel" {
+            description
+              "Babel routing protocol (Babel).";
+          }
+          enum "bgp" {
+            description
+              "Border Gateway Protocol (BGP).";
+          }
+          enum "connected" {
+            description
+              "Connected routes (directly attached subnet or host).";
+          }
+          enum "isis" {
+            description
+              "Intermediate system to intermediate system (ISIS).";
+          }
+          enum "kernel" {
+            description
+              "Kernel routes (not installed via the zebra RIB).";
+          }
+          enum "ripng" {
+            description
+              "Routing Information Protocol next-generation (IPv6) (RIPng).";
+          }
+          enum "static" {
+            description
+              "Statically configured routes.";
+          }
+          enum "table" {
+            description
+              "Non-main Kernel Routing Table.";
+          }
+        }
+        description
+          "Routing protocol.";
+      }
+      leaf route-map {
+        type string {
+          length "1..max";
+        }
+        description
+          "Route map reference.";
+      }
+    }
+    container timers {
+      description
+        "Adjust routing timers.";
+      container lsa {
+        description
+          "Throttling link state advertisement delays.";
+        leaf min-arrival {
+          type uint32 {
+            range "0..600000";
+          }
+          description
+            "Minimum delay in receiving new version of a LSA.";
+        }
+      }
+      container throttle {
+        description
+          "Throttling adaptive timer.";
+        leaf lsa {
+          type uint16 {
+            range "0..5000";
+          }
+          description
+            "LSA delay (msec) between transmissions.";
+        }
+        container spf {
+          presence "Makes OSPF SPF timers available";
+          description
+            "OSPF SPF timers.";
+          leaf delay {
+            type uint32 {
+              range "0..600000";
+            }
+            mandatory true;
+            description
+              "Delay (msec) from first change received till SPF calculation.";
+          }
+          leaf init-hold-time {
+            type uint32 {
+              range "0..600000";
+            }
+            mandatory true;
+            description
+              "Initial hold time (msec) between consecutive SPF calculations.";
+          }
+          leaf max-hold-time {
+            type uint32 {
+              range "0..600000";
+            }
+            mandatory true;
+            description
+              "Maximum hold time (msec).";
+          }
+        }
+      }
+    }
+  }
+
+  grouping ospf6-interface-config {
+    description
+      "Interface OSPFv3 configuration.";
+    leaf area {
+      type union {
+        type uint32;
+        type vr-inet:ipv4-address;
+      }
+      description
+        "OSPF area ID.";
+    }
+    leaf authentication-key-chain {
+      type leafref {
+        path "/vrouter:config/vr-rt:routing/vr-rt:key-chain/vr-rt:name";
+        require-instance false;
+      }
+      description
+        "Message digest authentication key chain.";
+    }
+    container advertise {
+      vrouter-extensions:nc-cli-one-liner;
+      presence "Makes advertise available.";
+      description
+        "Advertising options.";
+      leaf prefix-list {
+        type string {
+          length "1..max";
+        }
+        mandatory true;
+        description
+          "Filter prefix using prefix-list.";
+      }
+    }
+    leaf cost {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Outgoing metric of this interface.";
+    }
+    leaf dead-interval {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Interval time (in seconds) after which a neighbor is declared down.";
+    }
+    leaf hello-interval {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Time between HELLO packets (seconds).";
+    }
+    leaf ifmtu {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "OSPFv3 Interface MTU.";
+    }
+    leaf instance-id {
+      type uint8 {
+        range "0..255";
+      }
+      description
+        "Instance ID for this interface.";
+    }
+    leaf mtu-ignore {
+      type boolean;
+      description
+        "Disable MTU mismatch detection on this interface.";
+    }
+    leaf network {
+      type enumeration {
+        enum "broadcast" {
+          description
+            "Specify OSPF6 broadcast network.";
+        }
+        enum "point-to-point" {
+          description
+            "Specify OSPF6 point-to-point network.";
+        }
+      }
+      default "broadcast";
+      description
+        "Network type.";
+    }
+    leaf passive {
+      type boolean;
+      description
+        "Passive interface; no adjacency will be formed on this interface.";
+    }
+    leaf priority {
+      type uint8 {
+        range "0..255";
+      }
+      description
+        "Router priority.";
+    }
+    leaf retransmit-interval {
+      type uint16 {
+        range "1..65535";
+      }
+      description
+        "Time between retransmitting lost link state advertisements (in seconds).";
+    }
+    leaf transmit-delay {
+      type uint16 {
+        range "1..3600";
+      }
+      description
+        "Link state transmit delay (in seconds).";
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "OSPF6 logging configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/Disable OSPF6 logging configuration.";
+    }
+    leaf abr {
+      type boolean;
+      default "false";
+      description
+        "Log ABR information.";
+    }
+    leaf asbr {
+      type boolean;
+      default "false";
+      description
+        "Log ASBR information.";
+    }
+    container border-routers {
+      description
+        "Log border routers information.";
+      leaf summary {
+        type boolean;
+        default "false";
+        description
+          "Log border router information in a specific area.";
+      }
+      leaf area-id {
+        type vr-inet:ipv4-address;
+        description
+          "Log border router information in a specific area.";
+      }
+      leaf router-id {
+        type vr-inet:ipv4-address;
+        description
+          "Log information from a specific border router.";
+      }
+    }
+    leaf events {
+      type boolean;
+      default "false";
+      description
+        "Log events.";
+    }
+    leaf flooding {
+      type boolean;
+      default "false";
+      description
+        "Log flooding information.";
+    }
+    leaf interface {
+      type boolean;
+      default "false";
+      description
+        "Log interface information.";
+    }
+    list lsa {
+      vrouter-extensions:nc-cli-one-liner;
+      must "(lsa = 'all' and count(../lsa) = 1) or lsa != 'all'" {
+        error-message
+          "All LSA messages are already logged.";
+      }
+      must "(level = 'all' and count(level) = 1) or not(level = 'all')" {
+        error-message
+          "All LSA levels are already logged.";
+      }
+      key "lsa";
+      description
+        "Configure Link State Advertisements logging information.";
+      leaf lsa {
+        type enumeration {
+          enum "as-external" {
+            description
+              "Log as-external LSAs.";
+          }
+          enum "inter-prefix" {
+            description
+              "Log inter area prefix LSAs.";
+          }
+          enum "inter-router" {
+            description
+              "LOG inter router LSAs.";
+          }
+          enum "intra-prefix" {
+            description
+              "LOG intra area prefix LSAs.";
+          }
+          enum "link" {
+            description
+              "LOG link LSAs.";
+          }
+          enum "network" {
+            description
+              "LOG network LSAs.";
+          }
+          enum "router" {
+            description
+              "LOG router LSAs.";
+          }
+          enum "all" {
+            description
+              "LOG all LSA information.";
+          }
+        }
+        description
+          "LSA feature to log.";
+      }
+      leaf-list level {
+        type enumeration {
+          enum "examine" {
+            description
+              "Dump LSAs.";
+          }
+          enum "flooding" {
+            description
+              "Log LSA's internal information.";
+          }
+          enum "originate" {
+            description
+              "Log details of LSAs.";
+          }
+          enum "all" {
+            description
+              "Log all information about LSAs.";
+          }
+        }
+        default "all";
+        description
+          "LSA log level.";
+      }
+    }
+    list message {
+      vrouter-extensions:nc-cli-one-liner;
+      must "(message-type = 'all' and count(../message) = 1) or message-type != 'all'" {
+        error-message
+          "All messages are already logged.";
+      }
+      key "message-type";
+      description
+        "Log OSPF message information.";
+      leaf message-type {
+        type enumeration {
+          enum "dd" {
+            description
+              "Log Database Description messages.";
+          }
+          enum "hello" {
+            description
+              "Log Hello messages.";
+          }
+          enum "ls-ack" {
+            description
+              "Log Link State Acknowledgment messages.";
+          }
+          enum "ls-request" {
+            description
+              "Log Link State Request messages.";
+          }
+          enum "ls-update" {
+            description
+              "Log Link State Update messages.";
+          }
+          enum "all" {
+            description
+              "Log all messages.";
+          }
+        }
+        description
+          "Message type to log.";
+      }
+      leaf direction {
+        type enumeration {
+          enum "send" {
+            description
+              "Log sent messages.";
+          }
+          enum "receive" {
+            description
+              "Log received messages.";
+          }
+          enum "both" {
+            description
+              "Log all messages.";
+          }
+        }
+        default "both";
+        description
+          "Direction of messages to log.";
+      }
+    }
+    leaf neighbor {
+      type enumeration {
+        enum "events" {
+          description
+            "Log neighbor event information.";
+        }
+        enum "state" {
+          description
+            "Log neighbor state information.";
+        }
+        enum "all" {
+          description
+            "Log all neighbor information.";
+        }
+      }
+      description
+        "Log neighbor information.";
+    }
+    leaf-list route {
+      type enumeration {
+        enum "inter-area" {
+          description
+            "Log inter area route calculation.";
+        }
+        enum "intra-area" {
+          description
+            "Log intra area route calculation.";
+        }
+        enum "memory" {
+          description
+            "Log route memory use..";
+        }
+        enum "table" {
+          description
+            "Log route table calculation.";
+        }
+        enum "all" {
+          description
+            "Log all route information.";
+        }
+      }
+      must "(../route = 'all' and count(../route) = 1) or not(../route = 'all')" {
+        error-message
+          "All route messages are already logged.";
+      }
+      description
+        "Log route information.";
+    }
+    leaf-list spf {
+      type enumeration {
+        enum "database" {
+          description
+            "Log number of LSAs at SPF calculation time.";
+        }
+        enum "process" {
+          description
+            "Log detailed SPF process.";
+        }
+        enum "time" {
+          description
+            "Measure time taken by SPF calculation.";
+        }
+        enum "all" {
+          description
+            "Log all SPF messages.";
+        }
+      }
+      must "(../spf = 'all' and count(../spf) = 1) or not(../spf = 'all')" {
+        error-message
+          "All SPF messages are already logged.";
+      }
+      description
+        "Log SPF calculation.";
+    }
+    leaf zebra {
+      type enumeration {
+        enum "send" {
+          description
+            "Log messages sent to zebra.";
+        }
+        enum "receive" {
+          description
+            "Log messages received from zebra.";
+        }
+        enum "both" {
+          description
+            "Log messages to/from zebra.";
+        }
+      }
+      description
+        "Log messages between OSPF router and zebra.";
+    }
+  }
+
+  grouping ospfv3-pending-operation {
+    description
+      "OSPFv3 pending operation information.";
+    leaf count {
+      type uint32;
+      description
+        "The count of this operation that are currently pending.";
+    }
+    leaf time {
+      type uint32;
+      units "seconds";
+      description
+        "The amount of time since the operation is pending.";
+    }
+    leaf thread-handled {
+      type boolean;
+      description
+        "A thread is responsible for managing and monitoring this operation.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "OSPFv3 configuration.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes OSPFv3 available";
+      description
+        "OSPFv3 configuration.";
+      uses ospf6-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing" {
+    description
+      "OSPFv3 L3VRF configuration.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes OSPFv3 available";
+      description
+        "OSPFv3 configuration.";
+      uses ospf6-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "OSPFv3 state.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes OSPFv3 available";
+      description
+        "OSPFv3 operational state data.";
+      uses ospf6-config {
+        refine "enabled" {
+          vrouter-extensions:pushed;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing" {
+    description
+      "OSPFv3 L3VRF state.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes OSPFv3 available";
+      description
+        "OSPFv3 operational state data.";
+      uses ospf6-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "OSPF interface configuration.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes interface OSPFv3 available";
+      description
+        "Interface OSPFv3 configuration.";
+      uses ospf6-interface-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "OSPF interface configuration.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes interface OSPFv3 available";
+      description
+        "Interface OSPFv3 configuration.";
+      uses ospf6-interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "OSPF interface state.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes interface OSPFv3 available";
+      description
+        "Interface OSPFv3 operational state data.";
+      uses ospf6-interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "OSPF interface state.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Makes interface OSPFv3 available";
+      description
+        "Interface OSPFv3 operational state data.";
+      uses ospf6-interface-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common OSPF6 routers logging configuration.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Make OSPF6 common logging configuration available.";
+      description
+        "Common OSPF6 routers logging configuration.";
+      uses logging-common-config;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common OSPF6 routers logging operational state.";
+    container ospf6 {
+      vrouter-extensions:feature "product";
+      presence "Make OSPF6 common logging state available.";
+      description
+        "Operational logging state common to all OSPF6 routers.";
+      uses logging-common-config;
+    }
+  }
+
+  rpc show-ospf6-neighbor {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "ospf6 neighbor";
+    vrouter-extensions:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show OSPFv3 neighbor information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf detail {
+        type empty;
+        description
+          "Show detailed neighbor's information.";
+      }
+    }
+    output {
+      list neighbor {
+        key "local-ifname neighbor-router-id";
+        description
+          "The list of all neighbors.";
+        leaf local-ifname {
+          type vrouter-types:ifname;
+          description
+            "The local interface name.";
+        }
+        leaf local-interface-index {
+          type uint32;
+          description
+            "The local interface index.";
+        }
+        leaf local-address {
+          type vr-inet:ip-address;
+          description
+            "The local interface address.";
+        }
+        leaf area-id {
+          type union {
+            type uint32;
+            type vr-inet:ip-address;
+          }
+          description
+            "The area id.";
+        }
+        leaf neighbor-address {
+          type vr-inet:ip-address;
+          description
+            "The neighbor address.";
+        }
+        leaf neighbor-interface-index {
+          type uint32;
+          description
+            "The neighbor interface index.";
+        }
+        leaf neighbor-interface-state {
+          type union {
+            type enumeration {
+              enum "unknown" {
+                description
+                  "The interface state in unkown.";
+              }
+              enum "down" {
+                description
+                  "The interface is down.";
+              }
+              enum "loopback" {
+                description
+                  "The interface is a loopback.";
+              }
+              enum "waiting" {
+                description
+                  "The interface is waiting to become adjacent to another router.";
+              }
+              enum "point-to-point" {
+                description
+                  "The interface is directly connected to only one other OSPF router.";
+              }
+              enum "other-designated-router" {
+                description
+                  "The interface is configured as a router other than designated or backup.";
+              }
+              enum "backup-designated-router" {
+                description
+                  "The interface is configured as a backup designated router.";
+              }
+              enum "designated-router" {
+                description
+                  "The interface is configured as a designated-router.";
+              }
+            }
+            type string;
+          }
+          description
+            "The neighbor interface state.";
+        }
+        leaf neighbor-router-id {
+          type vr-inet:ip-address;
+          description
+            "The neighbor router identifier.";
+        }
+        leaf designated-router-id {
+          type vr-inet:ip-address;
+          description
+            "The designated router identifier.";
+        }
+        leaf designated-backup-router-id {
+          type vr-inet:ip-address;
+          description
+            "The designated backup router identifier.";
+        }
+        leaf priority {
+          type uint8;
+          description
+            "The neighbor priority (0 = uneligible, 1 = default, 255 = max priority).";
+        }
+        leaf up-time {
+          type uint64;
+          units "seconds";
+          description
+            "Amount of time since the neighbor is up.";
+        }
+        leaf dead-time {
+          type uint32;
+          units "ms";
+          description
+            "Duration in milliseconds for which an OSPF router waits
+             for a Hello packet from its neighbor before considering it dead.";
+        }
+        leaf database-description-role {
+          type union {
+            type enumeration {
+              enum "initial" {
+                description
+                  "Default router state after the first database description packet is received.";
+              }
+              enum "more" {
+                description
+                  "The router continues sending additional database description packets until it has
+                   transmitted all the packets necessary to describe its entire link-state database.";
+              }
+              enum "master" {
+                description
+                  "The router is responsible for sending link state request packets to its neighbors.";
+              }
+              enum "slave" {
+                description
+                  "The router follows the instructions provided by the master router to synchronize
+                   its link state database from its neighbor.";
+              }
+            }
+            type string;
+          }
+          description
+            "The router role over database description packets.";
+        }
+        leaf database-description-sequence-number {
+          type uint32;
+          description
+            "The sequence number for database description packets.";
+        }
+        container counter {
+          description
+            "The counters associated to this neighbor.";
+          leaf link-state-retransmission {
+            type uint32;
+            description
+              "The number of times OSPF has retransmitted a packet to this neighbor.";
+          }
+          leaf link-state-request {
+            type uint32;
+            description
+              "The number of times OSPF has sent a request to this neighbor.";
+          }
+          leaf database-summary {
+            type uint32;
+            description
+              "Number of times OSPF has sent a summary of its link-state database to this neighbor.";
+          }
+          container pending {
+            description
+              "The counters associated to pending operations.";
+            container lsa-database-description {
+              description
+                "Link state advertisement database description pending operations.";
+              uses ospfv3-pending-operation;
+            }
+            container lsa-link-state-request {
+              description
+                "Link state advertisement link state request pending operations.";
+              uses ospfv3-pending-operation;
+            }
+            container lsa-link-state-update {
+              description
+                "Link state advertisement link state update pending operations.";
+              uses ospfv3-pending-operation;
+            }
+            container lsa-link-state-ack {
+              description
+                "Link state advertisement link state acknowledge pending operations.";
+              uses ospfv3-pending-operation;
+            }
+          }
+        }
+        leaf role {
+          type union {
+            type enumeration {
+              enum "other-designated-router" {
+                description
+                  "Other designated router.";
+              }
+              enum "backup-designated-router" {
+                description
+                  "Backup designated router.";
+              }
+              enum "designated-router" {
+                description
+                  "Designated router.";
+              }
+            }
+            type string;
+          }
+          description
+            "The interface state or role.";
+        }
+        leaf state {
+          type union {
+            type enumeration {
+              enum "empty" {
+                description
+                  "This is the default empty state.";
+              }
+              enum "down" {
+                description
+                  "The initial state of a neighbor conversation, no recent information received.";
+              }
+              enum "attempt" {
+                description
+                  "No recent information has been received from the neighbor, but that a more
+                   concerted effort should be made to contact the neighbor.";
+              }
+              enum "init" {
+                description
+                  "The bidirectional communication has not yet been established with the neighbor,
+                   but an Hello packet was received from the neighbor.";
+              }
+              enum "two-way" {
+                description
+                  "The communication between the two routers is bidirectional.";
+              }
+              enum "deleted" {
+                description
+                  "The router is being or has been deleted.";
+              }
+              enum "exchange-start" {
+                description
+                  "This is the first step in creating an adjacency between the two neighboring
+                   routers. This step decides which router is the master.";
+              }
+              enum "exchange" {
+                description
+                  "The router is describing its entire link state database by sending Database
+                   Description packets to the neighbor.";
+              }
+              enum "loading" {
+                description
+                  "The Link State Request packets are sent to the neighbor asking for the more
+                   recent LSAs that have been discovered (not yet received) in the Exchange state.";
+              }
+              enum "full" {
+                description
+                  "The neighboring routers are fully adjacent.";
+              }
+            }
+            type string;
+          }
+          description
+            "The neighbor state or role.";
+        }
+        container peer-bfd-info {
+          description
+            "BFD peer information.";
+          leaf status {
+            type union {
+              type enumeration {
+                enum "up" {
+                  description
+                    "Peer is up and running.";
+                }
+                enum "down" {
+                  description
+                    "Peer is down.";
+                }
+                enum "unknown" {
+                  description
+                    "Peer status is unknown.";
+                }
+              }
+              type string;
+            }
+            description
+              "The BFD operational status.";
+          }
+          leaf last-update {
+            type uint64;
+            units "seconds";
+            description
+              "The number of seconds elapsed since the last update.";
+          }
+        }
+      }
+    }
+  }
+  rpc show-ospf6 {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "ospf6";
+    vr-api:internal;
+    description
+      "Show OSPFv3 information.";
+
+    input {
+      vrouter-extensions:nc-cli-force-first-param-any "l3vrf database route interface";
+      must 'count(route) + count(database) + count(interface) <= 1' {
+        error-message
+          "Route, database, neighbor and interface parameters are exclusive.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name";
+        vrouter-extensions:nc-cli-group "show-ospf6-l3vrf";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      container route {
+        vrouter-extensions:nc-cli-group "show-ospf6-command";
+        presence "OSPFv3 routing table.";
+        description
+          "OSPFv3 routing table.";
+        leaf destination {
+          vrouter-extensions:nc-cli-no-name;
+          type union {
+            type vr-inet:ipv6-address;
+            type vr-inet:ipv6-prefix;
+            type enumeration {
+              enum "detail" {
+                description
+                  "Detailed information.";
+              }
+              enum "external-1" {
+                description
+                  "Display Type-1 External routes.";
+              }
+              enum "external-2" {
+                description
+                  "Display Type-2 External routes.";
+              }
+              enum "inter-area" {
+                description
+                  "Display Inter-Area routes.";
+              }
+              enum "intra-area" {
+                description
+                  "Display Intra-Area routes.";
+              }
+              enum "summary" {
+                description
+                  "Route table summary.";
+              }
+            }
+          }
+          description
+            "The route destination.";
+        }
+      }
+      container database {
+        vrouter-extensions:nc-cli-exclusive;
+        vrouter-extensions:nc-cli-group "show-ospf6-command";
+        must 'count(router) + count(default) <= 1' {
+          error-message
+            "It is not possible to dump default and router info.";
+        }
+        presence "Database summary.";
+        description
+          "Database summary.";
+        leaf default {
+          type empty;
+          description
+            "Database summary.";
+        }
+        leaf router {
+          type empty;
+          description
+            "Database Router link states.";
+        }
+      }
+      container interface {
+        vrouter-extensions:nc-cli-group "show-ospf6-command";
+        presence "Interface information.";
+        description
+          "Interface information.";
+        leaf name {
+          vrouter-extensions:nc-cli-no-name;
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf[vrouter:name=string(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf[vrouter:name=string(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)][not(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)][not(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+          type vrouter-types:ifname;
+          description
+            "The interface name. If not specified, show all interfaces.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-ospf6 {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "ospf6";
+    vr-api:internal;
+    description
+      "Flush OSPFv3 information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf interface {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf[vrouter:name=string(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)]/vrouter:l3vrf[vrouter:name=string(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-ospf6:vrf)][not(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-ospf6:vrf)][not(current()/vrouter-ospf6:l3vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<ifname>";
+        }
+        mandatory true;
+        description
+          "The name of the network interface to be cleared.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

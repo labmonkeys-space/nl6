@@ -1,0 +1,208 @@
+module vrouter-commit-history {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/commit-history";
+  prefix vrouter-commit-history;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vr-system;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter system commit management.";
+
+  revision 2024-11-29 {
+    description
+      "Add commit configuration and move commit history.";
+    reference
+      "";
+  }
+  revision 2023-02-02 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping commit-config {
+    description
+      "Commit configuration.";
+    container commit-records {
+      presence "Makes commit recording configuration available.";
+      description
+        "Commit recording configuration parameters.";
+      leaf max-file-count {
+        type uint16;
+        default "100";
+        description
+          "Limits the number of stored commits to optimize performance. Increasing it impacts memory
+           and metrics, which can degrade performance. Set to 0 to not limit the number of commits.";
+      }
+    }
+  }
+
+  grouping commit-history-data {
+    description
+      "Commit history data.";
+    leaf id {
+      type uint32;
+      description
+        "ID of the commit in the list.";
+    }
+    leaf date {
+      type vr-types:date-and-time;
+      description
+        "Date and time of the commit.";
+    }
+    leaf user {
+      type string;
+      description
+        "User who make the commit.";
+    }
+    leaf description {
+      type string {
+        length "0..1024";
+      }
+      description
+        "The description of the commit.";
+    }
+  }
+
+  grouping commit-state {
+    description
+      "Commit configuration.";
+    uses commit-config {
+      augment "commit-records" {
+        description
+          "Augment commit with state.";
+        list history {
+          key "id";
+          ordered-by user;
+          description
+            "Commit information.";
+          uses commit-history-data {
+            refine "id" {
+              vr-ext:pushed;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  grouping commit-history {
+    description
+      "List of committed configurations.";
+    list commit-history {
+      key "id";
+      ordered-by user;
+      description
+        "Commit information.";
+      uses commit-history-data;
+    }
+  }
+
+  augment "/vrouter:config/vr-system:system" {
+    description
+      "System configuration.";
+    uses commit-config;
+  }
+  augment "/vrouter:state/vr-system:system" {
+    description
+      "System configuration history.";
+    uses commit-state;
+  }
+
+  rpc show-commit {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "commit";
+    vr-api:internal;
+    description
+      "Show committed configurations.";
+
+    output {
+      uses commit-history;
+    }
+  }
+  rpc set-next-commit-description {
+    vr-ext:protected;
+    vr-api:internal;
+    description
+      "Set the commit description for the next one of the current netconf session.";
+
+    input {
+      leaf description {
+        type string {
+          length "0..1024";
+        }
+        mandatory true;
+        description
+          "The description of the next commit.";
+      }
+      leaf hash {
+        type string;
+        mandatory true;
+        description
+          "SHA256 hash of the next committed configuration.";
+      }
+    }
+  }
+  rpc get-commit {
+    vr-ext:protected;
+    vr-api:internal;
+    description
+      "Get commit configuration.";
+
+    input {
+      leaf id {
+        type uint32 {
+          range "1..max";
+        }
+        mandatory true;
+        description
+          "The identifier of the commit.";
+      }
+    }
+    output {
+      leaf status {
+        type enumeration {
+          enum "valid" {
+            description
+              "The commit configuration is valid.";
+          }
+          enum "modified" {
+            description
+              "The configuration has been modified from the original commit to fit the current YANG
+               model.";
+          }
+          enum "incompatible" {
+            description
+              "The commit configuration is not compatible anymore with the current YANG model.";
+          }
+        }
+        description
+          "Indicate the commit configuration status according to the current YANG model.";
+      }
+      leaf buffer {
+        type string;
+        description
+          "The commit configuration.";
+      }
+    }
+  }
+}

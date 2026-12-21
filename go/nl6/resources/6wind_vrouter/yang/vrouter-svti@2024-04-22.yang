@@ -1,0 +1,245 @@
+module vrouter-svti {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/svti";
+  prefix vrouter-svti;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-if-types {
+    prefix vrouter-if-types;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter SVTI interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2020-01-09 {
+    description
+      "Add dynamic SVTI option to configure route installation.";
+    reference
+      "";
+  }
+  revision 2019-10-03 {
+    description
+      "Add dynamic SVTI templates.";
+    reference
+      "";
+  }
+  revision 2019-06-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  feature svti {
+    description
+      "SVTI support.";
+  }
+
+  identity svti {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "SVTI interface.";
+  }
+
+  grouping svti-config {
+    description
+      "SVTI configuration container.";
+    leaf svti-id {
+      type uint32 {
+        range "1..4294967295";
+      }
+      mandatory true;
+      description
+        "SVTI ID for association with IPsec policies/SA. Must be unique per link-vrf.";
+    }
+    uses vrouter-if-types:interface-link-vrf;
+  }
+
+  grouping svti-template-config {
+    description
+      "Dynamic SVTI template configuration container.";
+    leaf name {
+      type string {
+        pattern '[-A-Za-z0-9._@]+';
+      }
+      description
+        "Dynamic SVTI template name.";
+    }
+    leaf mtu {
+      type uint32;
+      description
+        "Set the max transmission unit size in octets. IPv6
+         requires an MTU of 1280 octets or greater.";
+    }
+    leaf install-routes-to {
+      type enumeration {
+        enum "vip-or-remote-ts" {
+          description
+            "Routes to the remote VIP, if any, else to the remote traffic selector.";
+        }
+        enum "remote-ts" {
+          description
+            "Routes to the remote traffic selector.";
+        }
+        enum "vip" {
+          description
+            "Routes to the remote VIP, if any.";
+        }
+        enum "none" {
+          description
+            "Do not add any route.";
+        }
+      }
+      default "vip-or-remote-ts";
+      description
+        "Install routes via the dynamic SVTI.";
+    }
+  }
+
+  grouping svti-config-top {
+    description
+      "Network svti top configuration.";
+    uses vrouter-interface:interface-config {
+      refine "name" {
+        must 'starts-with(string(.),"svti")' {
+          error-message
+            "Interface name must be svti*.";
+        }
+      }
+    }
+    uses vrouter-interface:eth-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses svti-config;
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping svti-state-top {
+    description
+      "Network svti top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-interface:eth-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses svti-config;
+    uses vrouter-if-types:interface-common-state;
+    uses vrouter-if-types:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+    leaf link-interface {
+      type vrouter-types:ifname;
+      description
+        "Link interface.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network svti configuration.";
+    list svti {
+      ext-cond:unique-tuple "link-vrf svti-id" {
+        error-message
+          "Cannot bind the same tuple (link-vrf, svti-id).";
+      }
+      vrouter-extensions:feature "ipsec | bng-lns";
+      vr-api:extension-added "extra-conditions:unique-tuple 'link-vrf svti-id'";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of SVTI interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses svti-config-top;
+    }
+    list svti-template {
+      vrouter-extensions:feature "ipsec";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of dynamic SVTI interface templates on the device.";
+      uses svti-template-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network svti operational state data.";
+    list svti {
+      vrouter-extensions:feature "ipsec | bng-lns";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of SVTI interfaces on the device.";
+      uses svti-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network svti configuration.";
+    list svti {
+      ext-cond:unique-tuple "link-vrf svti-id" {
+        error-message
+          "Cannot bind the same tuple (link-vrf, svti-id).";
+      }
+      vrouter-extensions:feature "ipsec | bng-lns";
+      vr-api:extension-added "extra-conditions:unique-tuple 'link-vrf svti-id'";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of SVTI interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses svti-config-top;
+    }
+    list svti-template {
+      vrouter-extensions:feature "ipsec";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of dynamic SVTI interface templates on the device.";
+      uses svti-template-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network svti operational state data.";
+    list svti {
+      vrouter-extensions:feature "ipsec | bng-lns";
+      if-feature "svti";
+      key "name";
+      description
+        "The list of SVTI interfaces on the device.";
+      uses svti-state-top;
+    }
+  }
+}

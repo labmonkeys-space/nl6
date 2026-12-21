@@ -1,0 +1,564 @@
+module vrouter-ipfix {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ipfix";
+  prefix vrouter-ipfix;
+
+  import vrouter {
+    prefix vr;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-system {
+    prefix vr-sys;
+  }
+  import vrouter-fast-path {
+    prefix vr-fp;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-interface {
+    prefix vr-iface;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter IPFIX.";
+
+  revision 2025-06-27 {
+    description
+      "Deprecate probe statistic flow-merged.";
+    reference
+      "";
+  }
+  revision 2023-12-21 {
+    description
+      "Add parameter to configure interface cache hash order.";
+    reference
+      "";
+  }
+  revision 2023-11-23 {
+    description
+      "Add parameter to only export expired flow to collector.";
+    reference
+      "";
+  }
+  revision 2023-02-16 {
+    description
+      "Add collector connection state.
+       Add a link-vrf directive in probes to use a different VRF if the interface is not in the
+       current one.
+       Add source-ip leaf to let users force the local IP address to use to reach a collector.";
+    reference
+      "";
+  }
+  revision 2023-02-13 {
+    description
+      "Add mandatory requirements on the collector's address and configure the
+       port with a default value.";
+    reference
+      "";
+  }
+  revision 2022-12-01 {
+    description
+      "Add several parameter for the probe.";
+    reference
+      "";
+  }
+  revision 2022-02-24 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ipfix {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "IPFIX service.";
+  }
+
+  typedef ipfix-collector-name {
+    type string {
+      length "1..32";
+      pattern '[-A-Za-z0-9_]+';
+    }
+    description
+      "Collector unique identifier.";
+  }
+
+  grouping vrouter-ipfix-collector {
+    description
+      "Configuration for IPFIX collectors.";
+    leaf name {
+      type ipfix-collector-name;
+      description
+        "Collector name in the configuration.";
+    }
+    leaf address {
+      vr-api:mandatory-added;
+      type vr-inet:host;
+      mandatory true;
+      description
+        "The address or hostname of the IPFIX collector.";
+    }
+    leaf port {
+      type vr-inet:port-number;
+      default "4739";
+      description
+        "The port number of the IPFIX collector.";
+    }
+    leaf protocol {
+      type union {
+        type enumeration {
+          enum "tcp" {
+            description
+              "TCP protocol to use to connect the IPFIX collector.";
+          }
+          enum "udp" {
+            description
+              "UDP protocol to use to connect the IPFIX collector.";
+          }
+          enum "nfv9" {
+            description
+              "NetFlow v9 protocol to use to connect the NetFlow collector.";
+          }
+        }
+      }
+      default "tcp";
+      description
+        "Force the protocol to select between IPFIX or NetFlow v9.";
+    }
+    leaf scan-interval-seconds {
+      type uint32 {
+        range "1..4294967295";
+      }
+      default "5";
+      description
+        "Scanning interval in seconds.";
+    }
+    leaf frag-flow-lifetime-seconds {
+      type uint32 {
+        range "1..4294967295";
+      }
+      default "5";
+      description
+        "Fragmented flow lifetime timeout.";
+    }
+    leaf active-flow-lifetime-interval-seconds {
+      type uint32 {
+        range "1..4294967295";
+      }
+      default "5";
+      description
+        "Active flow lifetime timeout. Flow is considered active during this timeout waiting for
+         new packets.";
+    }
+    leaf idle-flow-lifetime-interval-seconds {
+      type uint32 {
+        range "1..4294967295";
+      }
+      default "5";
+      description
+        "IDLE flow lifetime timeout. Flow is considered inactive but will remain in the cache. It
+         may return to the active state if new packets are seen matching the flow.
+         After this timeout, the flow is considered expired and will be reported one last time
+         before being freed.";
+    }
+    leaf mpls-route-hash-order {
+      type uint8 {
+        range "1..10";
+      }
+      default "1";
+      description
+        "Order for the MPLS route hash table.";
+    }
+    leaf interface-cache-hash-order {
+      type uint8 {
+        range "1..10";
+      }
+      default "3";
+      description
+        "Order for the interface cache hash table.";
+    }
+    leaf sampling-packet-interval {
+      type uint32 {
+        range "1..4294967295";
+      }
+      default "1";
+      description
+        "Specifies the number of packets that are consecutively sampled. A value of 100 means that
+         100 consecutive packets are sampled.  Unused on NetFlow v9.";
+    }
+    leaf sampling-packet-space {
+      type uint32 {
+        range "0..4294967295";
+      }
+      default "4000";
+      description
+        "Specifies the number of packets between two 'sampling-packet-interval's. A value of 100
+         means that the next interval starts 100 packets (which are not sampled) after the current
+         'sampling-packet-interval' is over.";
+    }
+    leaf source-ip {
+      type vr-inet:ip-address;
+      description
+        "Source address used to reach the collector.";
+    }
+    leaf source-port {
+      vr-api:must-added "count(../../ipfix-probe[collector=current()/../name]) <= 1 or ../protocol != 'tcp'";
+      type vr-inet:port-number;
+      must "count(../../ipfix-probe[collector=current()/../name]) <= 1 or ../protocol != 'tcp'" {
+        error-message
+          "Source-port selection for multiple probes is only supported with UDP and NFv9.";
+      }
+      description
+        "Source port used to reach the collector.";
+    }
+    leaf mtu {
+      type uint16 {
+        range "512..9212";
+      }
+      must "../protocol = 'udp' or ../protocol = 'nfv9'" {
+        error-message
+          "MTU is available with UDP or NFv9 protocols.";
+      }
+      description
+        "MTU used to reach the collector.";
+    }
+    leaf export-expired-flow-only {
+      type boolean;
+      default "false";
+      description
+        "Export only expired flow to this collector.";
+    }
+  }
+
+  grouping vrouter-ipfix-probe {
+    description
+      "Configuration for IPFIX capture interface.";
+    leaf enabled {
+      type boolean;
+      must ". = 'false' or (. = 'true' and ../vrouter-ipfix:enabled = 'true')" {
+        error-message
+          "IPFIX is not enabled.";
+      }
+      default "true";
+      description
+        "Enable or disable the IPFIX probe on this interface for perf
+         measurement.";
+    }
+    leaf ifname {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+         /vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "The interface to capture from.";
+    }
+    leaf link-vrf {
+      type leafref {
+        path "/vr:config/vr:vrf/vr:name";
+      }
+      description
+        "The link vrf name used to locate the interface. If unset, this vrf is used.";
+    }
+    leaf collector {
+      vr-api:mandatory-added;
+      type leafref {
+        path "../../vrouter-ipfix:ipfix-collector/name";
+      }
+      mandatory true;
+      description
+        "The collector to send flow information to.";
+    }
+    leaf observation-domain-id {
+      type uint32;
+      default "0";
+      description
+        "Unique identifier in the domain of the probe.";
+    }
+    leaf template-refresh-timeout {
+      type uint32 {
+        range "60..86400";
+      }
+      units "seconds";
+      default "600";
+      description
+        "Time before re-sending Template Sets (in seconds). Mainly for UDP and nfv9 protocols.
+         Be aware, that a new Template Sets message will be sent in the next scan,
+         following the timeout (see scan-interval).";
+    }
+    leaf info-refresh-timeout {
+      type uint32 {
+        range "1..86400";
+      }
+      units "seconds";
+      default "60";
+      description
+        "Time before re-sending information Option Sets.
+         This information Optional Sets contains Machine Interface Descriptions, Sampling
+         Information, System Uptime and more.";
+    }
+  }
+
+  grouping vrouter-ipfix-config {
+    description
+      "IPFIX configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the IPFIX daemons for perf measurement.";
+    }
+    list ipfix-collector {
+      key "name";
+      description
+        "List of IPFIX collectors.";
+      uses vrouter-ipfix:vrouter-ipfix-collector;
+    }
+    list ipfix-probe {
+      vr-api:key-added "link-vrf";
+      vr-api:must-added
+        "count(/vr:config/vr:vrf[
+         vr:name=string(current()/link-vrf) or
+         (not(current()/link-vrf) and vr:name=string(current()/../../vr:name))]/vr-iface:interface/*/*[local-name()='name'][text()=current()/ifname])";
+      vr-api:must-added
+        "count(/vr:config/vr:vrf[
+             vr:name=string(current()/link-vrf) or
+             (not(current()/link-vrf) and vr:name=string(current()/../../vr:name))
+           ]/vr-iface:interface/*/*[local-name()='name'][text()=current()/ifname]) +
+         count(/vr:config/vr:vrf[
+             vr:name=string(current()/link-vrf) or
+             (not(current()/link-vrf) and vr:name=current()/../../vr:name)
+           ]/vr:l3vrf/vr-iface:interface/*/*[local-name()='name'][text()=current()/ifname])";
+      must
+        "count(/vr:config/vr:vrf[
+             vr:name=string(current()/link-vrf) or
+             (not(current()/link-vrf) and vr:name=string(current()/../../vr:name))
+           ]/vr-iface:interface/*/*[local-name()='name'][text()=current()/ifname]) +
+         count(/vr:config/vr:vrf[
+             vr:name=string(current()/link-vrf) or
+             (not(current()/link-vrf) and vr:name=current()/../../vr:name)
+           ]/vr:l3vrf/vr-iface:interface/*/*[local-name()='name'][text()=current()/ifname])" {
+        error-message
+          "Selected interface not found in the current vrf or in the link-vrf.";
+      }
+      key "ifname";
+      description
+        "List of IPFIX interfaces.";
+      uses vrouter-ipfix:vrouter-ipfix-probe;
+    }
+  }
+
+  grouping vrouter-ipfix-state {
+    description
+      "IPFIX status.";
+    leaf enabled {
+      vr-ext:pushed;
+      type boolean;
+      description
+        "IPFIX probe is enabled or disabled for perf measurement.";
+    }
+    list ipfix-collector {
+      key "name";
+      description
+        "List of IPFIX collectors.";
+      uses vrouter-ipfix:vrouter-ipfix-collector;
+    }
+    list ipfix-probe {
+      key "ifname";
+      description
+        "List of IPFIX probes.";
+      uses vrouter-ipfix:vrouter-ipfix-probe;
+      leaf connected {
+        type boolean;
+        description
+          "True when the connection with the collector is established.";
+      }
+      leaf collecting {
+        type boolean;
+        description
+          "True when flows on this interface are being collected.";
+      }
+    }
+  }
+
+  grouping ipfix-limit-conf {
+    description
+      "IPFIX configuration limits.";
+    container ipfix {
+      vr-ext:change-implies-service-restart;
+      description
+        "IPFIX configuration limits.";
+      leaf ipfix-max-flows {
+        vr-api:range-added "1..10000000";
+        type uint32 {
+          range "1..10000000";
+        }
+        description
+          "Maximum amount of IPFIX flows that can be collected between two collector polls.";
+      }
+      leaf ipfix-max-probes {
+        type uint32 {
+          range "1..1000";
+        }
+        description
+          "Maximum amount of IPFIX probes that could simultaneously be connected.";
+      }
+    }
+  }
+
+  grouping ipfix-limit-state {
+    description
+      "IPFIX current amount of flows.";
+    container ipfix {
+      description
+        "IPFIX configuration limits.";
+      leaf ipfix-cur-flows {
+        vr-ext:pushed;
+        type uint32;
+        description
+          "Current number of IPFIX flows that can be collected between two collector polls.";
+      }
+      leaf ipfix-max-flows {
+        vr-ext:pushed;
+        type uint32;
+        description
+          "Maximum amount of IPFIX flows that can be collected between two collector polls.";
+      }
+      leaf ipfix-cur-probes {
+        vr-ext:pushed;
+        type uint32;
+        description
+          "Current number of IPFIX probes that are connected.";
+      }
+      leaf ipfix-max-probes {
+        vr-ext:pushed;
+        type uint32;
+        description
+          "Maximum amount of IPFIX probes that could simultaneously be connected.";
+      }
+    }
+  }
+
+  augment "/vr:config/vr:vrf" {
+    description
+      "IPFIX configuration.";
+    container ipfix {
+      vr-ext:feature "product";
+      must "enabled = 'false' or count(ipfix-collector) > 0" {
+        error-message
+          "At least one IPFIX collector must be specified.";
+      }
+      presence "Make IPFIX available";
+      description
+        "IPFIX configuration.";
+      uses vrouter-ipfix-config;
+    }
+  }
+  augment "/vr:state/vr:vrf" {
+    description
+      "IPFIX operational state.";
+    container ipfix {
+      vr-ext:feature "product";
+      description
+        "IPFIX state.";
+      uses vrouter-ipfix-state;
+    }
+  }
+  augment "/vr:config/vr-sys:system/vr-fp:fast-path/vr-fp:limits" {
+    description
+      "IP Flow Information Export.";
+    uses ipfix-limit-conf;
+  }
+  augment "/vr:state/vr-sys:system/vr-fp:fast-path/vr-fp:limits" {
+    description
+      "IP Flow Information Export.";
+    uses ipfix-limit-state;
+  }
+
+  rpc ipfix-probe-stats {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "ipfix statistics";
+    vr-ext:feature "product";
+    description
+      "Get statistics from an IPFIX probe.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vr:vrf-name;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+    }
+    output {
+      list probe {
+        description
+          "Statistics list per probe in the same VRF.";
+        leaf interface {
+          type vr-types:ifname;
+          description
+            "Interface name.";
+        }
+        container stats {
+          description
+            "Statistics associated with the probe.";
+          leaf flow-received {
+            type uint64;
+            description
+              "The number of received flows from the dataplane.";
+          }
+          leaf flow-expired {
+            type uint64;
+            description
+              "The number of expired flows processed by the probe due to a timeout or a TCP
+               FIN/RST.";
+          }
+          leaf flow-tcp-fin-flags {
+            type uint64;
+            description
+              "Number of expired flows due to a finished TCP session.";
+          }
+          leaf flow-tcp-rst-flags {
+            type uint64;
+            description
+              "Number of expired flows due to a reset TCP session.";
+          }
+          leaf flow-timeout {
+            type uint64;
+            description
+              "Number of expired flows due to timeout i.e. idle-timeout ended.";
+          }
+          leaf flow-active-in-cache {
+            type uint64;
+            description
+              "Number of current active flows (ref: active-flow-lifetime-interval-seconds).";
+          }
+          leaf flow-idle-in-cache {
+            type uint64;
+            description
+              "Number of current inactive flows (ref: idle-flow-lifetime-interval-seconds).";
+          }
+          leaf flow-expired-in-cache {
+            type uint64;
+            description
+              "Number of current expired flows not reported to the collector yet.";
+          }
+        }
+      }
+    }
+  }
+}

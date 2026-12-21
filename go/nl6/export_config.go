@@ -256,7 +256,7 @@ type DeviceGnmiDialoutConfig struct {
 
 // DeviceYangPushConfig is the per-device YANG-Push over UDP-notif opt-in
 // (draft-ietf-netconf-udp-notif transport, RFC 8641 subscriptions). nil =
-// the device does not stream. Only huawei_ne8000 can (SupportsYangPush).
+// the device does not stream. Only the types in ypPublishers can (SupportsYangPush).
 // Collector is the UDP
 // target (host:port). SegmentSize is the maximum UDP-notif segment size in
 // bytes (default 1436, the captured max-segment-size).
@@ -271,17 +271,14 @@ const (
 	maxYangPushSegmentSize     = 65507
 )
 
-// yangPushDeviceTypes is the CAPABLE set: only the NE8000 profile (modelled
-// on VRP R025C00) streams YANG-Push. Keyed like flowIncapableTypes.
-var yangPushDeviceTypes = map[string]struct{}{"huawei_ne8000.json": {}}
-
 // yangPushUnsupportedLogged remembers the profiles already logged as
 // skipped, so a large mixed batch logs each profile once.
 var yangPushUnsupportedLogged sync.Map
 
-// SupportsYangPush reports whether a device type can stream YANG-Push.
+// SupportsYangPush reports whether a device type can stream YANG-Push: it
+// has a publisher description in ypPublishers.
 func SupportsYangPush(deviceType string) bool {
-	_, ok := yangPushDeviceTypes[resourceFileKey(deviceType)]
+	_, ok := ypPublishers[resourceDirName(deviceType)]
 	return ok
 }
 

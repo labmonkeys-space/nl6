@@ -1,12 +1,15 @@
 ---
 sidebar_label: "YANG-Push over UDP-notif"
-description: "How huawei_ne8000 devices stream YANG-Push over UDP-notif to a collector, the three subscriptions they serve, and the NETCONF login a collector uses to fetch the YANG library."
+description: "How huawei_ne8000 and 6wind_vrouter devices stream YANG-Push over UDP-notif to a collector, the subscriptions they serve, and the NETCONF login a collector uses to fetch the YANG library."
 ---
 
 # YANG-Push over UDP-notif
 
-A `huawei_ne8000` device can stream interface telemetry to a collector as YANG-Push over UDP-notif.
-It models Huawei VRP R025C00.
+A `huawei_ne8000` or `6wind_vrouter` device can stream telemetry to a collector as YANG-Push over UDP-notif.
+`huawei_ne8000` models Huawei VRP R025C00 and sends interface data.
+`6wind_vrouter` models the 6WIND vRouter of the IETF 127 hackathon capture and sends interface, hardware, alarm and tracker data.
+The sections below describe `huawei_ne8000`.
+The [6wind_vrouter section](#6wind_vrouter) lists what differs.
 The transport is UDP-notif version 1 with JSON, as draft-ietf-netconf-udp-notif defines it.
 The subscriptions follow RFC 8641.
 Opt in per device.
@@ -135,6 +138,41 @@ The filters are answered by reference.
 The dialect serves only `get`, `get-schema`, `close-session` and `kill-session`.
 A `get` on one subscription by ID also returns its `receiver-instances`.
 An unknown ID returns an empty `<data/>`, and NetCalyx reports that as a parse error.
+
+## 6wind_vrouter
+
+A `6wind_vrouter` device opts in the same way, with `"resource_file": "6wind_vrouter.json"` and a `yang_push` block.
+The wire follows a capture, and the [limitations](https://github.com/labmonkeys-space/nl6/blob/main/go/nl6/resources/6wind_vrouter_limitations.md) list every shape the capture does not show.
+
+Six subscriptions start when the device starts.
+
+| ID | Mode | Subtree | Payload |
+|----|------|---------|---------|
+| 100 | on-change, dampening 5 s, sync on start | `/ietf-interfaces:interfaces/interface` | all 11 interfaces, with the leaves of the captured entry |
+| 101 | periodic, 60 s | `/ietf-interfaces:interfaces/interface/statistics` | every interface with its statistics |
+| 102 | on-change, dampening 5 s, sync on start | `/ietf-hardware:hardware` | 134 components |
+| 103 | periodic, 60 s, +6 s | `/ietf-hardware:hardware/component/sensor-data` | the two sensors `cpu-temperature` and `cpu-usage` |
+| 104 | on-change, dampening 5 s, sync on start | `/ietf-alarms:alarms/alarm-list` | nine captured service alarms and one link alarm per interface |
+| 106 | periodic, 60 s, +4 s | `/vrouter:state/vrouter-tracker:tracker/icmp-rtt` | the captured tracker |
+
+The periodic subscriptions anchor at `2025-01-01T00:00:30Z`.
+At start the device sends the six `subscription-started` notifications, then the sync `push-update` of 100, 102 and 104, in id order.
+The on-change subscriptions send nothing after that, because no capture shows a `push-change-update`.
+The link alarms and the `oper-state` of the port `ens224` follow the interface state at the instant of the push.
+
+The envelope differs from the NE8000 as the capture does.
+
+- `event-time` and the observation `timestamp` have nanoseconds and the offset `+00:00`.
+- `message-publisher-id` is 0 on every device.
+  A collector tells devices apart by source address.
+- The first segment is as long as the others, 1436 bytes of UDP payload.
+- `subscription-started` carries no `transport` leaf, and the `yang-library-content-id` is a decimal string.
+- A `push-update` has `point-in-time` `current-accounting`, the sync included.
+- The message id and the `sequence-number` are one counter per device that starts at 1.
+
+NETCONF over SSH on `-netconf-port` serves `get`, `get-schema`, `close-session` and `kill-session`.
+A `get` returns the captured YANG library (392 module entries, 205 distinct modules), the captured system capabilities and the subscriptions.
+`get-schema` serves the 169 modules whose source nl6 holds and answers `invalid-value` for the other 36.
 
 ## Status
 

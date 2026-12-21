@@ -94,7 +94,12 @@ import (
 // ifIndex 49-52, all admin=1 oper=1. The renamed ports serve the same state.
 // With those 4 rows filtered out the digest is exactly the previous value,
 // 527827b12b408b9b8ed14d8489a3ade93b24d3714da9a505de0a4fdd3883c47f (measured).
-const shippedServedStateDigest = "79c3968594ee33a38f3a63f65a437741a78340df249fa6a28b0540b3b1624a78"
+//
+// Re-pinned by the 6wind_vrouter device type: it adds ifIndex 1-11, all
+// admin=1 oper=1. With that profile filtered out the digest is exactly the
+// previous value,
+// 79c3968594ee33a38f3a63f65a437741a78340df249fa6a28b0540b3b1624a78 (measured).
+const shippedServedStateDigest = "b45ab8609b3d9fe98ee818d41782139cbb25ec4c31c5f8411d7d46d58cc5616a"
 
 // shippedServedStateDigestBeforeDerivation is the value this digest held on the
 // parent revision, captured BEFORE nl6#694's derivation was written — which is

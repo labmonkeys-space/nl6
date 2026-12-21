@@ -1,0 +1,969 @@
+module vrouter-bng-types {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/bng-types";
+  prefix vrouter-bng-types;
+
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND BNG types support.";
+
+  revision 2026-09-02 {
+    description
+      "Add 'servers/primary' and 'servers/backup', keyed by a 'name' leaf and
+       using 'accounting-port' instead of 'acct-port'. Deprecate 'server' and
+       'backup-server', which they replace.";
+    reference
+      "";
+  }
+  revision 2025-11-28 {
+    description
+      "Deprecate 'allow-unreachable', it is now replaced by 'session-accounting-reply-timeout'.";
+    reference
+      "";
+  }
+  revision 2025-05-19 {
+    description
+      "Deprecate 'ip-address' in radius-basic-module, it is now replaced by 'ipv4-address' and 'ipv6-address'.";
+    reference
+      "";
+  }
+  revision 2025-05-18 {
+    description
+      "Deprecate 'source' in radius-basic-module, it is now replaced by 'source-ipv4' and 'source-ipv6'.";
+    reference
+      "";
+  }
+  revision 2024-06-05 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef ipv4-range {
+    type union {
+      type vr-inet:ipv4-range;
+      type vr-inet:masked-ipv4-address;
+    }
+    description
+      "Range of IPv4 addresses.";
+  }
+
+  typedef ipv6-range {
+    type union {
+      type vr-inet:ipv6-range;
+      type vr-inet:ipv6-prefix;
+    }
+    description
+      "Range or prefix of IPv6 addresses.";
+  }
+
+  typedef secret {
+    type union {
+      type vr-types:secret;
+      type string {
+        pattern "[a-zA-Z0-9!#%&\\(\\)\\*+\\-\\.:;<=>@\\[\\]^_`\\{|\\}~?/\\\\'\"]{1,128}";
+      }
+    }
+    description
+      "Alphanumeric password.";
+  }
+
+  typedef server-type {
+    type enumeration {
+      enum "ipoe" {
+        description
+          "IPoE server.";
+      }
+      enum "pppoe" {
+        description
+          "PPPoE server.";
+      }
+      enum "pppol2tp" {
+        description
+          "PPPoL2TP server.";
+      }
+    }
+    description
+      "BNG server type.";
+  }
+
+  grouping sessions-statistics {
+    description
+      "Sessions statistics.";
+    leaf total {
+      type uint64;
+      description
+        "Total sessions.";
+    }
+    leaf starting {
+      type uint64;
+      description
+        "Starting sessions.";
+    }
+    leaf active {
+      type uint64;
+      description
+        "Active sessions.";
+    }
+    leaf finishing {
+      type uint64;
+      description
+        "Finishing sessions.";
+    }
+  }
+
+  grouping vlan-dynamic-filter-grouping {
+    description
+      "Configuration for VLAN dynamic filter.";
+    list tag {
+      key "id";
+      description
+        "Level of VLAN identifier to filter in order of the Ethernet frame,
+         from outer (1) to inner (3).";
+      leaf id {
+        type enumeration {
+          enum "1" {
+            description
+              "Outer dynamic VLAN filter.";
+          }
+          enum "2" {
+            description
+              "Middle dynamic VLAN filter.";
+          }
+          enum "3" {
+            description
+              "Inner dynamic VLAN filter.";
+          }
+        }
+        description
+          "Vlan ID tag enumeration.";
+      }
+      choice mode {
+        description
+          "Select permit or deny mode filtering.";
+        case permitted-range {
+          leaf-list permitted-range {
+            type vr-types:vlan-identifier-range;
+            must "not(contains(., '-')) or (number(substring-before(., '-')) <= number(substring-after(., '-')))" {
+              error-message
+                "VLAN range minimum cannot be greater than range maximum.";
+            }
+            description
+              "Range of VLAN identifiers to permit.";
+          }
+        }
+        case denied-range {
+          leaf-list denied-range {
+            type vr-types:vlan-identifier-range;
+            must "not(contains(., '-')) or (number(substring-before(., '-')) <= number(substring-after(., '-')))" {
+              error-message
+                "VLAN range min cannot be greater than range max.";
+            }
+            description
+              "Range of VLAN identifiers to deny.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping radius-server-deprecated {
+    description
+      "Radius server configuration.";
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "Server IP/hostname.";
+    }
+    leaf secret {
+      vr-api:pattern-added "[a-zA-Z0-9!#%&\\(\\)\\*+\\-\\.:;<=>@\\[\\]^_`\\{|\\}~?/\\\\'\"]{1,128}";
+      vr-ext:nc-cli-hidden-secret;
+      type secret;
+      mandatory true;
+      description
+        "Shared secret with Radius server to encrypt and sign packets.";
+    }
+    leaf auth-port {
+      type uint16;
+      description
+        "Port for Access-Requests packets. Set it to 1812 to use default port.";
+    }
+    leaf acct-port {
+      type uint16;
+      description
+        "Port for Accounting-Request packets. Set it to 1813 to use default port.";
+    }
+    leaf down-timeout {
+      type uint16;
+      units "seconds";
+      description
+        "Duration for which the RADIUS server is marked unreachable. Set to 0 to never mark
+         server unreachable.";
+    }
+    leaf max-request-failure {
+      type uint16 {
+        range "1..65534";
+      }
+      description
+        "Maximum request failures due to timeout before considering the RADIUS server unreachable.";
+    }
+  }
+
+  grouping radius-server {
+    description
+      "Radius server configuration.";
+    leaf name {
+      type string {
+        length "1..128";
+        pattern '[-._a-zA-Z0-9]+';
+      }
+      description
+        "Radius server name.";
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "Server IP.";
+    }
+    leaf secret {
+      vr-ext:nc-cli-hidden-secret;
+      type secret;
+      mandatory true;
+      description
+        "Shared secret with Radius server to encrypt and sign packets.";
+    }
+    leaf auth-port {
+      type vr-inet:port-number;
+      default "1812";
+      description
+        "Port for Access-Requests packets.";
+    }
+    leaf accounting-port {
+      type vr-inet:port-number;
+      default "1813";
+      description
+        "Port for Accounting-Request packets.";
+    }
+    leaf down-timeout {
+      type uint16;
+      units "seconds";
+      default "1";
+      description
+        "Duration for which the RADIUS server is marked unreachable. Set to 0 to never mark
+         server unreachable.";
+    }
+    leaf max-request-failure {
+      type uint16 {
+        range "1..65534";
+      }
+      default "3";
+      description
+        "Maximum request failures due to timeout before considering the RADIUS server unreachable.";
+    }
+    leaf source-ipv4 {
+      type vr-inet:ipv4-address;
+      description
+        "IPv4 source address used to reach this RADIUS server.";
+    }
+    leaf source-ipv6 {
+      type vr-inet:ipv6-address;
+      description
+        "IPv6 source address used to reach this RADIUS server.";
+    }
+    leaf vrf {
+      type leafref {
+        path "/vrouter:config/vrouter:vrf/vrouter:name";
+      }
+      description
+        "Radius server VRF.";
+    }
+  }
+
+  grouping change-of-authorization-server {
+    description
+      "Change of Authorization local server configuration.";
+    leaf ip-address {
+      vr-ext:change-implies-service-restart;
+      type vr-inet:ip-address;
+      default "0.0.0.0";
+      description
+        "Local IP address to listen CoA-Request Message.";
+    }
+    leaf port {
+      vr-ext:change-implies-service-restart;
+      type vr-inet:port-number;
+      default "3799";
+      description
+        "UDP port to listen CoA-Request Message.";
+    }
+    leaf secret {
+      vr-api:pattern-added "[a-zA-Z0-9!#%&\\(\\)\\*+\\-\\.:;<=>@\\[\\]^_`\\{|\\}~?/\\\\'\"]{1,128}";
+      vr-ext:nc-cli-hidden-secret;
+      type secret;
+      mandatory true;
+      description
+        "Secret to decrypt CoA-Request Message.";
+    }
+  }
+
+  grouping accounting {
+    description
+      "Accounting configuration for Radius server.";
+    leaf acct-on-messages {
+      type boolean;
+      default "false";
+      description
+        "Send Accounting-Request with Acct-Status-Type=Accounting-On on server startup
+         and Acct-Status-Type=Accounting-Off on server shutdown.";
+    }
+    leaf interim-interval {
+      type uint32;
+      units "seconds";
+      mandatory true;
+      description
+        "Set accounting information refresh interval.";
+    }
+    leaf interim-jitter {
+      type uint32;
+      units "seconds";
+      must 'not(../interim-interval) or (../interim-interval - .) >= 10' {
+        error-message
+          "Interval must be at least 10s bigger than jitter.";
+      }
+      description
+        "Set maximum amount of jitter to apply to interval: interim-interval +/- random(0, interim-jitter).";
+    }
+    leaf session-id-in-authentication {
+      type boolean;
+      default "false";
+      description
+        "Generate and send Acct-Session-Id on Access-Request packet.";
+    }
+    leaf session-accounting-reply-timeout {
+      type uint32;
+      units "seconds";
+      description
+        "Time to wait for the accounting response from the RADIUS server before
+         closing the session. Set to 0 to keep the session active indefinitely.";
+    }
+    container allow-unreachable {
+      vr-ext:nc-cli-one-liner;
+      vr-api:must-added "not(../session-accounting-reply-timeout)";
+      vr-api:range-added "1..2147483647";
+      must 'not(../session-accounting-reply-timeout)' {
+        error-message
+          "Cannot specify deprecated 'allow-unreachable' together with 'session-accounting-reply-timeout'.";
+      }
+      presence "Makes allow-unreachable configuration available.";
+      status obsolete {
+        vr-ext:status-obsoleted-release "26q3";
+        vr-ext:status-deprecated-revision "2025-11-28;";
+        vr-ext:status-description "Replaced by accounting 'session-accounting-reply-timeout' configuration option";
+        vr-ext:status-replacement "../session-accounting-reply-timeout";
+      }
+      description
+        "Allow unreachable information for the radius server.";
+      leaf enabled {
+        type boolean;
+        description
+          "Allow accounting server to be unreachable.";
+      }
+      leaf max-retry {
+        vr-api:range-added "1..2147483647";
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Maximum amount of connection to the accounting server before considering it is
+           totally unreachable, once hit, all sessions will be closed.";
+      }
+      leaf timeout {
+        type uint32 {
+          range "1..2147483647";
+        }
+        units "seconds";
+        description
+          "Interval in seconds between two tries to reach the accounting server.";
+      }
+    }
+  }
+
+  grouping radius-lawful-interception {
+    description
+      "Radius lawful interception configuration.";
+    leaf enabled {
+      vr-ext:change-implies-service-restart;
+      type boolean;
+      must '. = "false" or ../../enabled = "true"' {
+        error-message
+          "Radius must be enabled to use interception.";
+      }
+      default "true";
+      description
+        "Enable Radius lawful intercept.";
+    }
+    leaf source-ipv4 {
+      type vr-inet:ipv4-address;
+      description
+        "The source address used for lawful interception packets.";
+    }
+    leaf source-ipv6 {
+      type vr-inet:ipv6-address;
+      description
+        "The source address used for lawful interception packets.";
+    }
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      type vrouter:vrf-name;
+      description
+        "Radius lawful interception VRF.";
+    }
+  }
+
+  grouping radius-basic-module {
+    description
+      "Radius Configuration.";
+    leaf enabled {
+      vr-ext:change-implies-service-restart;
+      type boolean;
+      default "true";
+      description
+        "Enable Radius authentication.";
+    }
+    list server {
+      vr-ext:nc-cli-show-key-name;
+      vr-ext:nc-cli-one-liner;
+      key "address auth-port acct-port";
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-09-02";
+        vr-ext:status-description "Replaced by 'servers/primary' configuration option";
+        vr-ext:status-replacement "../servers/primary";
+      }
+      description
+        "List of radius servers.";
+      uses radius-server-deprecated;
+    }
+    leaf source-ipv4 {
+      type vr-inet:ipv4-address;
+      description
+        "IPv4 source address used to reach IPv4 radius servers.";
+    }
+    leaf source-ipv6 {
+      type vr-inet:ipv6-address;
+      description
+        "IPv6 source address used to reach IPv6 radius servers.";
+    }
+    leaf vrf {
+      vr-ext:change-implies-service-restart;
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+      type vrouter:vrf-name;
+      description
+        "RADIUS server VRF.";
+    }
+    list backup-server {
+      vr-ext:nc-cli-show-key-name;
+      vr-ext:nc-cli-one-liner;
+      key "address auth-port acct-port";
+      status deprecated {
+        vr-ext:status-obsoleted-release "27q1";
+        vr-ext:status-deprecated-revision "2026-09-02";
+        vr-ext:status-description "Replaced by 'servers/backup' configuration option";
+        vr-ext:status-replacement "../servers/backup";
+      }
+      description
+        "List of radius backup servers.";
+      uses radius-server-deprecated;
+    }
+    container servers {
+      presence "Makes RADIUS servers configuration available.";
+      description
+        "Radius servers configuration.";
+      list primary {
+        vr-ext:nc-cli-show-key-name;
+        key "name";
+        description
+          "List of radius servers.";
+        uses radius-server;
+      }
+      list backup {
+        vr-ext:nc-cli-show-key-name;
+        key "name";
+        description
+          "List of radius backup servers.";
+        uses radius-server;
+      }
+    }
+    container nas {
+      vr-api:must-added "boolean(ipv4-address) or boolean(ipv6-address) or boolean(identifier) or ../enabled = 'false'";
+      must "boolean(ipv4-address) or boolean(ipv6-address) or boolean(identifier) or ../enabled = 'false'" {
+        error-message
+          "You need to set either nas ipv4-address, ipv6-address or nas identifier to enable radius.";
+      }
+      description
+        "Network Access Server Radius field configuration.";
+      leaf ipv4-address {
+        type vr-inet:ipv4-address;
+        description
+          "Specifies the value of radius NAS-IP-Address field.";
+      }
+      leaf ipv6-address {
+        type vr-inet:ipv6-address;
+        description
+          "Specifies the value of radius NAS-IPv6-Address field.";
+      }
+      leaf identifier {
+        type string;
+        description
+          "Specifies the value of radius NAS-Identifier field.";
+      }
+    }
+    leaf max-session-request-failure {
+      type uint32 {
+        range "1..2147483647";
+      }
+      description
+        "Maximum number of Access-Request or Accounting-Request queries failure for a session
+         before trying another RADIUS server.";
+    }
+  }
+
+  grouping ipv4-pool {
+    description
+      "IPv4 address pool.";
+    leaf name {
+      vr-api:pattern-added "[-._a-zA-Z0-9]{1,128}";
+      type string {
+        pattern '[-._a-zA-Z0-9]{1,128}';
+      }
+      description
+        "Name of the pool.";
+    }
+    leaf peer-pool {
+      type ipv4-range;
+      description
+        "Peer IPv4 address pool.";
+    }
+  }
+
+  grouping ipv6-pool {
+    description
+      "IPv6 prefix pool.";
+    leaf name {
+      vr-api:pattern-added "[-._a-zA-Z0-9]{1,128}";
+      type string {
+        pattern '[-._a-zA-Z0-9]{1,128}';
+      }
+      description
+        "Name of the pool.";
+    }
+    leaf prefix {
+      type vr-inet:ipv6-prefix;
+      mandatory true;
+      description
+        "Peer IPv6 prefix pool described as IPv6-address/mask, where the mask is used to generate
+         the list of prefixes (subnets).
+         For instance if prefix = fc00:0:1::/48 and prefix-len = 64, then the pool will have 65536
+         prefixes from fc00:0:1:0::/64 to fc00:0:1:ffff::/64. Each prefix has a length of 64 bits.";
+    }
+    leaf prefix-len {
+      type uint32;
+      mandatory true;
+      description
+        "Prefix length, a decimal value specifying how many of the leftmost contiguous
+         bits of the address comprise the prefix (rfc 4291).";
+    }
+  }
+
+  grouping ip-pool-state {
+    description
+      "IP pool state.";
+    leaf used {
+      type uint32;
+      description
+        "Number of IP addresses currently in use.";
+    }
+    leaf total {
+      type uint32;
+      description
+        "Number of IP addresses available.";
+    }
+  }
+
+  grouping subscribers-statistics {
+    description
+      "Subscribers group statistics.";
+    leaf group {
+      type string;
+      description
+        "The subscriber group name.";
+    }
+    leaf rx-bytes {
+      type uint64;
+      description
+        "Sum of received bytes.";
+    }
+    leaf tx-bytes {
+      type uint64;
+      description
+        "Sum of transmitted bytes.";
+    }
+    leaf rx-packets {
+      type uint64;
+      description
+        "Sum of received packets.";
+    }
+    leaf tx-packets {
+      type uint64;
+      description
+        "Sum of transmitted packets.";
+    }
+  }
+
+  grouping qos-queue {
+    description
+      "QoS queue template.";
+    leaf name {
+      vr-api:length-added "1..64";
+      vr-api:pattern-added "[A-Za-z][-A-Za-z0-9._@]*";
+      type string {
+        length "1..64";
+        pattern '[A-Za-z][-A-Za-z0-9._@]*' {
+          error-message
+            "Queue template name must start with a letter and can only contain characters from [-A-Za-z0-9._@].";
+        }
+      }
+      description
+        "Name of the queue template.";
+    }
+    leaf description {
+      type string;
+      description
+        "Based on this queue template, a QoS queue will be added dynamically
+         by the BNG for each client according to their QoS template
+         name announced by Radius attributes.";
+    }
+    choice parent {
+      mandatory true;
+      description
+        "Each queue must have at most one parent queue, either a static parent that should
+          already be configured in the base scheduler or a dynamic parent that refers to another
+          queue in the same template.";
+      case static-parent {
+        leaf static-parent {
+          type leafref {
+            path "/vrouter:config/vrouter-qos:qos/vrouter-qos:scheduler/vrouter-qos:htb/vrouter-qos:queue/vrouter-qos:id";
+          }
+          description
+            "ID of the parent queue among the base scheduler.";
+        }
+      }
+      case dynamic-parent {
+        leaf dynamic-parent {
+          type leafref {
+            path "../../queue/name";
+          }
+          description
+            "Name of a queue among this template to use as a parent.";
+        }
+      }
+    }
+    leaf mark {
+      vr-api:base-type-removed "uint32";
+      vr-api:pattern-added "0x[0-9a-fA-F]{1,2}";
+      type string {
+        vr-ext:nc-cli-shortdesc "<0x0-0xff>";
+        pattern '0x[0-9a-fA-F]{1,2}';
+      }
+      description
+        "Trafic mark for the queue. Only the lower 8-bits of the 32-bits mark can be specified.
+         The mark 0 means 'no mark'.";
+    }
+    leaf bandwidth {
+      type vrouter-qos:rate-t;
+      mandatory true;
+      description
+        "Guaranteed bandwidth of the queue.";
+    }
+    leaf burst {
+      type vrouter-qos:burst-t;
+      description
+        "Guaranteed bandwidth maximum burst size. Defaults to
+          bandwidth/80 (100ms of traffic at bandwidth rate).";
+    }
+    leaf ceiling {
+      type vrouter-qos:rate-t;
+      description
+        "Ceiling rate of the queue. Defaults to bandwidth.";
+    }
+    leaf ceiling-burst {
+      type vrouter-qos:burst-t;
+      description
+        "Ceiling rate maximum burst size. Defaults to ceiling/80 (100ms
+          of traffic at ceiling rate).";
+    }
+    leaf ceiling-priority {
+      type uint8 {
+        range "0..9";
+      }
+      description
+        "Priority of the queue in case of ceiling, used to distribute available
+         ceiling bandwidth to queues by order of priority. Lower is more priority.";
+    }
+    leaf layer1-overhead {
+      type uint32;
+      default "0";
+      description
+        "Number of bytes added by the underlying protocol on each packet.";
+    }
+    leaf quantum {
+      type uint32;
+      description
+        "Quantum of the queue, used to distribute available bandwidth between
+         queues of same priorities, in a weighted round robin fashion.";
+    }
+    leaf size {
+      type uint32;
+      default "256";
+      description
+        "Size of the queue in packets. The value is rounded up to the nearest
+         power of 2.";
+    }
+  }
+
+  grouping qos {
+    description
+      "QoS templates configuration for Radius attributes.";
+    leaf enabled {
+      vr-ext:change-implies-service-restart;
+      type boolean;
+      default "true";
+      description
+        "Enable QoS setting through Radius.";
+    }
+    leaf default-template {
+      type leafref {
+        path "../template/name";
+      }
+      description
+        "Default template to use when no template is selected through RADIUS.";
+    }
+    list template {
+      must 'count(queue) >= 1' {
+        error-message
+          "Need at least one queue template.";
+      }
+      key "name";
+      description
+        "List of QoS templates.";
+      leaf name {
+        vr-api:length-added "1..64";
+        vr-api:pattern-added "[A-Za-z][-A-Za-z0-9._@]*";
+        type string {
+          length "1..64";
+          pattern '[A-Za-z][-A-Za-z0-9._@]*' {
+            error-message
+              "Template name must start with a letter and can only contain characters from [-A-Za-z0-9._@].";
+          }
+        }
+        description
+          "Template name.";
+      }
+      leaf scheduler-interface {
+        type string;
+        description
+          "Name of interface on which the base HTB scheduler is installed. The dynamic queues
+           will be added into this scheduler. If not set, the queues will be added to the scheduler
+           of the interface from which the session control packets are received.";
+      }
+      list queue {
+        key "name";
+        description
+          "List of queue templates.";
+        uses qos-queue;
+      }
+    }
+  }
+
+  grouping rate-limit {
+    description
+      "Per-session rate limit configuration.";
+    container egress {
+      presence "Default egress (output) rate limit configuration";
+      description
+        "Default egress (output) rate limit configuration.";
+      uses vrouter-qos:policer-grouping;
+    }
+    container ingress {
+      presence "Default ingress (input) rate limit configuration";
+      description
+        "Default ingress (input) rate limit configuration.";
+      uses vrouter-qos:policer-grouping;
+    }
+  }
+
+  grouping server-reply-delay {
+    description
+      "Set delays to reply to session trigger packets according to session count.";
+    leaf delay {
+      type uint32;
+      units "milliseconds";
+      mandatory true;
+      description
+        "Time in milliseconds to wait before sending the reply packet.";
+    }
+    leaf session-count {
+      type uint32 {
+        range "1..10000";
+      }
+      description
+        "Session count starting which the delay is enforced.";
+    }
+  }
+
+  grouping session-statistics {
+    description
+      "Statistics for one PPP/IPoE session.";
+    container statistics {
+      presence "Make PPP/IPoE session statistics available.";
+      description
+        "Statistics for one PPP/IPoE session.";
+      leaf input-packets {
+        type uint64;
+        description
+          "Number of packets successfully received on PPP/IPoE interface.";
+      }
+      leaf input-bytes {
+        type uint64;
+        description
+          "Number of bytes successfully received on PPP/IPoE interface.";
+      }
+      leaf dropped-input-packets {
+        type uint64;
+        description
+          "Number of packets dropped while receiving on PPP/IPoE interface.";
+      }
+      leaf output-packets {
+        type uint64;
+        description
+          "Number of packets successfully transmitted on PPP/IPoE interface.";
+      }
+      leaf output-bytes {
+        type uint64;
+        description
+          "Number of bytes successfully transmitted on PPP/IPoE interface.";
+      }
+      leaf dropped-output-packets {
+        type uint64;
+        description
+          "Number of packets dropped while transmitting on PPP/IPoE interface.";
+      }
+      list qos-queue {
+        key "name";
+        description
+          "List of QoS queue for this session.";
+        leaf name {
+          type string;
+          description
+            "Name of the dynamic QoS queue.";
+        }
+        leaf id {
+          type uint32;
+          description
+            "Identifier of the queue.";
+        }
+        leaf enqueue-packets {
+          type uint64;
+          description
+            "Number of packets successfully added in QoS queue.";
+        }
+        leaf enqueue-bytes {
+          type uint64;
+          description
+            "Number of bytes successfully added in QoS queue.";
+        }
+        leaf bypass-packets {
+          type uint64;
+          description
+            "Number of packets that bypassed the full QoS processing. Incremented
+             instead of 'enqueue-packets' during normal, optimized QoS operation.";
+        }
+        leaf bypass-bytes {
+          type uint64;
+          description
+            "Number of bytes that bypassed the full QoS processing. Incremented
+             instead of 'enqueue-bytes' during normal, optimized QoS operation.";
+        }
+        leaf xmit-packets {
+          type uint64;
+          description
+            "Number of packets successfully removed from QoS queue and transmitted.";
+        }
+        leaf xmit-bytes {
+          type uint64;
+          description
+            "Number of bytes successfully removed from QoS queue and transmitted.";
+        }
+        leaf drop-queue-packets {
+          type uint64;
+          description
+            "Number of packets dropped due to QoS queue full.";
+        }
+        leaf drop-queue-bytes {
+          type uint64;
+          description
+            "Number of bytes dropped due to QoS queue full.";
+        }
+      }
+    }
+  }
+
+  grouping session-vlan-priority-mapping {
+    description
+      "Mapping between dynamic VLAN priority bit and internal packet priority.";
+    leaf vlan-priority {
+      type uint8 {
+        range "0..7";
+      }
+      description
+        "Dynamic VLAN priority bit value to match for ingress or to set for egress.";
+    }
+    leaf vlan-tag {
+      type uint8 {
+        range "1..3";
+      }
+      description
+        "Dynamic VLAN tag order in the Ethernet frame on which the mapping applies.
+         It starts at 1, which is the order of the outer tag.";
+    }
+    leaf packet-priority {
+      type uint32;
+      description
+        "Internal packet priority to match for egress or to set for ingress.";
+    }
+  }
+}

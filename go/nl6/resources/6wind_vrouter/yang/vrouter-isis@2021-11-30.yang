@@ -1,0 +1,2214 @@
+module vrouter-isis {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/isis";
+  prefix vrouter-isis;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-routing-types {
+    prefix vr-rt-types;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import ietf-inet-types {
+    prefix inet;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter IS-IS.";
+
+  revision 2021-11-30 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity isis {
+    vrouter-extensions:nc-cli-identity-name "routing isis";
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing IS-IS protocol.";
+  }
+
+  identity route-isis {
+    vrouter-extensions:nc-cli-identity-name "isis";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "ISIS routes.";
+  }
+
+  typedef level {
+    type enumeration {
+      enum "level-1" {
+        value 1;
+        description
+          "This enum indicates L1-only capability.";
+      }
+      enum "level-2" {
+        value 2;
+        description
+          "This enum indicates L2-only capability.";
+      }
+      enum "level-1-2" {
+        value 3;
+        description
+          "This enum indicates capability for both levels.";
+      }
+    }
+    description
+      "This type defines IS-IS level of an object.";
+  }
+
+  typedef severity {
+    type enumeration {
+      enum "critical" {
+        description
+          "Set critical severity.";
+      }
+      enum "high" {
+        description
+          "Set high severity.";
+      }
+      enum "medium" {
+        description
+          "Set medium severity.";
+      }
+    }
+    description
+      "Set the object severity level.";
+  }
+
+  typedef net-address {
+    type string {
+      pattern '[a-fA-F0-9]{2}(\.[a-fA-F0-9]{4}){3,9}\.00';
+    }
+    description
+      "This type defines an OSI NET address using a pattern,
+       An example net-address is 49.0123.6452.1972.00.";
+  }
+
+  typedef metric-style-type {
+    type enumeration {
+      enum "narrow" {
+        value 0;
+        description
+          "This enum describes narrow metric style.";
+        reference
+          "RFC1195";
+      }
+      enum "wide" {
+        value 1;
+        description
+          "This enum describes wide metric style.";
+        reference
+          "RFC5305";
+      }
+      enum "transition" {
+        value 2;
+        description
+          "This enum describes transition metric style.";
+      }
+    }
+    description
+      "Metric style type.";
+  }
+
+  typedef protocol-route-types-v4 {
+    type enumeration {
+      enum "kernel" {
+        value 1;
+        description
+          "This enum indicates kernel type.";
+      }
+      enum "connected" {
+        value 2;
+        description
+          "This enum indicates connected type.";
+      }
+      enum "static" {
+        value 3;
+        description
+          "This enum indicates static type.";
+      }
+      enum "rip" {
+        value 4;
+        description
+          "This enum indicates rip type.";
+      }
+      enum "ospf" {
+        value 6;
+        description
+          "This enum indicates ospf type.";
+      }
+      enum "isis" {
+        value 8;
+        description
+          "This enum indicates isis type.";
+      }
+      enum "bgp" {
+        value 9;
+        description
+          "This enum indicates bgp type.";
+      }
+      enum "eigrp" {
+        value 11;
+        description
+          "This enum indicates eigrp type.";
+      }
+      enum "nhrp" {
+        value 12;
+        description
+          "This enum indicates nhrp type.";
+      }
+      enum "table" {
+        value 15;
+        description
+          "This enum indicates table type.";
+      }
+      enum "vnc" {
+        value 17;
+        description
+          "This enum indicates vnc type.";
+      }
+      enum "vnc-direct" {
+        value 18;
+        description
+          "This enum indicates vnc-direct type.";
+      }
+      enum "babel" {
+        value 22;
+        description
+          "This enum indicates babel type.";
+      }
+      enum "sharp" {
+        value 23;
+        description
+          "This enum indicates sharp type.";
+      }
+      enum "openfabric" {
+        value 26;
+        description
+          "This enum indicates openfabric type.";
+      }
+    }
+    description
+      "IPv4 protocol route type.";
+  }
+
+  typedef protocol-route-types-v6 {
+    type enumeration {
+      enum "kernel" {
+        value 1;
+        description
+          "This enum indicates kernel type.";
+      }
+      enum "connected" {
+        value 2;
+        description
+          "This enum indicates connected type.";
+      }
+      enum "static" {
+        value 3;
+        description
+          "This enum indicates static type.";
+      }
+      enum "ripng" {
+        value 5;
+        description
+          "This enum indicates ripng type.";
+      }
+      enum "ospf6" {
+        value 7;
+        description
+          "This enum indicates ospf6 type.";
+      }
+      enum "isis" {
+        value 8;
+        description
+          "This enum indicates isis type.";
+      }
+      enum "bgp" {
+        value 9;
+        description
+          "This enum indicates bgp type.";
+      }
+      enum "nhrp" {
+        value 12;
+        description
+          "This enum indicates nhrp type.";
+      }
+      enum "table" {
+        value 15;
+        description
+          "This enum indicates table type.";
+      }
+      enum "vnc" {
+        value 17;
+        description
+          "This enum indicates vnc type.";
+      }
+      enum "vnc-direct" {
+        value 18;
+        description
+          "This enum indicates vnc-direct type.";
+      }
+      enum "babel" {
+        value 22;
+        description
+          "This enum indicates babel type.";
+      }
+      enum "sharp" {
+        value 23;
+        description
+          "This enum indicates sharp type.";
+      }
+      enum "openfabric" {
+        value 26;
+        description
+          "This enum indicates openfabric type.";
+      }
+    }
+    description
+      "IPv6 protocol route type.";
+  }
+
+  grouping redistribute-attributes {
+    description
+      "Set common optional attributes of any redistribute entry.";
+    leaf route-map {
+      type string {
+        length "1..max";
+      }
+      description
+        "Set the conditions of the specified route-map to routes that
+         are redistributed into this routing instance.";
+    }
+    leaf metric {
+      type uint32 {
+        range "0..16777215";
+      }
+      default "0";
+      description
+        "Set the metric used for the redistributed route. If 0,
+         the default-metric attribute is used instead.";
+    }
+  }
+
+  grouping redistribute-default {
+    description
+      "Set redistribution of default route within a level.";
+    leaf always {
+      type boolean;
+      default "false";
+      description
+        "Set always advertise default route.";
+    }
+    uses redistribute-attributes;
+  }
+
+  grouping isis-password {
+    description
+      "Set authentication attributes or an IS-IS area or domain.";
+    leaf password {
+      vrouter-extensions:protected;
+      vrouter-extensions:nc-cli-hidden-secret;
+      type union {
+        type vrouter-types:secret;
+        type string {
+          length "1..254";
+        }
+      }
+      mandatory true;
+      description
+        "Set actual password.";
+    }
+    leaf password-type {
+      type enumeration {
+        enum "clear" {
+          value 1;
+          description
+            "Clear-text password type.";
+        }
+        enum "md5" {
+          value 54;
+          description
+            "MD5 password type.";
+        }
+      }
+      mandatory true;
+      description
+        "Set type of password used.";
+    }
+  }
+
+  grouping isis-authenticate-snp {
+    description
+      "Authenticate SNP packets.";
+    leaf authenticate-snp {
+      type enumeration {
+        enum "send-only" {
+          value 1;
+          description
+            "Send authenticated PDUs but do not check on receiving.";
+        }
+        enum "validate" {
+          value 3;
+          description
+            "Send authenticated PDUs and check on receiving.";
+        }
+      }
+      description
+        "SNP PDUs authentication.";
+    }
+  }
+
+  grouping isis-common {
+    description
+      "Set configuration of the IS-IS routing daemon.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable IS-IS.";
+    }
+    list instance {
+      key "area-tag";
+      description
+        "Set IS-IS routing instance.";
+      leaf area-tag {
+        type string;
+        description
+          "Set area-tag associated to this routing instance.
+           This area-tag will be referenced in the interface configuration.";
+      }
+      leaf is-type {
+        type level;
+        default "level-1-2";
+        description
+          "Set level of the IS-IS routing instance (OSI only).";
+      }
+      leaf area-address {
+        type net-address;
+        description
+          "Set OSI NET address for this protocol instance.";
+      }
+      leaf dynamic-hostname {
+        type boolean;
+        default "true";
+        description
+          "Set dynamic hostname support for IS-IS.";
+      }
+      leaf log-adjacency-changes {
+        type boolean;
+        default "false";
+        description
+          "Set log changes to the IS-IS adjacencies in this area.";
+      }
+      leaf metric-style {
+        type metric-style-type;
+        must ". = 'wide' or count(../multi-topology/*) = 0" {
+          error-message
+            "Only wide accepted if multi-topology set";
+        }
+        default "wide";
+        description
+          "Set the style of TLVs (Type Length Value) metric supported.";
+      }
+      leaf purge-originator {
+        type boolean;
+        default "false";
+        description
+          "Set the RFC 6232 purge-originator.";
+        reference
+          "RFC6232";
+      }
+      leaf attach-send {
+        type boolean;
+        default "true";
+        description
+          "If true, attached bits are sent in LSP if L1/L2 router for inter-area traffic.";
+      }
+      leaf attach-receive-ignore {
+        type boolean;
+        default "false";
+        description
+          "If false, attached bits received in LSP, cause default route add, if L1 router for inter-area traffic.";
+      }
+      leaf overload {
+        type boolean;
+        default "false";
+        description
+          "If true, avoid any transit traffic.";
+      }
+      leaf advertise-passive-only {
+        type boolean;
+        default "false";
+        description
+          "Set to true to only advertise passive interfaces.";
+      }
+      container area-password {
+        presence "Present if authentication is required for IS level-1.";
+        description
+          "Set authentication password for an IS-IS area.";
+        uses isis-password;
+        uses isis-authenticate-snp;
+      }
+      container domain-password {
+        presence "Present if authentication is required for IS level-2.";
+        description
+          "Set authentication password for an IS-IS domain.";
+        uses isis-password;
+        uses isis-authenticate-snp;
+      }
+      container traffic-engineering {
+        presence "Set traffic engineering functionality.";
+        description
+          "Set traffic engineering functionality.";
+        leaf ipv4-router-address {
+          type vr-inet:ipv4-address;
+          description
+            "Set stable IP address of the advertising router.";
+        }
+        leaf ipv6-router-address {
+          type vr-inet:ipv6-address;
+          description
+            "Set stable IPv6 address of the advertising router.";
+        }
+      }
+      container fast-reroute {
+        description
+          "Configure classic Loop-Free Alternate (LFA).";
+        container lfa {
+          description
+            "Loop-Free Alternate configuration.";
+          list tiebreaker {
+            key "index";
+            unique "backup-method is-type";
+            description
+              "Configure tiebreaker for multiple backups.";
+            leaf index {
+              type uint8 {
+                range "1..255";
+              }
+              description
+                "Tiebreaker rule index. Lowest indexes are process first.";
+            }
+            leaf is-type {
+              type enumeration {
+                enum "level-1" {
+                  description
+                    "Set tie-breaker for level 1 IS-IS.";
+                }
+                enum "level-2" {
+                  description
+                    "Set tie-breaker for level 2 IS-IS.";
+                }
+              }
+              description
+                "Set level of the IS-IS routing instance (OSI only).";
+            }
+            leaf backup-method {
+              type enumeration {
+                enum "downstream" {
+                  description
+                    "Prefer backup path via downstream node.";
+                }
+                enum "lowest-backup-metric" {
+                  description
+                    "Prefer backup path with lowest total metric.";
+                }
+                enum "node-protecting" {
+                  description
+                    "Prefer node protecting backup path.";
+                }
+              }
+              mandatory true;
+              description
+                "Choose the backup path method.";
+            }
+          }
+        }
+        container load-sharing {
+          description
+            "Enable load sharing across multiple backups.";
+          leaf level-1 {
+            type boolean;
+            description
+              "Enable load sharing on level-1.";
+          }
+          leaf level-2 {
+            type boolean;
+            description
+              "Enable load sharing on level-2.";
+          }
+        }
+        container priority-limit {
+          description
+            "Limit LFA backup computation up to the specified prefix priority.";
+          leaf level-1 {
+            type severity;
+            description
+              "Set priority limit for the level-1.";
+          }
+          leaf level-2 {
+            type severity;
+            description
+              "Set priority limit for the level-2.";
+          }
+        }
+      }
+      container default-information-originate {
+        description
+          "Set distribution of default information.";
+        list ipv4 {
+          key "level";
+          description
+            "Set distribute default route for IPv4.";
+          leaf level {
+            type level;
+            must '(. != "level-1-2") and ((../../../is-type = "level-1-2") or (. = ../../../is-type))' {
+              error-message
+                "Can't set a level exclusive with is-type.";
+            }
+            description
+              "Set level of IPv4 default route.";
+          }
+          uses redistribute-default;
+        }
+        list ipv6 {
+          key "level";
+          description
+            "Set distribute default route for IPv6.";
+          leaf level {
+            type level;
+            must '(. != "level-1-2") and ((../../../is-type = "level-1-2") or (. = ../../../is-type))' {
+              error-message
+                "Can't set a level exclusive with is-type.";
+            }
+            description
+              "Set level of IPv6 default route.";
+          }
+          uses redistribute-default;
+        }
+      }
+      container redistribute {
+        description
+          "Set redistributes routes learned from other routing protocols.";
+        list ipv4 {
+          key "protocol level";
+          description
+            "Set IPv4 route redistribution.";
+          leaf protocol {
+            type protocol-route-types-v4;
+            must '. != "isis"' {
+              error-message
+                "Can't set isis protocol.";
+            }
+            description
+              "Set originating routing protocol for the IPv4 routes.";
+          }
+          leaf level {
+            type level;
+            must '(. != "level-1-2") and ((../../../is-type = "level-1-2") or (. = ../../../is-type))' {
+              error-message
+                "Can't set a level exclusive with is-type.";
+            }
+            description
+              "Set IS-IS level into which the routes should be redistributed.";
+          }
+          uses redistribute-attributes;
+        }
+        list ipv6 {
+          key "protocol level";
+          description
+            "Set IPv6 route redistribution.";
+          leaf protocol {
+            type protocol-route-types-v6;
+            must '. != "isis"' {
+              error-message
+                "Can't set isis protocol.";
+            }
+            description
+              "Set originating routing protocol for the IPv6 routes.";
+          }
+          leaf level {
+            type level;
+            must '(. != "level-1-2") and ((../../../is-type = "level-1-2") or (. = ../../../is-type))' {
+              error-message
+                "Can't set a level exclusive with is-type.";
+            }
+            description
+              "Set IS-IS level into which the routes should be redistributed.";
+          }
+          uses redistribute-attributes;
+        }
+      }
+      container lsp {
+        description
+          "Set configuration of Link-State Packets (LSP) parameters.";
+        leaf mtu {
+          type uint16 {
+            range "128..4352";
+          }
+          default "1497";
+          description
+            "Set MTU of an LSP.";
+        }
+        container timers {
+          description
+            "Set LSP-related timers.";
+          container level-1 {
+            description
+              "Set Level-1 LSP-related timers.";
+            leaf refresh-interval {
+              type uint16;
+              units "seconds";
+              default "900";
+              description
+                "Set LSP refresh interval for level-1.";
+            }
+            leaf maximum-lifetime {
+              type uint16 {
+                range "350..65535";
+              }
+              units "seconds";
+              must '. >= ../refresh-interval + 300' {
+                error-message
+                  "Must be at least equal to refresh-interval + 300.";
+              }
+              default "1200";
+              description
+                "Set maximum LSP lifetime for level-1.";
+            }
+            leaf generation-interval {
+              type uint16 {
+                range "1..120";
+              }
+              units "seconds";
+              must '. < ../refresh-interval' {
+                error-message
+                  "Must be inferior to refresh-interval.";
+              }
+              default "30";
+              description
+                "Set minimum time allowed before level-1 LSP retransmissions.";
+            }
+          }
+          container level-2 {
+            description
+              "Set Level-2 LSP-related timers.";
+            leaf refresh-interval {
+              type uint16;
+              units "seconds";
+              default "900";
+              description
+                "Set LSP refresh interval for level-2.";
+            }
+            leaf maximum-lifetime {
+              type uint16 {
+                range "350..65535";
+              }
+              units "seconds";
+              must '. >= ../refresh-interval + 300' {
+                error-message
+                  "Must be at least equal to refresh-interval + 300.";
+              }
+              default "1200";
+              description
+                "Set maximum LSP lifetime for level-2.";
+            }
+            leaf generation-interval {
+              type uint16 {
+                range "1..120";
+              }
+              units "seconds";
+              must '. < ../refresh-interval' {
+                error-message
+                  "Must be inferior to refresh-interval.";
+              }
+              default "30";
+              description
+                "Set minimum time allowed before level-2 LSP retransmissions.";
+            }
+          }
+        }
+      }
+      container spf {
+        description
+          "Set parameters related to the Shortest Path First algorithm.";
+        container ietf-backoff-delay {
+          presence "Present if IETF SPF back-off delay is enabled.";
+          description
+            "Set SPF back-off delay algorithm parameters (see RFC 8405).";
+          leaf init-delay {
+            type uint16 {
+              range "0..60000";
+            }
+            units "msec";
+            mandatory true;
+            description
+              "Set delay used while in QUIET state.";
+          }
+          leaf short-delay {
+            type uint16 {
+              range "0..60000";
+            }
+            units "msec";
+            mandatory true;
+            description
+              "Set delay used while in SHORT_WAIT state.";
+          }
+          leaf long-delay {
+            type uint16 {
+              range "0..60000";
+            }
+            units "msec";
+            mandatory true;
+            description
+              "Set delay used while in LONG_WAIT state.";
+          }
+          leaf hold-down {
+            type uint16 {
+              range "0..60000";
+            }
+            units "msec";
+            mandatory true;
+            description
+              "Set time with no received IGP events before considering IGP stable.";
+          }
+          leaf time-to-learn {
+            type uint16 {
+              range "0..60000";
+            }
+            units "msec";
+            mandatory true;
+            description
+              "Set maximum duration needed to learn all the events related to a
+               single failure.";
+          }
+        }
+        container minimum-interval {
+          description
+            "Set minimum interval between consecutive executions of the
+             SPF algorithm.";
+          leaf level-1 {
+            type uint16 {
+              range "1..120";
+            }
+            units "seconds";
+            default "1";
+            description
+              "Set minimum time between consecutive level-1 SPFs.";
+          }
+          leaf level-2 {
+            type uint16 {
+              range "1..120";
+            }
+            units "seconds";
+            default "1";
+            description
+              "Set minimum time between consecutive level-2 SPFs.";
+          }
+        }
+        list prefixes-priorities {
+          key "priority";
+          description
+            "Allow the priority assignement to the prefixes that match the
+             specified access list.";
+          leaf priority {
+            type severity;
+            description
+              "Set the priority level.";
+          }
+          leaf access-list-name {
+            type union {
+              type string;
+              type vr-rt-types:v4-access-list-name;
+              type vr-rt-types:v6-access-list-name;
+            }
+            mandatory true;
+            description
+              "Name of the access list.";
+          }
+        }
+      }
+      container multi-topology {
+        description
+          "Set IS-IS topologies configured for this area.";
+        container ipv4-multicast {
+          presence "Present if a separate IPv4-multicast topology is configured for this area.";
+          description
+            "Set IPv4 multicast topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+        container ipv4-management {
+          presence "Present if a separate IPv4-management topology is configured for this area.";
+          description
+            "Set IPv4 management topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+        container ipv6-unicast {
+          presence "Present if a separate IPv6-unicast topology is configured for this area.";
+          description
+            "Set IPv6 unicast topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+        container ipv6-multicast {
+          presence "Present if a separate IPv6-multicast topology is configured for this area.";
+          description
+            "Set IPv6 multicast topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+        container ipv6-management {
+          presence "Present if a separate IPv6-management topology is configured for this area.";
+          description
+            "Set IPv6 management topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+        container ipv6-dstsrc {
+          presence "Present if a separate IPv6 destination-source topology is configured for this area.";
+          description
+            "Set IPv6 destination-source topology.";
+          leaf overload {
+            type boolean;
+            default "false";
+            description
+              "Enable overload.";
+          }
+        }
+      }
+      list flex-algorithm {
+        vr-api:child-removed "segment-routing";
+        vr-api:child-removed "segment-routing/prefix-sid-map";
+        vr-api:child-removed "segment-routing/prefix-sid-map/last-hop-behavior";
+        vr-api:child-removed "segment-routing/prefix-sid-map/n-flag-clear";
+        vr-api:child-removed "segment-routing/prefix-sid-map/prefix";
+        vr-api:child-removed "segment-routing/prefix-sid-map/sid-value";
+        vr-api:child-removed "segment-routing/prefix-sid-map/sid-value-type";
+        vrouter-extensions:feature "segment-routing";
+        key "id";
+        description
+          "Define a Flex-Algorithm for this area.";
+        leaf id {
+          type uint8 {
+            range "128..255";
+          }
+          description
+            "Set Flex-Algorithm numeric identifier.";
+        }
+        leaf-list dataplane {
+          type enumeration {
+            enum "sr-mpls" {
+              value 0;
+              description
+                "Enable Segment Routing MPLS.";
+            }
+          }
+          must 'count(../../traffic-engineering) = 1' {
+            error-message
+              "dataplane configuration requires the presence of traffic-engineering node.";
+          }
+          description
+            "Enable the local Flex-Algorithm.";
+        }
+        container definition {
+          description
+            "Set the Flex-Algorithm Definition (FAD) to be advertised to the area.";
+          leaf advertise {
+            type boolean;
+            default "false";
+            description
+              "Advertise the local Flex-Algorithm Definition.";
+          }
+          container affinity {
+            ext-cond:unique-values "exclude-any | include-any | include-all" {
+              error-message
+                "Affinities must be unique among exclude-any, include-any and include-all.";
+            }
+            description
+              "Define the affinity constraints on links to be used to compute paths.";
+            leaf-list exclude-any {
+              type leafref {
+                path "/vrouter:config/vr-rt:routing/vr-rt:traffic-engineering/vr-rt:affinity-map/vr-rt:name";
+              }
+              description
+                "Exclude the links on which any affinity of the list is set.";
+            }
+            leaf-list include-any {
+              type leafref {
+                path "/vrouter:config/vr-rt:routing/vr-rt:traffic-engineering/vr-rt:affinity-map/vr-rt:name";
+              }
+              description
+                "Only include the links on which any affinity of the list is set.";
+            }
+            leaf-list include-all {
+              type leafref {
+                path "/vrouter:config/vr-rt:routing/vr-rt:traffic-engineering/vr-rt:affinity-map/vr-rt:name";
+              }
+              description
+                "Only include the links on which all affinities of the list are set.";
+            }
+          }
+          leaf metric-type {
+            type enumeration {
+              enum "igp" {
+                value 0;
+                description
+                  "The standard IS-IS metric type.";
+              }
+              enum "te" {
+                value 1;
+                description
+                  "The Traffic-Engineering (TE) metric type (RFC5305 section 3.7).";
+              }
+              enum "delay" {
+                value 2;
+                description
+                  "The delay metric type (RFC8570 section 4.2).";
+              }
+            }
+            default "igp";
+            description
+              "Set the type of metric to use to compute paths.";
+          }
+          leaf prefix-metric {
+            type boolean;
+            default "false";
+            description
+              "Set the prefix-metric flag to request external and redistributed prefix metric.";
+          }
+          leaf priority {
+            type uint8 {
+              range "0..255";
+            }
+            default "128";
+            description
+              "Set the priority of the local Flex-Algorithm Definition when advertising.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping prefix-sid-common {
+    description
+      "Prefix SID map configuration nodes.";
+    list prefix-sid-map {
+      key "prefix";
+      unique "sid-value-type sid-value";
+      description
+        "Set list of prefix SID mapped to IPv4/IPv6
+         local prefixes.";
+      leaf prefix {
+        type inet:ip-prefix;
+        description
+          "Set connected prefix SID.";
+      }
+      leaf sid-value-type {
+        type enumeration {
+          enum "index" {
+            value 0;
+            description
+              "The value will be interpreted as an index.";
+          }
+          enum "absolute" {
+            value 1;
+            description
+              "The value will become interpreted as an absolute
+               value.";
+          }
+        }
+        default "index";
+        description
+          "This leaf defines how value must be interpreted.";
+      }
+      leaf sid-value {
+        type uint32;
+        must "(../sid-value-type = 'index' and . < 65535) or (../sid-value-type = 'absolute' and . > 16 and . < 1048575)" {
+          error-message
+            "Wrong SID value. If sid-value-type is 'index', SID value must be inferior to 65535. Else, SID value must be between 16 and 1048575.";
+        }
+        mandatory true;
+        description
+          "Set value associated with prefix. The value must be
+           interpreted in the context of sid-value-type.";
+      }
+      leaf last-hop-behavior {
+        type enumeration {
+          enum "explicit-null" {
+            value 0;
+            description
+              "Use explicit-null for the SID.";
+          }
+          enum "no-php" {
+            value 1;
+            description
+              "Do not use Penultimate Hop Popping (PHP)
+               for the SID.";
+          }
+        }
+        description
+          "Configure last hop behavior.";
+      }
+      leaf n-flag-clear {
+        type boolean;
+        default "false";
+        description
+          "Set this flag if this node is not a node SID.";
+      }
+    }
+  }
+
+  grouping segment-routing-common {
+    description
+      "Segment routing configuration nodes.";
+    container segment-routing {
+      vrouter-extensions:feature "segment-routing";
+      presence "Make IS-IS segment routing available.";
+      description
+        "Set Segment Routing global configuration.";
+      leaf enabled {
+        type boolean;
+        default "false";
+        description
+          "Enables segment-routing protocol extensions.";
+      }
+      container label-blocks {
+        description
+          "Set local and global label blocks.";
+        container srgb {
+          description
+            "Set global blocks to be advertised.";
+          leaf lower-bound {
+            type uint32 {
+              range "16..1048575";
+            }
+            must '../upper-bound > .';
+            default "16000";
+            description
+              "Set lower value in the label range.";
+          }
+          leaf upper-bound {
+            type uint32 {
+              range "16..1048575";
+            }
+            must '. > ../lower-bound';
+            default "23999";
+            description
+              "Set upper value in the label range.";
+          }
+        }
+        container srlb {
+          description
+            "Set local blocks to be advertised.";
+          leaf lower-bound {
+            type uint32 {
+              range "16..1048575";
+            }
+            must '../upper-bound > .';
+            default "15000";
+            description
+              "Set lower value in the label range.";
+          }
+          leaf upper-bound {
+            type uint32 {
+              range "16..1048575";
+            }
+            must '. > ../lower-bound';
+            default "15999";
+            description
+              "Set upper value in the label range.";
+          }
+        }
+      }
+      container msd {
+        description
+          "Set maximum segment depth identifiers (MSD) configuration.";
+        leaf node-msd {
+          type uint8 {
+            range "1..16";
+          }
+          description
+            "Set maximum number of label that can be stack.";
+        }
+      }
+      container ipv6 {
+        presence "Makes IS-IS SRv6 available.";
+        description
+          "Configure IS-IS SRv6 (Segment routing IPv6).";
+        leaf locator {
+          type string {
+            length "1..255";
+            pattern '[0-9a-zA-Z_-]+';
+          }
+          mandatory true;
+          description
+            "Configure a SRv6 locator. A locator is the first part of a SID that
+             consists of the most significant bits representing the address of a
+             particular SRv6 node. The locator is very similar to a network address
+             that provides a route to its parent node. The locator is further
+             subdivided into a SID block and a node ID. The locator length should
+             be 64-bits long.";
+        }
+      }
+      uses prefix-sid-common;
+    }
+  }
+
+  grouping isis-config {
+    description
+      "Set IS-IS configuration objects.";
+    uses isis-common {
+      augment "instance" {
+        description
+          "IS-IS segment routing configuration.";
+        uses segment-routing-common;
+      }
+      augment "instance/flex-algorithm" {
+        description
+          "IS-IS flex algorithm configuration.";
+        container segment-routing {
+          vr-api:must-added "../../segment-routing/enabled='true'";
+          must "../../segment-routing/enabled='true'" {
+            error-message
+              "Segment routing must be enabled in IS-IS instance.";
+          }
+          presence "Make IS-IS segment routing available.";
+          description
+            "Set segment routing flex-algorithm configuration.";
+          uses prefix-sid-common;
+        }
+      }
+    }
+  }
+
+  grouping isis-state {
+    description
+      "IS-IS configuration objects.";
+    uses isis-common {
+      augment "instance" {
+        description
+          "Isis router neighbor.";
+        list neighbor {
+          vr-api:child-removed "address";
+          key "system-id";
+          description
+            "Neighbor router.";
+          leaf system-id {
+            type string;
+            description
+              "Neighbor system id.";
+          }
+          leaf-list address-ipv4 {
+            type vr-inet:ipv4-address;
+            description
+              "Neighbor IPv4 address.";
+          }
+          leaf-list address-ipv6 {
+            type vr-inet:ipv6-address;
+            description
+              "Neighbor IPv6 address.";
+          }
+          leaf priority {
+            type uint8 {
+              range "0..255";
+            }
+            description
+              "Neighbor priority.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping interface-config {
+    description
+      "Set interface IS-IS configuration.";
+    leaf area-tag {
+      type leafref {
+        path "../../../isis/instance/area-tag";
+      }
+      mandatory true;
+      description
+        "Set area-tag associated to this circuit.";
+    }
+    leaf ipv4-routing {
+      type boolean;
+      default "false";
+      description
+        "Set routing IS-IS IPv4 traffic over this circuit.";
+    }
+    leaf ipv6-routing {
+      type boolean;
+      default "false";
+      description
+        "Set routing IS-IS IPv6 traffic over this circuit.";
+    }
+    leaf circuit-type {
+      type level;
+      default "level-1-2";
+      description
+        "Set IS-type of this circuit.";
+    }
+    leaf csnp-interval {
+      type uint16 {
+        range "1..600";
+      }
+      units "seconds";
+      default "10";
+      description
+        "Set CNSP (complete sequence number PDU) interval.";
+    }
+    leaf psnp-interval {
+      type uint16 {
+        range "1..120";
+      }
+      units "seconds";
+      default "2";
+      description
+        "Set PCNSP (partial sequence number PDU)interval.";
+    }
+    leaf priority {
+      type uint8 {
+        range "0..127";
+      }
+      default "64";
+      description
+        "Set priority for Designated Router election.";
+    }
+    leaf disable-three-way-handshake {
+      type boolean;
+      default "false";
+      description
+        "Set disable three-way handshake when creating new adjacencies.";
+    }
+    leaf network-point-to-point {
+      type boolean;
+      description
+        "Set explicitly configured type of IS-IS circuit as point-to-point.";
+    }
+    leaf passive {
+      type boolean;
+      default "false";
+      description
+        "Set interface is in passive mode.";
+    }
+    container password {
+      presence "Present if a password is set for this IS interface.";
+      description
+        "Set password for this IS interface.";
+      uses isis-password;
+    }
+    container hello {
+      description
+        "Set parameters related to IS-IS hello PDUs.";
+      leaf padding {
+        type boolean;
+        default "true";
+        description
+          "Set padding to IS-IS hello PDUs.";
+      }
+      container interval {
+        description
+          "Set interval between consecutive hello messages.";
+        leaf level-1 {
+          type uint32 {
+            range "1..600";
+          }
+          units "seconds";
+          default "3";
+          description
+            "Set holding time for level-1; interval will depend on multiplier.";
+        }
+        leaf level-2 {
+          type uint32 {
+            range "1..600";
+          }
+          units "seconds";
+          default "3";
+          description
+            "Set holding time for level-2; interval will depend on multiplier.";
+        }
+      }
+      container multiplier {
+        description
+          "Set multiplier for the hello messages holding time.";
+        leaf level-1 {
+          type uint16 {
+            range "2..100";
+          }
+          default "10";
+          description
+            "Set multiplier for the hello holding time.";
+        }
+        leaf level-2 {
+          type uint16 {
+            range "2..100";
+          }
+          default "10";
+          description
+            "Set multiplier for the hello holding time.";
+        }
+      }
+    }
+    container fast-reroute {
+      description
+        "Set Loop-Free Alternate (LFA) Fast Reroute on the interface.";
+      list lfa {
+        key "level";
+        description
+          "Set classic Loop-Free Alternate (LFA) on the interface.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable LFA.";
+        }
+        leaf level {
+          type enumeration {
+            enum "level-1" {
+              description
+                "Set LFA on level-1.";
+            }
+            enum "level-2" {
+              description
+                "Set LFA on level-2.";
+            }
+          }
+          description
+            "Set IS-IS level to set LFA on.";
+        }
+        leaf-list exclude-interface {
+          type vrouter-types:ifname;
+          description
+            "Exclude backup routes via the interface..";
+        }
+      }
+      list ti-lfa {
+        key "level";
+        description
+          "Set Topology-Independant Loop-Free Alternate on the interface.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Enable or disable TI-LFA.";
+        }
+        leaf level {
+          type enumeration {
+            enum "level-1" {
+              description
+                "Set TI-LFA on level-1.";
+            }
+            enum "level-2" {
+              description
+                "Set TI-LFA on level-2.";
+            }
+          }
+          must
+            "../enabled = 'false' or not(../../lfa[level=current()]/enabled)
+             or ../../lfa[level=current()]/enabled = 'false'" {
+            error-message
+              "Can not enable both classic LFA and TI-LFA on the same level.";
+          }
+          description
+            "Set IS-IS level to set TI-LFA on.";
+        }
+        leaf node-protection {
+          type boolean;
+          default "false";
+          description
+            "Enable node protection.";
+        }
+        leaf link-fallback {
+          type boolean;
+          must ". = 'false' or ../node-protection = 'true'" {
+            error-message
+              "Node protection must be enabled.";
+          }
+          default "false";
+          description
+            "Enables the computation and use of link-protecting LFAs for
+             destinations unprotected by node protection.";
+        }
+      }
+    }
+    container metric {
+      description
+        "Set default metric for this IS-IS circuit.";
+      leaf level-1 {
+        type uint32 {
+          range "0..16777215";
+        }
+        default "10";
+        description
+          "Set default level-1 metric for this IS-IS circuit.";
+      }
+      leaf level-2 {
+        type uint32 {
+          range "0..16777215";
+        }
+        default "10";
+        description
+          "Set default level-2 metric for this IS-IS circuit.";
+      }
+    }
+    container multi-topology {
+      description
+        "Set IS-IS topologies configured on this circuit.";
+      leaf ipv4-unicast {
+        type boolean;
+        default "true";
+        description
+          "Set IPv4 unicast topology.";
+      }
+      leaf ipv4-multicast {
+        type boolean;
+        default "true";
+        description
+          "Set IPv4 multicast topology.";
+      }
+      leaf ipv4-management {
+        type boolean;
+        default "true";
+        description
+          "Set IPv4 management topology.";
+      }
+      leaf ipv6-unicast {
+        type boolean;
+        default "true";
+        description
+          "Set IPv6 unicast topology.";
+      }
+      leaf ipv6-multicast {
+        type boolean;
+        default "true";
+        description
+          "Set IPv6 multicast topology.";
+      }
+      leaf ipv6-management {
+        type boolean;
+        default "true";
+        description
+          "Set IPv6 management topology.";
+      }
+      leaf ipv6-dstsrc {
+        type boolean;
+        default "true";
+        description
+          "Set IPv6 destination-source topology.";
+      }
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "Set IS-IS logging configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Set enabled/disabled IS-IS logging configuration.";
+    }
+    leaf adj-packets {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS adj-packets information.";
+    }
+    leaf bfd {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS bfd information.";
+    }
+    leaf events {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS events information.";
+    }
+    leaf flooding {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS flooding information.";
+    }
+    leaf ldp-sync {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS ldp-sync information.";
+    }
+    leaf lfa {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS lfa information.";
+    }
+    leaf lsp-gen {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS lsp-gen information.";
+    }
+    leaf lsp-sched {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS lsp-sched information.";
+    }
+    leaf packet-dump {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS packet-dump information.";
+    }
+    leaf route-events {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS route-events information.";
+    }
+    leaf snp-packets {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS snp-packets information.";
+    }
+    leaf spf-events {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS spf-events information.";
+    }
+    leaf sr-events {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS sr-events information.";
+    }
+    leaf tx-queue {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS tx-queue information.";
+    }
+    leaf update-packets {
+      type boolean;
+      default "false";
+      description
+        "Set log IS-IS update-packets information.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "Set IS-IS configuration.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "Set IS-IS configuration.";
+      uses isis-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing" {
+    description
+      "Set Is-IS L3VRF configuration.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "Set IS-IS configuration.";
+      uses isis-common;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "IS-IS state.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "IS-IS operational state data.";
+      uses isis-state {
+        refine "enabled" {
+          vrouter-extensions:pushed;
+        }
+        augment "instance" {
+          description
+            "IS-IS segment routing state.";
+          uses segment-routing-common;
+        }
+        augment "instance/flex-algorithm" {
+          description
+            "IS-IS flex algorithm segment routing state.";
+          container segment-routing {
+            vrouter-extensions:feature "segment-routing";
+            presence "Make IS-IS segment routing available.";
+            description
+              "Segment routing flex-algorithm state.";
+            uses prefix-sid-common;
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing" {
+    description
+      "IS-IS L3VRF state.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "IS-IS operational state data.";
+      uses isis-state;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "Set IS-IS interface configuration.";
+    container isis {
+      vrouter-extensions:feature "product";
+      must "ipv4-routing='true' or ipv6-routing='true'" {
+        error-message
+          "At least one ip routing should be enabled.";
+      }
+      presence "Makes IS-IS available";
+      description
+        "Set IS-IS configuration.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "IS-IS interface configuration.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "Set IS-IS configuration.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "IS-IS interface state.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "IS-IS operational state data.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "IS-IS interface state.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Makes IS-IS available";
+      description
+        "IS-IS operational state data.";
+      uses interface-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common IS-IS routers logging configuration.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Make IS-IS common logging configuration available.";
+      description
+        "Common IS-IS routers logging configuration.";
+      uses logging-common-config;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common IS-IS routers logging operational state.";
+    container isis {
+      vrouter-extensions:feature "product";
+      presence "Make IS-IS common logging state available.";
+      description
+        "Operational logging state common to all IS-IS routers.";
+      uses logging-common-config;
+    }
+  }
+
+  rpc show-isis {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "isis";
+    vr-api:internal;
+    description
+      "Show IS-IS information.";
+
+    input {
+      must 'count(interface) + count(database) + count(neighbor) + count(hostname) + count(summary) + count(topology) + count(route) + count(segment-routing) + count(fast-reroute) + count(flex-algorithm) <= 1' {
+        error-message
+          "Interface, database, neighbor, hostname, summary, topology, route, segment-routing, fast-reroute and flex-algorithm parameters are exclusive.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf hostname {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        type empty;
+        description
+          "Hostname information.";
+      }
+      container fast-reroute {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Show information about the number of prefixes having LFA
+         protection, and network-wideo LFA coverage.";
+        description
+          "Show information about the number of prefixes having LFA
+           protection, and network-wideo LFA coverage.";
+        container summary {
+          presence "Fast reroute summary.";
+          description
+            "Show fast-reroute summary.";
+          leaf level-1 {
+            vrouter-extensions:nc-cli-group "fast-reroute-summary";
+            type empty;
+            description
+              "Show summary of level 1 IS-IS.";
+          }
+          leaf level-2 {
+            vrouter-extensions:nc-cli-group "fast-reroute-summary";
+            type empty;
+            description
+              "Show summary of level 2 IS-IS.";
+          }
+        }
+      }
+      leaf summary {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        type empty;
+        description
+          "Hostname information.";
+      }
+      container database {
+        vrouter-extensions:nc-cli-exclusive;
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Database detail.";
+        description
+          "Database detail.";
+        leaf detail {
+          type empty;
+          mandatory true;
+          description
+            "Database detail.";
+        }
+      }
+      container neighbor {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Neighbors information.";
+        description
+          "Neighbors information.";
+        leaf detail {
+          vrouter-extensions:nc-cli-group "show-isis-neigh-detail-subcommand";
+          type empty;
+          description
+            "Neighbors detail.";
+        }
+      }
+      container topology {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Topology information.";
+        description
+          "Topology information.";
+        leaf level-1 {
+          vrouter-extensions:nc-cli-group "show-isis-topology-subcommand";
+          type empty;
+          description
+            "Level 1 topology.";
+        }
+        leaf level-2 {
+          vrouter-extensions:nc-cli-group "show-isis-topology-subcommand";
+          type empty;
+          description
+            "Level 2 topology.";
+        }
+        leaf flex-algorithm {
+          type uint32 {
+            range "128..255";
+          }
+          description
+            "Set Flex-Algorithm numeric identifier.";
+        }
+      }
+      container route {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Route information.";
+        description
+          "Route information.";
+        leaf level-1 {
+          vrouter-extensions:nc-cli-group "level-command";
+          type empty;
+          description
+            "Level 1 topology.";
+        }
+        leaf level-2 {
+          vrouter-extensions:nc-cli-group "level-command";
+          type empty;
+          description
+            "Level 2 topology.";
+        }
+        leaf prefix-sid {
+          vrouter-extensions:nc-cli-group "sub-level-command";
+          type empty;
+          description
+            "Show segment identifier (SID) prefix information.";
+        }
+        leaf backup {
+          vrouter-extensions:nc-cli-group "sub-level-command";
+          type empty;
+          description
+            "Show backup routes.";
+        }
+        leaf flex-algorithm {
+          type uint32 {
+            range "128..255";
+          }
+          description
+            "Set Flex-Algorithm numeric identifier.";
+        }
+      }
+      container interface {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        must 'count(detail) + count(name) <= 1' {
+          error-message
+            "Name and detail parameters are exclusive.";
+        }
+        presence "Interface information.";
+        description
+          "Interface information.";
+        leaf detail {
+          vrouter-extensions:nc-cli-group "show-isis-interface-subcommand";
+          type empty;
+          description
+            "Detailed interface traffic information.";
+        }
+        leaf name {
+          vrouter-extensions:nc-cli-no-name;
+          vrouter-extensions:nc-cli-completion-xpath
+            "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-isis:vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-isis:vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+          vrouter-extensions:nc-cli-group "show-isis-interface-subcommand";
+          type vrouter-types:ifname;
+          description
+            "The interface name. If not specified, show all interfaces.";
+        }
+      }
+      container segment-routing {
+        vrouter-extensions:feature "segment-routing";
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Show segment routing information.";
+        description
+          "Show segment routing information.";
+        container node {
+          vrouter-extensions:nc-cli-group "show-isis-segment-routing-subcommand";
+          presence "Show detailed information about learned segment routing nodes.";
+          description
+            "Show detailed information about learned segment routing nodes.";
+          leaf flex-algorithm {
+            type uint32 {
+              range "128..255";
+            }
+            description
+              "Set Flex-Algorithm numeric identifier.";
+          }
+        }
+        container te-database {
+          vrouter-extensions:nc-cli-group "show-isis-segment-routing-subcommand";
+          presence "Show information about MPLS-TE database.";
+          description
+            "Show information about MPLS-TE database.";
+          leaf detail {
+            type empty;
+            description
+              "Detailed information.";
+          }
+          container edge {
+            vrouter-extensions:nc-cli-group "show-isis-te-database-subcommand";
+            presence "MPLS-TE Edge.";
+            description
+              "MPLS-TE Edge.";
+            leaf id {
+              type vr-inet:ip-address;
+              description
+                "MPLS-TE Edge ID (as an IPv4 or IPv6 address).";
+            }
+          }
+          container subnet {
+            vrouter-extensions:nc-cli-group "show-isis-te-database-subcommand";
+            presence "MPLS-TE Subnet.";
+            description
+              "MPLS-TE Subnet.";
+            leaf id {
+              type vr-inet:ip-prefix;
+              description
+                "MPLS-TE Subnet ID (as an IPv4 or IPv6 address).";
+            }
+          }
+          container vertex {
+            vrouter-extensions:nc-cli-group "show-isis-te-database-subcommand";
+            presence "MPLS-TE Vertex.";
+            description
+              "MPLS-TE Vertex.";
+            leaf id {
+              type string;
+              description
+                "MPLS-TE Vertex ID (as an ISO ID,  hostname or \"self\").";
+            }
+          }
+        }
+        leaf te-router {
+          vrouter-extensions:nc-cli-group "show-isis-segment-routing-subcommand";
+          type empty;
+          description
+            "Show information about router.";
+        }
+        leaf te-interface {
+          vrouter-extensions:nc-cli-group "show-isis-segment-routing-subcommand";
+          type empty;
+          description
+            "Show information about interface.";
+        }
+        leaf ipv6 {
+          vrouter-extensions:nc-cli-group "show-isis-segment-routing-subcommand";
+          type empty;
+          description
+            "Show information about SRv6.";
+        }
+      }
+      container flex-algorithm {
+        vrouter-extensions:nc-cli-group "show-isis-command";
+        presence "Show the IS-IS Flex-Algorithm definition state of the given or all algorithms.";
+        description
+          "Show the IS-IS Flex-Algorithm definition state of the given or all algorithms.";
+        leaf id {
+          vrouter-extensions:nc-cli-no-name;
+          type uint32 {
+            range "128..255";
+          }
+          description
+            "Set Flex-Algorithm numeric identifier.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-isis-database {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "isis database";
+    vrouter-extensions:nc-cli-text-output;
+    description
+      "Show IS-IS database information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+    }
+    output {
+      list area {
+        key "name";
+        description
+          "IS-IS database areas.";
+        leaf name {
+          type string;
+          description
+            "The area name.";
+        }
+        list level {
+          key "id";
+          description
+            "IS-IS level database.";
+          leaf id {
+            type uint8;
+            description
+              "The IS-IS level identifier.";
+          }
+          list lsp {
+            vr-api:key-removed "id";
+            description
+              "The Link State PDU information.";
+            leaf id {
+              type string;
+              description
+                "The LSP identifier.";
+            }
+            leaf local-lsp {
+              type boolean;
+              description
+                "Set to true when this LSP is locally originated.";
+            }
+            leaf pdu-length {
+              type uint16;
+              description
+                "PDU length.";
+            }
+            leaf sequence-number {
+              type string;
+              description
+                "LSP sequence number.";
+            }
+            leaf checksum {
+              type string;
+              description
+                "LSP checksum.";
+            }
+            leaf holdtime {
+              type union {
+                type uint32;
+                type string;
+              }
+              units "seconds";
+              description
+                "LSP remaining holdtime.";
+            }
+            leaf-list flags {
+              type union {
+                type enumeration {
+                  enum "attached" {
+                    description
+                      "Attached flag.";
+                  }
+                  enum "partition-repair" {
+                    description
+                      "Partition repair flag.";
+                  }
+                  enum "overload" {
+                    description
+                      "Overload flag.";
+                  }
+                }
+                type string;
+              }
+              description
+                "The list of flags set in the LSP.";
+            }
+          }
+          leaf count {
+            type uint32;
+            description
+              "Number of LSPs in this level.";
+          }
+        }
+      }
+    }
+  }
+  rpc flush-isis {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "isis";
+    vr-api:internal;
+    description
+      "Flush IS-IS information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-isis:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf neighbor {
+        type string;
+        mandatory true;
+        description
+          "The IS-IS neighbor adjacencies system id.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

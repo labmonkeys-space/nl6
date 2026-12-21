@@ -1,0 +1,511 @@
+module vrouter-pbr {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/pbr";
+  prefix vrouter-pbr;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-routing {
+    prefix vrouter-routing;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter policy-based routing.";
+
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef rule-other-action {
+    type enumeration {
+      enum "unknown" {
+        description
+          "Unknown action.";
+      }
+      enum "blackhole" {
+        description
+          "Indicates that the rule requires a silent drop.";
+      }
+      enum "prohibit" {
+        description
+          "Indicates that the rule requires a 'Communication is
+           administratively prohibited' error.";
+      }
+      enum "unreachable" {
+        description
+          "Indicates that the rule requires a 'Network is
+           unreachable' error.";
+      }
+      enum "nat" {
+        description
+          "Indicates that a nat operation is requested.";
+      }
+    }
+    description
+      "Action to apply for matching packet.";
+  }
+
+  typedef table-type {
+    type union {
+      type uint32;
+      type enumeration {
+        enum "local" {
+          description
+            "High priority control routes for local and broadcast addresses (table 255).";
+        }
+        enum "main" {
+          description
+            "Normal routing table, containing all non-policy routes (table 254).";
+        }
+        enum "default" {
+          description
+            "Reserved for some post-processing if no previous
+             default rules selected the packet (table 253).";
+        }
+        enum "l3vrf-table" {
+          description
+            "Lookup in a l3vrf table (table 0 and l3vrf match).";
+        }
+      }
+    }
+    description
+      "Table type.";
+  }
+
+  grouping ip-rule-match {
+    description
+      "Common rule match.";
+    leaf inbound-interface {
+      vrouter-extensions:nc-cli-completion-xpath
+        "../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+         ../../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "Match this incoming interface.";
+    }
+    leaf mark {
+      type union {
+        type vr-types:mark;
+        type vr-types:mark-mask;
+      }
+      description
+        "Match this mark filter.";
+    }
+    leaf l3vrf {
+      type empty;
+      description
+        "Match any l3vrf.";
+    }
+  }
+
+  grouping ipv4-rule-match {
+    description
+      "IPv4 rule match.";
+    leaf source {
+      type union {
+        type vr-inet:ipv4-address;
+        type vr-inet:ipv4-prefix;
+      }
+      description
+        "Match this source address or prefix.";
+    }
+    leaf destination {
+      type union {
+        type vr-inet:ipv4-address;
+        type vr-inet:ipv4-prefix;
+      }
+      description
+        "Match this destination address or prefix.";
+    }
+  }
+
+  grouping ip-rule-match-state-only {
+    description
+      "IPv4 rule state match.";
+    leaf outbound-interface {
+      type vr-types:ifname;
+      description
+        "Match this outgoing interface.";
+    }
+    leaf tos {
+      type uint32;
+      description
+        "Match this tos.";
+    }
+    list other {
+      key "attr";
+      description
+        "Match a specific attribute.";
+      leaf attr {
+        type string;
+        description
+          "The attribute to match.";
+      }
+      leaf value {
+        type string;
+        description
+          "The value to match.";
+      }
+    }
+  }
+
+  grouping ipv4-rule-common-config {
+    description
+      "IPv4 rule common configuration.";
+    container match {
+      presence "make match available";
+      description
+        "Configure the packet selector.";
+      uses ip-rule-match;
+      uses ipv4-rule-match;
+    }
+  }
+
+  grouping ipv4-rule-common-state {
+    description
+      "IPv4 rule common state.";
+    container match {
+      presence "make match available";
+      description
+        "Configure the packet selector.";
+      uses ip-rule-match;
+      uses ipv4-rule-match;
+      uses ip-rule-match-state-only;
+    }
+  }
+
+  grouping ipv4-rule-config {
+    description
+      "IPv4 rule configuration.";
+    leaf priority {
+      type string {
+        vrouter-extensions:nc-cli-shortdesc "<0-99999>";
+        pattern '[0-9]{1,5}';
+      }
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    leaf not {
+      vrouter-extensions:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    uses ipv4-rule-common-config;
+    container action {
+      description
+        "Configure the action for packets matching the selector.";
+      leaf lookup {
+        vr-api:must-added "count(../../../../../vrouter:l3vrf[vrouter:table-id=current()]) = 0";
+        type table-type;
+        mandatory true;
+        description
+          "Lookup in this table.";
+      }
+    }
+  }
+
+  grouping ipv4-rule-state {
+    description
+      "IPv4 rule state.";
+    leaf priority {
+      type string;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    leaf not {
+      vrouter-extensions:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    uses ipv4-rule-common-state;
+    container action {
+      description
+        "Configure the action for packets matching the selector.";
+      leaf lookup {
+        type table-type;
+        description
+          "Lookup in this table.";
+      }
+      leaf goto {
+        type uint32;
+        description
+          "Jump to the specified priority rule.";
+      }
+      leaf other {
+        type rule-other-action;
+        description
+          "Other actions.";
+      }
+    }
+  }
+
+  grouping ipv6-rule-match {
+    description
+      "IPv6 rule match.";
+    leaf source {
+      type union {
+        type vr-inet:ipv6-address;
+        type vr-inet:ipv6-prefix;
+      }
+      description
+        "Match this source address or prefix.";
+    }
+    leaf destination {
+      type union {
+        type vr-inet:ipv6-address;
+        type vr-inet:ipv6-prefix;
+      }
+      description
+        "Match this destination address or prefix.";
+    }
+  }
+
+  grouping ipv6-rule-common-config {
+    description
+      "IPv6 rule common configuration.";
+    container match {
+      presence "make match available";
+      description
+        "Configure the packet selector.";
+      uses ip-rule-match;
+      uses ipv6-rule-match;
+    }
+  }
+
+  grouping ipv6-rule-common-state {
+    description
+      "IPv6 rule common state.";
+    container match {
+      presence "make match available";
+      description
+        "Configure the packet selector.";
+      uses ip-rule-match;
+      uses ipv6-rule-match;
+      uses ip-rule-match-state-only;
+    }
+  }
+
+  grouping ipv6-rule-config {
+    description
+      "IPv6 rule configuration.";
+    leaf priority {
+      type string {
+        vrouter-extensions:nc-cli-shortdesc "<0-99999>";
+        pattern '[0-9]{1,5}';
+      }
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    leaf not {
+      vrouter-extensions:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    uses ipv6-rule-common-config;
+    container action {
+      description
+        "Configure the action for packets matching the selector.";
+      leaf lookup {
+        vr-api:must-added "count(../../../../../vrouter:l3vrf[vrouter:table-id=current()]) = 0";
+        type table-type;
+        mandatory true;
+        description
+          "Lookup in this table.";
+      }
+    }
+  }
+
+  grouping ipv6-rule-state {
+    description
+      "IPv6 rule state.";
+    leaf priority {
+      type string;
+      description
+        "Priority of the rule. High number means lower priority.";
+    }
+    leaf not {
+      vrouter-extensions:nc-cli-order "1";
+      type empty;
+      description
+        "Invert the match.";
+    }
+    uses ipv6-rule-common-state;
+    container action {
+      description
+        "Configure the action for packets matching the selector.";
+      leaf lookup {
+        type table-type;
+        description
+          "Lookup in this table.";
+      }
+      leaf goto {
+        type uint32;
+        description
+          "Goto to the specified priority rule.";
+      }
+      leaf other {
+        type rule-other-action;
+        description
+          "Other actions.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-routing:routing" {
+    description
+      "Policy based routing configuration.";
+    container policy-based-routing {
+      vrouter-extensions:feature "product";
+      presence "Makes PBR available";
+      description
+        "Configure the policy-based routing.";
+      leaf ipv4-default-rules {
+        type boolean;
+        default "true";
+        description
+          "Keep system IPv4 default rules configured. If set to false, all
+           default rules are no longer automatically configured and must be
+           explicitly present in the configuration. This enables setting a
+           custom priority for these rules.";
+      }
+      leaf ipv6-default-rules {
+        type boolean;
+        default "true";
+        description
+          "Keep system IPv4 default rules configured. If set to false, all
+           default rules are no longer automatically configured and must be
+           explicitly present in the configuration. This enables setting a
+           custom priority for these rules.";
+      }
+      list ipv4-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "priority";
+        key "priority";
+        description
+          "Configure an IPv4 rule.";
+        uses ipv4-rule-config;
+      }
+      list ipv6-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "priority";
+        key "priority";
+        description
+          "Configure an IPv6 rule.";
+        uses ipv6-rule-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-routing:routing" {
+    description
+      "Policy based routing state.";
+    container policy-based-routing {
+      vrouter-extensions:feature "product";
+      presence "Makes PBR available";
+      description
+        "Policy-based routing state data.";
+      leaf ipv4-default-rules {
+        type boolean;
+        description
+          "Keep system IPv4 default rules configured. If set to false, all
+           default rules are no longer automatically configured and must be
+           explicitly present in the configuration. This enables setting a
+           custom priority for these rules.";
+      }
+      leaf ipv6-default-rules {
+        type boolean;
+        description
+          "Keep system IPv4 default rules configured. If set to false, all
+           default rules are no longer automatically configured and must be
+           explicitly present in the configuration. This enables setting a
+           custom priority for these rules.";
+      }
+      list ipv4-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        key "priority";
+        description
+          "IPv4 rule state.";
+        uses ipv4-rule-state;
+      }
+      list ipv6-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        key "priority";
+        description
+          "IPv6 rule state.";
+        uses ipv6-rule-state;
+      }
+    }
+  }
+
+  rpc show-pbr {
+    vrouter-extensions:nc-cli-show "pbr";
+    vrouter-extensions:feature "product";
+    description
+      "Show policy based routing information.";
+
+    input {
+      leaf family {
+        type union {
+          type enumeration {
+            enum "ipv4" {
+              description
+                "IPV4 rules only.";
+            }
+            enum "ipv6" {
+              description
+                "IPV6 rules only.";
+            }
+          }
+          type string;
+        }
+        description
+          "Display the policy based routing rules for this family type.";
+      }
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF in which to show the policy based routing.";
+      }
+    }
+    output {
+      list ipv4-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        key "priority";
+        description
+          "IPv4 rule state.";
+        uses ipv4-rule-state;
+      }
+      list ipv6-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        key "priority";
+        description
+          "IPv6 rule state.";
+        uses ipv6-rule-state;
+      }
+    }
+  }
+}

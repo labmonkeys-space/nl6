@@ -1,0 +1,892 @@
+module vrouter-nhrp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/nhrp";
+  prefix vrouter-nhrp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-interface {
+    prefix vr-iface;
+  }
+  import vrouter-gre {
+    prefix vr-gre;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter NHRP.";
+
+  revision 2021-12-12 {
+    description
+      "Disallow nhrp interface redirect without hub-mode.";
+    reference
+      "";
+  }
+  revision 2021-12-09 {
+    description
+      "Clarify leaf routing/nhrp/hub-mode description.";
+    reference
+      "";
+  }
+  revision 2021-12-08 {
+    description
+      "Clarify leaf routing/nhrp/enabled description.";
+    reference
+      "";
+  }
+  revision 2020-09-25 {
+    description
+      "Change the index of nhrp4-cache-state and nhrp6-cache-state.";
+    reference
+      "";
+  }
+  revision 2020-08-11 {
+    description
+      "Replace dmvpn list by connection list in state.
+       Rename protection-ipsec-profile to ipsec-profile in config and state.";
+    reference
+      "";
+  }
+  revision 2020-07-16 {
+    description
+      "Add enabled leaf to state model.";
+    reference
+      "";
+  }
+  revision 2020-05-27 {
+    description
+      "Map State model Change.";
+    reference
+      "";
+  }
+  revision 2020-03-17 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity nhrp {
+    vrouter-extensions:nc-cli-identity-name "routing nhrp";
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "Routing NHRP protocol.";
+  }
+
+  identity route-nhrp {
+    vrouter-extensions:nc-cli-identity-name "nhrp";
+    base vrouter-types:ROUTE4_FRR_ID;
+    base vrouter-types:ROUTE6_FRR_ID;
+    description
+      "NHRP routes.";
+  }
+
+  grouping nhrp-common-config {
+    description
+      "NHRP objects common to configuration and state.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable NHRP.";
+    }
+    leaf hub-mode {
+      type boolean;
+      default "false";
+      description
+        "Enable or disable the NHRP hub redirect capacity.";
+    }
+  }
+
+  grouping nhrp-router-config {
+    description
+      "NHRP configuration objects.";
+    uses nhrp-common-config;
+  }
+
+  grouping nhs-info-state {
+    description
+      "Common attributes defining NHS entries.";
+    leaf interface {
+      type string;
+      description
+        "Interface Name.";
+    }
+    leaf fqdn {
+      type string;
+      description
+        "Fully Qualified Domain Name of Server.";
+    }
+    leaf nbma {
+      type union {
+        type vr-inet:ipv4-address;
+        type enumeration {
+          enum "local" {
+            description
+              "Local protocol address.";
+          }
+        }
+      }
+      description
+        "NBMA IPv4 Address.";
+    }
+  }
+
+  grouping cache-info-state {
+    description
+      "Common attributes defining cache entries.";
+    leaf interface {
+      type string;
+      description
+        "Interface Name.";
+    }
+    leaf type {
+      type enumeration {
+        enum "local" {
+          description
+            "Cache type is local.";
+        }
+        enum "static" {
+          description
+            "Cache type is statically defined with maps.";
+        }
+        enum "dynamic" {
+          description
+            "Cache type is dynamically created with remote NBMA.";
+        }
+        enum "nhs" {
+          description
+            "Cache type is the one of the nexthop cache server.";
+        }
+        enum "invalid" {
+          description
+            "Cache type is invalid.";
+        }
+        enum "incomplete" {
+          description
+            "Cache type is incompete.";
+        }
+        enum "negative" {
+          description
+            "Cache type is negative.";
+        }
+        enum "cached" {
+          description
+            "Cache type is cached.";
+        }
+      }
+      description
+        "NHRP cache type.";
+    }
+    leaf nbma {
+      type union {
+        type vr-inet:ipv4-address;
+        type enumeration {
+          enum "local" {
+            description
+              "Local protocol address.";
+          }
+        }
+      }
+      description
+        "NBMA IP address.";
+    }
+    leaf timeout {
+      type boolean;
+      description
+        "Tell if cache entry has timeout.";
+    }
+    leaf auth {
+      type boolean;
+      description
+        "Tell if cache entry has authentication procedure.";
+    }
+    leaf used {
+      type boolean;
+      description
+        "Tell if cache entry is used.";
+    }
+    leaf identity {
+      type string;
+      description
+        "Identity of the connection of the cache entry.";
+    }
+  }
+
+  grouping nhrp4-cache-state {
+    description
+      "NHRP cache objects.";
+    list nhrp4-cache {
+      vr-api:key-removed "nbma";
+      vr-api:key-added "protocol";
+      key "interface protocol";
+      description
+        "Nexthop Cache Entry.";
+      uses cache-info-state;
+      leaf protocol {
+        type vr-inet:ipv4-address;
+        description
+          "Protocol IPv4 Address.";
+      }
+    }
+  }
+
+  grouping nhrp6-cache-state {
+    description
+      "NHRP cache objects.";
+    list nhrp6-cache {
+      vr-api:key-removed "nbma";
+      vr-api:key-added "protocol";
+      key "interface protocol";
+      description
+        "Nexthop Cache Entry.";
+      uses cache-info-state;
+      leaf protocol {
+        type vr-inet:ipv6-address;
+        description
+          "Protocol IPv6 Address.";
+      }
+    }
+  }
+
+  grouping nhrp4-nhs-state {
+    description
+      "NHRP NextHop Server objects.";
+    list nhrp4-nhs {
+      key "interface nbma";
+      description
+        "Nexthop Cache Entry.";
+      uses nhs-info-state;
+      leaf protocol {
+        type vr-inet:ipv4-address;
+        description
+          "Protocol IPv4 Address.";
+      }
+    }
+  }
+
+  grouping nhrp6-nhs-state {
+    description
+      "NHRP NextHop Server objects.";
+    list nhrp6-nhs {
+      key "interface nbma";
+      description
+        "Nexthop Cache Entry.";
+      uses nhs-info-state;
+      leaf protocol {
+        type vr-inet:ipv6-address;
+        description
+          "Protocol IPv6 Address.";
+      }
+    }
+  }
+
+  grouping nhrp-connection-state {
+    description
+      "NHRP Connections.";
+    list connection {
+      key "src dst";
+      description
+        "NHRP Connection.";
+      leaf src {
+        type string;
+        description
+          "Source IP Address.";
+      }
+      leaf dst {
+        type string;
+        description
+          "Destination IP Address.";
+      }
+      leaf notifier-active {
+        type boolean;
+        description
+          "Whether the connection is active.";
+      }
+      leaf sa-count {
+        type uint16;
+        description
+          "Number of child SAs for this connection.";
+      }
+      leaf identity {
+        type string;
+        description
+          "IKE remote identity of the connection.";
+      }
+    }
+  }
+
+  grouping nhrp-iface-common-config {
+    description
+      "Common IPv4/IPv6 Configuration for NHRP interfaces.";
+    leaf registration-no-unique {
+      type boolean;
+      default "false";
+      description
+        "Registration configuration with unique flag not set.";
+    }
+    leaf shortcut {
+      type boolean;
+      default "false";
+      description
+        "Allow shortcut establishment.";
+    }
+    leaf redirect {
+      vr-api:must-added "(. = 'true' and ../../../../nhrp/hub-mode = 'true') or . = 'false'";
+      type boolean;
+      must "(. = 'true' and ../../../../nhrp/hub-mode = 'true') or . = 'false'";
+      default "false";
+      description
+        "Send redirect notifications.";
+    }
+    leaf shortcut-keep-sa {
+      type boolean;
+      default "false";
+      description
+        "Do not flush IPsec SAs after shortcut expires.";
+    }
+    leaf network-id {
+      type uint32 {
+        range "1..4294967295";
+      }
+      description
+        "Specify network-id to specify interface group.";
+    }
+    leaf holdtime {
+      type uint16 {
+        range "1..65000";
+      }
+      default "7200";
+      description
+        "Time in seconds that NBMA addresses are advertised valid.";
+    }
+  }
+
+  grouping nhrp4-interface-config {
+    description
+      "Top-level configuration for NHRP IPv4 interfaces.";
+    uses nhrp-iface-common-config;
+    list nhrp-map {
+      key "ip";
+      description
+        "Nexthop Server mapping configuration.";
+      leaf ip {
+        type vr-inet:ipv4-address;
+        description
+          "IPv4 protocol address.";
+      }
+      leaf nbma {
+        type union {
+          type vr-inet:ipv4-address;
+          type enumeration {
+            enum "local" {
+              description
+                "Handle protocol address locally.";
+            }
+          }
+        }
+        description
+          "IPv4 NBMA address.";
+      }
+    }
+    list nhrp-nhs {
+      key "ip";
+      description
+        "Nexthop Server mapping configuration.";
+      leaf ip {
+        type union {
+          type vr-inet:ipv4-address;
+          type enumeration {
+            enum "dynamic" {
+              description
+                "Automatic detection of protocol address.";
+            }
+          }
+        }
+        description
+          "IPv4 protocol address configuration.";
+      }
+      leaf nbma {
+        type union {
+          type vr-inet:ipv4-address;
+          type string;
+        }
+        mandatory true;
+        description
+          "NBMA address configuration.";
+      }
+    }
+    leaf ip-nhrp-mtu {
+      type union {
+        type uint32 {
+          range "576..1500";
+        }
+        type enumeration {
+          enum "opennhrp" {
+            description
+              "Advertise bound interface MTU similar to OpenNHRP.";
+          }
+          enum "default" {
+            description
+              "MTU is not configured.";
+          }
+        }
+      }
+      default "default";
+      description
+        "MTU configuration.";
+    }
+  }
+
+  grouping nhrp6-interface-config {
+    description
+      "Top-level configuration for NHRP IPv6 interfaces.";
+    uses nhrp-iface-common-config;
+    list nhrp-map {
+      key "ipv6";
+      description
+        "Nexthop Server mapping configuration.";
+      leaf ipv6 {
+        type vr-inet:ipv6-address;
+        description
+          "IPv6 protocol address.";
+      }
+      leaf nbma {
+        type union {
+          type vr-inet:ipv4-address;
+          type enumeration {
+            enum "local" {
+              description
+                "Handle protocol address locally.";
+            }
+          }
+        }
+        mandatory true;
+        description
+          "IPv4 NBMA address.";
+      }
+    }
+    list nhrp-nhs {
+      key "ipv6";
+      description
+        "Nexthop Server mapping configuration.";
+      leaf ipv6 {
+        type union {
+          type vr-inet:ipv6-address;
+          type enumeration {
+            enum "dynamic" {
+              description
+                "Automatic detection of protocol address.";
+            }
+          }
+        }
+        description
+          "IPv6 protocol address configuration.";
+      }
+      leaf nbma {
+        type union {
+          type vr-inet:ipv4-address;
+          type string;
+        }
+        mandatory true;
+        description
+          "NBMA address configuration.";
+      }
+    }
+  }
+
+  grouping logging-common-config {
+    description
+      "NHRP logging configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/disable NHRP logging configuration.";
+    }
+    leaf common {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP common information.";
+    }
+    leaf event {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP event messages.";
+    }
+    leaf interface {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP interface messages.";
+    }
+    leaf kernel {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP kernel messages.";
+    }
+    leaf route {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP route messages.";
+    }
+    leaf vici {
+      type boolean;
+      default "false";
+      description
+        "Log NHRP VICI messages.";
+    }
+  }
+
+  grouping nhrp-common-flush {
+    description
+      "NHRP common flush information.";
+    leaf cache {
+      type empty;
+      description
+        "NHRP dynamic cache entries.";
+    }
+    leaf shortcut {
+      type empty;
+      description
+        "NHRP shortcut entries.";
+    }
+  }
+
+  grouping nhrp-common-show {
+    description
+      "NHRP common show information.";
+    leaf cache {
+      vrouter-extensions:nc-cli-group "nhrp-common-show";
+      type empty;
+      description
+        "NHRP forwarding cache information.";
+    }
+    leaf nhs {
+      vrouter-extensions:nc-cli-group "nhrp-common-show";
+      type empty;
+      description
+        "NHRP Next hop server information.";
+    }
+    leaf opennhrp {
+      vrouter-extensions:nc-cli-group "nhrp-common-show";
+      type empty;
+      description
+        "NHRP opennhrpctl style cache dump.";
+    }
+    leaf shortcut {
+      vrouter-extensions:nc-cli-group "nhrp-common-show";
+      type empty;
+      description
+        "NHRP shortcut information.";
+    }
+    leaf default {
+      vrouter-extensions:nc-cli-group "nhrp-common-show";
+      type empty;
+      description
+        "NHRP default information.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "NHRP configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      presence "Makes NHRP available";
+      description
+        "NHRP configuration.";
+      uses nhrp-router-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging" {
+    description
+      "Common NHRP logging configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      presence "Make NHRP common logging configuration available.";
+      description
+        "Common NHRP routers logging configuration.";
+      uses logging-common-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "NHRP IPv6 interface configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      must '../../../../vr-iface:interface/vr-gre:gre/vr-gre:name = ../../vr-rt:name' {
+        error-message
+          "interface must be a gre interface.";
+      }
+      presence "Makes NHRP IPv6 interface available";
+      description
+        "Interface NHRP configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable NHRP IPv6 on this interface.";
+      }
+      uses nhrp6-interface-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip" {
+    description
+      "NHRP IPv4 interface configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      must '../../../../vr-iface:interface/vr-gre:gre/vr-gre:name = ../../vr-rt:name' {
+        error-message
+          "interface must be a gre interface.";
+      }
+      presence "Makes NHRP IP interface available";
+      description
+        "Interface NHRP configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable NHRP IPv4 on this interface.";
+      }
+      uses nhrp4-interface-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "NHRP connection configuration.";
+    container nhrp-connection {
+      vr-api:child-removed "protection-ipsec-profile";
+      vrouter-extensions:feature "product";
+      must '../../../vr-iface:interface/vr-gre:gre/vr-gre:name = ../vr-rt:name' {
+        error-message
+          "interface must be a gre interface.";
+      }
+      presence "Configure NHRP connection.";
+      description
+        "Configure NHRP connection(protection).";
+      leaf ipsec-profile {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:config/vrf[vrouter:name=string(current()/../../../vrouter-interface:interface
+             /vrouter-gre:gre[vrouter-gre:name=current()/../vrouter-routing:name]/vrouter-gre:link-vrf) or
+             (not(current()/../../../vrouter-interface:interface/vrouter-gre:gre[vrouter-gre:name=current()
+             /../vrouter-routing:name]/vrouter-gre:link-vrf) and vrouter:name=string(current()/../../../vrouter:name)
+             )]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:security-policy/vrouter-ike:name";
+        type vrouter-types:ike-object-name;
+        description
+          "IPsec profile name configured.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "NHRP state.";
+    container nhrp {
+      vr-api:child-removed "dmvpn";
+      vr-api:child-removed "dmvpn/dst";
+      vr-api:child-removed "dmvpn/identity";
+      vr-api:child-removed "dmvpn/notifier-active";
+      vr-api:child-removed "dmvpn/sas";
+      vr-api:child-removed "dmvpn/src";
+      vrouter-extensions:feature "product";
+      presence "Makes NHRP available";
+      description
+        "NHRP operational state data.";
+      uses nhrp-router-config {
+        refine "enabled" {
+          vrouter-extensions:pushed;
+        }
+      }
+      uses nhrp4-cache-state;
+      uses nhrp6-cache-state;
+      uses nhrp4-nhs-state;
+      uses nhrp6-nhs-state;
+      uses nhrp-connection-state;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6" {
+    description
+      "NHRP IPv6 interface configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      presence "Makes NHRP IPv6 interface available";
+      description
+        "Interface NHRP configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable NHRP IPv6 on this interface.";
+      }
+      uses nhrp6-interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface" {
+    description
+      "NHRP connection configuration.";
+    container nhrp-connection {
+      vr-api:child-removed "protection-ipsec-profile";
+      vrouter-extensions:feature "product";
+      description
+        "Configure NHRP connection(protection).";
+      leaf ipsec-profile {
+        type string;
+        description
+          "IPsec profile name configured.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip" {
+    description
+      "NHRP IPv4 interface configuration.";
+    container nhrp {
+      vrouter-extensions:feature "product";
+      presence "Makes NHRP IP interface available";
+      description
+        "Interface NHRP configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable NHRP IPv4 on this interface.";
+      }
+      uses nhrp4-interface-config;
+    }
+  }
+
+  rpc flush-nhrp {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "nhrp";
+    vr-api:internal;
+    description
+      "Flush NHRP information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      uses nhrp-common-flush;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-nhrp6 {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-flush "nhrp6";
+    vr-api:internal;
+    description
+      "Flush NHRP information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      uses nhrp-common-flush;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-nhrp {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "nhrp";
+    vr-api:internal;
+    description
+      "Show NHRP IPv4 information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      uses nhrp-common-show;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-nhrp6 {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "nhrp6";
+    vr-api:internal;
+    description
+      "Show NHRP IPv6 information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      uses nhrp-common-show;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-nhrp-connection {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "nhrp-connection";
+    vr-api:internal;
+    description
+      "Show NHRP connection information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

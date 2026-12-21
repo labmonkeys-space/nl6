@@ -13,13 +13,22 @@ import (
 	"time"
 )
 
-// ypSub describes one YANG-Push subscription a simulated VRP device serves.
+// ypSub describes one YANG-Push subscription a simulated device serves.
 type ypSub struct {
 	ID               uint32
 	XPath, FilterRef string
 	Periodic         bool
 	PeriodCs         uint32
 	Anchor           time.Time
+	// Offset shifts a periodic subscription's grid past Anchor.
+	Offset time.Duration
+	// DampeningCs is an on-change subscription's dampening period in
+	// centiseconds.
+	DampeningCs uint32
+	// SyncAtStart sends a sync push-update in the start burst. It says nothing
+	// about the sync-on-start leaf on the wire.
+	SyncAtStart bool
+	Source      ypSource
 }
 
 const (
@@ -31,16 +40,15 @@ const (
 // captured device configures it.
 const ypDampeningCs = 500
 
-// ypDampening is the same period as a duration.
-const ypDampening = ypDampeningCs * 10 * time.Millisecond
-
 var ypAnchor = time.Date(2025, 1, 1, 0, 0, 30, 0, time.UTC)
 
 // vrpSubs lists the subscriptions a NE8000 model exposes: ids 8, 9 and 10.
-var vrpSubs = [3]ypSub{
-	{ID: 8, XPath: ypXPathStatistics, FilterRef: "STATEINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor},
-	{ID: 9, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor},
-	{ID: 10, XPath: ypXPathInterface, FilterRef: "ONCHANGEINTERFACE"},
+// Subscription 9 fires 3 s after 8, and 10 sends its sync push-update in the
+// start burst.
+var vrpSubs = []ypSub{
+	{ID: 8, XPath: ypXPathStatistics, FilterRef: "STATEINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Source: ypSourceInterfaceStats},
+	{ID: 9, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 3 * time.Second, Source: ypSourceInterfaces},
+	{ID: 10, XPath: ypXPathInterface, FilterRef: "ONCHANGEINTERFACE", DampeningCs: ypDampeningCs, SyncAtStart: true, Source: ypSourceInterfaces},
 }
 
 // ypIface holds the ietf-interfaces leaves nl6 serves for one interface.
@@ -169,10 +177,11 @@ func ypU64Str(b *bytes.Buffer, v uint64) {
 }
 
 // encodeEnvelope wraps contents in the ietf-yp-notification envelope.
-func encodeEnvelope(eventTime time.Time, hostname string, seq uint64, contents []byte) []byte {
+// eventTime is already formatted, because the precision differs per vendor.
+func encodeEnvelope(eventTime, hostname string, seq uint64, contents []byte) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"ietf-yp-notification:envelope":{"event-time":"`)
-	b.WriteString(ypMillis(eventTime))
+	b.WriteString(eventTime)
 	b.WriteString(`","hostname":`)
 	ypStr(&b, hostname)
 	b.WriteString(`,"sequence-number":`)
@@ -207,7 +216,7 @@ func encodeSubscriptionStarted(s ypSub, publisherID uint32) []byte {
 		b.WriteString(ypSeconds(s.Anchor))
 		b.WriteString(`"}`)
 	} else {
-		b.WriteString(`,"ietf-yang-push:on-change":{"dampening-period":` + strconv.Itoa(ypDampeningCs) + `}`)
+		b.WriteString(`,"ietf-yang-push:on-change":{"dampening-period":` + strconv.FormatUint(uint64(s.DampeningCs), 10) + `}`)
 	}
 	b.WriteString("}}")
 	return b.Bytes()
@@ -311,7 +320,7 @@ func encodePushUpdate(s ypSub, obs time.Time, publisherID uint32, ifs []ypIface)
 		b.WriteString(`{"name":`)
 		ypStr(&b, i.Name)
 		switch {
-		case s.XPath == ypXPathStatistics:
+		case s.Source == ypSourceInterfaceStats:
 			b.WriteByte(',')
 			ypStatistics(&b, i)
 		default:

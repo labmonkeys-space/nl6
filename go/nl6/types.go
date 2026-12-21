@@ -88,6 +88,9 @@ type DeviceResources struct {
 	// Optical is the OCH inventory for optical transport device types.
 	// Empty for every packet device type.
 	Optical []OpticalChannel `json:"optical,omitempty"`
+	// Hardware is the ietf-hardware component inventory, optional per device
+	// type (see hardware.go).
+	Hardware []HardwareComponent `json:"hardware,omitempty"`
 
 	// Performance optimization indexes (not serialized)
 	oidIndex   *sync.Map `json:"-"` // Lock-free OID -> Response mapping for O(1) lookups

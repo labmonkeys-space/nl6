@@ -347,6 +347,9 @@ func (sm *SimulatorManager) LoadResources(filename string) error {
 	if err := refuseRepeatedKeys(filename, resources); err != nil {
 		return err
 	}
+	if err := validateHardwareInventory(filename, resources); err != nil {
+		return err
+	}
 
 	// Build indexes for loaded default resources
 	sm.buildResourceIndexes(resources)
@@ -413,6 +416,7 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 		resources.SSH = append(resources.SSH, partResources.SSH...)
 		resources.API = append(resources.API, partResources.API...)
 		resources.Optical = append(resources.Optical, partResources.Optical...)
+		resources.Hardware = append(resources.Hardware, partResources.Hardware...)
 		parts++
 	}
 	if err := keys.refuseRepeats(); err != nil {
@@ -438,6 +442,9 @@ func (sm *SimulatorManager) loadResourcesFromDir(dirPath string) error {
 	}
 
 	if err := validateOpticalInventory(resourceFileForDir(dirPath), resources); err != nil {
+		return err
+	}
+	if err := validateHardwareInventory(resourceFileForDir(dirPath), resources); err != nil {
 		return err
 	}
 
@@ -1323,6 +1330,9 @@ func (sm *SimulatorManager) LoadSpecificResources(filename string) (*DeviceResou
 	if err := refuseRepeatedKeys(resourcePath, resources); err != nil {
 		return nil, err
 	}
+	if err := validateHardwareInventory(resourcePath, resources); err != nil {
+		return nil, err
+	}
 
 	// Build performance indexes for fast lookups (also sorts by OID after normalizing)
 	sm.buildResourceIndexes(resources)
@@ -1383,6 +1393,7 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 		resources.SSH = append(resources.SSH, partResources.SSH...)
 		resources.API = append(resources.API, partResources.API...)
 		resources.Optical = append(resources.Optical, partResources.Optical...)
+		resources.Hardware = append(resources.Hardware, partResources.Hardware...)
 		parts++
 	}
 	if err := keys.refuseRepeats(); err != nil {
@@ -1401,6 +1412,9 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 	}
 
 	if err := validateOpticalInventory(resourceFileForDir(dirPath), resources); err != nil {
+		return nil, err
+	}
+	if err := validateHardwareInventory(resourceFileForDir(dirPath), resources); err != nil {
 		return nil, err
 	}
 
@@ -1608,7 +1622,8 @@ func getDeviceCategoryFromName(name string) string {
 		strings.Contains(nameLower, "palo") || strings.Contains(nameLower, "fortinet") ||
 		strings.Contains(nameLower, "fortigate") || strings.Contains(nameLower, "check_point") ||
 		strings.Contains(nameLower, "sonicwall") || strings.Contains(nameLower, "nokia") ||
-		strings.Contains(nameLower, "huawei") || strings.Contains(nameLower, "juniper") {
+		strings.Contains(nameLower, "huawei") || strings.Contains(nameLower, "juniper") ||
+		strings.Contains(nameLower, "6wind") {
 		return "Network Devices"
 	}
 

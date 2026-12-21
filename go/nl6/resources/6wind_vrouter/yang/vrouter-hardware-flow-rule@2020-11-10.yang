@@ -1,0 +1,881 @@
+module vrouter-hardware-flow-rule {
+  namespace "urn:6wind:vrouter/system/hardware-flow-rule";
+  prefix vrouter-hardware-flow-rule;
+
+  import vrouter {
+    prefix vr;
+  }
+  import vrouter-system {
+    prefix vr-sys;
+  }
+  import vrouter-fast-path {
+    prefix vr-fp;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-if-types {
+    prefix vr-if-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet-types;
+  }
+  import vrouter-interface {
+    prefix vr-iface;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter Flow rules support for rte flow.";
+
+  revision 2020-11-10 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  feature hardware-flow {
+    description
+      "Support for hardware flows.";
+  }
+
+  grouping hardware-flow {
+    description
+      "Configure flow rules.";
+    container hardware-flow-rules {
+      if-feature "hardware-flow";
+      presence "Hardware flow rules";
+      description
+        "Hardware flow rules configuration list.";
+      leaf enabled {
+        type boolean;
+        must "/vr:config/vr-sys:system/vr-fp:fast-path/vr-fp:enabled = 'true'" {
+          error-message
+            "Fast path must be started";
+        }
+        must
+          ". = 'false' or count(../../vr-iface:port) = 0 or
+           count(/vr:config/vr-sys:system/vr-fp:fast-path/vr-fp:port[.=string(current()/../../vr-iface:port)]) = 1" {
+          error-message
+            "Port must be managed by fast path";
+        }
+        description
+          "Enable hardware flow rules hardware support.";
+      }
+      list flow {
+        must 'count(pattern) >= 2' {
+          error-message
+            "two pattern are requested.";
+        }
+        must 'count(action) = 1' {
+          error-message
+            "a single action is required.";
+        }
+        key "name";
+        description
+          "Hardware flow rule to apply on the port.";
+        leaf name {
+          type string;
+          description
+            "Hardware flow name to identify it.";
+        }
+        list pattern {
+          vr-ext:nc-cli-one-liner;
+          must 'count(*) = 2' {
+            error-message
+              "At lest a pattern must be defined to match a flow.";
+          }
+          key "name";
+          min-elements 1;
+          ordered-by user;
+          description
+            "List of pattern items defining the flow to match.";
+          leaf name {
+            type string;
+            description
+              "Patterns identifier.";
+          }
+          container eth {
+            vr-ext:nc-cli-group "layer";
+            presence "eth";
+            description
+              "An Ethernet layer pattern.";
+            leaf spec-source-address {
+              type vr-if-types:mac-address;
+              description
+                "Specify the source MAC address to match in Ethernet header.";
+            }
+            leaf spec-dest-address {
+              type vr-if-types:mac-address;
+              description
+                "Specify the destination MAC address to match in Ethernet header.";
+            }
+            leaf spec-ethertype {
+              type uint16;
+              description
+                "Specify the Ethernet type to match in Ethernet header.";
+            }
+            leaf mask-source-address {
+              type vr-if-types:mac-address;
+              description
+                "Mask the specified Source MAC address.
+                 Remaining bits between the <spec> & <mask> are used to match the Source MAC Address
+                 in the Ethernet header.";
+            }
+            leaf mask-dest-address {
+              type vr-if-types:mac-address;
+              description
+                "Mask the specified destination MAC address.
+                 Remaining bits between the <spec> & <mask> are used to match the destination MAC
+                 Address in the Ethernet header.";
+            }
+            leaf mask-ethertype {
+              type uint16;
+              description
+                "Mask the specified Ethernet type.
+                 Remaining bits between the <spec> & <mask> are used to match the Ethernet type in
+                 the Ethernet header.";
+            }
+          }
+          container vlan {
+            vr-ext:nc-cli-group "layer";
+            presence "vlan";
+            description
+              "An VLAN layer pattern.";
+            leaf spec-vlanid {
+              type uint16;
+              description
+                "Specify the source VLAN identifier to match in VLAN header.";
+            }
+            leaf mask-vlanid {
+              type uint16;
+              description
+                "Mask the specified VLAN identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the VLAN identifier
+                 in the VLAN header.";
+            }
+          }
+          container ipv4 {
+            vr-ext:nc-cli-group "layer";
+            presence "ipv4";
+            description
+              "An IPv4 layer pattern.";
+            leaf spec-version-ihl {
+              type uint8;
+              description
+                "Specify IPv4 version and header length to match in the IPv4 header.";
+            }
+            leaf spec-type-of-service {
+              type uint8;
+              description
+                "Specify IPv4 to type of service match in the IPv4 header.";
+            }
+            leaf spec-total-length {
+              type uint16;
+              description
+                "Specify IPv4 length of packet to match in the IPv4 header.";
+            }
+            leaf spec-packet-id {
+              type uint16;
+              description
+                "Specify IPv4 the packet Identifier to match in the IPv4 header.";
+            }
+            leaf spec-fragment-offset {
+              type uint16;
+              description
+                "Specify IPv4 the fragment offset to match in the IPv4 header.";
+            }
+            leaf spec-time-to-live {
+              type uint8;
+              description
+                "Specify IPv4 time to leave to match in the IPv4 header.";
+            }
+            leaf spec-next-proto-id {
+              type uint8;
+              description
+                "Specify IPv4 Protocol Identifier to match in the IPv4 header.";
+            }
+            leaf spec-hdr-checksum {
+              type uint16;
+              description
+                "Specify IPv4 the header checksum to match in the IPv4 header.";
+            }
+            leaf spec-source-address {
+              type vr-inet-types:ipv4-address;
+              description
+                "Specify IPv4 source address to match in the IPv4 header.";
+            }
+            leaf spec-dest-address {
+              type vr-inet-types:ipv4-address;
+              description
+                "Specify IPv4 destination address to match in the IPv4 header.";
+            }
+            leaf mask-version-ihl {
+              type uint8;
+              description
+                "Mask the specified version and header length.
+                 Remaining bits between the <spec> & <mask> are used to match the version and length
+                 in the IPv4 header.";
+            }
+            leaf mask-type-of-service {
+              type uint8;
+              description
+                "Mask the specified type of service.
+                 Remaining bits between the <spec> & <mask> are used to match the type of service
+                 in the IPv4 header.";
+            }
+            leaf mask-total-length {
+              type uint16;
+              description
+                "Mask the specified total length.
+                 Remaining bits between the <spec> & <mask> are used to match the total length
+                 in the IPv4 header.";
+            }
+            leaf mask-packet-id {
+              type uint16;
+              description
+                "Mask the specified packet identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the packet identifier
+                 in the IPv4 header.";
+            }
+            leaf mask-fragment-offset {
+              type uint16;
+              description
+                "Mask the specified fragment offset.
+                 Remaining bits between the <spec> & <mask> are used to match the fragment offset
+                 in the IPv4 header.";
+            }
+            leaf mask-time-to-live {
+              type uint8;
+              description
+                "Mask the specified time to leave.
+                 Remaining bits between the <spec> & <mask> are used to match the time to leave
+                 in the IPv4 header.";
+            }
+            leaf mask-next-proto-id {
+              type uint8;
+              description
+                "Mask the specified protocol identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the protocol
+                 identifier in the IPv4 header.";
+            }
+            leaf mask-hdr-checksum {
+              type uint16;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 IPv4 header.";
+            }
+            leaf mask-source-address {
+              type vr-inet-types:ipv4-address;
+              description
+                "Mask the specified source address.
+                 Remaining bits between the <spec> & <mask> are used to match the source address in
+                 the IPv4 header.";
+            }
+            leaf mask-dest-address {
+              type vr-inet-types:ipv4-address;
+              description
+                "Mask the specified destination address.
+                 Remaining bits between the <spec> & <mask> are used to match the destination
+                 address in the IPv4 header.";
+            }
+          }
+          container ipv6 {
+            vr-ext:nc-cli-group "layer";
+            presence "ipv6";
+            description
+              "An IPv6 layer pattern.";
+            leaf spec-vtc-flow {
+              type uint32;
+              description
+                "Specify IPv6 version, traffic class and flow label to match in the IPv6 header.";
+            }
+            leaf spec-payload-len {
+              type uint32;
+              description
+                "Specify IPv6 payload length to match in the IPv6 header.";
+            }
+            leaf spec-proto {
+              type uint8;
+              description
+                "Specify IPv6 protocol to match in the IPv6 header.";
+            }
+            leaf spec-hop-limits {
+              type uint8;
+              description
+                "Specify IPv6 Hop limits to match in the IPv6 header.";
+            }
+            leaf spec-source-address {
+              type vr-inet-types:ipv6-address;
+              description
+                "Specify source IPv6 address to match in the IPv6 header.";
+            }
+            leaf spec-dest-address {
+              type vr-inet-types:ipv6-address;
+              description
+                "Specify destination IPv6 address to match in the IPv6 header.";
+            }
+            leaf mask-vtc-flow {
+              type uint32;
+              description
+                "Mask the specified version, traffic class & flow.
+                 Remaining bits between the <spec> & <mask> are used to match the version, traffic
+                 class & flow in the IPv6 header.";
+            }
+            leaf mask-payload-len {
+              type uint32;
+              description
+                "Mask the specified payload length.
+                 Remaining bits between the <spec> & <mask> are used to match the payload length in
+                 the IPv6 header.";
+            }
+            leaf mask-proto {
+              type uint8;
+              description
+                "Mask the specified protocol.
+                 Remaining bits between the <spec> & <mask> are used to match the protocol in the
+                 IPv6 header.";
+            }
+            leaf mask-hop-limits {
+              type uint8;
+              description
+                "Mask the specified Hops limits.
+                 Remaining bits between the <spec> & <mask> are used to match the Hops limits in the
+                 IPv6 header.";
+            }
+            leaf mask-source-address {
+              type vr-inet-types:ipv6-address;
+              description
+                "Mask the specified source address.
+                 Remaining bits between the <spec> & <mask> are used to match the source address in
+                 the IPv6 header.";
+            }
+            leaf mask-dest-address {
+              type vr-inet-types:ipv6-address;
+              description
+                "Mask the specified destination address.
+                 Remaining bits between the <spec> & <mask> are used to match the destination
+                 address in the IPv6 header.";
+            }
+          }
+          container udp {
+            vr-ext:nc-cli-group "layer";
+            presence "udp";
+            description
+              "An UDP layer pattern.";
+            leaf spec-sport {
+              type uint16;
+              description
+                "Specify the source port to match in the UDP header.";
+            }
+            leaf spec-dport {
+              type uint16;
+              description
+                "Specify the destination port to match in the UDP header.";
+            }
+            leaf spec-dgram-len {
+              type uint16;
+              description
+                "Specify the datagram length to match in the UDP header.";
+            }
+            leaf spec-dgram-checksum {
+              type uint16;
+              description
+                "Specify the datagram checksum to match in the UDP header.";
+            }
+            leaf mask-sport {
+              type uint16;
+              description
+                "Mask the specified source port.
+                 Remaining bits between the <spec> & <mask> are used to match the source port in the
+                 UDP header.";
+            }
+            leaf mask-dport {
+              type uint16;
+              description
+                "Mask the specified destination port.
+                 Remaining bits between the <spec> & <mask> are used to match the destination port
+                 in the UDP header.";
+            }
+            leaf mask-dgram-len {
+              type uint16;
+              description
+                "Mask the specified datagram length.
+                 Remaining bits between the <spec> & <mask> are used to match the datagram length in
+                 the UDP header.";
+            }
+            leaf mask-dgram-checksum {
+              type uint16;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 UDP header.";
+            }
+          }
+          container tcp {
+            vr-ext:nc-cli-group "layer";
+            presence "tcp";
+            description
+              "An TCP layer pattern.";
+            leaf spec-source_port {
+              type uint16;
+              description
+                "Specify the source port to match in the TCP header.";
+            }
+            leaf spec-dest_port {
+              type uint16;
+              description
+                "Specify the destination port to match in the TCP header.";
+            }
+            leaf spec-sent-seq {
+              type uint32;
+              description
+                "Specify the sequence number to match in the TCP header.";
+            }
+            leaf spec-recv-ack {
+              type uint32;
+              description
+                "Specify the received data acknowledgment to match in the TCP header.";
+            }
+            leaf spec-data-off {
+              type uint8;
+              description
+                "Specify the data offset to match in the TCP header.";
+            }
+            leaf spec-tcp-flags {
+              type uint8;
+              description
+                "Specify the flags to match in the TCP header.";
+            }
+            leaf spec-rx-win {
+              type uint16;
+              description
+                "Specify the receive flow control window to match in the TCP header.";
+            }
+            leaf spec-cksum {
+              type uint16;
+              description
+                "Specify the checksum to match in the TCP header.";
+            }
+            leaf spec-tcp-urp {
+              type uint16;
+              description
+                "Specify the urgent pointer to match in the TCP header.";
+            }
+            leaf mask-source_port {
+              type uint16;
+              description
+                "Mask the specified source port.
+                 Remaining bits between the <spec> & <mask> are used to match the source port in the
+                 TCP header.";
+            }
+            leaf mask-dest_port {
+              type uint16;
+              description
+                "Mask the specified destination port.
+                 Remaining bits between the <spec> & <mask> are used to match the destination port
+                 in the TCP header.";
+            }
+            leaf mask-sent-seq {
+              type uint32;
+              description
+                "Mask the specified sequence number.
+                 Remaining bits between the <spec> & <mask> are used to match the sequence number in
+                 the TCP header.";
+            }
+            leaf mask-recv-ack {
+              type uint32;
+              description
+                "Mask the specified receive acknowledgment.
+                 Remaining bits between the <spec> & <mask> are used to match the receive
+                 acknowledgment in the TCP header.";
+            }
+            leaf mask-data-off {
+              type uint8;
+              description
+                "Mask the specified data offset.
+                 Remaining bits between the <spec> & <mask> are used to match the data offset in the
+                 TCP header.";
+            }
+            leaf mask-tcp-flags {
+              type uint8;
+              description
+                "Mask the specified flags.
+                 Remaining bits between the <spec> & <mask> are used to match the flags in the TCP
+                 header.";
+            }
+            leaf mask-rx-win {
+              type uint16;
+              description
+                "Mask the specified receive flow control window.
+                 Remaining bits between the <spec> & <mask> are used to match the receive flow
+                 control window in the TCP header.";
+            }
+            leaf mask-cksum {
+              type uint16;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 TCP header.";
+            }
+            leaf mask-tcp-urp {
+              type uint16;
+              description
+                "Mask the specified urgent pointer.
+                 Remaining bits between the <spec> & <mask> are used to match the urgent pointer in
+                 the TCP header.";
+            }
+          }
+          container icmp {
+            vr-ext:nc-cli-group "layer";
+            presence "icmp";
+            description
+              "An ICMP layer pattern.";
+            leaf spec-icmp-type {
+              type uint8;
+              description
+                "Specify the ICMP type to match in the ICMP header.";
+            }
+            leaf spec-icmp-code {
+              type uint8;
+              description
+                "Specify the ICMP code to match in the ICMP header.";
+            }
+            leaf spec-icmp-cksum {
+              type uint16;
+              description
+                "Specify the ICMP checksum to match in the ICMP header.";
+            }
+            leaf spec-icmp-ident {
+              type uint16;
+              description
+                "Specify the ICMP identifier to match in the ICMP header.";
+            }
+            leaf spec-icmp-seq-nb {
+              type uint16;
+              description
+                "Specify the ICMP sequence number to match in the ICMP header.";
+            }
+            leaf mask-icmp-type {
+              type uint8;
+              description
+                "Mask the specified type.
+                 Remaining bits between the <spec> & <mask> are used to match the type in the ICMP
+                 header.";
+            }
+            leaf mask-icmp-code {
+              type uint8;
+              description
+                "Mask the specified code.
+                 Remaining bits between the <spec> & <mask> are used to match the code in the ICMP
+                 header.";
+            }
+            leaf mask-icmp-cksum {
+              type uint16;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 ICMP header.";
+            }
+            leaf mask-icmp-ident {
+              type uint16;
+              description
+                "Mask the specified identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the identifier in the
+                 ICMP header.";
+            }
+            leaf mask-icmp-seq-nb {
+              type uint16;
+              description
+                "Mask the specified sequence number.
+                 Remaining bits between the <spec> & <mask> are used to match the sequence number in
+                 the ICMP header.";
+            }
+          }
+          container icmp6 {
+            vr-ext:nc-cli-group "layer";
+            presence "icmp6";
+            description
+              "An ICMPv6 layer pattern.";
+            leaf spec-type {
+              type uint8;
+              description
+                "Specify the ICMPv6 type to match in the ICMPv6 header.";
+            }
+            leaf spec-code {
+              type uint8;
+              description
+                "Specify the ICMPv6 code to match in the ICMPv6 header.";
+            }
+            leaf spec-checksum {
+              type uint16;
+              description
+                "Specify the ICMPv6 checksum to match in the ICMPv6 header.";
+            }
+            leaf mask-type {
+              type uint8;
+              description
+                "Mask the specified type.
+                 Remaining bits between the <spec> & <mask> are used to match the type in the ICMPv6
+                 header.";
+            }
+            leaf mask-code {
+              type uint8;
+              description
+                "Mask the specified code.
+                 Remaining bits between the <spec> & <mask> are used to match the code in the ICMPv6
+                 header.";
+            }
+            leaf mask-checksum {
+              type uint16;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 ICMPv6 header.";
+            }
+          }
+          container sctp {
+            vr-ext:nc-cli-group "layer";
+            presence "sctp";
+            description
+              "An SCTP layer pattern.";
+            leaf spec-source_port {
+              type uint16;
+              description
+                "Specify the source port to match in SCTP header.";
+            }
+            leaf spec-dest_port {
+              type uint16;
+              description
+                "Specify the destination port to match in SCTP header.";
+            }
+            leaf spec-tag {
+              type uint32;
+              description
+                "Specify the validation tag to match in SCTP header.";
+            }
+            leaf spec-cksum {
+              type uint32;
+              description
+                "Specify the checksum to match in SCTP header.";
+            }
+            leaf mask-source_port {
+              type uint16;
+              description
+                "Mask the specified source port.
+                 Remaining bits between the <spec> & <mask> are used to match the source port in the
+                 SCTP header.";
+            }
+            leaf mask-dest_port {
+              type uint16;
+              description
+                "Mask the specified destination port.
+                 Remaining bits between the <spec> & <mask> are used to match the destination port
+                 in the SCTP header.";
+            }
+            leaf mask-tag {
+              type uint32;
+              description
+                "Mask the specified validation tag.
+                 Remaining bits between the <spec> & <mask> are used to match the validation tag in
+                 the SCTP header.";
+            }
+            leaf mask-cksum {
+              type uint32;
+              description
+                "Mask the specified checksum.
+                 Remaining bits between the <spec> & <mask> are used to match the checksum in the
+                 SCTP header.";
+            }
+          }
+          container gtpu {
+            vr-ext:nc-cli-group "layer";
+            presence "gtpu";
+            description
+              "An GTP-U layer pattern.";
+            leaf spec-version {
+              type uint8;
+              description
+                "Specify the version to match in GTP-U header.";
+            }
+            leaf spec-pt {
+              type uint8;
+              description
+                "Specify the protocol type to match in GTP-U header.";
+            }
+            leaf spec-f-eh {
+              type uint8;
+              description
+                "Specify the Extended Header flag to match in GTP-U header.";
+            }
+            leaf spec-f-sn {
+              type uint8;
+              description
+                "Specify the Sequence number Header flag to match in GTP-U header.";
+            }
+            leaf spec-f-npdu {
+              type uint8;
+              description
+                "Specify the NPDU Header flag to match in GTP-U header.";
+            }
+            leaf spec-msg-type {
+              type uint8;
+              description
+                "Specify the message type to match in GTP-U header.";
+            }
+            leaf spec-msg-len {
+              type uint16;
+              description
+                "Specify the message length to match in GTP-U header.";
+            }
+            leaf spec-teid {
+              type uint32;
+              description
+                "Specify the tunnel endpoint identifier to match in GTP-U header.";
+            }
+            leaf mask-version {
+              type uint8;
+              description
+                "Mask the specified version.
+                 Remaining bits between the <spec> & <mask> are used to match the version in the
+                 GTP-U header.";
+            }
+            leaf mask-pt {
+              type uint8;
+              description
+                "Mask the specified protocol type.
+                 Remaining bits between the <spec> & <mask> are used to match the protocol type in
+                 the GTP-U header.";
+            }
+            leaf mask-f-eh {
+              type uint8;
+              description
+                "Mask the specified Extended Heder flag.
+                 Remaining bits between the <spec> & <mask> are used to match the flags in the GTP-U
+                 header.";
+            }
+            leaf mask-f-sn {
+              type uint8;
+              description
+                "Mask the specified Seuqnece Number flag.
+                 Remaining bits between the <spec> & <mask> are used to match the flags in the GTP-U
+                 header.";
+            }
+            leaf mask-f-npdu {
+              type uint8;
+              description
+                "Mask the specified NPDU flag.
+                 Remaining bits between the <spec> & <mask> are used to match the flags in the GTP-U
+                 header.";
+            }
+            leaf mask-msg-type {
+              type uint8;
+              description
+                "Mask the specified message type.
+                 Remaining bits between the <spec> & <mask> are used to match the message type in
+                 the GTP-U header.";
+            }
+            leaf mask-msg-len {
+              type uint16;
+              description
+                "Mask the specified message length.
+                 Remaining bits between the <spec> & <mask> are used to match the message length in
+                 the GTP-U header.";
+            }
+            leaf mask-teid {
+              type uint32;
+              description
+                "Mask the specified tunnel endpoint identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the tunnel endpoint
+                 identifier in the GTP-U header.";
+            }
+          }
+          container gtp-psc {
+            vr-ext:nc-cli-group "layer";
+            presence "gtp-psc";
+            description
+              "An GTP PDU extension header pattern.";
+            leaf spec-pdu-type {
+              type uint8;
+              description
+                "Specify the pdu type to match in GTP PDU extension header.";
+            }
+            leaf spec-qfi {
+              type uint8;
+              description
+                "Specify the QoS flow identifier to match in GTP PDU extension header.";
+            }
+            leaf mask-pdu-type {
+              type uint8;
+              description
+                "Mask the specified pdu type.
+                 Remaining bits between the <spec> & <mask> are used to match the pdu type in the
+                 GTP PDU extension header.";
+            }
+            leaf mask-qfi {
+              type uint8;
+              description
+                "Mask the specified QoS flow identifier.
+                 Remaining bits between the <spec> & <mask> are used to match the QoS flow
+                 identifier in the GTP PDU extension header.";
+            }
+          }
+        }
+        list action {
+          vr-ext:nc-cli-one-liner;
+          must 'count(*) = 2' {
+            error-message
+              "A single action must be defined.";
+          }
+          key "name";
+          min-elements 1;
+          description
+            "List of actions to apply on the matching flows.";
+          leaf name {
+            type string;
+            description
+              "Actions identifier.";
+          }
+          container rss {
+            vr-ext:nc-cli-group "actions";
+            presence "rss";
+            description
+              "An RSS action.";
+            leaf func {
+              type string;
+              description
+                "RSS hash function to use to compute the RSS hash value.";
+            }
+            leaf types {
+              type string;
+              description
+                "RSS hash fields to compute on specified headers e.g. ipv6 ipv4 ...";
+            }
+            leaf queue {
+              type string;
+              description
+                "Coma separated list of queues to dispatch the flows according to the hash
+                 result.";
+            }
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vr:config/vr:vrf/vr-iface:interface/vr-iface:physical" {
+    description
+      "Add hardware flow support for ports.";
+    uses hardware-flow;
+  }
+  augment "/vr:state/vr:vrf/vr-iface:interface/vr-iface:physical" {
+    description
+      "Add hardware flow support for ports.";
+    uses hardware-flow;
+  }
+}

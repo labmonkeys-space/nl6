@@ -62,7 +62,7 @@ func testPayload(n int) []byte {
 
 func TestUdpNotifHeaderUnsegmented(t *testing.T) {
 	payload := testPayload(100)
-	d := udpNotifFrame(capturePublisher, 7, payload, captureSegSize)
+	d := udpNotifFrame(capturePublisher, 7, payload, captureSegSize, vrpFirstSegShortfall)
 	if len(d) != 1 {
 		t.Fatalf("datagrams = %d, want 1", len(d))
 	}
@@ -87,7 +87,7 @@ func TestUdpNotifSegmentsMatchCapture(t *testing.T) {
 	for _, s := range want {
 		total += s.length - len(s.header)
 	}
-	d := udpNotifFrame(capturePublisher, captureMessageID, testPayload(total), captureSegSize)
+	d := udpNotifFrame(capturePublisher, captureMessageID, testPayload(total), captureSegSize, vrpFirstSegShortfall)
 	if len(d) != len(want) {
 		t.Fatalf("segments = %d, want %d", len(d), len(want))
 	}
@@ -102,7 +102,7 @@ func TestUdpNotifSegmentsMatchCapture(t *testing.T) {
 }
 
 func TestUdpNotifLastSegmentFlag(t *testing.T) {
-	d := udpNotifFrame(1, 2, testPayload(10000), captureSegSize)
+	d := udpNotifFrame(1, 2, testPayload(10000), captureSegSize, vrpFirstSegShortfall)
 	if len(d) < 3 {
 		t.Fatalf("expected several segments, got %d", len(d))
 	}
@@ -120,7 +120,7 @@ func TestUdpNotifLastSegmentFlag(t *testing.T) {
 func TestUdpNotifReassembles(t *testing.T) {
 	in := testPayload(12345)
 	var got []byte
-	for _, b := range udpNotifFrame(1, 2, in, captureSegSize) {
+	for _, b := range udpNotifFrame(1, 2, in, captureSegSize, vrpFirstSegShortfall) {
 		got = append(got, b[16:]...)
 	}
 	if !bytes.Equal(got, in) {
@@ -130,7 +130,7 @@ func TestUdpNotifReassembles(t *testing.T) {
 
 func TestUdpNotifLargeDevice(t *testing.T) {
 	payload := testPayload(200 * 1200)
-	d := udpNotifFrame(1, 2, payload, captureSegSize)
+	d := udpNotifFrame(1, 2, payload, captureSegSize, vrpFirstSegShortfall)
 	if len(d) < 2 {
 		t.Fatal("expected segmentation")
 	}
@@ -150,7 +150,7 @@ func TestUdpNotifTinySegSizePanics(t *testing.T) {
 			t.Fatal("expected panic for segSize <= header size")
 		}
 	}()
-	udpNotifFrame(1, 2, testPayload(100), 16)
+	udpNotifFrame(1, 2, testPayload(100), 16, vrpFirstSegShortfall)
 }
 
 func TestUdpNotifHugeSegSizePanics(t *testing.T) {
@@ -159,15 +159,15 @@ func TestUdpNotifHugeSegSizePanics(t *testing.T) {
 			t.Fatal("expected panic for segSize > 65535")
 		}
 	}()
-	udpNotifFrame(1, 2, testPayload(100), 65536)
+	udpNotifFrame(1, 2, testPayload(100), 65536, vrpFirstSegShortfall)
 }
 
 func TestUdpNotifSegmentBoundary(t *testing.T) {
-	fit := udpNotifFrame(1, 2, testPayload(captureSegSize-12), captureSegSize)
+	fit := udpNotifFrame(1, 2, testPayload(captureSegSize-12), captureSegSize, vrpFirstSegShortfall)
 	if len(fit) != 1 || len(fit[0]) != captureSegSize {
 		t.Fatalf("exact fit: %d datagrams", len(fit))
 	}
-	over := udpNotifFrame(1, 2, testPayload(captureSegSize-12+1), captureSegSize)
+	over := udpNotifFrame(1, 2, testPayload(captureSegSize-12+1), captureSegSize, vrpFirstSegShortfall)
 	if len(over) < 2 {
 		t.Fatalf("one byte over: %d datagrams, want segments", len(over))
 	}

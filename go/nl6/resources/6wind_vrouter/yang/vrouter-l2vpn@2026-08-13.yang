@@ -1,0 +1,383 @@
+module vrouter-l2vpn {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/l2vpn";
+  prefix vrouter-l2vpn;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-vxlan {
+    prefix vr-vxlan;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter L2VPN.";
+
+  revision 2026-08-13 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping l2vpn-config {
+    description
+      "L2VPN configuration.";
+    list l2vpn {
+      vr-ext:feature "product";
+      key "name";
+      description
+        "L2VPN instance list.";
+      leaf name {
+        type string;
+        description
+          "L2VPN instance name.";
+      }
+      leaf type {
+        type enumeration {
+          enum "vpws" {
+            description
+              "Virtual Private Wire Service.";
+          }
+        }
+        default "vpws";
+        description
+          "L2VPN type.";
+      }
+      list evpn-interface {
+        vr-ext:nc-cli-one-liner;
+        key "name";
+        max-elements 1;
+        description
+          "EVPN member interface list. Only one interface is supported.";
+        leaf name {
+          vr-ext:nc-cli-no-name;
+          type leafref {
+            path "/vrouter:config/vrouter:vrf[vrouter:name=current()/../../../../vrouter:name]/vrouter-interface:interface/vr-vxlan:vxlan/vr-vxlan:name";
+          }
+          mandatory true;
+          description
+            "VXLAN interface name.";
+        }
+        leaf ignore-mtu-mismatch {
+          type boolean;
+          default "true";
+          description
+            "Ignore MTU mismatch with the remote neighbor.";
+        }
+        list neighbor {
+          vr-ext:nc-cli-one-liner;
+          vr-ext:nc-cli-show-key-name;
+          key "local-vsi";
+          max-elements 1;
+          description
+            "EVPN neighbor list. Only one neighbor is supported.";
+          leaf local-vsi {
+            type vr-vxlan:vsi;
+            must 'count(../../../../*/evpn-interface/neighbor[local-vsi=current()]) = 1' {
+              error-message
+                "The local-vsi value must be unique among all L2VPN instances.";
+            }
+            mandatory true;
+            description
+              "Local VPWS Service Instance Identifier.";
+          }
+          leaf remote-vsi {
+            type vr-vxlan:vsi;
+            mandatory true;
+            description
+              "Remote VPWS Service Instance Identifier.";
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing" {
+    description
+      "L2VPN configuration.";
+    uses l2vpn-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "L2VPN operational state.";
+    uses l2vpn-config;
+  }
+
+  rpc show-l2vpn {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "l2vpn";
+    vr-ext:nc-cli-text-output;
+    description
+      "Show L2VPN information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-l2vpn:vrf) or (
+             string(current()/vrouter-l2vpn:vrf)='' and vrouter:name='main'
+           )]/vrouter-routing:routing/vrouter-l2vpn:l2vpn/vrouter-l2vpn:name";
+        type string;
+        mandatory true;
+        description
+          "L2VPN instance name.";
+      }
+      leaf details {
+        type empty;
+        description
+          "Display detailed information.";
+      }
+    }
+    output {
+      leaf name {
+        type string;
+        description
+          "L2VPN instance name.";
+      }
+      leaf type {
+        type string;
+        description
+          "L2VPN type.";
+      }
+      list instance {
+        description
+          "L2VPN instance list.";
+        container local {
+          description
+            "Local L2VPN instance information.";
+          leaf interface {
+            type string;
+            description
+              "VXLAN interface name.";
+          }
+          leaf vsi {
+            type vr-vxlan:vsi;
+            description
+              "Local VPWS Service Instance Identifier.";
+          }
+          leaf vni {
+            type vr-vxlan:vni;
+            description
+              "VXLAN Virtual Network Identifier (VNI).";
+          }
+          leaf local-attachment-circuit {
+            type string;
+            description
+              "Local attachment circuit (AC).";
+          }
+          leaf state {
+            type enumeration {
+              enum "up" {
+                description
+                  "L2VPN instance is up.";
+              }
+              enum "down" {
+                description
+                  "L2VPN instance is down.";
+              }
+            }
+            description
+              "L2VPN instance state.";
+          }
+          leaf status {
+            type union {
+              type enumeration {
+                enum "local-tx-fault" {
+                  description
+                    "Local transmit fault.";
+                }
+                enum "local-rx-fault" {
+                  description
+                    "Local receive fault.";
+                }
+                enum "remote-rx-fault" {
+                  description
+                    "Remote receive fault.";
+                }
+                enum "forwarding" {
+                  description
+                    "L2VPN instance is forwarding traffic.";
+                }
+                enum "not-forwarding" {
+                  description
+                    "L2VPN instance is not forwarding traffic.";
+                }
+              }
+              type string;
+            }
+            description
+              "L2VPN instance status.";
+          }
+          leaf ethernet-segment-identifier {
+            type string;
+            description
+              "Ethernet Segment Identifier (ESI).";
+          }
+          leaf mode {
+            type union {
+              type enumeration {
+                enum "single-homed" {
+                  description
+                    "Single-homed mode.";
+                }
+              }
+              type string;
+            }
+            description
+              "L2VPN instance mode.";
+          }
+          leaf role {
+            type union {
+              type enumeration {
+                enum "primary" {
+                  description
+                    "Primary role.";
+                }
+              }
+              type string;
+            }
+            description
+              "L2VPN instance role.";
+          }
+          leaf protocol {
+            type union {
+              type enumeration {
+                enum "bgp" {
+                  description
+                    "BGP protocol.";
+                }
+              }
+              type string;
+            }
+            description
+              "L2VPN instance protocol.";
+          }
+        }
+        container remote {
+          description
+            "Remote L2VPN instance information.";
+          leaf vsi {
+            type vr-vxlan:vsi;
+            description
+              "Remote VPWS Service Instance Identifier.";
+          }
+          list neighbor {
+            description
+              "EVPN neighbor list.";
+            leaf address {
+              type vr-inet:ip-address;
+              description
+                "Remote neighbor address.";
+            }
+            leaf state {
+              type enumeration {
+                enum "up" {
+                  description
+                    "Remote neighbor is up.";
+                }
+                enum "down" {
+                  description
+                    "Remote neighbor is down.";
+                }
+              }
+              description
+                "Remote neighbor state.";
+            }
+            leaf status {
+              type union {
+                type enumeration {
+                  enum "no-error" {
+                    description
+                      "Remote neighbor has no error.";
+                  }
+                  enum "local-not-forwarding" {
+                    description
+                      "Local neighbor is not forwarding traffic.";
+                  }
+                  enum "remote-not-forwarding" {
+                    description
+                      "Remote neighbor is not forwarding traffic.";
+                  }
+                  enum "no-remote-label" {
+                    description
+                      "No remote label.";
+                  }
+                  enum "mtu-mismatch" {
+                    description
+                      "MTU mismatch between peers.";
+                  }
+                  enum "missing-remote-ead-evi" {
+                    description
+                      "Missing remote EAD per EVI.";
+                  }
+                  enum "remote-ead-evi-mismatch" {
+                    description
+                      "Remote EAD per EVI mismatch.";
+                  }
+                }
+                type string;
+              }
+              description
+                "Remote neighbor status.";
+            }
+            leaf maximum-transmission-unit {
+              type uint16;
+              description
+                "Maximum Transmission Unit (MTU) of the remote neighbor.";
+            }
+            leaf encapsulation {
+              type union {
+                type enumeration {
+                  enum "vxlan" {
+                    description
+                      "VXLAN encapsulation.";
+                  }
+                }
+                type string;
+              }
+              description
+                "Encapsulation type of the remote neighbor.";
+            }
+            leaf vni {
+              type vr-vxlan:vni;
+              description
+                "VXLAN Virtual Network Identifier (VNI) of the remote neighbor.";
+            }
+            leaf ignore-mtu-mismatch {
+              type boolean;
+              description
+                "Ignore MTU mismatch with the remote neighbor.";
+            }
+            leaf next-hop {
+              type vr-inet:ip-address;
+              description
+                "Next-hop address for the remote neighbor.";
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1081 @@
+module vrouter-bfd {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/bfd";
+  prefix vrouter-bfd;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-isis {
+    prefix vr-isis;
+  }
+  import vrouter-ospf {
+    prefix vr-ospf;
+  }
+  import vrouter-ospf6 {
+    prefix vr-ospf6;
+  }
+  import vrouter-tracker {
+    prefix vr-tracker;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing BFD. This module is based on the FRR BFD yang.";
+
+  revision 2026-05-07 {
+    description
+      "Add BFD support for OSPFv3 in L3VRF.";
+    reference
+      "";
+  }
+  revision 2022-01-25 {
+    description
+      "Rename rtg-bfd identity to tracker-bfd.";
+    reference
+      "";
+  }
+  revision 2019-06-28 {
+    description
+      "Disable echo-mode on multi-hop session (RFC 5883 section 3 for details).";
+    reference
+      "";
+  }
+  revision 2019-06-19 {
+    description
+      "Initial version.";
+    reference
+      "RFC 5880: Bidirectional Forwarding Detection (BFD).
+       RFC 5881: Bidirectional Forwarding Detection (BFD)
+                 for IPv4 and IPv6 (Single Hop).
+       RFC 5882: Bidirectional Forwarding Detection (BFD) for Multihop Paths.";
+  }
+
+  identity tracker-bfd {
+    vr-ext:nc-cli-identity-name "routing bfd";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Routing BFD tracker.";
+  }
+
+  identity bfd {
+    base vr-types:RTG_AUTO_TRACKER;
+    description
+      "Automatically create the BFD tracker.";
+  }
+
+  typedef bfd-state {
+    type enumeration {
+      enum "admin-down" {
+        value 0;
+        description
+          "Administratively down.";
+      }
+      enum "down" {
+        value 1;
+        description
+          "Down.";
+      }
+      enum "init" {
+        value 2;
+        description
+          "Initializing.";
+      }
+      enum "up" {
+        value 3;
+        description
+          "Up.";
+      }
+    }
+    description
+      "BFD session state.";
+  }
+
+  typedef bfd-diag {
+    type enumeration {
+      enum "ok" {
+        value 0;
+        description
+          "Ok.";
+      }
+      enum "control-expired" {
+        value 1;
+        description
+          "Control timer expired.";
+      }
+      enum "echo-failed" {
+        value 2;
+        description
+          "Echo function failed.";
+      }
+      enum "neighbor-down" {
+        value 3;
+        description
+          "Neighbor signaled session down.";
+      }
+      enum "forwarding-reset" {
+        value 4;
+        description
+          "Forwarding plane reset.";
+      }
+      enum "path-down" {
+        value 5;
+        description
+          "Path down.";
+      }
+      enum "concatenated-path-down" {
+        value 6;
+        description
+          "Concatenated path down.";
+      }
+      enum "administratively-down" {
+        value 7;
+        description
+          "Administratively down.";
+      }
+      enum "reverse-concat-path-down" {
+        value 8;
+        description
+          "Reverse concatenated path down.";
+      }
+    }
+    description
+      "BFD session diagnostic.";
+  }
+
+  typedef bfd-crypto-algo {
+    type enumeration {
+      enum "none" {
+        description
+          "Reserved.";
+      }
+      enum "keyed-md5" {
+        description
+          "Keyed md5.";
+      }
+      enum "meticulous-keyed-md5" {
+        description
+          "Meticulous keyed md5.";
+      }
+      enum "simple-password" {
+        description
+          "Simple password.";
+      }
+      enum "keyed-sha1" {
+        description
+          "Keyed sha1.";
+      }
+      enum "meticulous-keyed-sha1" {
+        description
+          "Meticulous keyed sha1.";
+      }
+    }
+    description
+      "Cryptographic algorithm.";
+  }
+
+  grouping bfd-profile-conf {
+    description
+      "BFD options configurable for BGP/OSPF and static routes sessions.";
+    leaf detection-multiplier {
+      type uint8 {
+        range "1..255";
+      }
+      default "3";
+      description
+        "Local session detection multiplier.";
+    }
+    leaf desired-transmission-interval {
+      type uint32 {
+        range "10000..4294967295";
+      }
+      units "microseconds";
+      default "300000";
+      description
+        "Minimum desired control packet transmission interval.";
+    }
+    leaf required-receive-interval {
+      type union {
+        type uint32 {
+          range "10000..4294967295";
+        }
+        type enumeration {
+          enum "disable" {
+            description
+              "Ths system will not receive any periodic BFD control packets.";
+          }
+        }
+      }
+      units "microseconds";
+      default "300000";
+      description
+        "Minimum required control packet receive interval (use disable to not
+         receive any control packet).";
+    }
+    leaf desired-echo-transmission-interval {
+      type uint32 {
+        range "10000..4294967295";
+      }
+      units "microseconds";
+      description
+        "Minimum desired control packet transmission interval.";
+    }
+    leaf authentication-key-chain {
+      type leafref {
+        path "/vrouter:config/vr-rt:routing/vr-rt:key-chain/vr-rt:name";
+        require-instance false;
+      }
+      description
+        "Message digest authentication key chain.";
+    }
+    leaf authentication-algorithm-meticulous {
+      type boolean;
+      description
+        "Enables the authentication meticulous mode.";
+    }
+  }
+
+  grouping bfd-session-conf {
+    description
+      "BDF session configuration options.";
+    leaf name {
+      vr-api:must-added "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))";
+      vr-ext:pushed;
+      type vr-tracker:tracker-name;
+      must "current() != 'bfd' and not(starts-with(current(), 'bfd-profile-'))" {
+        error-message
+          "'bfd' and 'bfd-profile-*' keywords are reserved for sessions automatically
+           configured by routing protocols.";
+      }
+      description
+        "BFD tracker's name.";
+    }
+    leaf type {
+      type enumeration {
+        enum "single-hop" {
+          description
+            "Single-hop session.";
+        }
+        enum "multi-hop" {
+          description
+            "Multi-hop session.";
+        }
+      }
+      default "single-hop";
+      description
+        "Session type.";
+    }
+    leaf source {
+      vr-ext:pushed;
+      type vr-inet:ip-address;
+      description
+        "Local IP address.";
+    }
+    leaf address {
+      vr-ext:pushed;
+      type vr-inet:ip-address;
+      mandatory true;
+      description
+        "IP address of the peer.";
+    }
+    leaf interface {
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+      vr-ext:pushed;
+      type vr-types:ifname;
+      description
+        "Source interface of the BFD packets. When using multi-hop
+         configurations, the interface is not considered, and a source address
+         should be specified instead.";
+    }
+    leaf vrf {
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+      vr-api:must-added "string(current()) = 'main' or boolean(/vrouter:config/vrouter:vrf[vrouter:name=string(current())])";
+      vr-ext:pushed;
+      type vrouter:vrf-name;
+      must "string(current()) = 'main' or boolean(/vrouter:config/vrouter:vrf[vrouter:name=string(current())])" {
+        error-message
+          "The vrf must exist in configuration.";
+      }
+      mandatory true;
+      description
+        "VRF name.";
+    }
+    leaf l3vrf {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf[current()/vrouter-bfd:vrf][vrouter:name=string(current()/vrouter-bfd:vrf)]/vrouter:l3vrf/vrouter:name |
+         /vrouter:config/vrouter:vrf[not(current()/vrouter-bfd:vrf)][vrouter:name='main']/vrouter:l3vrf/vrouter:name";
+      vr-ext:pushed;
+      type string;
+      description
+        "L3VRF from which to initiate the tracker.";
+    }
+    leaf echo-mode {
+      type boolean;
+      description
+        "Use echo packets to detect failures.";
+    }
+    uses bfd-profile-conf;
+  }
+
+  grouping bfd-session-counter-state {
+    description
+      "BFD operational state data, session counters.";
+    leaf session-down-count {
+      type uint32;
+      description
+        "Amount of time the session went down.";
+    }
+    leaf session-up-count {
+      type uint32;
+      description
+        "Amount of time the session went up.";
+    }
+    leaf control-packet-input-count {
+      type uint64;
+      description
+        "Amount of control packets received.";
+    }
+    leaf control-packet-output-count {
+      type uint64;
+      description
+        "Amount of control packets sent.";
+    }
+    leaf echo-packet-input-count {
+      type uint64;
+      description
+        "Amount of echo packets received.";
+    }
+    leaf echo-packet-output-count {
+      type uint64;
+      description
+        "Amount of echo packets sent.";
+    }
+    leaf zebra-notification-count {
+      type uint64;
+      description
+        "Amount of zebra notifications.";
+    }
+  }
+
+  grouping bfd-session-state {
+    description
+      "BFD operational state data.";
+    leaf discriminator {
+      type uint32 {
+        range "1..4294967295";
+      }
+      description
+        "Local session identifier.";
+    }
+    leaf state {
+      vr-ext:pushed;
+      type bfd-state;
+      description
+        "Local session state.";
+    }
+    leaf diagnostic {
+      vr-ext:pushed;
+      type bfd-diag;
+      description
+        "Local session diagnostic.";
+    }
+    container remote {
+      description
+        "BFD remote operational state data.";
+      leaf discriminator {
+        type uint32;
+        description
+          "Remote session identifier.";
+      }
+      leaf diagnostic {
+        vr-ext:pushed;
+        type bfd-diag;
+        description
+          "Local session diagnostic.";
+      }
+      leaf multiplier {
+        type uint8 {
+          range "2..255";
+        }
+        description
+          "Remote session detection multiplier.";
+      }
+    }
+    container negociated {
+      description
+        "BFD negociated operational state data.";
+      leaf transmission-interval {
+        type uint32;
+        units "microseconds";
+        description
+          "Negotiated transmit interval.";
+      }
+      leaf receive-interval {
+        type uint32;
+        units "microseconds";
+        description
+          "Negotiated receive interval.";
+      }
+      leaf echo-transmission-interval {
+        type uint32;
+        units "microseconds";
+        description
+          "Negotiated echo transmit interval.";
+      }
+    }
+    leaf last-down-time {
+      type uint64;
+      description
+        "Time and date of the last time session was down (in seconds).";
+    }
+    leaf last-up-time {
+      type uint64;
+      description
+        "Time and date of the last time session was up (in seconds).";
+    }
+    uses bfd-session-counter-state;
+  }
+
+  grouping bfd-isis-config {
+    description
+      "Common BFD configuration for ISIS.";
+    leaf track {
+      vr-api:pattern-added "(bfd|bfd-profile-.*)";
+      vr-api:enum-removed "bfd";
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-routing:routing/vrouter-bfd:bfd/vrouter-bfd:profile/vrouter-bfd:name";
+      type string {
+        pattern '(bfd|bfd-profile-.*)';
+      }
+      description
+        "Enable BFD tracker. Must be 'bfd' or 'bfd-profile-*'.";
+    }
+    container advertise-bfd-enabled-tlv {
+      description
+        "Enable RFC6213 and select the BFD address family to use.";
+      leaf ipv4 {
+        vr-api:must-added "../../track = 'bfd' or starts-with(../../track, 'bfd-profile-')";
+        type boolean;
+        must "../../track = 'bfd' or starts-with(../../track, 'bfd-profile-')" {
+          description
+            "This option is available only if the ISIS internal BFD tracker is
+             selected, i.e the 'track bfd' option is set.";
+        }
+        description
+          "Use BFD IPv4 sessions and populate BFD TLVs in IIH message.
+           When the corresponding BFD TLV of remote peer match, the BFD session
+           will be run and will monitor the ISIS adjacency.";
+      }
+      leaf ipv6 {
+        vr-api:must-added "../../track = 'bfd' or starts-with(../../track, 'bfd-profile-')";
+        type boolean;
+        must "../../track = 'bfd' or starts-with(../../track, 'bfd-profile-')" {
+          description
+            "This option is available only if the ISIS internal BFD tracker is
+             selected, i.e the 'track bfd' option is set.";
+        }
+        description
+          "Use BFD IPv6 sessions and populate BFD TLVs in IIH message.
+           When the corresponding BFD TLV of remote peer match, the BFD session
+           will be run and will monitor the ISIS adjacency.";
+      }
+    }
+  }
+
+  grouping bfd-ospf-config {
+    description
+      "Common BFD configuration for OSPF, OSPFv3 and static routes.";
+    leaf track {
+      vr-api:pattern-added "(bfd|bfd-profile-.*)";
+      vr-api:enum-removed "bfd";
+      vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-routing:routing/vrouter-bfd:bfd/vrouter-bfd:profile/vrouter-bfd:name";
+      type string {
+        pattern '(bfd|bfd-profile-.*)';
+      }
+      description
+        "Enable BFD tracker. Must be 'bfd' or 'bfd-profile-*'.";
+    }
+  }
+
+  grouping bfd-neighbor-common-output {
+    description
+      "Common BFD output of show-bfd-neighbor and show-bfd-neighbor-statistics.";
+    leaf l3vrf {
+      type string;
+      description
+        "The L3VRF name.";
+    }
+    leaf name {
+      type string;
+      description
+        "The BFD tracker name.";
+    }
+    leaf type {
+      type enumeration {
+        enum "single-hop" {
+          description
+            "Single-hop session.";
+        }
+        enum "multi-hop" {
+          description
+            "Multi-hop session.";
+        }
+      }
+      description
+        "The BFD session type.";
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "The IP address of the neighbor.";
+    }
+    leaf source {
+      type vr-inet:ip-address;
+      description
+        "The local IP address.";
+    }
+  }
+
+  augment "/vrouter:config/vr-tracker:tracker" {
+    description
+      "BFD configuration.";
+    list bfd {
+      vr-api:must-added "count(../bfd[type = 'multi-hop' and current()/type = 'multi-hop' and address = current()/address and vrf = current()/vrf and string(source) = string(current()/source) and string(interface) = string(current()/interface) and string(l3vrf) = string(current()/l3vrf)]) <= 1";
+      vr-api:must-added "count(../bfd[type = 'single-hop' and current()/type = 'single-hop' and address = current()/address and vrf = current()/vrf and string(interface) = string(current()/interface) and string(l3vrf) = string(current()/l3vrf)]) <= 1";
+      must "current()/type != 'multi-hop' or current()/source" {
+        error-message
+          "The source address is mandatory for multi-hop trackers.";
+      }
+      must "not((echo-mode = 'true' or desired-echo-transmission-interval) and type = 'multi-hop')" {
+        error-message
+          "This option is not available on multi-hop session.";
+      }
+      must "count(../bfd[type = 'multi-hop' and current()/type = 'multi-hop' and address = current()/address and vrf = current()/vrf and string(source) = string(current()/source) and string(interface) = string(current()/interface) and string(l3vrf) = string(current()/l3vrf)]) <= 1" {
+        error-message
+          "This multi-hop session already exists";
+      }
+      must "count(../bfd[type = 'single-hop' and current()/type = 'single-hop' and address = current()/address and vrf = current()/vrf and string(interface) = string(current()/interface) and string(l3vrf) = string(current()/l3vrf)]) <= 1" {
+        error-message
+          "This single-hop session already exists.";
+      }
+      key "name";
+      description
+        "Configure a BFD tracker session.";
+      uses bfd-session-conf;
+    }
+  }
+  augment "/vrouter:state/vr-tracker:tracker" {
+    description
+      "BFD state.";
+    list bfd {
+      key "name";
+      description
+        "Configure a BFD tracker session.";
+      uses bfd-session-conf;
+      uses bfd-session-state;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing" {
+    description
+      "BFD global configuration.";
+    container bfd {
+      vr-ext:feature "product";
+      presence "Configure BFD for BGP, OSPF and static routes";
+      description
+        "BFD global configuration for BGP, OSPF and static routes.";
+      list profile {
+        key "name";
+        description
+          "BFD profile configuration.";
+        leaf name {
+          type vr-tracker:tracker-name {
+            pattern 'bfd-profile-.*';
+          }
+          description
+            "The name of the BFD profile. It must match the 'bfd-profile-*' pattern.";
+        }
+        uses bfd-profile-conf;
+      }
+      uses bfd-profile-conf;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing" {
+    description
+      "BFD global operational state.";
+    container bfd {
+      vr-ext:feature "product";
+      presence "Configure BFD for BGP, OSPF and static routes";
+      description
+        "BFD global state for BGP, OSPF and static routes.";
+      list profile {
+        key "name";
+        description
+          "BFD profile configuration.";
+        leaf name {
+          type vr-tracker:tracker-name {
+            pattern 'bfd-profile-.*';
+          }
+          description
+            "The name of the BFD profile. It must match the 'bfd-profile-*' pattern.";
+        }
+        uses bfd-profile-conf;
+      }
+      uses bfd-profile-conf;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-isis:isis" {
+    description
+      "BFD support for ISIS.";
+    uses bfd-isis-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-isis:isis" {
+    description
+      "BFD state of ISIS.";
+    uses bfd-isis-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip/vr-ospf:ospf" {
+    description
+      "BFD support for OSPF.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip/vr-ospf:ospf" {
+    description
+      "BFD state of OSPF.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6/vr-ospf6:ospf6" {
+    description
+      "BFD support for OSPFv3.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6/vr-ospf6:ospf6" {
+    description
+      "BFD state of OSPFv3.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-isis:isis" {
+    description
+      "BFD support for ISIS in L3VRF.";
+    uses bfd-isis-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-isis:isis" {
+    description
+      "BFD state of ISIS in L3VRF.";
+    uses bfd-isis-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip/vr-ospf:ospf" {
+    description
+      "BFD support for OSPF in L3VRF.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ip/vr-ospf:ospf" {
+    description
+      "BFD state of OSPF in L3VRF.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6/vr-ospf6:ospf6" {
+    description
+      "BFD support for OSPFv3 in L3VRF.";
+    uses bfd-ospf-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing/vr-rt:interface/vr-rt:ipv6/vr-ospf6:ospf6" {
+    description
+      "BFD state of OSPFv3 in L3VRF.";
+    uses bfd-ospf-config;
+  }
+
+  rpc show-bfd-neighbor-statistics {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "bfd neighbor";
+    vr-ext:nc-cli-text-output;
+    description
+      "Show BFD session counters information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bfd:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-bfd:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf address {
+        type vr-inet:ip-address;
+        description
+          "The IP address of the neighbor.";
+      }
+      leaf type {
+        vr-ext:nc-cli-no-name;
+        type enumeration {
+          enum "single-hop" {
+            description
+              "Show single-hop session.";
+          }
+          enum "multi-hop" {
+            description
+              "Show multi-hop session.";
+          }
+        }
+        must '../address' {
+          error-message
+            "address is mandatory when type is specified";
+        }
+        description
+          "Show single or multi hop session.";
+      }
+      leaf source {
+        type union {
+          type vr-inet:ip-address;
+          type enumeration {
+            enum "any" {
+              description
+                "Accept any source addresses.";
+            }
+          }
+        }
+        must '../address' {
+          error-message
+            "address is mandatory when source is specified";
+        }
+        description
+          "Local IP address.";
+      }
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        must '../address' {
+          error-message
+            "address is mandatory when interface is specified";
+        }
+        description
+          "Source interface of the BFD packets. When using multi-hop
+           configurations, the interface is not considered, and a source address
+           should be specified instead.";
+      }
+      leaf statistics {
+        type empty;
+        mandatory true;
+        description
+          "Show BFD session counters information.";
+      }
+    }
+    output {
+      list neighbor-statistic {
+        description
+          "List of neighbor-statistics.";
+        uses bfd-neighbor-common-output;
+        uses bfd-session-counter-state;
+        leaf rx-packet-authentication-failure {
+          type uint64;
+          description
+            "The number of received authentication failure packets.";
+        }
+        leaf rx-packet-authentication-type-mismatch {
+          type uint64;
+          description
+            "The number of received authentication type mismatch packets.";
+        }
+        leaf rx-packet-authentication-simple-password-mismatch {
+          type uint64;
+          description
+            "The number of received authentication simple password mismatch packets.";
+        }
+        leaf rx-packet-authentication-keyed-sha1-mismatch {
+          type uint64;
+          description
+            "The number of received authentication keyed sha1 mismatch packets.";
+        }
+        leaf rx-packet-authentication-keyed-sha1-sequence-error {
+          type uint64;
+          description
+            "The number of received authentication keyed sha1 sequence error packets.";
+        }
+        leaf rx-packet-authentication-keyed-sha1-sequence-meticulous-error {
+          type uint64;
+          description
+            "The number of received authentication keyed sha1 sequence meticulous error packets.";
+        }
+        leaf tx-fail-packet {
+          type uint64;
+          description
+            "The number of packets that failed to be sent.";
+        }
+      }
+    }
+  }
+  rpc show-bfd-neighbor {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "bfd neighbor";
+    vr-ext:nc-cli-text-output;
+    description
+      "Show bfd neighbors.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bfd:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-bfd:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the L3VRF.";
+      }
+      leaf address {
+        type vr-inet:ip-address;
+        description
+          "IP address of the neighbor.";
+      }
+      leaf type {
+        vr-ext:nc-cli-no-name;
+        type enumeration {
+          enum "single-hop" {
+            description
+              "Show single-hop session.";
+          }
+          enum "multi-hop" {
+            description
+              "Show multi-hop session.";
+          }
+        }
+        must '../address' {
+          error-message
+            "address is mandatory when type is specified";
+        }
+        description
+          "Show single or multi hop session.";
+      }
+      leaf source {
+        type vr-inet:ip-address;
+        must '../address' {
+          error-message
+            "address is mandatory when source is specified";
+        }
+        description
+          "The neighbor local IP address.";
+      }
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        must '../address' {
+          error-message
+            "address is mandatory when interface is specified";
+        }
+        description
+          "Source interface of the BFD packets.";
+      }
+    }
+    output {
+      list neighbor {
+        description
+          "The list of BFD neighbors.";
+        uses bfd-neighbor-common-output;
+        leaf mode {
+          type enumeration {
+            enum "passive" {
+              description
+                "Passive mode.";
+            }
+            enum "active" {
+              description
+                "Active mode.";
+            }
+          }
+          description
+            "The BFD session mode.";
+        }
+        leaf status {
+          type union {
+            type bfd-state;
+            type string;
+          }
+          description
+            "The BFD session state.";
+        }
+        leaf up-time {
+          type uint64;
+          units "seconds";
+          description
+            "Time elapsed since the session is UP.";
+        }
+        leaf down-time {
+          type uint64;
+          units "seconds";
+          description
+            "Time elapsed since the session is DOWN.";
+        }
+        container rtt {
+          description
+            "The Round Trip Time statistics.";
+          leaf minimum {
+            type uint64;
+            units "microseconds";
+            description
+              "The minimum Round Trip Time.";
+          }
+          leaf average {
+            type uint64;
+            units "microseconds";
+            description
+              "The average Round Trip Time.";
+          }
+          leaf maximum {
+            type uint64;
+            units "microseconds";
+            description
+              "The maximum Round Trip Time.";
+          }
+        }
+        container local {
+          description
+            "The local configuration.";
+          leaf id {
+            type uint64;
+            description
+              "The BFD tracker local identifier.";
+          }
+          leaf diagnostic {
+            type union {
+              type bfd-diag;
+              type string;
+            }
+            description
+              "The BFD session diagnostic.";
+          }
+          leaf detect-multiplier {
+            type uint8;
+            description
+              "The multiplier for the local timer.";
+          }
+          leaf receive-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum local timer interval for receiving control packets.";
+          }
+          leaf transmit-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum local timer interval for transmiting control packets.";
+          }
+          leaf echo-receive-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum local timer interval for receiving echo packets.";
+          }
+          leaf echo-transmit-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum local timer interval for transmiting echo packets.";
+          }
+          container authentication {
+            description
+              "The authentication configuration.";
+            leaf enabled {
+              type boolean;
+              description
+                "If true, the authentication is enabled.";
+            }
+            leaf configured {
+              type boolean;
+              description
+                "If true, the authentication is configured.";
+            }
+            leaf key-chain-name {
+              type string;
+              description
+                "The used key chain.";
+            }
+            leaf cryptographic-algorithm {
+              type union {
+                type bfd-crypto-algo;
+                type string;
+              }
+              description
+                "The used cryptographic algorithm.";
+            }
+          }
+        }
+        container remote {
+          description
+            "The remote configuration.";
+          leaf id {
+            type uint64;
+            description
+              "The BFD tracker remote identifier.";
+          }
+          leaf diagnostic {
+            type union {
+              type bfd-diag;
+              type string;
+            }
+            description
+              "The BFD remote session diagnostic.";
+          }
+          leaf detect-multiplier {
+            type uint8;
+            description
+              "The multiplier for the remote timer.";
+          }
+          leaf receive-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum remote timer interval for receiving control packets.";
+          }
+          leaf transmit-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum remote timer interval for transmiting control packets.";
+          }
+          leaf echo-receive-interval {
+            type uint64;
+            units "milliseconds";
+            description
+              "The minimum remote timer interval for receiving echo packets.";
+          }
+        }
+      }
+    }
+  }
+}

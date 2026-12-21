@@ -87,7 +87,7 @@ func (sm *SimulatorManager) StartNetconfSubsystem(cfg NetconfSubsystemConfig) er
 	sm.netconfPort = port
 	sm.netconfAuthorizedKeys = cfg.AuthorizedKeys
 	sm.netconfSubsystemActive.Store(true)
-	log.Printf("NETCONF subsystem enabled on SSH port %d and TLS port %d (cisco_catalyst_9500 and huawei_ne8000 over SSH, juniper_mx10004 over SSH and TLS), %d authorized public keys", port, tlsPort, len(cfg.AuthorizedKeys))
+	log.Printf("NETCONF subsystem enabled on SSH port %d and TLS port %d (cisco_catalyst_9500, huawei_ne8000 and 6wind_vrouter over SSH, juniper_mx10004 over SSH and TLS), %d authorized public keys", port, tlsPort, len(cfg.AuthorizedKeys))
 	return nil
 }
 

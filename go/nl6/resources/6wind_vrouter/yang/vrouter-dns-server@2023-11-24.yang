@@ -1,0 +1,358 @@
+module vrouter-dns-server {
+  namespace "urn:6wind:vrouter/dns-server";
+  prefix vrouter-dns-server;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-dns {
+    prefix vr-dns;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter DNS server.";
+
+  revision 2023-11-24 {
+    description
+      "Use FQDN type instead of ietf:domain-name type
+       for record names.";
+    reference
+      "";
+  }
+  revision 2022-07-20 {
+    description
+      "Enable setting IP address of upstream server.";
+    reference
+      "";
+  }
+  revision 2022-01-06 {
+    description
+      "Add support for l3vrf.";
+    reference
+      "";
+  }
+  revision 2021-06-28 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity dns-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "DNS server service.";
+  }
+
+  grouping dns-server-config {
+    description
+      "DNS server configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable DNS server.";
+    }
+    container tls {
+      presence "Enable DNS over TLS.";
+      description
+        "Enable DNS over TLS.";
+      leaf certificate-name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/certificate/name";
+        type string;
+        mandatory true;
+        description
+          "Set certificate name for TLS.";
+      }
+      leaf dns-over-https {
+        type boolean;
+        default "false";
+        description
+          "Enable DNS over HTTPS.";
+      }
+    }
+    container forward-tls {
+      must "./use-system-certificates = 'true' or count(./certificates) > 0" {
+        error-message
+          "use-system-certificates or certificates must be set in order to use forward-tls.";
+      }
+      must 'count(../server/tls-authenticate-name) = count(../server)' {
+        error-message
+          "An authenticate name must be set for each server to forward to.";
+      }
+      presence "Enable forward TLS when contacting upstream servers.";
+      description
+        "Enable forward TLS when contacting upstream servers. You need to put
+         server in config in order to make this work.";
+      leaf use-system-certificates {
+        type boolean;
+        default "true";
+        description
+          "Rely on system certificates to validate the authenticate name.";
+      }
+      leaf-list certificates {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/certificate/name";
+        type string;
+        ordered-by user;
+        description
+          "Certificates to put in the bundle. They must be listed
+           from last intermediate certificate to the root one.";
+      }
+    }
+    leaf use-system-servers {
+      type boolean;
+      default "true";
+      description
+        "Enable forwarding queries for not locally known hosts to upstream
+         servers. These servers are defined in /config/vrf/dns/server.";
+    }
+    leaf-list bind {
+      vr-ext:nc-cli-completion-xpath "../vrouter-interface:interface/*/*[local-name()='name']";
+      type vr-types:ifname;
+      description
+        "Interface on which DNS will listen.";
+    }
+    list record {
+      vr-ext:nc-cli-one-liner;
+      key "name";
+      description
+        "Add hosts to the DNS with associated IPv4/IPv6 addresses.";
+      leaf name {
+        vr-api:base-type-removed "vr-inet:domain-name";
+        type vr-inet:fully-qualified-domain-name;
+        description
+          "The domain name.";
+      }
+      leaf-list ip {
+        vr-ext:nc-cli-no-name;
+        type vr-inet:ip-address;
+        min-elements 1;
+        description
+          "IPv4 or IPv6 addresses.";
+      }
+    }
+    container logging {
+      presence "Enable logging DNS queries.";
+      description
+        "Log DNS queries.";
+      leaf enabled {
+        type boolean;
+        description
+          "Enable logging DNS queries.";
+      }
+    }
+    list server {
+      vr-ext:nc-cli-one-liner;
+      key "server";
+      description
+        "Specify IP address of upstream servers.";
+      leaf server {
+        type vr-inet:ip-address;
+        description
+          "IPv4 or IPv6 server address.";
+      }
+      leaf tls-authenticate-name {
+        type string {
+          length "1..max";
+        }
+        description
+          "Authenticate name to use for TLS connection. Only used when
+           forward TLS is enabled.";
+      }
+      leaf-list source {
+        type vr-inet:ip-address;
+        description
+          "IPv4 or IPv6 source address.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "DNS server configuration.";
+    container dns-server {
+      vr-ext:feature "product";
+      must
+        "enabled != ../vr-dns:dns/vr-dns:proxy/vr-dns:enabled or
+         enabled = 'false' or not(../vr-dns:dns/vr-dns:proxy/vr-dns:enabled)" {
+        error-message
+          "DNS server and DNS proxy cannot be configured together.";
+      }
+      presence "Makes dns server available";
+      description
+        "DNS server configuration.";
+      uses dns-server-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DNS server configuration.";
+    container dns-server {
+      vr-ext:feature "product";
+      presence "Makes dns server available";
+      description
+        "DNS server L3VRF configuration.";
+      uses dns-server-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "DNS server operational state data.";
+    container dns-server {
+      vr-ext:feature "product";
+      presence "Makes dns server available";
+      description
+        "DNS server operation state data.";
+      uses dns-server-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DNS server operational state data.";
+    container dns-server {
+      vr-ext:feature "product";
+      presence "Makes dns server available";
+      description
+        "DNS server L3VRF operation state data.";
+      uses dns-server-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+
+  rpc show-dns-server {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "dns-server";
+    vr-api:internal;
+    description
+      "Show DNS server information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "VRF to look into.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      container cache {
+        description
+          "DNS server cache operational state data.";
+        leaf size {
+          type uint32;
+          description
+            "DNS server cache size in bytes.";
+        }
+        leaf inserted {
+          type uint32;
+          description
+            "Number of records that have been inserted into the cache.";
+        }
+      }
+      container query {
+        description
+          "DNS server query operation state data.";
+        leaf total {
+          type uint32;
+          description
+            "Number of queries.";
+        }
+        leaf forwarded {
+          type uint32;
+          description
+            "Number of forwarded queries.";
+        }
+        leaf local {
+          type uint32;
+          description
+            "Number of queries answered locally.";
+        }
+        leaf tls {
+          type uint32;
+          description
+            "Number of TLS queries.";
+        }
+        leaf https {
+          type uint32;
+          description
+            "Number of HTTPS queries.";
+        }
+        leaf unwanted {
+          type uint32;
+          description
+            "Replies that were unwanted or unsolicited.
+             Could have been random traffic, delayed duplicates,
+             very late answers, or could be spoofing attempts.
+             Some low level of late answers and delayed duplicates
+             are to be expected with the UDP protocol. Very high
+             values could indicate a threat (spoofing).";
+        }
+      }
+    }
+  }
+  rpc flush-dns-server {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-flush "dns-server";
+    vr-api:internal;
+    description
+      "Flush DNS server statistics.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the vrf.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-dns-server:vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the l3vrf.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

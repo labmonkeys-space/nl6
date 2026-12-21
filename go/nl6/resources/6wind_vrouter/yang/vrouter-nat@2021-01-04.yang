@@ -1,0 +1,552 @@
+module vrouter-nat {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/nat";
+  prefix vrouter-nat;
+
+  import vrouter-firewall-modules {
+    prefix vr-mod;
+  }
+  import vrouter-firewall-types {
+    prefix vr-fwt;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-group {
+    prefix vr-grp;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter nat.";
+
+  revision 2021-01-04 {
+    description
+      "Add address/network-group support.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef protocol-types {
+    type union {
+      type enumeration {
+        enum "tcp" {
+          description
+            "TCP protocol.";
+        }
+        enum "udp" {
+          description
+            "UDP protocol.";
+        }
+        enum "icmp" {
+          description
+            "ICMP protocol.";
+        }
+        enum "all" {
+          description
+            "All protocols.";
+        }
+      }
+    }
+    description
+      "Protocol types.";
+  }
+
+  grouping set-match {
+    description
+      "Administration tool for IP sets.";
+    container group {
+      presence "make group available";
+      description
+        "Matches a set of addresses or networks.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Not match-set.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath "../../../../vrouter-group:group/*/*/vrouter-group:name";
+        type string;
+        must '../../../../../vr-grp:group/*/*/vr-grp:name = current()' {
+          error-message
+            "Group doesn't exist.";
+        }
+        mandatory true;
+        description
+          "The name of the group.";
+      }
+    }
+  }
+
+  grouping nat-protocol-match {
+    description
+      "NAT protocol match.";
+    container protocol {
+      presence "makes protocol available";
+      description
+        "Match a protocol.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type protocol-types;
+        mandatory true;
+        description
+          "The protocol to match.";
+      }
+    }
+  }
+
+  grouping dest-match {
+    description
+      "Destination match.";
+    container destination {
+      presence "makes destination available";
+      description
+        "Match a destination attribute.";
+      container address {
+        presence "makes address available";
+        description
+          "Match this destination address or prefix.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp'";
+        presence "makes port available";
+        description
+          "Match this destination port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp'";
+        presence "makes port range available";
+        description
+          "Match on destination port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping source-match {
+    description
+      "Source match.";
+    container source {
+      presence "makes source available";
+      description
+        "Match a source attribute.";
+      container address {
+        presence "makes address available";
+        description
+          "Match this source address or prefix.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp'";
+        presence "makes port available";
+        description
+          "Match this source port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp'";
+        presence "makes port range available";
+        description
+          "Match on source port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping mark-match {
+    description
+      "Mark match.";
+    container mark {
+      presence "makes mark available";
+      description
+        "Matches the mark field associated with a packet.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        mandatory true;
+        description
+          "The mark value. Packets in connections are matched against this value.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        description
+          "Logically ANDed with the mark before the comparison.";
+      }
+    }
+  }
+
+  grouping default-translate {
+    description
+      "Default translate action.";
+    container address {
+      presence "makes address available";
+      description
+        "Translate to an address and port/port range.";
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-inet:ipv4-address;
+        mandatory true;
+        description
+          "Translate to an address.";
+      }
+      leaf port {
+        when "../../../protocol/value='tcp' or ../../../protocol/value='udp'";
+        type vr-inet:port-number;
+        description
+          "Translate to a port.";
+      }
+      container port-range {
+        when "../../../protocol/value='tcp' or ../../../protocol/value='udp'";
+        presence "makes port range available";
+        description
+          "Translate to a port range.";
+        leaf start {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "Port range start.";
+        }
+        leaf end {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "Port range end.";
+        }
+      }
+    }
+    container address-range {
+      presence "makes address range available";
+      description
+        "Translate to an address range and port/port range.";
+      leaf start {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-inet:ipv4-address;
+        mandatory true;
+        description
+          "Address range start.";
+      }
+      leaf end {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-inet:ipv4-address;
+        mandatory true;
+        description
+          "Address range end.";
+      }
+      leaf port {
+        when "../../../protocol/value='tcp' or ../../../protocol/value='udp'";
+        type vr-inet:port-number;
+        description
+          "Translate to a port.";
+      }
+      container port-range {
+        when "../../../protocol/value='tcp' or ../../../protocol/value='udp'";
+        presence "makes port range available";
+        description
+          "Translate to a port range.";
+        leaf start {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "Port range start.";
+        }
+        leaf end {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "Port range end.";
+        }
+      }
+    }
+    leaf map {
+      type vr-inet:ipv4-prefix;
+      description
+        "Translate a whole network of addresses onto another network of addresses.
+         All 'one' bits in the mask are filled in from the new address.
+         All bits that are zero in the mask are filled in from the original address.";
+    }
+  }
+
+  grouping default-matches {
+    description
+      "Default matches.";
+    leaf description {
+      type string;
+      description
+        "A comment to describe the rule.";
+    }
+    uses nat-protocol-match;
+    uses dest-match;
+    uses source-match;
+    uses mark-match;
+  }
+
+  grouping counters {
+    description
+      "Counters.";
+    container counters {
+      description
+        "Counters.";
+      leaf packets {
+        type uint64;
+        description
+          "Packets.";
+      }
+      leaf bytes {
+        type uint64;
+        description
+          "Bytes.";
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Top-level grouping for nat config.";
+    container nat {
+      vrouter-extensions:feature "product";
+      presence "Makes nat available";
+      description
+        "NAT configuration.";
+      list source-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "id";
+        key "id";
+        description
+          "A rule to change the source address/port of outgoing packets.";
+        leaf id {
+          type uint64;
+          description
+            "Priority of the rule. High number means lower priority.";
+        }
+        uses default-matches;
+        uses vr-mod:outbound-interface-match;
+        container translate-to {
+          vrouter-extensions:nc-cli-exclusive;
+          must 'count(*) = 1' {
+            error-message
+              "A rule must have exactly one action.";
+          }
+          description
+            "Translate to.";
+          uses default-translate;
+          leaf output-address {
+            type empty;
+            description
+              "Translate to the address found on the outgoing interface.";
+          }
+        }
+      }
+      list destination-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "id";
+        key "id";
+        description
+          "A rule to change the destination address/port of incoming packets.";
+        leaf id {
+          type uint64;
+          description
+            "Priority of the rule. High number means lower priority.";
+        }
+        uses default-matches;
+        uses vr-mod:inbound-interface-match;
+        container translate-to {
+          vrouter-extensions:nc-cli-exclusive;
+          must 'count(*) = 1' {
+            error-message
+              "A rule must have exactly one action.";
+          }
+          description
+            "Translate to.";
+          uses default-translate;
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Top-level grouping for nat state data.";
+    container nat {
+      vrouter-extensions:feature "product";
+      presence "Makes nat state available.";
+      description
+        "NAT state.";
+      list source-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "id";
+        vr-api:child-removed "packets";
+        vr-api:child-removed "bytes";
+        key "id";
+        description
+          "A rule to change the source address/port of outgoing packets.";
+        leaf id {
+          type uint64;
+          description
+            "Priority of the rule. High number means lower priority.";
+        }
+        uses default-matches;
+        uses vr-mod:outbound-interface-match;
+        uses counters;
+        container translate-to {
+          vrouter-extensions:nc-cli-exclusive;
+          must 'count(*) = 1' {
+            error-message
+              "A rule must have exactly one action.";
+          }
+          description
+            "Translate to.";
+          uses default-translate;
+          leaf output-address {
+            type empty;
+            description
+              "Translate to the address found on the outgoing interface.";
+          }
+        }
+      }
+      list destination-rule {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-sort-by "id";
+        vr-api:child-removed "packets";
+        vr-api:child-removed "bytes";
+        key "id";
+        description
+          "A rule to change the destination address/port of incoming packets.";
+        leaf id {
+          type uint64;
+          description
+            "Priority of the rule. High number means lower priority.";
+        }
+        uses default-matches;
+        uses vr-mod:inbound-interface-match;
+        uses counters;
+        container translate-to {
+          vrouter-extensions:nc-cli-exclusive;
+          must 'count(*) = 1' {
+            error-message
+              "A rule must have exactly one action.";
+          }
+          description
+            "Translate to.";
+          uses default-translate;
+        }
+      }
+    }
+  }
+}

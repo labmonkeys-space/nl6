@@ -19,18 +19,15 @@ const (
 	udpNotifMediaJSON  = 1 // application/yang-data+json
 	udpNotifBaseHeader = 12
 	udpNotifSegHeader  = udpNotifBaseHeader + 4 // segment option: type 1, length 4, number<<1|last
-	// The captured VRP device sizes its first segment 9 bytes below the later
-	// ones (1427 vs 1436 on the wire, max-segment-size 1436 is the whole UDP
-	// payload including the header). The cause is unknown, the fixture pins it.
-	udpNotifFirstSegShortfall = 9
 )
 
 // udpNotifFrame wraps payload in UDP-notif datagrams. segSize is the maximum
 // UDP payload per datagram, header included. A payload that fits is returned as
-// one unsegmented datagram. Otherwise every datagram carries the segment option.
+// one unsegmented datagram. Otherwise every datagram carries the segment option,
+// and the first one stays firstSegShortfall bytes below segSize.
 // It panics when segSize leaves no room for payload, which is a caller bug.
-func udpNotifFrame(publisherID, messageID uint32, payload []byte, segSize int) [][]byte {
-	if segSize <= udpNotifSegHeader+udpNotifFirstSegShortfall {
+func udpNotifFrame(publisherID, messageID uint32, payload []byte, segSize, firstSegShortfall int) [][]byte {
+	if segSize <= udpNotifSegHeader+firstSegShortfall {
 		panic(fmt.Sprintf("udpNotifFrame: segSize %d leaves no room for payload", segSize))
 	}
 	if segSize > math.MaxUint16 {
@@ -42,7 +39,7 @@ func udpNotifFrame(publisherID, messageID uint32, payload []byte, segSize int) [
 		return [][]byte{append(d, payload...)}
 	}
 	var out [][]byte
-	room := segSize - udpNotifSegHeader - udpNotifFirstSegShortfall
+	room := segSize - udpNotifSegHeader - firstSegShortfall
 	for n := 0; ; n++ {
 		chunk := min(room, len(payload))
 		last := chunk == len(payload)

@@ -1,0 +1,121 @@
+module vrouter-application {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/application";
+  prefix vrouter-application;
+
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter application.";
+
+  revision 2023-06-10 {
+    description
+      "Initialize application module.";
+    reference
+      "";
+  }
+
+  grouping application-config {
+    description
+      "Group configuration for an application.";
+    list application {
+      key "name";
+      description
+        "Configure an application.";
+      leaf name {
+        type string {
+          length "0..255";
+          pattern '[-_a-zA-Z0-9]+' {
+            error-message
+              "application name should only contain alphanumerical
+               characters, underscores and dashes.";
+          }
+        }
+        description
+          "Set the application name.";
+      }
+      container tcp {
+        presence "Makes TCP application configuration available";
+        description
+          "Configure the TCP ports.";
+        leaf-list port {
+          vr-api:range-added "1..max";
+          vr-api:mandatory-added;
+          type union {
+            type uint16 {
+              range "1..max";
+            }
+            type vr-inet:port-range;
+          }
+          min-elements 1;
+          description
+            "Set  a TCP port or port-range.";
+        }
+        leaf session-timeout {
+          type uint16;
+          description
+            "Set TCP session timeout for conntrack.";
+        }
+      }
+      container udp {
+        presence "Makes UDP application configuration available";
+        description
+          "Configure the UDP ports.";
+        leaf-list port {
+          vr-api:range-added "1..max";
+          vr-api:mandatory-added;
+          type union {
+            type uint16 {
+              range "1..max";
+            }
+            type vr-inet:port-range;
+          }
+          min-elements 1;
+          description
+            "Set a UDP port or port-range.";
+        }
+        leaf session-timeout {
+          type uint16;
+          description
+            "Set UDP session timeout for conntrack.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-system:network-stack" {
+    description
+      "Application configuration per vrf.";
+    uses application-config;
+  }
+  augment "/vrouter:config/vrouter-system:system/vrouter-system:network-stack" {
+    description
+      "Application global configuration.";
+    uses application-config;
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-system:network-stack" {
+    description
+      "Application state per vrf.";
+    uses application-config;
+  }
+  augment "/vrouter:state/vrouter-system:system/vrouter-system:network-stack" {
+    description
+      "Application global state.";
+    uses application-config;
+  }
+}

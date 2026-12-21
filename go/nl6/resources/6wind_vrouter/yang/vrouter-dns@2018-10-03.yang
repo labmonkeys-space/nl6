@@ -1,0 +1,348 @@
+module vrouter-dns {
+  namespace "urn:6wind:vrouter/dns";
+  prefix vrouter-dns;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter DNS.";
+
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity dns {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "DNS resolver service.";
+  }
+
+  grouping system-dns-config {
+    description
+      "DNS / resolver related configuration data.";
+    leaf-list search {
+      type vr-inet:domain-name;
+      ordered-by user;
+      description
+        "An ordered list of domains to search when resolving
+         a host name.";
+    }
+  }
+
+  grouping system-dns-servers-config {
+    description
+      "Configuration data for DNS resolvers.";
+    leaf address {
+      type vr-inet:ip-address;
+      description
+        "The address of the DNS server, can be either IPv4
+         or IPv6.";
+    }
+  }
+
+  grouping dns-proxy-config {
+    description
+      "Configuration data for DNS proxy.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable DNS proxy. By default, DNS proxy listens to
+         requests on all networks and forwards them to local DNS servers
+         (configured statically or obtained through DHCP).";
+    }
+    leaf-list listen-to {
+      type vr-inet:ip-prefix;
+      description
+        "Configure networks on which to listen to DNS requests. If not
+         specified, DNS proxy listens to all networks.";
+    }
+    leaf-list source {
+      type vr-inet:ip-address;
+      must "count(../source[contains(., ':')]) <= 1 and count(../source[not(contains(., ':'))]) <= 1" {
+        error-message
+          "Only one IPv4 and one IPv6 source address can be configured.";
+      }
+      description
+        "Source address used to reach the forward servers, at most one
+         IPv4 and one IPv6 address. If not specified, the address is
+         chosen by the kernel.";
+    }
+    container forward {
+      description
+        "Configure name servers to forward the DNS requests to. If not
+         specified, requests are forwarded to local DNS servers (configured
+         statically or obtained through DHCP).";
+      leaf-list server {
+        type vr-inet:ip-address;
+        description
+          "The address of the DNS servers, can be either IPv4 or IPv6.";
+      }
+      leaf local {
+        type empty;
+        description
+          "Forward DNS requests to local DNS servers (configured statically or
+           obtained through DHCP).";
+      }
+    }
+    list dns64 {
+      key "prefix";
+      description
+        "DNS64 configuration.";
+      leaf prefix {
+        vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-cgnat:cg-nat/vrouter-cgnat:rule/vrouter-cgnat:translate-to/vrouter-cgnat:destination-prefix";
+        type vr-inet:ipv6-prefix;
+        description
+          "Network prefix.";
+      }
+      leaf-list client {
+        vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-cgnat:cg-nat/vrouter-cgnat:rule/vrouter-cgnat:match/vrouter-cgnat:source/vrouter-cgnat:ipv6-address";
+        type vr-inet:ipv6-prefix;
+        min-elements 1;
+        description
+          "Clients IPv6 addresses.";
+      }
+      leaf-list exclude {
+        vrouter-extensions:nc-cli-completion-xpath "../../../vrouter-cgnat:cg-nat/vrouter-cgnat:rule/vrouter-cgnat:translate-to/vrouter-cgnat:destination-prefix";
+        type vr-inet:ipv6-prefix;
+        description
+          "IPv6 addresses to exclude.";
+      }
+      container mapped {
+        vrouter-extensions:nc-cli-one-liner;
+        presence "Enable IPv4 mapped selection.";
+        description
+          "IPv4 prefixes to be map in the corresponding A resource record set. If not defined it defaults to any.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Do not map the following set of IPv4 prefixes.";
+        }
+        leaf-list prefix {
+          vrouter-extensions:nc-cli-order "2";
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:ipv4-prefix;
+          description
+            "IPv4 prefixes to be mapped or not.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Top-level grouping for DNS / resolver config and operational
+       state data.";
+    container dns {
+      presence "Makes dns available";
+      description
+        "Enclosing container for DNS resolver data.";
+      uses system-dns-config;
+      list server {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-truncated-description;
+        key "address";
+        max-elements 3;
+        ordered-by user;
+        description
+          "List of the DNS servers that the resolver should query.
+
+           When the resolver is invoked by a calling application, it
+           sends the query to the first name server in this list.  If
+           no response has been received within 'timeout' seconds,
+           the resolver continues with the next server in the list.
+           If no response is received from any server, the resolver
+           continues with the first server again.  When the resolver
+           has traversed the list 'attempts' times without receiving
+           any response, it gives up and returns an error to the
+           calling application.
+
+           Implementations MAY limit the number of entries in this
+           list.";
+        uses system-dns-servers-config;
+      }
+      container proxy {
+        presence "Makes proxy available";
+        description
+          "DNS proxy configuration.";
+        uses dns-proxy-config;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Top-level grouping for DNS / resolver config and operational
+       state data in l3vrf.";
+    container dns {
+      presence "Makes dns available";
+      description
+        "Enclosing container for DNS resolver data.";
+      uses system-dns-config;
+      list server {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-truncated-description;
+        key "address";
+        max-elements 3;
+        ordered-by user;
+        description
+          "List of the DNS servers that the resolver should query.
+
+           When the resolver is invoked by a calling application, it
+           sends the query to the first name server in this list.  If
+           no response has been received within 'timeout' seconds,
+           the resolver continues with the next server in the list.
+           If no response is received from any server, the resolver
+           continues with the first server again.  When the resolver
+           has traversed the list 'attempts' times without receiving
+           any response, it gives up and returns an error to the
+           calling application.
+
+           Implementations MAY limit the number of entries in this
+           list.";
+        uses system-dns-servers-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Top-level grouping for DNS / resolver config and operational
+       state data.";
+    container dns {
+      presence "Makes dns state available.";
+      description
+        "Enclosing container for DNS resolver data.";
+      uses system-dns-config;
+      list server {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-truncated-description;
+        key "address";
+        ordered-by user;
+        description
+          "List of the DNS servers that the resolver should query.
+
+           When the resolver is invoked by a calling application, it
+           sends the query to the first name server in this list.  If
+           no response has been received within 'timeout' seconds,
+           the resolver continues with the next server in the list.
+           If no response is received from any server, the resolver
+           continues with the first server again.  When the resolver
+           has traversed the list 'attempts' times without receiving
+           any response, it gives up and returns an error to the
+           calling application.
+
+           Implementations MAY limit the number of entries in this
+           list.";
+        uses system-dns-servers-config;
+      }
+      container proxy {
+        description
+          "DNS proxy operational state data.";
+        uses dns-proxy-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Top-level grouping for DNS / resolver config and operational
+       state data in l3vrf.";
+    container dns {
+      presence "Makes dns state available.";
+      description
+        "Enclosing container for DNS resolver data.";
+      uses system-dns-config;
+      list server {
+        vrouter-extensions:nc-cli-one-liner;
+        vrouter-extensions:nc-cli-truncated-description;
+        key "address";
+        ordered-by user;
+        description
+          "List of the DNS servers that the resolver should query.
+
+           When the resolver is invoked by a calling application, it
+           sends the query to the first name server in this list.  If
+           no response has been received within 'timeout' seconds,
+           the resolver continues with the next server in the list.
+           If no response is received from any server, the resolver
+           continues with the first server again.  When the resolver
+           has traversed the list 'attempts' times without receiving
+           any response, it gives up and returns an error to the
+           calling application.
+
+           Implementations MAY limit the number of entries in this
+           list.";
+        uses system-dns-servers-config;
+      }
+    }
+  }
+
+  rpc dns-proxy-clear-cache {
+    vrouter-extensions:nc-cli-cmd "dns proxy clear-cache";
+    vrouter-extensions:protected;
+    description
+      "Clear DNS proxy cache.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+    }
+  }
+  rpc dns-resolve {
+    vrouter-extensions:nc-cli-cmd "dns resolve";
+    description
+      "Resolve a DNS.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter:name";
+        type string;
+        default "default";
+        description
+          "Specify the L3VRF.";
+      }
+      leaf domain {
+        type vr-inet:domain-name;
+        mandatory true;
+        description
+          "Specify the domain name.";
+      }
+    }
+    output {
+      leaf-list address {
+        type vr-inet:ip-address;
+        description
+          "Addresses of the domain name.";
+      }
+    }
+  }
+}

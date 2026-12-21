@@ -22,10 +22,11 @@ import (
 
 // yangpush_interop_test.go is the check with detection power for YANG-Push
 // over UDP-notif. Every other yangpush test decodes nl6's bytes with nl6's own
-// code. This one runs REAL huawei_ne8000 devices against a REAL NetCalyx
-// v0.4.0 collector, started by `make test-interop-yangpush` (examples/
-// netcalyx/compose.yml, host network, Kafka JSON output on Redpanda) and reads
-// what NetCalyx's own log and Kafka output say it decoded.
+// code. This one runs REAL huawei_ne8000 and 6wind_vrouter devices, three of
+// each, against a REAL NetCalyx v0.4.0 collector, started by
+// `make test-interop-yangpush` (examples/netcalyx/compose.yml, host network,
+// Kafka JSON output on Redpanda), and reads what NetCalyx's own log and Kafka
+// output say it decoded.
 //
 // Gated on NL6_YANGPUSH_INTEROP=1 like the IPFIX gate: env unset skips, env set
 // with the stack unreachable FAILS, because a silent skip asserts nothing.
@@ -48,6 +49,17 @@ const (
 )
 
 var yangPushInteropDevices = []string{"10.42.0.1", "10.42.0.2", "10.42.0.3"}
+
+// The 6wind_vrouter devices follow the NE8000 ones. They send publisher id 0,
+// so a record is attributed to a device by its export address.
+var (
+	yangPushInterop6windDevices = []string{"10.42.0.4", "10.42.0.5", "10.42.0.6"}
+	yangPushInterop6windSubs    = []int{100, 101, 102, 103, 104, 106}
+)
+
+// yangPushInterop6windComponents is the hardware component count of the
+// subscription 102 push-update.
+const yangPushInterop6windComponents = 134
 
 // yangPushInteropMsg is one Kafka record, decoded as far as the assertions go.
 type yangPushInteropMsg struct {
@@ -173,12 +185,15 @@ func TestYangPushInterop(t *testing.T) {
 	yangPushInteropPost(t, api+"/api/v1/devices", fmt.Sprintf(
 		`{"start_ip":%q,"device_count":%d,"resource_file":"huawei_ne8000.json","yang_push":{"collector":%q}}`,
 		yangPushInteropDeviceIP, yangPushInteropDeviceN, collector))
-	t.Logf("3 huawei_ne8000 devices created, letting the subscriptions run for %s", wait)
+	yangPushInteropPost(t, api+"/api/v1/devices", fmt.Sprintf(
+		`{"start_ip":%q,"device_count":%d,"resource_file":"6wind_vrouter.json","yang_push":{"collector":%q}}`,
+		yangPushInterop6windDevices[0], len(yangPushInterop6windDevices), collector))
+	t.Logf("3 huawei_ne8000 and 3 6wind_vrouter devices created, letting the subscriptions run for %s", wait)
 	time.Sleep(wait)
 
 	// 1. NetCalyx fetched the YANG library from every device.
 	logs := yangPushInteropRun(t, "docker", "logs", yangPushInteropNetCalyx)
-	for _, ip := range yangPushInteropDevices {
+	for _, ip := range append(append([]string{}, yangPushInteropDevices...), yangPushInterop6windDevices...) {
 		found := false
 		for _, line := range strings.Split(logs, "\n") {
 			if strings.Contains(line, "YANG Library fetched from device") && strings.Contains(line, ip) {
@@ -217,6 +232,10 @@ func TestYangPushInterop(t *testing.T) {
 	// context was built from it, and messages passed schema validation.
 	// NetCalyx counts `validation.validated` directly; `validation.skipped`
 	// (forwarded without validation) is logged for the record.
+	//
+	// validated > 0 passes on the NE8000 devices alone, so it proves nothing
+	// about 6WIND validation. A per-device or skipped == 0 assertion waits for
+	// a Linux run that shows the real series.
 	for _, name := range []string{
 		"netcalyx_collector_yang_push_caching_device_fetch_response_succeeded",
 		"netcalyx_yang_push_validation_yang_context_loaded",
@@ -240,6 +259,50 @@ func TestYangPushInterop(t *testing.T) {
 		for _, id := range []int{8, 9, 10} {
 			if !seen[fmt.Sprintf("%s/%d", ip, id)] {
 				t.Errorf("no Kafka message for device %s subscription %d (%d messages total)", ip, id, len(msgs))
+			}
+		}
+	}
+
+	// 2b. The same for every 6wind_vrouter device. The fleet-wide counters above
+	// pass on the NE8000 devices alone, so this is the check that 6WIND data got
+	// through. The 102 record is the largest 6WIND message: it must hold all
+	// 134 hardware components, two of them named `network`. The count is the
+	// number of `class` leaves, one per component, so it does not depend on how
+	// NetCalyx wraps the payload. A missing or short 102 record is the
+	// duplicate-name decision (two components named `network`) failing against
+	// a real collector: report it, do not rename.
+	classLeaf := regexp.MustCompile(`"class"\s*:`)
+	for _, ip := range yangPushInterop6windDevices {
+		for _, id := range yangPushInterop6windSubs {
+			var recs []yangPushInteropMsg
+			for _, m := range msgs {
+				if m.Message.Meta.Export == ip && m.Message.Meta.Sub.ID == id {
+					recs = append(recs, m)
+				}
+			}
+			if len(recs) == 0 {
+				msg := fmt.Sprintf("no Kafka message for 6wind_vrouter device %s subscription %d", ip, id)
+				if id == 102 {
+					msg += fmt.Sprintf(": NetCalyx may have dropped the record because two components are named `network` "+
+						"(the duplicate-name decision), or because it arrived before the device's YANG library was loaded "+
+						"(validation_dropped %v, skipped %v); do not rename, report it",
+						metrics["netcalyx_yang_push_validation_dropped"], metrics["netcalyx_yang_push_validation_skipped"])
+				}
+				t.Error(msg)
+				continue
+			}
+			if id != 102 {
+				continue
+			}
+			most := 0
+			for _, m := range recs {
+				if n := len(classLeaf.FindAllString(string(m.Message.Payload), -1)); n > most {
+					most = n
+				}
+			}
+			if most != yangPushInterop6windComponents {
+				t.Errorf("6wind_vrouter device %s: the largest subscription 102 record has %d components, want %d (reassembly or the duplicate-name decision)",
+					ip, most, yangPushInterop6windComponents)
 			}
 		}
 	}

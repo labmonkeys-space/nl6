@@ -1,0 +1,79 @@
+module vrouter-cloud-init {
+  namespace "urn:6wind:vrouter/system/cloud-init";
+  prefix vrouter-cloud-init;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter cloud-init management.";
+
+  revision 2022-06-15 {
+    description
+      "Revert previous change: remove 'cloud-init' feature.";
+    reference
+      "";
+  }
+  revision 2022-03-04 {
+    description
+      "Add 'cloud-init' feature.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity cloud-init {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Cloud-init service.";
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Cloud-init configuration.";
+    container cloud-init {
+      presence "Make cloud-init available.";
+      description
+        "Cloud-init configuration.";
+      leaf enabled {
+        type boolean;
+        description
+          "Enable or disable cloud-init.";
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Cloud-init state.";
+    container cloud-init {
+      description
+        "Cloud-init operational state.";
+      leaf enabled {
+        type boolean;
+        description
+          "Cloud-init state.";
+      }
+      leaf datasource {
+        type string;
+        description
+          "The selected datasource, if any.";
+      }
+    }
+  }
+}

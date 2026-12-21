@@ -1,0 +1,393 @@
+module vrouter-group {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/group";
+  prefix vrouter-group;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import ietf-inet-types {
+    prefix inet;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-application {
+    prefix vrouter-application;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter group.";
+
+  revision 2021-01-04 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping application-group-config {
+    description
+      "Application group configuration.";
+    list application-group {
+      key "name";
+      description
+        "Set an application group.";
+      leaf name {
+        type string {
+          length "0..255";
+          pattern '[-_a-zA-Z0-9]+' {
+            error-message
+              "application group name should only contain alphanumerical
+               characters, underscores and dashes.";
+          }
+        }
+        description
+          "Set the application group name.";
+      }
+    }
+  }
+
+  grouping application-group-config-vrf {
+    description
+      "Application group configuration per vrf.";
+    uses application-group-config {
+      augment "application-group" {
+        description
+          "Application group configuration per vrf.";
+        leaf-list application {
+          type union {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+            }
+            type leafref {
+              path "/vrouter:config/vrouter-system:system/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+            }
+          }
+          description
+            "Put an application in this group.";
+        }
+      }
+    }
+  }
+
+  grouping application-group-config-system {
+    description
+      "Globlal application group configuration.";
+    uses application-group-config {
+      description
+        "Global application group configuration.";
+      augment "application-group" {
+        description
+          "Global application group configuration.";
+        leaf-list application {
+          type leafref {
+            path "/vrouter:config/vrouter-system:system/vrouter-system:network-stack/vrouter-application:application/vrouter-application:name";
+          }
+          description
+            "Put an application in this group.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Group configuration.";
+    container group {
+      vr-ext:feature "product";
+      ext-cond:unique-values "*/*/name" {
+        error-message
+          "A group name must be unique.";
+      }
+      presence "Makes address and network groups configuration available.";
+      description
+        "Address and network group configuration. They can then be used in the
+         firewall configuration.";
+      container ipv4 {
+        description
+          "IPv4 address and network group configuration.";
+        list address-group {
+          key "name";
+          description
+            "Address group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the address group, less than 32 characters.";
+          }
+          leaf-list address {
+            type inet:ipv4-address-no-zone;
+            description
+              "List of addresses of the group.";
+          }
+        }
+        list network-group {
+          key "name";
+          description
+            "Network group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the network group, less than 32 characters.";
+          }
+          leaf-list network {
+            type vr-inet:ipv4-prefix;
+            description
+              "List of networks of the group.";
+          }
+        }
+      }
+      container ipv6 {
+        description
+          "IPv6 address and network group configuration.";
+        list address-group {
+          key "name";
+          description
+            "Address group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the address group, less than 32 characters.";
+          }
+          leaf-list address {
+            type inet:ipv6-address-no-zone;
+            description
+              "List of addresses of the group.";
+          }
+        }
+        list network-group {
+          key "name";
+          description
+            "Network group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the network group, less than 32 characters.";
+          }
+          leaf-list network {
+            type vr-inet:ipv6-prefix;
+            description
+              "List of networks of the group.";
+          }
+        }
+      }
+      uses application-group-config-vrf;
+    }
+  }
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Groups global configuration.";
+    container group {
+      presence "Groups global configuration.";
+      description
+        "Groups global configuration.";
+      uses application-group-config-system;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Group operational state data.";
+    container group {
+      vr-ext:feature "product";
+      presence "Makes address and network groups state available.";
+      description
+        "Group operational state data.";
+      container ipv4 {
+        description
+          "IPv4 address and network group configuration.";
+        list address-group {
+          key "name";
+          description
+            "Address group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the address group, less than 32 characters.";
+          }
+          leaf-list address {
+            type inet:ipv4-address-no-zone;
+            description
+              "List of addresses of the group.";
+          }
+          leaf used {
+            type boolean;
+            description
+              "The address-group is in use.";
+          }
+        }
+        list network-group {
+          key "name";
+          description
+            "Network group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the network group, less than 32 characters.";
+          }
+          leaf-list network {
+            type string;
+            description
+              "List of networks of the group.";
+          }
+          leaf used {
+            type boolean;
+            description
+              "The network-group is in use.";
+          }
+        }
+      }
+      container ipv6 {
+        description
+          "IPv6 address and network group configuration.";
+        list address-group {
+          key "name";
+          description
+            "Address group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the address group, less than 32 characters.";
+          }
+          leaf-list address {
+            type inet:ipv6-address-no-zone;
+            description
+              "List of addresses of the group.";
+          }
+          leaf used {
+            type boolean;
+            description
+              "The address-group is in use.";
+          }
+        }
+        list network-group {
+          key "name";
+          description
+            "Network group.";
+          leaf name {
+            vr-api:length-added "1..31";
+            vr-api:pattern-added "not";
+            type string {
+              length "1..31";
+              pattern '[0-9a-zA-Z_-]+';
+              pattern 'not' {
+                modifier invert-match;
+                error-message
+                  "A group cannot be named 'not' to avoid confusion with the 'not' modifier.";
+              }
+            }
+            description
+              "Name of the network group, less than 32 characters.";
+          }
+          leaf-list network {
+            type string;
+            description
+              "List of networks of the group.";
+          }
+          leaf used {
+            type boolean;
+            description
+              "The network-group is in use.";
+          }
+        }
+      }
+      uses application-group-config-vrf;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Groups global state.";
+    container group {
+      presence "Groups global state.";
+      description
+        "Groups global state.";
+      uses application-group-config-system;
+    }
+  }
+}

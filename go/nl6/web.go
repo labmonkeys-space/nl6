@@ -256,9 +256,7 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		// with a log line, because failing the batch would make a
 		// batch-wide flow seed unusable with -round-robin.
 		if rf, ok := flowIncapableRequest(req); ok {
-			rejectWith(fmt.Sprintf(
-				"device type %q does not support flow export: it is a layer-1 transport platform and performs no layer-3/4 inspection; remove the \"flow\" block",
-				rf), http.StatusBadRequest)
+			rejectWith(flowIncapableMessage(rf), http.StatusBadRequest)
 			return
 		}
 		// Third sibling of the two capability gates above. Evaluated AFTER
@@ -324,7 +322,7 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if rf, ok := yangPushIncapableRequest(req, manager.defaultResourceKey); ok {
-			rejectWith(fmt.Sprintf("yang_push: device type %q cannot stream YANG-Push (only huawei_ne8000 can); remove the \"yang_push\" block", rf), http.StatusBadRequest)
+			rejectWith(fmt.Sprintf("yang_push: device type %q cannot stream YANG-Push (only %s can); remove the \"yang_push\" block", rf, ypPublisherTypes()), http.StatusBadRequest)
 			return
 		}
 		if !manager.netconfSubsystemActive.Load() {

@@ -1,0 +1,232 @@
+module vrouter-gtp {
+  namespace "urn:6wind:vrouter/gtp";
+  prefix vrouter-gtp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter UPF GTP interfaces.";
+
+  revision 2024-06-17 {
+    description
+      "Replace IPv6 address displayed in UE address field returned by tunnel RPC with a prefix.";
+    reference
+      "";
+  }
+  revision 2024-04-22 {
+    description
+      "Deprecate ddos-protection feature on this interface.";
+    reference
+      "";
+  }
+  revision 2024-03-28 {
+    description
+      "Add GTP-U tunnel-querying RPC.";
+    reference
+      "";
+  }
+  revision 2024-02-19 {
+    description
+      "Hide GTP interfaces if GTP feature is not present in license.";
+    reference
+      "";
+  }
+  revision 2023-07-28 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity gtp {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "GTP interface.";
+  }
+
+  typedef role {
+    type enumeration {
+      enum "gateway" {
+        description
+          "Gateway stands for local termination of a GTP-U tunnel.
+           Implies encapsulation/decapsulation of GTP-U traffic.";
+      }
+      enum "relay" {
+        description
+          "A relay forwards encapsulated traffic between two GTP-U tunnels.
+           GTP-U headers are modified without decapsulation.";
+      }
+      enum "unknown" {
+        description
+          "GTP-U tunnels without an assigned role.";
+      }
+    }
+    description
+      "Role of a GTP-U tunnel.";
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "GTP interface configuration data.";
+    list gtp {
+      vr-ext:feature "gtp";
+      key "name";
+      description
+        "The list of GTP interfaces on the device.";
+      uses vrouter-interface:interface-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "GTP interface state data.";
+    list gtp {
+      vr-ext:feature "gtp";
+      key "name";
+      description
+        "The list of GTP interfaces on the device.";
+      uses vrouter-interface:interface-state;
+      uses vr-if:interface-common-state;
+      uses vr-if:interface-counters-state;
+    }
+  }
+
+  rpc show-gtp-tunnels {
+    vr-ext:nc-cli-text-output;
+    vr-ext:nc-cli-show "gtp tunnels";
+    vr-ext:feature "gtp";
+    vr-api:internal;
+    description
+      "Retrieve GTP-U tunnels.";
+
+    input {
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-gtp:vrf)]/vrouter-interface:interface/vrouter-gtp:gtp/vrouter-gtp:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrouter-gtp:vrf)]/vrouter-interface:interface/vrouter-gtp:gtp/vrouter-gtp:name";
+        type vr-types:ifname;
+        mandatory true;
+        description
+          "The name of the GTP interface.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "The VRF of the GTP interface.";
+      }
+      leaf limit {
+        type union {
+          type uint32;
+          type enumeration {
+            enum "none" {
+              description
+                "Disable limit.";
+            }
+          }
+        }
+        default "1000";
+        description
+          "Maximum number of matching GTP-U tunnels to report.";
+      }
+      leaf-list ue-address {
+        type union {
+          type vr-inet:ipv4-address;
+          type vr-inet:ipv6-prefix;
+        }
+        max-elements 32;
+        description
+          "Report GTP-U tunnels associated with these UE/MS addresses only.";
+      }
+      leaf-list role {
+        type role;
+        description
+          "GTP-U tunnel roles to match.";
+      }
+    }
+    output {
+      leaf limited {
+        type boolean;
+        default "false";
+        description
+          "Whether list of tunnels is incomplete due to query limit.";
+      }
+      list tunnel {
+        description
+          "List of tunnels.";
+        leaf role {
+          type role;
+          description
+            "GTP-U tunnel role.";
+        }
+        leaf remote-endpoint {
+          type vr-inet:ip-address;
+          description
+            "Address of remote GTP-U endpoint.";
+        }
+        leaf remote-teid {
+          type uint32;
+          description
+            "Remote TEID used in outgoing traffic.";
+        }
+        leaf local-teid {
+          type uint32;
+          description
+            "Local TEID associated with incoming traffic.";
+        }
+        leaf-list ue-address {
+          type union {
+            type vr-inet:ipv4-address;
+            type vr-inet:ipv6-prefix;
+          }
+          description
+            "UE/MS address.";
+        }
+        leaf rx-packets {
+          type uint64;
+          description
+            "Number of packets received or forwarded.";
+        }
+        leaf rx-bytes {
+          type uint64;
+          description
+            "Number of bytes received or forwarded.";
+        }
+        leaf tx-packets {
+          type uint64;
+          description
+            "Number of packets sent or forwarded.";
+        }
+        leaf tx-bytes {
+          type uint64;
+          description
+            "Number of bytes sent or forwarded.";
+        }
+      }
+    }
+  }
+}

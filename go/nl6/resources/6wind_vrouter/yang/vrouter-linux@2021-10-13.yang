@@ -1,0 +1,817 @@
+module vrouter-linux {
+  namespace "urn:6wind:vrouter/system/linux";
+  prefix vrouter-linux;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+  import vrouter-if-types {
+    prefix vrouter-if-types;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter linux management.";
+
+  revision 2021-10-13 {
+    description
+      "Add rpc for disk usage.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity system-cpu-times {
+    base vrouter-types:METRIC;
+    description
+      "The list of CPU times per CPU.";
+  }
+
+  identity system-cpu-usage {
+    base vrouter-types:METRIC;
+    description
+      "The list of busy percentage per CPU.";
+  }
+
+  identity system-disk-usage {
+    base vrouter-types:METRIC;
+    description
+      "The disk usage information per device.";
+  }
+
+  identity system-memory {
+    base vrouter-types:METRIC;
+    description
+      "The total and available memory.";
+  }
+
+  identity system-numa-stats {
+    base vrouter-types:METRIC;
+    description
+      "The list of current NUMA-nodes and their statistics.";
+  }
+
+  identity system-processes {
+    base vrouter-types:METRIC;
+    description
+      "The list of processes on the system.";
+  }
+
+  identity system-soft-interrupts-stats {
+    base vrouter-types:METRIC;
+    description
+      "The list of soft interrupts statistics per CPU.";
+  }
+
+  identity system-power {
+    base vrouter-types:METRIC;
+    description
+      "The power relate metrics (consumption, frequency, processor sleep states).
+       The data is only available when directly running on an Intel server.";
+  }
+
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Operating system state.";
+    container linux {
+      presence "Makes product state available.";
+      description
+        "Linux specific operational state data.";
+      list cpu-usage {
+        vrouter-extensions:pushed-state-metric "system-cpu-usage";
+        key "cpu";
+        description
+          "The list of busy percentage per CPU.";
+        leaf cpu {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The CPU number.";
+        }
+        leaf busy {
+          vrouter-extensions:pushed;
+          type uint16;
+          description
+            "The busy percentage.";
+        }
+      }
+      list cpu-times {
+        vrouter-extensions:pushed-state-metric "system-cpu-times";
+        key "cpu";
+        description
+          "The list of CPU times of the system.";
+        leaf cpu {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The CPU number.";
+        }
+        leaf user {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent in user mode.";
+        }
+        leaf nice {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent in user mode with nice
+             priority.";
+        }
+        leaf system {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent in kernel mode.";
+        }
+        leaf idle {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent doing nothing.";
+        }
+        leaf iowait {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent waiting for I/O to complete.";
+        }
+        leaf irq {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent servicing hardware interrupts.";
+        }
+        leaf softirq {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent servicing software interrupts.";
+        }
+        leaf steal {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent in involuntary wait by the
+             virtual CPU or CPUs while the hypervisor was servicing another
+             virtual processor.";
+        }
+        leaf guest {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent running a virtual processor.";
+        }
+        leaf guest-nice {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The percentage of CPU usage spent running a virtual processor with
+             nice property.";
+        }
+      }
+      container memory {
+        vrouter-extensions:pushed-state-metric "system-memory";
+        description
+          "The total and available memory.";
+        leaf available {
+          type uint64;
+          description
+            "The memory that can be given instantly to processes without the system
+             going into swap.";
+        }
+        leaf total {
+          type uint64;
+          description
+            "The total physical memory.";
+        }
+      }
+      list disk-usage {
+        key "name";
+        description
+          "The disk information per device.";
+        leaf name {
+          type string;
+          description
+            "The disk name.";
+        }
+        leaf label {
+          type string;
+          description
+            "The disk label.";
+        }
+        leaf total {
+          type uint64 {
+            vrouter-extensions:nc-cli-int-multiplier;
+          }
+          units "bytes";
+          description
+            "The disk total size.";
+        }
+        list partition {
+          key "name";
+          description
+            "The partition information per disk.";
+          leaf name {
+            type string;
+            description
+              "The partition name.";
+          }
+          leaf label {
+            type string;
+            description
+              "The partition label.";
+          }
+          leaf fstype {
+            type string;
+            description
+              "The partition filesystem type.";
+          }
+          leaf total {
+            type uint64 {
+              vrouter-extensions:nc-cli-int-multiplier;
+            }
+            units "bytes";
+            description
+              "The partition total size.";
+          }
+          leaf available {
+            type uint64 {
+              vrouter-extensions:nc-cli-int-multiplier;
+            }
+            units "bytes";
+            description
+              "The partition free size.";
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-metric-disk-usage {
+    vrouter-api:internal;
+    description
+      "Show metric for disk-usage kpi.";
+
+    output {
+      list disk-usage {
+        vrouter-extensions:rpc-metric "system-disk-usage";
+        key "disk";
+        description
+          "The disk usage information per device.";
+        leaf disk {
+          type string;
+          description
+            "The disk name.";
+        }
+        leaf total {
+          type uint64;
+          units "bytes";
+          description
+            "The disk total size.";
+        }
+        leaf free {
+          type uint64;
+          units "bytes";
+          description
+            "The disk free size.";
+        }
+      }
+    }
+  }
+  rpc show-disk {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "disk";
+    vrouter-extensions:feature "product";
+    description
+      "Show Linux system disk usage.";
+
+    output {
+      list disk-usage {
+        key "name";
+        description
+          "The disk information per device.";
+        leaf name {
+          type string;
+          description
+            "The disk name.";
+        }
+        leaf label {
+          type string;
+          description
+            "The disk label.";
+        }
+        leaf total {
+          type uint64 {
+            vrouter-extensions:nc-cli-int-multiplier;
+          }
+          units "bytes";
+          description
+            "The disk total size.";
+        }
+        list partition {
+          key "name";
+          description
+            "The partition information per disk.";
+          leaf name {
+            type string;
+            description
+              "The partition name.";
+          }
+          leaf label {
+            type string;
+            description
+              "The partition label.";
+          }
+          leaf fstype {
+            type string;
+            description
+              "The partition filesystem type.";
+          }
+          leaf total {
+            type uint64 {
+              vrouter-extensions:nc-cli-int-multiplier;
+            }
+            units "bytes";
+            description
+              "The partition total size.";
+          }
+          leaf available {
+            type uint64 {
+              vrouter-extensions:nc-cli-int-multiplier;
+            }
+            units "bytes";
+            description
+              "The partition free size.";
+          }
+        }
+      }
+    }
+  }
+  rpc show-hardware {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "hardware";
+    vrouter-api:internal;
+    description
+      "Shows machine hardware informations.";
+
+    input {
+      leaf type {
+        type enumeration {
+          enum "cpu" {
+            description
+              "CPU type.";
+          }
+          enum "memory" {
+            description
+              "Memory type.";
+          }
+          enum "network" {
+            description
+              "Network type.";
+          }
+          enum "disk" {
+            description
+              "Disk type.";
+          }
+        }
+        description
+          "Hardware types used in lshw -class <type>.";
+      }
+    }
+    output {
+      leaf system-serial {
+        type string;
+        description
+          "System serial number if present on the machine.";
+      }
+      list cpu-unit {
+        description
+          "List of all CPU units on the machine.";
+        leaf model-name {
+          type string;
+          description
+            "CPU model name.";
+        }
+        leaf vendor-name {
+          type string;
+          description
+            "CPU vendor name.";
+        }
+        leaf frequency {
+          type uint64;
+          description
+            "CPU frequency.";
+        }
+        leaf serial {
+          type string;
+          description
+            "CPU serial number.";
+        }
+        leaf cores {
+          type uint32;
+          description
+            "Number of cores on this CPU.";
+        }
+        leaf threads {
+          type uint32;
+          description
+            "Number of threads on this CPU.";
+        }
+        leaf capabilities {
+          type string;
+          description
+            "Comma separated list of this CPU capabilities.";
+        }
+      }
+      list memory-unit {
+        description
+          "List of all memory units on the machine.";
+        leaf storage-size {
+          type uint64;
+          description
+            "Memory unit storage size in bytes.";
+        }
+        leaf description {
+          type string;
+          description
+            "Memory unit description.";
+        }
+        leaf model-name {
+          type string;
+          description
+            "Memory unit model name.";
+        }
+        leaf vendor-name {
+          type string;
+          description
+            "Memory unit vendor name.";
+        }
+        leaf serial {
+          type string;
+          description
+            "Memory unit serial number.";
+        }
+      }
+      list network-unit {
+        description
+          "List of all network interface units on the machine.";
+        leaf description {
+          type string;
+          description
+            "Network interface description.";
+        }
+        leaf model-name {
+          type string;
+          description
+            "Network interface model name.";
+        }
+        leaf vendor-name {
+          type string;
+          description
+            "Network interface vendor name.";
+        }
+        leaf mac-address {
+          type vrouter-if-types:unicast-mac-address;
+          description
+            "Network interface mac address.";
+        }
+        leaf speed {
+          type uint64;
+          description
+            "Network interface speed.";
+        }
+        leaf driver {
+          type string;
+          description
+            "Network interface driver.";
+        }
+        leaf firmware {
+          type string;
+          description
+            "Network interface firmware.";
+        }
+        leaf port {
+          type string;
+          description
+            "Network interface port.";
+        }
+      }
+      list disk-unit {
+        description
+          "List of all memory units on the machine.";
+        leaf storage-size {
+          type uint64;
+          description
+            "Disk storage size in bytes.";
+        }
+        leaf description {
+          type string;
+          description
+            "Disk description.";
+        }
+        leaf model-name {
+          type string;
+          description
+            "Disk model name.";
+        }
+        leaf vendor-name {
+          type string;
+          description
+            "Disk vendor name.";
+        }
+        leaf serial {
+          type string;
+          description
+            "Disk serial number.";
+        }
+      }
+    }
+  }
+  rpc show-numa-statistics {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "numa statistics";
+    vrouter-api:internal;
+    description
+      "Shows per-NUMA-node memory statistics for processes and the operating system.";
+
+    output {
+      list statistics {
+        vrouter-extensions:rpc-metric "system-numa-stats";
+        key "node";
+        description
+          "List of current NUMA-nodes and their statistics.";
+        leaf node {
+          type string;
+          description
+            "Numa node unique identifier.";
+        }
+        leaf numa-hit {
+          type uint64;
+          description
+            "Number of pages successfully allocated to this node as intended.";
+        }
+        leaf numa-miss {
+          type uint64;
+          description
+            "Number of pages allocated on this node despite the process preferring some different node.";
+        }
+        leaf numa-foreign {
+          type uint64;
+          description
+            "Number of pages intended for this node but actually allocated on some different node.";
+        }
+        leaf interleave-hit {
+          type uint64;
+          description
+            "Number of interleave policy pages successfully allocated to this node.";
+        }
+        leaf local-node {
+          type uint64;
+          description
+            "Number of pages successfully allocated on this node by a process on this node.";
+        }
+        leaf other-node {
+          type uint64;
+          description
+            "Number of pages allocated on this node by a process on another node.";
+        }
+      }
+    }
+  }
+  rpc show-processes {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "processes";
+    vrouter-api:internal;
+    description
+      "Shows the list of processes in the system.";
+
+    output {
+      list process {
+        vrouter-extensions:rpc-metric "system-processes";
+        key "name pid";
+        description
+          "The list of monitored processes on the system.";
+        leaf name {
+          vrouter-extensions:pushed;
+          type string;
+          description
+            "The name of the process.";
+        }
+        leaf pid {
+          vrouter-extensions:pushed;
+          vrouter-extensions:metric-key-as-field;
+          type uint64;
+          description
+            "The pid of the process.";
+        }
+        leaf fds {
+          vrouter-extensions:pushed;
+          type uint32;
+          description
+            "The number of file descriptors opened by this process.";
+        }
+        leaf memory {
+          vrouter-extensions:pushed;
+          type uint64;
+          description
+            "The memory used by this process.";
+        }
+        leaf busy {
+          vrouter-extensions:pushed;
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "%";
+          description
+            "The busy percentage for this process.";
+        }
+        leaf voluntary-context-switches {
+          vrouter-extensions:pushed;
+          type uint64;
+          description
+            "The number of voluntary context switches.";
+        }
+        leaf involuntary-context-switches {
+          vrouter-extensions:pushed;
+          type uint64;
+          description
+            "The number of involuntary context switches.";
+        }
+      }
+    }
+  }
+  rpc show-soft-interrupts {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "soft-interrupts";
+    vrouter-api:internal;
+    description
+      "Show soft interrupts statistics per CPU.";
+
+    output {
+      list statistics {
+        vrouter-extensions:rpc-metric "system-soft-interrupts-stats";
+        key "cpu";
+        description
+          "The list of soft interrupts statistics per CPU.";
+        leaf cpu {
+          type string;
+          description
+            "The CPU number.";
+        }
+        leaf hi {
+          type uint64;
+          description
+            "Number of high priority tasklets.";
+        }
+        leaf timer {
+          type uint64;
+          description
+            "Number of timer interrupts.";
+        }
+        leaf net-tx {
+          type uint64;
+          description
+            "Number of interrupts for transmitting packets to network cards.";
+        }
+        leaf net-rx {
+          type uint64;
+          description
+            "Number of interrupts for receiving packets from network cards.";
+        }
+        leaf irq-poll {
+          type uint64;
+          description
+            "Number of polling interrupts.";
+        }
+        leaf block {
+          type uint64;
+          description
+            "Number of block-device I/O interrupts.";
+        }
+        leaf tasklet {
+          type uint64;
+          description
+            "Number of regular tasklets interrupts.";
+        }
+        leaf high-resolution-timer {
+          type uint64;
+          description
+            "Number of high resolution timer interrupts.";
+        }
+        leaf sched {
+          type uint64;
+          description
+            "Number of scheduling interrupts.";
+        }
+        leaf rcu {
+          type uint64;
+          description
+            "Number of read-copy-update interrupts.";
+        }
+      }
+    }
+  }
+  rpc show-power {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "power";
+    vrouter-extensions:feature "product";
+    vrouter-extensions:rpc-metric "system-power";
+    vrouter-api:internal;
+    description
+      "Show metrics related to power consumption. The data is only available when directly running
+       on an Intel server.";
+
+    output {
+      container global {
+        description
+          "Global power metrics.";
+        leaf cpu-power {
+          type decimal64 {
+            fraction-digits 1;
+          }
+          units "Watts";
+          description
+            "Total CPU(s) consumption.";
+        }
+      }
+      list per-cpu {
+        key "cpu";
+        description
+          "Per CPU power metrics.";
+        leaf cpu {
+          type string;
+          description
+            "The CPU number.";
+        }
+        leaf busy {
+          type uint8;
+          description
+            "The busy percentage, i.e. when the processor is not in an hardware sleep state.";
+        }
+        leaf idle {
+          type uint8;
+          description
+            "The busy percentage, i.e. when the processor is in an hardware sleep state.";
+        }
+        leaf frequency {
+          type uint32;
+          units "MHz";
+          description
+            "The current cpu frequency.";
+        }
+      }
+    }
+  }
+}

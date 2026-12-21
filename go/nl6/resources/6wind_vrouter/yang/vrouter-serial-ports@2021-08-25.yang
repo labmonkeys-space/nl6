@@ -1,0 +1,83 @@
+module vrouter-serial-ports {
+  namespace "urn:6wind:vrouter/serial-ports";
+  prefix vrouter-serial-ports;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter serial ports.";
+
+  revision 2021-08-25 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  augment "/vrouter:state" {
+    description
+      "Serial ports.";
+    list serial-port {
+      key "name";
+      description
+        "The list of serial ports on the device.";
+      leaf name {
+        type string;
+        description
+          "The port human-readable name.";
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Add serial ports configuration.";
+    container console {
+      presence "Makes console configuration available.";
+      description
+        "Console as control panel.";
+      list serial-port {
+        vr-ext:nc-cli-one-liner;
+        key "name";
+        description
+          "The list of serial ports on the device.";
+        leaf name {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-serial-ports:serial-port/vrouter-serial-ports:name";
+          type string;
+          description
+            "The port human-readable name.";
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Read enabled serial port.";
+    container console {
+      presence "Makes console state available.";
+      description
+        "Console as control panel.";
+      list serial-port {
+        key "name";
+        description
+          "The list of enabled serial ports on the device.";
+        leaf name {
+          type string;
+          description
+            "The port human-readable name.";
+        }
+      }
+    }
+  }
+}

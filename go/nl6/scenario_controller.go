@@ -522,7 +522,7 @@ func (c *ScenarioController) installScenPart(dev *DeviceSimulator, part *scenari
 		yp := dev.yangPushExporterPtr.Load()
 		if yp == nil {
 			return false, "device has no yang-push exporter",
-				"opt the device in with a yang_push block (huawei_ne8000 only)"
+				"opt the device in with a yang_push block (" + ypPublisherTypes() + " only)"
 		}
 		// No liveness check: UDP-notif has no stream to prove, unlike the
 		// dial-out Publish stream.

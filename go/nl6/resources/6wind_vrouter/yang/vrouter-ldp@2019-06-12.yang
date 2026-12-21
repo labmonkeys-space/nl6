@@ -1,0 +1,664 @@
+module vrouter-ldp {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ldp";
+  prefix vrouter-ldp;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-routing-types {
+    prefix vr-rt-types;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter LDP.";
+
+  revision 2019-06-12 {
+    description
+      "Add logging configuration.";
+    reference
+      "";
+  }
+  revision 2019-01-14 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ldp {
+    vr-ext:nc-cli-identity-name "routing mpls ldp";
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Routing LDP protocol.";
+  }
+
+  grouping hello-config {
+    description
+      "LDP Link Hellos.";
+    container hello {
+      description
+        "LDP Link Hellos.";
+      leaf holdtime {
+        type uint16 {
+          range "1..65535";
+        }
+        default "15";
+        description
+          "Hello holdtime in seconds.";
+      }
+      leaf interval {
+        type uint16 {
+          range "1..65535";
+        }
+        default "5";
+        description
+          "Hello interval in seconds.";
+      }
+    }
+  }
+
+  grouping interface-config {
+    description
+      "Enable LDP on an interface.";
+    list interface {
+      key "name";
+      description
+        "Enable LDP on an interface.";
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "../../../../../vrouter-interface:interface/*/*[local-name()='name']";
+        vr-api:must-added "count(../../../../../../../vrouter-interface:interface/*/*[local-name()='name'][text()=current()]) = 1";
+        type vr-types:ifname;
+        must "count(../../../../../../../vrouter-interface:interface/*/*[local-name()='name'][text()=current()]) = 1" {
+          error-message
+            "The name must reference a configured interface in this vrf.";
+        }
+        description
+          "Interface name.";
+      }
+    }
+  }
+
+  grouping label-ipv4-config {
+    description
+      "Configure label control and policies.";
+    container label {
+      description
+        "Configure label control and policies.";
+      container local {
+        description
+          "Local label control and policies.";
+        container advertise {
+          description
+            "Configure outbound label advertisement control.";
+          leaf for {
+            type vr-rt-types:v4-access-list-name;
+            description
+              "IP access-list for destination prefixes.";
+          }
+          leaf to {
+            type vr-rt-types:v4-access-list-name;
+            description
+              "IP Access-list specifying controls on LDP Peers.";
+          }
+          container explicit-null {
+            presence "Configure explicit-null advertisement.";
+            description
+              "Configure explicit-null advertisement.";
+            leaf for {
+              type vr-rt-types:v4-access-list-name;
+              description
+                "IP access-list for destination prefixes.";
+            }
+          }
+        }
+        container allocate {
+          vr-ext:nc-cli-exclusive;
+          must 'count(for) + count(host-routes) <= 1' {
+            error-message
+              "for and host-routes are exclusive.";
+          }
+          description
+            "Configure label allocation control.";
+          leaf for {
+            type vr-rt-types:v4-access-list-name;
+            description
+              "IP access-list.";
+          }
+          leaf host-routes {
+            type empty;
+            description
+              "Allocate local label for host routes only.";
+          }
+        }
+      }
+      container remote {
+        description
+          "Remote/peer label control and policies.";
+        container accept {
+          description
+            "Configure inbound label acceptance control.";
+          leaf for {
+            type vr-rt-types:v4-access-list-name;
+            description
+              "IP access-list for destination prefixes.";
+          }
+          leaf from {
+            type vr-rt-types:v4-access-list-name;
+            description
+              "Neighbor from whom to accept label advertisement.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping label-ipv6-config {
+    description
+      "Configure label control and policies.";
+    container label {
+      description
+        "Configure label control and policies.";
+      container local {
+        description
+          "Local label control and policies.";
+        container advertise {
+          description
+            "Configure outbound label advertisement control.";
+          leaf for {
+            type vr-rt-types:v6-access-list-name;
+            description
+              "IP access-list for destination prefixes.";
+          }
+          leaf to {
+            type vr-rt-types:v6-access-list-name;
+            description
+              "IP Access-list specifying controls on LDP Peers.";
+          }
+          container explicit-null {
+            presence "Configure explicit-null advertisement.";
+            description
+              "Configure explicit-null advertisement.";
+            leaf for {
+              type vr-rt-types:v6-access-list-name;
+              description
+                "IP access-list for destination prefixes.";
+            }
+          }
+        }
+        container allocate {
+          vr-ext:nc-cli-exclusive;
+          must 'count(for) + count(host-routes) <= 1' {
+            error-message
+              "for and host-routes are exclusive.";
+          }
+          description
+            "Configure label allocation control.";
+          leaf for {
+            type vr-rt-types:v6-access-list-name;
+            description
+              "IP access-list.";
+          }
+          leaf host-routes {
+            type empty;
+            description
+              "Allocate local label for host routes only.";
+          }
+        }
+      }
+      container remote {
+        description
+          "Remote/peer label control and policies.";
+        container accept {
+          description
+            "Configure inbound label acceptance control.";
+          leaf for {
+            type vr-rt-types:v6-access-list-name;
+            description
+              "IP access-list for destination prefixes.";
+          }
+          leaf from {
+            type vr-rt-types:v6-access-list-name;
+            description
+              "Neighbor from whom to accept label advertisement.";
+          }
+        }
+      }
+    }
+  }
+
+  grouping session-config {
+    description
+      "Configure session parameters.";
+    leaf session-holdtime {
+      type uint16 {
+        range "15..65535";
+      }
+      default "180";
+      description
+        "Session holdtime in seconds.";
+    }
+  }
+
+  grouping ldp-config {
+    description
+      "LDP configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable LDP.";
+    }
+    leaf router-id {
+      type vr-inet:ipv4-address;
+      description
+        "LSR router identifier in IPv4 address format.";
+    }
+    container discovery {
+      description
+        "Discovery parameters.";
+      uses hello-config;
+    }
+    container dual-stack {
+      description
+        "Configure dual stack parameters.";
+      leaf cisco-interop {
+        type boolean;
+        default "false";
+        description
+          "Use Cisco non-compliant format to send and interpret the Dual-Stack
+           capability TLV.";
+      }
+      leaf transport-preference {
+        type enumeration {
+          enum "ipv4" {
+            description
+              "IPv4.";
+          }
+          enum "ipv6" {
+            description
+              "IPv6.";
+          }
+        }
+        default "ipv6";
+        description
+          "Configure preferred address family for TCP transport connection with
+           neighbor.";
+      }
+    }
+    list neighbor {
+      key "neighbor-id";
+      description
+        "Configure neighbor parameters.";
+      leaf neighbor-id {
+        type vr-inet:ipv4-address;
+        description
+          "LDP Id of neighbor.";
+      }
+      leaf password {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string {
+            length "1..max";
+          }
+        }
+        description
+          "The password.";
+      }
+      container ttl-security {
+        vr-ext:nc-cli-exclusive;
+        description
+          "LDP ttl security check.";
+        leaf hops {
+          type uint8 {
+            range "1..255";
+          }
+          must "../disable = 'false'" {
+            error-message
+              "hops cannot be set when disable is set.";
+          }
+          description
+            "Maximum number of IP hops.";
+        }
+        leaf disable {
+          type boolean;
+          default "false";
+          description
+            "Disable ttl security.";
+        }
+      }
+    }
+    container address-family {
+      description
+        "Configure Address Family and its parameters.";
+      container ipv4 {
+        presence "Makes IPv4 available.";
+        description
+          "IPv4.";
+        container discovery {
+          description
+            "Discovery parameters.";
+          uses hello-config;
+          leaf transport-address {
+            type vr-inet:ipv4-address;
+            mandatory true;
+            description
+              "Transport address for TCP connection.";
+          }
+        }
+        uses interface-config;
+        uses label-ipv4-config;
+        uses session-config;
+      }
+      container ipv6 {
+        presence "Makes IPv6 available.";
+        description
+          "IPv6.";
+        container discovery {
+          description
+            "Discovery parameters.";
+          uses hello-config;
+          leaf transport-address {
+            type vr-inet:ipv6-address;
+            mandatory true;
+            description
+              "Transport address for TCP connection.";
+          }
+        }
+        uses interface-config;
+        uses label-ipv6-config;
+        uses session-config;
+      }
+    }
+  }
+
+  grouping ldp-logging-config {
+    description
+      "OSPF logging configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable/disable MPLS LDP logging configuration.";
+    }
+    leaf discovery-hello {
+      type enumeration {
+        enum "send" {
+          description
+            "Log sent messages.";
+        }
+        enum "receive" {
+          description
+            "Log received messages.";
+        }
+        enum "both" {
+          description
+            "Log all messages.";
+        }
+      }
+      description
+        "Direction of discovery messages to log.";
+    }
+    leaf errors {
+      type boolean;
+      default "true";
+      description
+        "Log errors.";
+    }
+    leaf events {
+      type boolean;
+      default "false";
+      description
+        "Log event information.";
+    }
+    leaf labels {
+      type boolean;
+      default "false";
+      description
+        "Log label allocation information.";
+    }
+    container message {
+      presence "Enable configuring LDP message information to log.";
+      description
+        "Log LDP message information.";
+      leaf direction {
+        type enumeration {
+          enum "send" {
+            description
+              "Log sent messages.";
+          }
+          enum "receive" {
+            description
+              "Log received messages.";
+          }
+          enum "both" {
+            description
+              "Log all messages.";
+          }
+        }
+        default "both";
+        description
+          "Direction of messages to log.";
+      }
+      leaf detail {
+        type boolean;
+        default "false";
+        description
+          "Log message including periodic Keep Alives.";
+      }
+    }
+    leaf zebra {
+      type boolean;
+      default "false";
+      description
+        "Log zebra information.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vr-rt:routing/vr-rt:mpls" {
+    description
+      "MPLS configuration.";
+    container ldp {
+      vr-ext:feature "product";
+      presence "Makes LDP available.";
+      description
+        "LDP configuration.";
+      uses ldp-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing/vr-rt:mpls" {
+    description
+      "MPLS state.";
+    container ldp {
+      vr-ext:feature "product";
+      presence "Makes LDP available.";
+      description
+        "LDP operational state data.";
+      uses ldp-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:logging/vr-rt:mpls" {
+    description
+      "Common LDP routers logging configuration.";
+    container ldp {
+      presence "Make LDP common logging configuration available.";
+      description
+        "Common LDP routers logging configuration.";
+      uses ldp-logging-config;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:logging/vr-rt:mpls" {
+    description
+      "Common LDP routers logging operational state.";
+    container ldp {
+      presence "Make LDP common logging state available.";
+      description
+        "Operational logging state common to all LDP routers.";
+      uses ldp-logging-config;
+    }
+  }
+
+  rpc show-mpls-ldp {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "mpls ldp";
+    vr-api:internal;
+    description
+      "Show MPLS LDP information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      container discovery {
+        vr-ext:nc-cli-group "ldp-subcommand";
+        presence "Discovery.";
+        description
+          "Discovery Hello Information.";
+        leaf detail {
+          type empty;
+          description
+            "Show detailed information.";
+        }
+      }
+      leaf interface {
+        vr-ext:nc-cli-group "ldp-subcommand";
+        type empty;
+        description
+          "Interface information.";
+      }
+      leaf capabilities {
+        vr-ext:nc-cli-group "ldp-subcommand";
+        type empty;
+        description
+          "Display neighbor capability information.";
+      }
+      container neighbor {
+        vr-ext:nc-cli-group "ldp-subcommand";
+        must 'count(capabilities) + count(detail) <= 1' {
+          error-message
+            "'capabilities' and 'detail' are exclusive.";
+        }
+        presence "Neighbor.";
+        description
+          "Neighbor information.";
+        leaf lsr-id {
+          vr-ext:nc-cli-no-name;
+          type vr-inet:ipv4-address;
+          description
+            "OSPF routing table.";
+        }
+        leaf capabilities {
+          type empty;
+          description
+            "Display neighbor capability information.";
+        }
+        leaf detail {
+          type empty;
+          description
+            "Show detailed information.";
+        }
+      }
+      container binding {
+        vr-ext:nc-cli-group "ldp-subcommand";
+        must 'count(ipv4) + count(ipv6) <= 1' {
+          error-message
+            "'ipv4' and 'ipv6' are exclusive.";
+        }
+        presence "Binding.";
+        description
+          "Label Information Base (LIB) information.";
+        leaf prefix {
+          vr-ext:nc-cli-no-name;
+          type union {
+            type vr-inet:ipv4-prefix;
+            type vr-inet:ipv6-prefix;
+          }
+          description
+            "Destination prefix.";
+        }
+        leaf longer-prefixes {
+          type empty;
+          must '../prefix' {
+            error-message
+              "Define a prefix to use 'longer-prefixes'";
+          }
+          description
+            "Include longer matches.";
+        }
+        leaf local-label {
+          type uint32 {
+            range "0..1048575";
+          }
+          description
+            "Locally assigned label value.";
+        }
+        leaf remote-label {
+          type uint32 {
+            range "0..1048575";
+          }
+          description
+            "Match remotely assigned label values.";
+        }
+        leaf neighbor {
+          type vr-inet:ipv4-address;
+          description
+            "Display labels from LDP neighbor.";
+        }
+        leaf detail {
+          type empty;
+          description
+            "Show detailed information.";
+        }
+        leaf ipv4 {
+          type empty;
+          description
+            "IPv4 Address Family.";
+        }
+        leaf ipv6 {
+          type empty;
+          description
+            "IPv6 Address Family.";
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

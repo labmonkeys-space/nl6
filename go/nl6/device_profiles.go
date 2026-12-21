@@ -252,6 +252,9 @@ var deviceProfileMap = map[string]DeviceProfile{
 	// 256 MB for LAN Lite", Table 12,
 	// https://www.cisco.com/c/en/us/products/collateral/switches/catalyst-2960-x-series-switches/datasheet_c78-728232.html
 	"cisco_ios.json": withMemTotal(profileEdgeRouter, GiB/2),
+	// No source gives the size, category default kept. The profile models a
+	// virtual router, whose memory is whatever its VM is given.
+	"6wind_vrouter.json": profileEdgeRouter,
 
 	// Data Center Switches
 

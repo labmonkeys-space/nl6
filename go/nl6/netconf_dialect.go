@@ -42,6 +42,7 @@ var netconfDialects = map[string]netconfDialect{
 		NewSession:       newJunosNetconfSession,
 	},
 	"huawei_ne8000": {Name: "vrp", SSH: true, NewSession: newVrpNetconfSession},
+	"6wind_vrouter": {Name: "6wnos", SSH: true, NewSession: newSixwindNetconfSession},
 }
 
 // netconfDialectFor returns the dialect of d's profile and whether it has one.

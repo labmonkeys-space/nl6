@@ -1,0 +1,380 @@
+module vrouter-bridge {
+  namespace "urn:6wind:vrouter/bridge";
+  prefix vrouter-bridge;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-qos {
+    prefix vrouter-qos;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter bridge interfaces.";
+
+  revision 2024-04-22 {
+    description
+      "Move ddos-protection outside of interface-config and interface-state.";
+    reference
+      "";
+  }
+  revision 2021-10-25 {
+    description
+      "Add bridge FDB show/flush RPCs.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity bridge {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Bridge interface.";
+  }
+
+  identity bridge-slave {
+    base vrouter-types:INTERFACE_TYPE;
+    description
+      "Bridge slave interface.";
+  }
+
+  grouping bridge-config {
+    description
+      "Bridge configuration options.";
+    leaf ageing-time {
+      type uint32;
+      units "milliseconds";
+      description
+        "Configure the bridge's FDB entries ageing time, ie the time a MAC
+         address will be kept in the FDB after a packet has been received from
+         that address. After this time has passed, entries are cleaned up.";
+    }
+    container stp {
+      presence "enable stp.";
+      description
+        "Configure spanning tree protocol parameters.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable spanning tree protocol on this bridge.";
+      }
+      leaf priority {
+        type uint16;
+        description
+          "Set this bridge's spanning tree priority, used during STP root bridge
+           election.";
+      }
+      leaf forward-delay {
+        type uint32 {
+          range "200..3000";
+        }
+        units "hundredths of a second";
+        description
+          "Set the forwarding delay, ie the time spent in LISTENING state
+           (before moving to LEARNING) and in LEARNING state (before moving to
+           FORWARDING). A forward-delay of 200 means 2s.";
+      }
+      leaf max-age {
+        type uint32 {
+          range "600..4000";
+        }
+        units "hundredths of a second";
+        description
+          "Set the hello packet timeout, ie the time until another bridge in the
+           spanning tree is assumed to be dead, after reception of its last
+           hello message. A max-age of 600 means 6s.";
+      }
+      leaf hello-time {
+        type uint32 {
+          range "100..1000";
+        }
+        units "hundredths of a second";
+        description
+          "Set the time between hello packets sent by the bridge, when it is a
+           root bridge or a designated bridges. A hello-time of 100 means 1s.";
+      }
+    }
+    list link-interface {
+      vrouter-extensions:nc-cli-one-liner;
+      key "slave";
+      description
+        "Set this interface as slave of this bridge.";
+      leaf slave {
+        vrouter-extensions:pushed;
+        type vrouter-types:ifname;
+        description
+          "Set this interface as slave of this bridge.";
+      }
+      leaf hairpin {
+        type boolean;
+        default "false";
+        description
+          "Controls whether traffic may be sent back out of the port on which it was
+           received.";
+      }
+      leaf learning {
+        type boolean;
+        default "true";
+        description
+          "Allow MAC address learning on this slave.";
+      }
+      leaf neighbor-suppress {
+        type boolean;
+        default "false";
+        description
+          "Suppresses the propagation of neighbor discovery requests (ARP and NDP)
+           over this slave (typically for VXLAN tunnel interfaces). The local VTEP
+           can respond to these requests on behalf of remote hosts when the
+           the bridge has an IP address configured, and both BGP EVPN and proxy
+           ARP/NDP are enabled.";
+      }
+      leaf unicast-flood {
+        type boolean;
+        default "true";
+        description
+          "Allow unicast flooding on this slave.";
+      }
+    }
+  }
+
+  grouping bridge-config-top {
+    description
+      "Network bridge top configuration.";
+    uses vrouter-interface:interface-config;
+    uses vrouter-interface:ddos-interface-config;
+    uses vrouter-interface:eth-config;
+    uses vrouter-ip:vrouter-ipv6-config;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses bridge-config {
+      refine "link-interface/slave" {
+        vrouter-extensions:nc-cli-completion-xpath "../*[.!=current()]/*[local-name()='name']";
+        must '. != ../../name' {
+          error-message
+            "Cannot bind our own interface";
+        }
+        must "count(../../../*[local-name()='lag']/*[local-name()='link-interface']/*[local-name()='slave'][text()=current()]) = 0" {
+          error-message
+            "Cannot bind an interface already bound to a lag";
+        }
+        must 'count(../../../bridge/link-interface/slave[text()=current()]) = 1' {
+          error-message
+            "Cannot bind an interface already bound to another bridge";
+        }
+      }
+    }
+    uses vrouter-qos:if-qos-config;
+  }
+
+  grouping bridge-state-top {
+    description
+      "Network bridge top state.";
+    uses vrouter-interface:interface-state;
+    uses vrouter-interface:ddos-interface-state;
+    uses vrouter-interface:eth-state;
+    uses vrouter-ip:vrouter-ipv4-state;
+    uses vrouter-ip:vrouter-ipv6-state;
+    uses vrouter-ip:vrouter-network-stack-parameters;
+    uses bridge-config;
+    uses vr-if:interface-common-state;
+    uses vr-if:interface-counters-state;
+    uses vrouter-qos:if-qos-state;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network bridge configuration.";
+    list bridge {
+      key "name";
+      description
+        "The list of bridge interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses bridge-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "Network bridge operational state data.";
+    list bridge {
+      key "name";
+      description
+        "The list of bridge interfaces on the device.";
+      uses bridge-state-top;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network bridge configuration.";
+    list bridge {
+      key "name";
+      description
+        "The list of bridge interfaces on the device.";
+      uses vrouter-ip:vrouter-ipv4-config;
+      uses bridge-config-top;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vrouter-interface:interface" {
+    description
+      "Network bridge operational state data.";
+    list bridge {
+      key "name";
+      description
+        "The list of bridge interfaces on the device.";
+      uses bridge-state-top;
+    }
+  }
+
+  rpc show-bridge-fdb {
+    vrouter-extensions:nc-cli-text-output;
+    vrouter-extensions:nc-cli-show "bridge fdb";
+    vr-api:internal;
+    description
+      "Show bridge FDB information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+      leaf name {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bridge:vrf) or (
+             string(current()/vrouter-bridge:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/vrouter-bridge:bridge/vrouter-bridge:name";
+        type vrouter-types:ifname;
+        description
+          "The name of the interface for which the FDB will be displayed.";
+      }
+    }
+    output {
+      list bridge {
+        key "name";
+        description
+          "Bridge interface list.";
+        leaf name {
+          type vrouter-types:ifname;
+          description
+            "The bridge interface name.";
+        }
+        list fdb {
+          key "link-layer-address";
+          description
+            "FDB operational state data.";
+          leaf link-layer-address {
+            type vr-if:mac-address;
+            description
+              "The link-layer address of the FDB node.";
+          }
+          leaf link-interface {
+            type vrouter-types:ifname;
+            description
+              "The slave interface of this bridge.";
+          }
+          leaf state {
+            type vr-if:fdb-state;
+            description
+              "The FDB operational state.";
+          }
+          leaf origin {
+            type enumeration {
+              enum "l2vpn" {
+                description
+                  "L2VPN learnt entry.";
+              }
+              enum "local" {
+                description
+                  "Locally learnt entry.";
+              }
+            }
+            description
+              "The origin from which this FDB node was learnt.";
+          }
+        }
+      }
+    }
+  }
+  rpc flush-bridge-fdb {
+    vrouter-extensions:nc-cli-flush "bridge fdb";
+    vr-api:internal;
+    description
+      "Flush bridge FDB entries.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "The VRF to look into.";
+      }
+      leaf name {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bridge:vrf) or (
+             string(current()/vrouter-bridge:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/vrouter-bridge:bridge/vrouter-bridge:name";
+        type vrouter-types:ifname;
+        mandatory true;
+        description
+          "The name of the interface for which the FDB will be removed.";
+      }
+      leaf link-interface {
+        vrouter-extensions:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrouter-bridge:vrf) or (
+             string(current()/vrouter-bridge:vrf)='' and vrouter:name='main'
+           )]/vrouter-interface:interface/vrouter-bridge:bridge[
+             vrouter-bridge:name=string(current()/vrouter-bridge:name) or
+             not(current()/vrouter-bridge:name)
+           ]/vrouter-bridge:link-interface/vrouter-bridge:slave";
+        type vrouter-types:ifname;
+        description
+          "The link interface of the FDB entry to remove.";
+      }
+      leaf link-layer-address {
+        type vr-if:mac-address;
+        must '../link-interface' {
+          error-message
+            "This option cannot be set without link-interface.";
+        }
+        description
+          "The link-layer address of the FDB entry to remove.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}

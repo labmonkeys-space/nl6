@@ -1,0 +1,317 @@
+module vrouter-sensitive-data {
+  yang-version 1.1;
+  namespace "urn:6wind:sensitive-data";
+  prefix vrouter-sensitive-data;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-api {
+    prefix vrouter-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter sensitive data management.";
+
+  revision 2024-08-22 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef master-key-algorithm-t {
+    type enumeration {
+      enum "aes256-cbc" {
+        description
+          "AES-CBC.";
+      }
+    }
+    description
+      "Algorithm type.";
+  }
+
+  typedef master-key-digest-t {
+    type enumeration {
+      enum "hmac-sha256" {
+        description
+          "SHA256.";
+      }
+    }
+    description
+      "Digest type.";
+  }
+
+  typedef master-key-name-t {
+    type string {
+      length "1..31";
+      pattern '[a-zA-Z0-9]+';
+    }
+    description
+      "The name of the master key.";
+  }
+
+  augment "/vrouter:state" {
+    description
+      "The master key state.";
+    container sensitive-data {
+      vrouter-extensions:pushed;
+      description
+        "Operational state data for master keys.";
+      list master-key {
+        key "name";
+        description
+          "The list of installed master keys.";
+        leaf name {
+          type master-key-name-t;
+          description
+            "The name of the master key.";
+        }
+        leaf active {
+          type boolean;
+          description
+            "True if the master key is currently active.";
+        }
+      }
+    }
+  }
+
+  rpc master-key-add {
+    vrouter-extensions:nc-cli-cmd "master-key add";
+    vrouter-extensions:protected;
+    vrouter-api:internal;
+    description
+      "Add a master key to the list.";
+
+    input {
+      leaf name {
+        type master-key-name-t {
+          pattern 'default' {
+            modifier invert-match;
+            error-message
+              "'default' is reserved by the system.";
+          }
+        }
+        mandatory true;
+        description
+          "The name of the master key.";
+      }
+      leaf key {
+        vrouter-extensions:nc-cli-hide-parameter;
+        vrouter-extensions:nc-cli-hidden-secret;
+        type string {
+          length "8..31";
+          pattern '[a-zA-Z0-9~`@#$%^*()-_=+/>.<,;{}\[\]]+';
+        }
+        mandatory true;
+        description
+          "The master key. It is used for encryption/decryption.";
+      }
+      leaf algorithm {
+        type master-key-algorithm-t;
+        default "aes256-cbc";
+        description
+          "Algorithm to use.";
+      }
+      leaf digest {
+        type master-key-digest-t;
+        default "hmac-sha256";
+        description
+          "Digest to use.";
+      }
+    }
+  }
+  rpc master-key-activate {
+    vrouter-extensions:nc-cli-cmd "master-key activate";
+    vrouter-extensions:protected;
+    description
+      "Activate a master key. The configuration is not modified. Some leaves
+       may have been encrypted with the previous active master-key. They cannot
+       be decrypted anymore by the system. It is necessary to set those leaves
+       again with a valid value and commit.";
+
+    input {
+      leaf name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key[active[text()='false']]/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the master key.";
+      }
+    }
+  }
+  rpc master-key-deactivate {
+    vrouter-extensions:nc-cli-cmd "master-key deactivate";
+    vrouter-extensions:protected;
+    description
+      "Deactivate the active master key. The configuration will not be
+       modified. Some leaves may have been encrypted with the previous active
+       master-key. They cannot be decrypted anymore by the system. It is
+       necessary to set those leaves again with a valid value and commit.";
+  }
+
+  rpc master-key-delete {
+    vrouter-extensions:nc-cli-cmd "master-key delete";
+    vrouter-extensions:protected;
+    description
+      "Delete a master key. Must not be the active master key.";
+
+    input {
+      leaf name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key[active[text()='false']]/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the master key.";
+      }
+    }
+  }
+  rpc show-master-key {
+    vrouter-extensions:nc-cli-show "master-key";
+    description
+      "Get the list of installed master keys.";
+
+    output {
+      list master-key {
+        key "name";
+        description
+          "The list of installed master keys.";
+        leaf name {
+          type master-key-name-t;
+          description
+            "The name of the master key.";
+        }
+        leaf active {
+          type boolean;
+          description
+            "True if the master key is currently active.";
+        }
+      }
+    }
+  }
+  rpc encrypt-config {
+    vrouter-extensions:protected;
+    description
+      "Encrypt a configuration with an installed master key.";
+
+    input {
+      leaf master-key-name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the installed master key to use for the configuration
+           encryption.";
+      }
+      leaf config {
+        type string;
+        mandatory true;
+        description
+          "The configuration to encrypt in json or xml format.";
+      }
+    }
+    output {
+      leaf config {
+        type string;
+        description
+          "The output encrypted configuration in json or xml format.";
+      }
+    }
+  }
+  rpc decrypt-config {
+    vrouter-extensions:protected;
+    description
+      "Decrypt a configuration with an installed master key.";
+
+    input {
+      leaf master-key-name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the installed master key to use for the configuration
+           decryption.";
+      }
+      leaf config {
+        type string;
+        mandatory true;
+        description
+          "The configuration to decrypt in json or xml format.";
+      }
+    }
+    output {
+      leaf config {
+        type string;
+        description
+          "The output decrypted configuration in json or xml format.";
+      }
+    }
+  }
+  rpc encrypt-value {
+    vrouter-extensions:nc-cli-cmd "encrypt-value";
+    vrouter-extensions:protected;
+    description
+      "Encrypt a string with an installed master key.";
+
+    input {
+      leaf master-key-name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the installed master key to use for the encryption.";
+      }
+      leaf value {
+        type string;
+        mandatory true;
+        description
+          "The value to encrypt.";
+      }
+    }
+    output {
+      leaf value {
+        type string;
+        description
+          "The output encrypted value.";
+      }
+    }
+  }
+  rpc decrypt-value {
+    vrouter-extensions:nc-cli-cmd "decrypt-value";
+    vrouter-extensions:protected;
+    description
+      "Decrypt a string with an installed master key.";
+
+    input {
+      leaf master-key-name {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter-sensitive-data:sensitive-data/master-key/name";
+        type master-key-name-t;
+        mandatory true;
+        description
+          "The name of the installed master key to use for the decryption.";
+      }
+      leaf value {
+        type string {
+          pattern '6wind-encrypted-([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]===)';
+        }
+        mandatory true;
+        description
+          "The value to decrypt.";
+      }
+    }
+    output {
+      leaf value {
+        type string;
+        description
+          "The output decrypted value.";
+      }
+    }
+  }
+}

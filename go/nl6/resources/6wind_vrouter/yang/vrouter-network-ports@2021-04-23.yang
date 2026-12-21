@@ -1,0 +1,252 @@
+module vrouter-network-ports {
+  namespace "urn:6wind:vrouter/network-ports";
+  prefix vrouter-network-ports;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter network ports.";
+
+  revision 2021-04-23 {
+    description
+      "Rename pci-bus-addr to bus-addr for clarity.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity network-nic-hw-info {
+    base vr-types:METRIC;
+    description
+      "The list of network interface hardware information.";
+  }
+
+  augment "/vrouter:state" {
+    description
+      "Network ports.";
+    list network-port {
+      key "name";
+      description
+        "The list of network ports on the device.";
+      leaf name {
+        vr-ext:pushed;
+        type string;
+        description
+          "The port human-readable name.";
+      }
+      leaf bus-addr {
+        vr-ext:pushed;
+        type string;
+        description
+          "The bus address of the port.";
+      }
+      leaf device-tree-alias {
+        vr-ext:pushed;
+        type string;
+        description
+          "In case of device tree port, the alias if there is one.";
+      }
+      leaf device-tree-compatible {
+        vr-ext:pushed;
+        type string;
+        description
+          "In case of device tree port, the compatible field if there is one.";
+      }
+      leaf vendor {
+        vr-ext:pushed;
+        type string;
+        description
+          "The device vendor.";
+      }
+      leaf model {
+        vr-ext:pushed;
+        type string;
+        description
+          "The device model.";
+      }
+      leaf device-port {
+        vr-ext:pushed;
+        type uint16;
+        description
+          "The port number, in case there are several ports per PCI device.";
+      }
+      leaf mac-address {
+        vr-ext:pushed;
+        type vr-if:mac-address;
+        description
+          "The port MAC address.";
+      }
+      leaf interface {
+        vr-ext:pushed;
+        type string;
+        description
+          "The interface name.";
+      }
+      leaf pci-mana-address {
+        type string;
+        description
+          "The PCI address of the mana device associated to a hyper-v port.";
+      }
+      leaf type {
+        vr-ext:pushed;
+        type enumeration {
+          enum "physical" {
+            description
+              "A physical interface or a Virtual Function of a physical interface.";
+          }
+          enum "virtual" {
+            description
+              "A virtual interface.";
+          }
+        }
+        description
+          "The type of the network port.";
+      }
+    }
+  }
+
+  rpc identify-port {
+    vr-ext:nc-cli-cmd "identify-port";
+    vr-api:internal;
+    description
+      "Initiate adapter-specific action intended to enable an operator
+       to easily identify a physical network interface by sight.
+
+       Typically this involves blinking one or more LEDs on the specific
+       network port.
+
+       For this command to work effectively, ports must not be managed by the fast path.";
+
+    input {
+      leaf name {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-network-ports:network-port/vrouter-network-ports:name";
+        vr-ext:nc-cli-no-name;
+        type vr-types:pci-port-name;
+        mandatory true;
+        description
+          "The port name.";
+      }
+      leaf duration {
+        type uint16;
+        units "seconds";
+        default "60";
+        description
+          "Length of time to perform the identification, in seconds.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-metric-hardware-information {
+    vr-api:internal;
+    description
+      "Kpi for network-nic-hw-info.";
+
+    input {
+      list interface {
+        key "vrf name";
+        description
+          "Display only those interfaces.";
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+          type string;
+          description
+            "The VRF where the interface is located.";
+        }
+        leaf name {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type string;
+          description
+            "The interface name.";
+        }
+      }
+    }
+    output {
+      list interface {
+        vr-ext:rpc-metric "network-nic-hw-info";
+        key "vrf name";
+        description
+          "The list of network interface hardware information.";
+        leaf name {
+          type string;
+          description
+            "The interface name.";
+        }
+        leaf vrf {
+          type string;
+          description
+            "The interface vrf.";
+        }
+        leaf driver {
+          type string;
+          description
+            "The interface driver used.";
+        }
+        leaf description {
+          type string;
+          description
+            "The interface description.";
+        }
+        leaf model {
+          type string;
+          description
+            "The interface model.";
+        }
+        leaf pci-address {
+          type string;
+          description
+            "The interface pci address.";
+        }
+        leaf speed {
+          type uint64;
+          units "bps";
+          description
+            "The interface speed.";
+        }
+        leaf carrier-changes {
+          type vr-types:counter64;
+          description
+            "The interface carrier changes counter.";
+        }
+        leaf carrier-up {
+          type vr-types:counter64;
+          description
+            "The interface carrier up counter.";
+        }
+        leaf carrier-down {
+          type vr-types:counter64;
+          description
+            "The interface carrier down counter.";
+        }
+      }
+    }
+  }
+}

@@ -19,6 +19,9 @@ import (
 	"time"
 )
 
+// ypDampening is the NE8000 on-change dampening period as a duration.
+const ypDampening = ypDampeningCs * 10 * time.Millisecond
+
 // ypFakeClock drives the exporter's clock and timers by hand.
 type ypFakeClock struct {
 	mu     sync.Mutex
@@ -429,6 +432,18 @@ func TestYangPushEntryDoesNotBlockCloseUnderManagerLock(t *testing.T) {
 	}
 }
 
+// An index the state engine does not hold yields no event, so a change-update
+// never carries a zero state for it.
+func TestYangPushCurrentStatesSkipsUnknownIndex(t *testing.T) {
+	dev, _ := newYangPushTestDevice(t)
+	e := &YangPushExporter{dev: dev}
+	known := e.cycler().IfIndices()[0]
+	evts := e.currentStates([]int{known, 1 << 30}, time.Unix(1, 0))
+	if len(evts) != 1 || evts[0].IfIndex != known {
+		t.Fatalf("got %+v, want one event for ifIndex %d", evts, known)
+	}
+}
+
 // waitArmedN waits until n timers are armed: the two periodic ones plus the
 // dampening timer while a window is open.
 func waitArmedN(t *testing.T, fc *ypFakeClock, n int) {
@@ -649,14 +664,14 @@ func TestYangPushChangeUpdateLastChangeFromEvent(t *testing.T) {
 	st.SetLinkState(idx, OperDown)
 	at := ypTestStart()
 	changed := at.Add(-time.Hour)
-	raw := encodeEnvelope(at, "ne8000-sim", 1, e.changeUpdate(StateChange{
+	raw := encodeEnvelope(ypMillis(at), "ne8000-sim", 1, vrpPublisher.ChangeUpdate(e, vrpSubs[2], []StateChange{{
 		IfIndex:      idx,
 		Admin:        AdminUp,
 		Oper:         OperDown,
 		LastChangeNs: uint64(changed.UnixNano()),
 		Changed:      LeafOperStatus,
 		At:           at,
-	}))
+	}}, at))
 	_, entries := ypEditEntries(t, raw)
 	if want := changed.UTC().Format(time.RFC3339); len(entries) != 1 || entries[0]["last-change"] != want {
 		t.Fatalf("entries = %v, want one with the event's last-change %s", entries, want)

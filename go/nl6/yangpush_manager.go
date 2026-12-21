@@ -56,7 +56,7 @@ func (sm *SimulatorManager) StartYangPushSubsystem() error {
 		return fmt.Errorf("yang_push: subsystem already started")
 	}
 	sm.yangPushSubsystemActive.Store(true)
-	log.Printf("YANG-Push subsystem enabled (per-device opt-in, huawei_ne8000)")
+	log.Printf("YANG-Push subsystem enabled (per-device opt-in, %s)", ypPublisherTypes())
 	return nil
 }
 

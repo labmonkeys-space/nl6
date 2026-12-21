@@ -1,0 +1,96 @@
+module vrouter-product {
+  namespace "urn:6wind:vrouter/system/product";
+  prefix vrouter-product;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter product management.";
+
+  revision 2020-02-10 {
+    description
+      "Moved license to its own yang file.";
+    reference
+      "";
+  }
+  revision 2019-11-13 {
+    description
+      "Merged Turbo* products in Turbo Router.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity product-version {
+    base vr-types:METRIC;
+    description
+      "The product version.";
+  }
+
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Product state.";
+    container product {
+      vr-api:child-removed "license";
+      presence "Makes product state available.";
+      description
+        "Product specific operational state data.";
+      leaf name {
+        vr-api:enum-removed "Turbo IPsec";
+        vr-api:enum-removed "Turbo CG-NAT";
+        vr-ext:pushed;
+        type enumeration {
+          enum "Virtual Service Router" {
+            description
+              "The product run is Virtual Service Router.";
+          }
+          enum "Turbo Router" {
+            description
+              "The product run is Turbo Router.";
+          }
+          enum "6WINDGate" {
+            description
+              "The product run is 6WINDGate.";
+          }
+          enum "unknown" {
+            description
+              "The product run is unknown.";
+          }
+        }
+        description
+          "Name of the product currently running.";
+      }
+      leaf version {
+        vr-ext:pushed;
+        vr-ext:pushed-state-metric "product-version";
+        vr-ext:metric-alias "product:version";
+        type string;
+        description
+          "Version currently running.";
+      }
+    }
+  }
+}

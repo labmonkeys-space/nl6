@@ -1,0 +1,173 @@
+module vrouter-ha {
+  namespace "urn:6wind:vrouter/ha";
+  prefix vrouter-ha;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter high-availability management.";
+
+  revision 2021-11-04 {
+    description
+      "Fix ha group constraint.";
+    reference
+      "revision 2021-11-04";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping ha-group-common {
+    description
+      "Configuration and state data for a high-availability group.";
+    leaf name {
+      vr-ext:pushed;
+      type vrouter-types:ha-group;
+      description
+        "The name of the high-availability group.";
+    }
+  }
+
+  grouping ha-config {
+    description
+      "Configuration data for high-availability.";
+    list group {
+      key "name";
+      description
+        "The list of high-availability groups on the device, used to
+           advertise an high-availability status. Each group can be
+           associated to one notifier and several subscribers.";
+      uses ha-group-common {
+        refine "name" {
+          vr-api:must-added
+            "count(../vrouter-ha:state) +
+             count(/vrouter:config/vrouter:vrf/*[local-name()='vrrp']/*[local-name()='group']/*[local-name()='notify-ha-group'][text()=current()]) +
+             count(/vrouter:config/vrouter:vrf/vrouter-interface:interface/*[local-name()='vrrp']/*[local-name()='notify-ha-group'][text()=current()]) =
+             1";
+          must
+            "count(../vrouter-ha:state) +
+             count(/vrouter:config/vrouter:vrf/*[local-name()='vrrp']/*[local-name()='group']/*[local-name()='notify-ha-group'][text()=current()]) +
+             count(/vrouter:config/vrouter:vrf/vrouter-interface:interface/*[local-name()='vrrp']/*[local-name()='notify-ha-group'][text()=current()]) =
+             1" {
+            error-message
+              "One (and only one) controller is required for a HA group.";
+          }
+        }
+      }
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Set master state.";
+          }
+          enum "backup" {
+            description
+              "Set backup state.";
+          }
+        }
+        description
+          "Force the high-availability state of this group.";
+      }
+    }
+  }
+
+  grouping ha-state {
+    description
+      "State data for high-availability.";
+    list group {
+      vr-ext:pushed;
+      key "name";
+      description
+        "The list of high-availability groups on the device, used to
+           advertise an high-availability status. Each group can be
+           associated to one notifier and several subscribers.";
+      uses ha-group-common;
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Master state.";
+          }
+          enum "backup" {
+            description
+              "Backup state.";
+          }
+        }
+        description
+          "The high-availability state of this group.";
+      }
+    }
+  }
+
+  grouping router-map-ha-match-config {
+    description
+      "Route map ha group match configuration.";
+    container ha-group {
+      description
+        "Match the master status of an ha group.";
+      leaf name {
+        type leafref {
+          path "/vrouter:config/ha/group/name";
+        }
+        description
+          "The name of the ha group to match.";
+      }
+    }
+  }
+
+  augment "/vrouter:config" {
+    description
+      "HA configuration.";
+    container ha {
+      vr-ext:feature "product";
+      presence "Makes HA available";
+      description
+        "Global high-availability configuration.";
+      uses ha-config;
+    }
+  }
+  augment "/vrouter:config/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match" {
+    description
+      "HA group route map match configuration.";
+    uses router-map-ha-match-config;
+  }
+  augment "/vrouter:state" {
+    description
+      "HA state.";
+    container ha {
+      vr-ext:feature "product";
+      description
+        "Global high-availability operational state data.";
+      uses ha-state;
+    }
+  }
+  augment "/vrouter:state/vr-rt:routing/vr-rt:route-map/vr-rt:seq/vr-rt:match" {
+    description
+      "HA group route map match configuration.";
+    uses router-map-ha-match-config;
+  }
+}

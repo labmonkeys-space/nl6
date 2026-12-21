@@ -1,0 +1,5230 @@
+module vrouter-ike {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/ike";
+  prefix vrouter-ike;
+
+  import extra-conditions {
+    prefix ext-cond;
+  }
+  import ietf-inet-types {
+    prefix inet;
+  }
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-types {
+    prefix vrouter-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-svti {
+    prefix vrouter-svti;
+  }
+  import vrouter-routing {
+    prefix vr-routing;
+  }
+  import vrouter-gre-template {
+    prefix vr-gre-tmpl;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter ike.";
+
+  revision 2025-08-18 {
+    description
+      "Source-ip, destination-ip in SA RPC are now deprecated.
+       name in child-sa is also deprecated and replaced by security-policy.";
+    reference
+      "";
+  }
+  revision 2025-01-07 {
+    description
+      "HA IKE node-id and interface are now obsolete.";
+    reference
+      "revision 2019-06-18";
+  }
+  revision 2024-11-27 {
+    description
+      "Add initiator-only global-option.";
+    reference
+      "";
+  }
+  revision 2024-06-10 {
+    description
+      "Add show ike pools|ha-pools rpcs.";
+    reference
+      "";
+  }
+  revision 2024-06-07 {
+    description
+      "Remove ha-pool-address-t and use pool-address-t type for ha.";
+    reference
+      "";
+  }
+  revision 2024-04-18 {
+    description
+      "Create a grouping for pool-leases.";
+    reference
+      "";
+  }
+  revision 2024-02-16 {
+    description
+      "Deprecate ike ha node-id and interface attributes.";
+    reference
+      "";
+  }
+  revision 2024-02-15 {
+    description
+      "Add ha dscp attribute.";
+    reference
+      "";
+  }
+  revision 2023-11-16 {
+    description
+      "Add show|flush ike certificate|crl rpcs.";
+    reference
+      "";
+  }
+  revision 2023-10-16 {
+    description
+      "Add ike-sa-limit in dos-protection.";
+    reference
+      "";
+  }
+  revision 2023-08-16 {
+    description
+      "Move certificate state in a 'pki' container:
+       /state/certificate -> /state/pki/certificate.";
+    reference
+      "";
+  }
+  revision 2023-07-18 {
+    description
+      "Add revocation in ike-policy.";
+    reference
+      "";
+  }
+  revision 2023-02-16 {
+    description
+      "Add show ike ipsec-sa and show ike ipsec-sp rpc.";
+    reference
+      "";
+  }
+  revision 2023-01-16 {
+    description
+      "Support inject-routes next-hop-backup parameter in security-policies.";
+    reference
+      "";
+  }
+  revision 2022-12-15 {
+    description
+      "Add global option half-open-timeout.";
+    reference
+      "";
+  }
+  revision 2022-09-22 {
+    description
+      "Support inject-routes parameters in security-policies.";
+    reference
+      "";
+  }
+  revision 2021-06-30 {
+    description
+      "Support eap-radius server in another vrf.";
+    reference
+      "";
+  }
+  revision 2021-06-18 {
+    description
+      "Make show and flush RPCs long running commands.";
+    reference
+      "";
+  }
+  revision 2021-06-17 {
+    description
+      "Add retry-initiate-interval leaf to global-options container.";
+    reference
+      "";
+  }
+  revision 2021-04-26 {
+    description
+      "Add inactivity leaf to ipsec-policy-grouping.";
+    reference
+      "";
+  }
+  revision 2021-03-12 {
+    description
+      "Add subnet leaf-list to pool list.";
+    reference
+      "";
+  }
+  revision 2020-11-12 {
+    description
+      "HA IKE sync messages rate limiting and ike logging syslog container are removed.";
+    reference
+      "revision 2020-11-12";
+  }
+  revision 2019-12-09 {
+    description
+      "HA IKE sync messages rate limiting is now obsolete.";
+    reference
+      "revision 2019-06-18";
+  }
+  revision 2019-11-22 {
+    description
+      "The ike logging syslog container is now obsolete.";
+    reference
+      "";
+  }
+  revision 2019-11-12 {
+    description
+      "Add support for EAP authentication.";
+    reference
+      "";
+  }
+  revision 2019-10-03 {
+    description
+      "Add dynamic SVTI templates.";
+    reference
+      "";
+  }
+  revision 2019-06-26 {
+    description
+      "Add global counters in ike state.";
+    reference
+      "";
+  }
+  revision 2019-06-18 {
+    description
+      "Deprecate ike ha ike-sync (HA IKE sync messages rate limiting).";
+    reference
+      "";
+  }
+  revision 2019-04-30 {
+    description
+      "Add ike logging configuration.";
+    reference
+      "";
+  }
+  revision 2018-10-19 {
+    description
+      "Change cookie-threshold logic,
+       Rename pfs-group to dh-group, remove value none.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity ike {
+    base vrouter-types:SERVICE_LOG_ID;
+    description
+      "IKE service.";
+  }
+
+  typedef ike-encryption-algorithm-t {
+    type enumeration {
+      enum "aes128-cbc" {
+        description
+          "AES-CBC, 128 bit key.";
+      }
+      enum "aes192-cbc" {
+        description
+          "AES-CBC, 192 bit key.";
+      }
+      enum "aes256-cbc" {
+        description
+          "AES-CBC, 256 bit key.";
+      }
+      enum "des-cbc" {
+        description
+          "DES-CBC, 56 bit key.";
+      }
+      enum "3des-cbc" {
+        description
+          "3DES-CBC, 168 bit key.";
+      }
+      enum "aes128-ctr" {
+        description
+          "AES-CTR, 128 bit key.";
+      }
+      enum "aes192-ctr" {
+        description
+          "AES-CTR, 192 bit key.";
+      }
+      enum "aes256-ctr" {
+        description
+          "AES-CTR, 256 bit key.";
+      }
+      enum "cast-cbc" {
+        description
+          "CAST-CBC, 128 bit key.";
+      }
+      enum "blowfish128-cbc" {
+        description
+          "Blowfish-CBC, 128 bit key.";
+      }
+      enum "blowfish192-cbc" {
+        description
+          "Blowfish-CBC, 192 bit key.";
+      }
+      enum "blowfish256-cbc" {
+        description
+          "Blowfish-CBC, 256 bit key.";
+      }
+      enum "camellia128-cbc" {
+        description
+          "Camellia-CBC, 128 bit key.";
+      }
+      enum "camellia192-cbc" {
+        description
+          "Camellia-CBC, 192 bit key.";
+      }
+      enum "camellia256-cbc" {
+        description
+          "Camellia-CBC, 256 bit key.";
+      }
+      enum "camellia128-ctr" {
+        description
+          "Camellia-CTR, 128 bit key.";
+      }
+      enum "camellia192-ctr" {
+        description
+          "Camellia-CTR, 192 bit key.";
+      }
+      enum "camellia256-ctr" {
+        description
+          "Camellia-CTR, 256 bit key.";
+      }
+    }
+    description
+      "IKE encryption algorithm type.";
+  }
+
+  typedef ike-integrity-algorithm-t {
+    type enumeration {
+      enum "hmac-md5" {
+        description
+          "HMAC-MD5-96.";
+      }
+      enum "hmac-sha1" {
+        description
+          "HMAC-SHA1-96.";
+      }
+      enum "hmac-sha256" {
+        description
+          "HMAC-SHA256-128.";
+      }
+      enum "hmac-sha384" {
+        description
+          "HMAC-SHA384-192.";
+      }
+      enum "hmac-sha512" {
+        description
+          "HMAC-SHA512-256.";
+      }
+      enum "aes-xcbc" {
+        description
+          "AES-XCBC-96.";
+      }
+    }
+    description
+      "IKE integrity algorithm type.";
+  }
+
+  typedef ike-aead-algorithm-t {
+    type enumeration {
+      enum "aes128-gcm-64" {
+        description
+          "AES-GCM, 128 bit key, 64 bit ICV.";
+      }
+      enum "aes192-gcm-64" {
+        description
+          "AES-GCM, 192 bit key, 64 bit ICV.";
+      }
+      enum "aes256-gcm-64" {
+        description
+          "AES-GCM, 256 bit key, 64 bit ICV.";
+      }
+      enum "aes128-gcm-96" {
+        description
+          "AES-GCM, 128 bit key, 96 bit ICV.";
+      }
+      enum "aes192-gcm-96" {
+        description
+          "AES-GCM, 192 bit key, 96 bit ICV.";
+      }
+      enum "aes256-gcm-96" {
+        description
+          "AES-GCM, 256 bit key, 96 bit ICV.";
+      }
+      enum "aes128-gcm-128" {
+        description
+          "AES-GCM, 128 bit key, 128 bit ICV.";
+      }
+      enum "aes192-gcm-128" {
+        description
+          "AES-GCM, 192 bit key, 128 bit ICV.";
+      }
+      enum "aes256-gcm-128" {
+        description
+          "AES-GCM, 256 bit key, 128 bit ICV.";
+      }
+      enum "aes128-ccm-64" {
+        description
+          "AES-CCM, 128 bit key, 64 bit ICV.";
+      }
+      enum "aes192-ccm-64" {
+        description
+          "AES-CCM, 192 bit key, 64 bit ICV.";
+      }
+      enum "aes256-ccm-64" {
+        description
+          "AES-CCM, 256 bit key, 64 bit ICV.";
+      }
+      enum "aes128-ccm-96" {
+        description
+          "AES-CCM, 128 bit key, 96 bit ICV.";
+      }
+      enum "aes192-ccm-96" {
+        description
+          "AES-CCM, 192 bit key, 96 bit ICV.";
+      }
+      enum "aes256-ccm-96" {
+        description
+          "AES-CCM, 256 bit key, 96 bit ICV.";
+      }
+      enum "aes128-ccm-128" {
+        description
+          "AES-CCM, 128 bit key, 128 bit ICV.";
+      }
+      enum "aes192-ccm-128" {
+        description
+          "AES-CCM, 192 bit key, 128 bit ICV.";
+      }
+      enum "aes256-ccm-128" {
+        description
+          "AES-CCM, 256 bit key, 128 bit ICV.";
+      }
+      enum "camellia128-ccm-64" {
+        description
+          "Camellia-CCM, 128 bit key, 64 bit ICV.";
+      }
+      enum "camellia192-ccm-64" {
+        description
+          "Camellia-CCM, 192 bit key, 64 bit ICV.";
+      }
+      enum "camellia256-ccm-64" {
+        description
+          "Camellia-CCM, 256 bit key, 64 bit ICV.";
+      }
+      enum "camellia128-ccm-96" {
+        description
+          "Camellia-CCM, 128 bit key, 96 bit ICV.";
+      }
+      enum "camellia192-ccm-96" {
+        description
+          "Camellia-CCM, 192 bit key, 96 bit ICV.";
+      }
+      enum "camellia256-ccm-96" {
+        description
+          "Camellia-CCM, 256 bit key, 96 bit ICV.";
+      }
+    }
+    description
+      "IKE aead algorithm type.";
+  }
+
+  typedef esp-encryption-algorithm-t {
+    type enumeration {
+      enum "null" {
+        description
+          "NULL.";
+      }
+      enum "aes128-cbc" {
+        description
+          "AES-CBC, 128 bit key.";
+      }
+      enum "aes192-cbc" {
+        description
+          "AES-CBC, 192 bit key.";
+      }
+      enum "aes256-cbc" {
+        description
+          "AES-CBC, 256 bit key.";
+      }
+      enum "des-cbc" {
+        description
+          "DES-CBC, 56 bit key.";
+      }
+      enum "3des-cbc" {
+        description
+          "3DES-CBC, 168 bit key.";
+      }
+    }
+    description
+      "ESP encryption algorithm type.";
+  }
+
+  typedef esp-integrity-algorithm-t {
+    type enumeration {
+      enum "none" {
+        description
+          "NONE.";
+      }
+      enum "hmac-md5" {
+        description
+          "HMAC-MD5-96.";
+      }
+      enum "hmac-sha1" {
+        description
+          "HMAC-SHA1-96.";
+      }
+      enum "hmac-sha256" {
+        description
+          "HMAC-SHA256-128.";
+      }
+      enum "hmac-sha384" {
+        description
+          "HMAC-SHA384-192.";
+      }
+      enum "hmac-sha512" {
+        description
+          "HMAC-SHA512-256.";
+      }
+      enum "aes-xcbc" {
+        description
+          "AES-XCBC-96.";
+      }
+    }
+    description
+      "ESP integrity algorithm type.";
+  }
+
+  typedef ah-integrity-algorithm-t {
+    type enumeration {
+      enum "hmac-md5" {
+        description
+          "HMAC-MD5-96.";
+      }
+      enum "hmac-sha1" {
+        description
+          "HMAC-SHA1-96.";
+      }
+      enum "hmac-sha256" {
+        description
+          "HMAC-SHA256-128.";
+      }
+      enum "hmac-sha384" {
+        description
+          "HMAC-SHA384-192.";
+      }
+      enum "hmac-sha512" {
+        description
+          "HMAC-SHA512-256.";
+      }
+      enum "aes-xcbc" {
+        description
+          "AES-XCBC-96.";
+      }
+    }
+    description
+      "AH integrity algorithm type.";
+  }
+
+  typedef esp-aead-algorithm-t {
+    type enumeration {
+      enum "aes128-gcm-128" {
+        description
+          "AES-GCM, 128 bit key, 128 bit ICV.";
+      }
+      enum "aes192-gcm-128" {
+        description
+          "AES-GCM, 192 bit key, 128 bit ICV.";
+      }
+      enum "aes256-gcm-128" {
+        description
+          "AES-GCM, 256 bit key, 128 bit ICV.";
+      }
+      enum "aes128-gmac" {
+        description
+          "AES-GMAC, 128 bit key, 128 bit ICV.";
+      }
+      enum "aes192-gmac" {
+        description
+          "AES-GMAC, 192 bit key, 128 bit ICV.";
+      }
+      enum "aes256-gmac" {
+        description
+          "AES-GMAC, 256 bit key, 128 bit ICV.";
+      }
+    }
+    description
+      "ESP aead algorithm type.";
+  }
+
+  typedef dh-group-t {
+    type enumeration {
+      enum "modp768" {
+        description
+          "Modulo Prime 768 bits (group 1).";
+      }
+      enum "modp1024" {
+        description
+          "Modulo Prime 1024 bits (group 2).";
+      }
+      enum "modp1536" {
+        description
+          "Modulo Prime 1536 bits (group 5).";
+      }
+      enum "modp2048" {
+        description
+          "Modulo Prime 2048 bits (group 14).";
+      }
+      enum "modp3072" {
+        description
+          "Modulo Prime 3072 bits (group 15).";
+      }
+      enum "modp4096" {
+        description
+          "Modulo Prime 4096 bits (group 16).";
+      }
+      enum "modp6144" {
+        description
+          "Modulo Prime 6144 bits (group 17).";
+      }
+      enum "modp8192" {
+        description
+          "Modulo Prime 8192 bits (group 18).";
+      }
+      enum "modp1024s160" {
+        description
+          "Modulo Prime 1024 bits, Subgroup 160 bits (group 22).";
+      }
+      enum "modp2048s224" {
+        description
+          "Modulo Prime 2048 bits, Subgroup 224 bits (group 23).";
+      }
+      enum "modp2048s256" {
+        description
+          "Modulo Prime 2048 bits, Subgroup 256 bits (group 24).";
+      }
+      enum "ecp192" {
+        description
+          "Elliptic Curve 192 bits (group 25).";
+      }
+      enum "ecp224" {
+        description
+          "Elliptic Curve 224 bits (group 26).";
+      }
+      enum "ecp256" {
+        description
+          "Elliptic Curve 256 bits (group 19).";
+      }
+      enum "ecp384" {
+        description
+          "Elliptic Curve 384 bits (group 20).";
+      }
+      enum "ecp521" {
+        description
+          "Elliptic Curve 521 bits (group 21).";
+      }
+      enum "ecp224bp" {
+        description
+          "Brainpool Elliptic Curve 224 bits (group 27).";
+      }
+      enum "ecp256bp" {
+        description
+          "Brainpool Elliptic Curve 256 bits (group 28).";
+      }
+      enum "ecp384bp" {
+        description
+          "Brainpool Elliptic Curve 384 bits (group 29).";
+      }
+      enum "ecp512bp" {
+        description
+          "Brainpool Elliptic Curve 512 bits (group 30).";
+      }
+      enum "curve25519" {
+        description
+          "Montgomery Elliptic Curve 256 bits (group 31).";
+      }
+      enum "curve448" {
+        description
+          "Goldilocks Elliptic Curve 448 bits (group 32).";
+      }
+      enum "ml-kem-512" {
+        description
+          "Post Quantum Module-Lattice-Based Key-Encapsulation Mechanism (group 35).";
+      }
+      enum "ml-kem-768" {
+        description
+          "Post Quantum Module-Lattice-Based Key-Encapsulation Mechanism (group 36).";
+      }
+      enum "ml-kem-1024" {
+        description
+          "Post Quantum Module-Lattice-Based Key-Encapsulation Mechanism (group 37).";
+      }
+    }
+    description
+      "Diffie Hellman group type.";
+  }
+
+  typedef ke-type-t {
+    type union {
+      type dh-group-t;
+      type enumeration {
+        enum "none" {
+          description
+            "Key exchange is optional.";
+        }
+      }
+    }
+    description
+      "Key Exchange type.";
+  }
+
+  typedef prf-algorithm-t {
+    type enumeration {
+      enum "hmac-md5" {
+        description
+          "PRF-HMAC-MD5.";
+      }
+      enum "hmac-sha1" {
+        description
+          "PRF-HMAC-SHA1.";
+      }
+      enum "aes-xcbc" {
+        description
+          "AES-XCBC-PRF-128.";
+      }
+      enum "aes-cmac" {
+        description
+          "AES-CMAC-PRF-128.";
+      }
+      enum "hmac-sha256" {
+        description
+          "PRF-HMAC-SHA-256.";
+      }
+      enum "hmac-sha384" {
+        description
+          "PRF-HMAC-SHA-384.";
+      }
+      enum "hmac-sha512" {
+        description
+          "PRF-HMAC-SHA-512.";
+      }
+    }
+    description
+      "PRF algorithm type.";
+  }
+
+  typedef ike-duration-t {
+    type string {
+      pattern '(0|[1-9]+[0-9]*)(s|m|h|d)?';
+    }
+    description
+      "IKE duration, with optional unit (s|m|h|d).";
+  }
+
+  typedef peer-address-t {
+    type union {
+      type vr-inet:domain-name {
+        vr-ext:nc-cli-shortdesc "<domain-name>";
+      }
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-address>";
+      }
+      type vr-inet:ipv6-address {
+        vr-ext:nc-cli-shortdesc "<ipv6-address>";
+      }
+      type vr-inet:ipv4-prefix {
+        vr-ext:nc-cli-shortdesc "<ipv4-prefix>";
+      }
+      type vr-inet:ipv6-prefix {
+        vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+      }
+      type vr-inet:ipv4-range {
+        vr-ext:nc-cli-shortdesc "<ipv4-range>";
+      }
+      type vr-inet:ipv6-range {
+        vr-ext:nc-cli-shortdesc "<ipv6-range>";
+      }
+    }
+    description
+      "IKE peer address (IP address, domain name, subnet or IP range).";
+  }
+
+  typedef ike-id-t {
+    type union {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-address>";
+      }
+      type vr-inet:ipv6-address {
+        vr-ext:nc-cli-shortdesc "<ipv6-address>";
+      }
+      type vr-inet:domain-name {
+        vr-ext:nc-cli-shortdesc "<fqdn>";
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "<user-fqdn>";
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "<distinguished-name>";
+      }
+    }
+    description
+      "IKE ID (IP address, fqdn, e-mail address or distinguished name).";
+  }
+
+  typedef eap-id-t {
+    type string {
+      vr-ext:nc-cli-shortdesc "<string>";
+    }
+    description
+      "EAP ID.";
+  }
+
+  typedef ipsec-action-t {
+    type enumeration {
+      enum "esp" {
+        description
+          "Protect traffic with Encapsulating Security Payload.";
+      }
+      enum "ah" {
+        description
+          "Protect traffic with Authentication Header.";
+      }
+      enum "pass" {
+        description
+          "Pass traffic in plain text.";
+      }
+      enum "drop" {
+        description
+          "Drop traffic.";
+      }
+    }
+    description
+      "IPsec action type.";
+  }
+
+  typedef ipsec-mode-t {
+    type enumeration {
+      enum "tunnel" {
+        description
+          "Tunnel mode.";
+      }
+      enum "transport" {
+        description
+          "Transport mode.";
+      }
+      enum "beet" {
+        description
+          "Bound End to End Tunnel mode.";
+      }
+    }
+    description
+      "IPsec mode.";
+  }
+
+  typedef ike-common-auth-method-t {
+    type enumeration {
+      enum "pre-shared-key" {
+        description
+          "Pre-shared key.";
+      }
+      enum "certificate" {
+        description
+          "Public key signature with X509 Certificates.";
+      }
+      enum "eap-md5" {
+        description
+          "Extensible Authentication Protocol - MD5-Challenge.";
+      }
+      enum "eap-mschapv2" {
+        description
+          "Extensible Authentication Protocol - Microsoft Challenge-Handshake
+           Authentication Protocol v2.";
+      }
+    }
+    description
+      "IKE common authentication method.";
+  }
+
+  typedef ike-local-auth-method-t {
+    type ike-common-auth-method-t;
+    description
+      "IKE local authentication method.";
+  }
+
+  typedef ike-remote-auth-method-t {
+    type union {
+      type ike-common-auth-method-t;
+      type enumeration {
+        enum "eap-radius" {
+          description
+            "Extensible Authentication Protocol delegated to a RADIUS server.";
+        }
+      }
+    }
+    description
+      "IKE EAP remote authentication method.";
+  }
+
+  typedef pre-shared-secret-t {
+    type union {
+      type vrouter-types:secret;
+      type string {
+        vr-ext:nc-cli-shortdesc "<0x-hex-string>";
+        pattern '0x([0-9a-fA-F]{2})+';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "<0s-base64-string>";
+        pattern '0s([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]===)';
+      }
+      type string {
+        vr-ext:nc-cli-shortdesc "<ascii-string>";
+      }
+    }
+    description
+      "Pre-shared key secret.";
+  }
+
+  typedef address-pool-t {
+    type union {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-address>";
+      }
+      type vr-inet:ipv6-address {
+        vr-ext:nc-cli-shortdesc "<ipv6-address>";
+      }
+      type vr-inet:ipv4-prefix {
+        vr-ext:nc-cli-shortdesc "<ipv4-prefix>";
+      }
+      type vr-inet:ipv6-prefix {
+        vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+      }
+      type vr-inet:ipv4-range {
+        vr-ext:nc-cli-shortdesc "<ipv4-range>";
+      }
+      type vr-inet:ipv6-range {
+        vr-ext:nc-cli-shortdesc "<ipv6-range>";
+      }
+    }
+    description
+      "Addresses in a pool (IP address, subnet or IP range).";
+  }
+
+  typedef ike-sa-state-t {
+    type enumeration {
+      enum "created" {
+        description
+          "IKE SA just got created, but is not initiating nor responding yet.";
+      }
+      enum "connecting" {
+        description
+          "IKE SA gets initiated actively or passively.";
+      }
+      enum "established" {
+        description
+          "IKE SA is fully established.";
+      }
+      enum "passive" {
+        description
+          "IKE SA is managed externally and does not process messages.";
+      }
+      enum "rekeying" {
+        description
+          "IKE SA rekeying in progress.";
+      }
+      enum "rekeyed" {
+        description
+          "IKE SA has been rekeyed (or is redundant).";
+      }
+      enum "deleting" {
+        description
+          "IKE SA deletion in progress.";
+      }
+      enum "destroying" {
+        description
+          "IKE SA object gets destroyed.";
+      }
+    }
+    description
+      "IKE SA state type.";
+  }
+
+  typedef child-sa-state-t {
+    type enumeration {
+      enum "created" {
+        description
+          "Just created, uninstalled Child SA.";
+      }
+      enum "routed" {
+        description
+          "Installed SPD, but no SAD entries.";
+      }
+      enum "installing" {
+        description
+          "Installing an in-use Child SA.";
+      }
+      enum "installed" {
+        description
+          "Installed both IPsec SAs of a Child SA.";
+      }
+      enum "updating" {
+        description
+          "Updating hosts of Child SA.";
+      }
+      enum "rekeying" {
+        description
+          "Child SA which is rekeying.";
+      }
+      enum "rekeyed" {
+        description
+          "Child SA was rekeyed, but stays installed.";
+      }
+      enum "retrying" {
+        description
+          "Child SA negotiation failed, but gets retried.";
+      }
+      enum "delete-queued" {
+        description
+          "Child SA deleting task queued.";
+      }
+      enum "deleting" {
+        description
+          "Child SA deleting in progress.";
+      }
+      enum "deleted" {
+        description
+          "Child SA has been deleted, but not yet destroyed.";
+      }
+      enum "destroying" {
+        description
+          "Child SA object gets destroyed.";
+      }
+    }
+    description
+      "Child SA state type.";
+  }
+
+  typedef ike-sa-spi-t {
+    type string {
+      pattern '([0-9a-fA-F]){1,16}';
+    }
+    description
+      "IKE SA SPI type.";
+  }
+
+  typedef ipsec-sa-spi-t {
+    type string {
+      pattern '([0-9a-fA-F]){1,8}';
+    }
+    description
+      "IPsec SA SPI type.";
+  }
+
+  typedef uint32-dec-hex-t {
+    type union {
+      type string {
+        vr-ext:nc-cli-shortdesc "<0x-hex-string>";
+        pattern '0x([0-9a-fA-F]){1,8}';
+      }
+      type uint32;
+    }
+    description
+      "Integer (uint32) encoded in decimal or hexadecimal.";
+  }
+
+  typedef ipsec-protocol-t {
+    type enumeration {
+      enum "none" {
+        description
+          "None.";
+      }
+      enum "ike" {
+        description
+          "IKE.";
+      }
+      enum "ah" {
+        description
+          "AH.";
+      }
+      enum "esp" {
+        description
+          "ESP.";
+      }
+      enum "ipcomp" {
+        description
+          "IPComp.";
+      }
+    }
+    description
+      "IPsec protocol type.";
+  }
+
+  typedef log-level-t {
+    type enumeration {
+      enum "disable" {
+        description
+          "No log.";
+      }
+      enum "0" {
+        description
+          "Very basic auditing logs, (e.g. SA up/SA down).";
+      }
+      enum "1" {
+        description
+          "Generic control flow with errors, a good default to see whats going on.";
+      }
+      enum "2" {
+        description
+          "More detailed debugging control flow.";
+      }
+      enum "3" {
+        description
+          "Including RAW data dumps in hex.";
+      }
+      enum "4" {
+        description
+          "Also include sensitive material in dumps, e.g. keys.";
+      }
+    }
+    description
+      "Log level.";
+  }
+
+  typedef inject-routes-next-hop-t {
+    type union {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<A.B.C.D>";
+      }
+      type vr-inet:ipv6-address {
+        vr-ext:nc-cli-shortdesc "<X:X::X:X>";
+      }
+      type vrouter-types:ifname;
+      type vr-routing:ipv4-address-and-ifname;
+      type vr-routing:ipv6-address-and-ifname;
+    }
+    description
+      "Injected routes next hop.";
+  }
+
+  typedef ts-dynamic-type-t {
+    type enumeration {
+      enum "vip-or-ikeip" {
+        description
+          "Dynamically set the traffic-selector subnet to match the assigned virtual IPs
+           if applicable, or the IKE_SA address otherwise.";
+      }
+      enum "ikeip" {
+        description
+          "Dynamically set the traffic selector subnet to match the IKE_SA address.";
+      }
+      enum "vip" {
+        description
+          "Dynamically set the traffic selector subnet to match the assigned virtual IPs.";
+      }
+    }
+    description
+      "Traffic selector dynamic subnet derivation policy.";
+  }
+
+  grouping ike-log-level-grouping {
+    description
+      "IKE max log levels.";
+    leaf default {
+      type log-level-t;
+      description
+        "Default max log level.";
+    }
+    leaf asn1 {
+      type log-level-t;
+      description
+        "Low-level encoding/decoding (ASN.1, X.509 etc.).";
+    }
+    leaf config {
+      type log-level-t;
+      description
+        "Configuration management and plugins.";
+    }
+    leaf child {
+      type log-level-t;
+      description
+        "CHILD_SA/IPsec SA processing.";
+    }
+    leaf daemon {
+      type log-level-t;
+      description
+        "Main daemon setup/cleanup/signal handling.";
+    }
+    leaf encoding {
+      type log-level-t;
+      description
+        "Packet encoding/decoding encryption/decryption operations.";
+    }
+    leaf ipsec {
+      type log-level-t;
+      description
+        "Libipsec library messages.";
+    }
+    leaf ike {
+      type log-level-t;
+      description
+        "IKE_SA/ISAKMP SA processing.";
+    }
+    leaf job {
+      type log-level-t;
+      description
+        "Jobs queuing/processing and thread pool management.";
+    }
+    leaf kernel {
+      type log-level-t;
+      description
+        "IPsec/Networking kernel interface.";
+    }
+    leaf library {
+      type log-level-t;
+      description
+        "Libstrongwan library messages.";
+    }
+    leaf manager {
+      type log-level-t;
+      description
+        "IKE_SA manager, handling synchronization for IKE_SA access.";
+    }
+    leaf network {
+      type log-level-t;
+      description
+        "IKE network communication.";
+    }
+  }
+
+  grouping ike-proposal-grouping {
+    description
+      "IKE proposals.";
+    leaf-list enc-alg {
+      type ike-encryption-algorithm-t;
+      ordered-by user;
+      description
+        "List of encryption algorithms for IKE SAs.";
+    }
+    leaf-list auth-alg {
+      type ike-integrity-algorithm-t;
+      ordered-by user;
+      description
+        "List of auth algorithms for IKE SAs.";
+    }
+    leaf-list aead-alg {
+      type ike-aead-algorithm-t;
+      ordered-by user;
+      description
+        "List of combined-mode (AEAD) algorithms for IKE SAs.";
+    }
+    leaf-list prf-alg {
+      type prf-algorithm-t;
+      ordered-by user;
+      description
+        "List of pseudo-random algorithms for IKE SAs.";
+    }
+    leaf-list dh-group {
+      vr-api:enum-removed "modp1024s256";
+      vr-api:enum-removed "modp1024s224";
+      type dh-group-t;
+      min-elements 1;
+      ordered-by user;
+      description
+        "List of Diffie Hellman groups (a.k.a. Key Exchange Mechanisms)
+         proposed for key exchange.";
+    }
+    list additional-key-exchange {
+      key "index";
+      description
+        "List of additional key exchanges. Enables to perform multiple key exchanges in IKEv2,
+         preferably with different post-quantum algorithms, in order to derive IKE keys in a
+         quantum-resistant manner as described in the RFC9370.";
+      leaf index {
+        type uint8 {
+          range "1..7";
+        }
+        mandatory true;
+        description
+          "Index in list of additional key exchanges.";
+      }
+      leaf-list dh-group {
+        type ke-type-t;
+        min-elements 1;
+        ordered-by user;
+        description
+          "List of Diffie Hellman groups (a.k.a. Key Exchange Mechanisms)
+           proposed for this key exchange. Including dh-group none in the list
+           means that this key exchange is optional.";
+      }
+    }
+  }
+
+  grouping esp-proposal-grouping {
+    description
+      "ESP proposals.";
+    leaf-list enc-alg {
+      type esp-encryption-algorithm-t;
+      ordered-by user;
+      description
+        "List of encryption algorithms for IPsec SAs.";
+    }
+    leaf-list auth-alg {
+      type esp-integrity-algorithm-t;
+      ordered-by user;
+      description
+        "List of auth algorithms for IPsec SAs.";
+    }
+    leaf-list aead-alg {
+      type esp-aead-algorithm-t;
+      ordered-by user;
+      description
+        "List of combined-mode (AEAD) algorithms for IPsec SAs.";
+    }
+    leaf-list dh-group {
+      vr-api:enum-removed "modp1024s256";
+      vr-api:enum-removed "modp1024s224";
+      type dh-group-t;
+      ordered-by user;
+      description
+        "List of Diffie Hellman groups for Perfect Forward Secrecy.";
+    }
+    list additional-key-exchange {
+      key "index";
+      description
+        "List of additional key exchanges. Enables to perform multiple key exchanges in IKEv2,
+         preferably with different post-quantum algorithms, in order to derive Child SA keys for
+         Perfect Forward Secrecy in a quantum-resistant manner as described in the RFC9370.";
+      leaf index {
+        type uint8 {
+          range "1..7";
+        }
+        mandatory true;
+        description
+          "Index in list of additional key exchanges.";
+      }
+      leaf-list dh-group {
+        type ke-type-t;
+        min-elements 1;
+        ordered-by user;
+        description
+          "List of Diffie Hellman groups (a.k.a. Key Exchange Mechanisms)
+           proposed for this key exchange. Including dh-group none in the list
+           means that this key exchange is optional.";
+      }
+    }
+    leaf-list esn {
+      type boolean;
+      ordered-by user;
+      description
+        "List of Extended Sequence Number modes.";
+    }
+  }
+
+  grouping ah-proposal-grouping {
+    description
+      "AH proposals.";
+    leaf-list auth-alg {
+      type ah-integrity-algorithm-t;
+      min-elements 1;
+      ordered-by user;
+      description
+        "List of auth algorithms for IPsec SAs.";
+    }
+    leaf-list dh-group {
+      vr-api:enum-removed "modp1024s256";
+      vr-api:enum-removed "modp1024s224";
+      type dh-group-t;
+      ordered-by user;
+      description
+        "List of Diffie Hellman groups for Perfect Forward Secrecy.";
+    }
+    leaf-list esn {
+      type boolean;
+      ordered-by user;
+      description
+        "List of Extended Sequence Number modes.";
+    }
+  }
+
+  grouping ike-policy-grouping {
+    description
+      "IKE policies.";
+    list ike-proposal {
+      must 'count(aead-alg) * (count(enc-alg) + count(auth-alg)) = 0' {
+        error-message
+          "Do not mix combined-mode algorithms (aead-alg)
+           with encryption or authentication algorithms (enc-alg or auth-alg).";
+      }
+      must 'count(aead-alg) > 0 or count(enc-alg) * count(auth-alg) > 0' {
+        error-message
+          "Specify at least one combined-mode algorithm (aead-alg))
+           or one encryption and one authentication algorithm
+           (enc-alg and auth-alg).";
+      }
+      must 'count(auth-alg) + count(prf-alg) > 0' {
+        error-message
+          "Specify at least one pseudo-random function algorithm (prf-alg).";
+      }
+      key "index";
+      description
+        "List of IKE phase 1 proposals.";
+      leaf index {
+        type uint8;
+        mandatory true;
+        description
+          "Index in the list of IKE phase 1 proposals.";
+      }
+      uses ike-proposal-grouping;
+    }
+    leaf local-auth-method {
+      type ike-local-auth-method-t;
+      description
+        "Local IKE authentication method.";
+    }
+    leaf remote-auth-method {
+      type ike-remote-auth-method-t;
+      description
+        "Remote IKE authentication method.";
+    }
+    leaf keying-tries {
+      type uint32;
+      description
+        "Number of times we should try to initiate an IKE connection if the
+         responder does not answer (after a full sequence of retransmissions). A
+         value of 0 initiates a new sequence forever, until the connection
+         establishes or fails with a permanent error.";
+    }
+    leaf unique-sa {
+      type enumeration {
+        enum "no" {
+          description
+            "Do not enforce IKE SA uniqueness, except if a peer included
+             INITIAL_CONTACT notify.";
+        }
+        enum "never" {
+          description
+            "Never enforce IKE SA uniqueness, even if a peer included
+             INITIAL_CONTACT notify. Never send INITIAL_CONTACT as initiator.";
+        }
+        enum "keep" {
+          description
+            "Reject new connection attempts from same user.";
+        }
+        enum "replace" {
+          description
+            "Delete any existing connection if a new one for the same user gets
+             established.";
+        }
+      }
+      description
+        "Connection uniqueness policy to enforce, to avoid multiple connections
+         from the same user ID.";
+    }
+    leaf reauth-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Time to schedule IKE reauthentication, at least greather than 10% of the rekey-time.";
+    }
+    leaf rekey-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Time to schedule IKE rekeying.";
+    }
+    leaf overall-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      units "seconds";
+      description
+        "Maximum hard IKE_SA lifetime the IKE or ISAKMP connection is kept alive if rekey/reauth
+         does not complete. The IKE SA gets closed if rekey/reauth is not successful.
+         (default: 0.1 * max(rekey-time, reauth-time)).";
+    }
+    leaf dpd-delay {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Interval to check the liveness of a peer.";
+    }
+    leaf aggressive {
+      type boolean;
+      description
+        "Enable or disable Aggressive Mode instead of Main Mode in IKEv1.";
+    }
+    leaf udp-encap {
+      type boolean;
+      description
+        "If true, enforce UDP encapsulation of ESP packets.";
+    }
+    leaf mobike {
+      type boolean;
+      description
+        "If true, enable MOBIKE (IKEv2 Mobility and Multihoming Protocol).";
+    }
+    leaf revocation {
+      type enumeration {
+        enum "strict" {
+          description
+            "Revocation check fails if a certificate is revoked or if no
+             revocation information is available (no revocation URL or the
+             revocation servers are unreachable).";
+        }
+        enum "if-url" {
+          description
+            "Revocation check fails if a certificate is revoked or if the
+             revocation servers are unreachable.";
+        }
+        enum "relaxed" {
+          description
+            "Revocation check fails if a certificate is revoked, i.e. it is
+             explicitly known that it is bad.";
+        }
+      }
+      description
+        "Peer certificate revocation policy.";
+    }
+    leaf ocsp {
+      type enumeration {
+        enum "request" {
+          description
+            "Send OCSP status requests in certificate request payloads.";
+        }
+        enum "reply" {
+          description
+            "Reply to OCSP status requests received in certificate request payloads.";
+        }
+        enum "both" {
+          description
+            "Send OCSP status requests in certificate request payloads and
+             reply to OCSP status requests received in certificate request payloads.";
+        }
+        enum "never" {
+          description
+            "Disable sending of OCSP status requests and responses.";
+        }
+      }
+      description
+        "OCSP status requests policy, as described in RFC4806.";
+    }
+    leaf require-ppk {
+      type boolean;
+      description
+        "Require that a PPK be used when establishing a connection.";
+    }
+  }
+
+  grouping ike-policy-template-grouping {
+    description
+      "IKE policy templates.";
+    uses ike-policy-grouping {
+      refine "local-auth-method" {
+        default "pre-shared-key";
+      }
+      refine "remote-auth-method" {
+        default "pre-shared-key";
+      }
+      refine "keying-tries" {
+        default "1";
+      }
+      refine "unique-sa" {
+        default "no";
+      }
+      refine "reauth-time" {
+        default "0s";
+      }
+      refine "rekey-time" {
+        default "4h";
+      }
+      refine "dpd-delay" {
+        default "0s";
+      }
+      refine "aggressive" {
+        default "false";
+      }
+      refine "udp-encap" {
+        default "false";
+      }
+      refine "mobike" {
+        default "false";
+      }
+      refine "revocation" {
+        default "relaxed";
+      }
+      refine "ocsp" {
+        default "reply";
+      }
+      refine "require-ppk" {
+        default "false";
+      }
+    }
+  }
+
+  grouping ipsec-policy-grouping {
+    description
+      "IPsec policies.";
+    list esp-proposal {
+      must 'count(aead-alg) * (count(enc-alg) + count(auth-alg)) = 0' {
+        error-message
+          "Do not mix combined-mode algorithms (aead-alg) with encryption
+           or authentication algorithms (enc-alg or auth-alg).";
+      }
+      must 'count(aead-alg) > 0 or count(enc-alg) * count(auth-alg) > 0' {
+        error-message
+          "Specify at least one AEAD algorithm (aead-alg)) or one encryption
+           and one authentication algorithm (enc-alg and auth-alg).";
+      }
+      key "index";
+      description
+        "List of ESP proposals.";
+      leaf index {
+        type uint8;
+        mandatory true;
+        description
+          "Index in list of ESP proposals.";
+      }
+      uses esp-proposal-grouping;
+    }
+    list ah-proposal {
+      key "index";
+      description
+        "List of AH proposals.";
+      leaf index {
+        vr-api:base-type-removed "string";
+        type uint8;
+        mandatory true;
+        description
+          "Index in list of AH proposals.";
+      }
+      uses ah-proposal-grouping;
+    }
+    leaf start-action {
+      type enumeration {
+        enum "none" {
+          description
+            "Load the connection only, can be used as a responder
+             configuration.";
+        }
+        enum "trap" {
+          description
+            "Install a trap policy, which triggers the tunnel as soon as
+             matching traffic has been detected.";
+        }
+        enum "start" {
+          description
+            "Initiate the connection actively.";
+        }
+      }
+      description
+        "Action to perform for this CHILD_SA on DPD timeout.";
+    }
+    leaf close-action {
+      type enumeration {
+        enum "none" {
+          description
+            "Close the Child SA and take no further action.";
+        }
+        enum "trap" {
+          description
+            "Install a trap policy matching traffic and try to re-negotiate
+             the tunnel on-demand.";
+        }
+        enum "start" {
+          description
+            "Try to immediately re-create the CHILD_SA.";
+        }
+      }
+      description
+        "Action to perform when a CHILD_SA gets closed by a peer.";
+    }
+    leaf dpd-action {
+      type enumeration {
+        enum "clear" {
+          description
+            "Close the Child SA and take no further action.";
+        }
+        enum "trap" {
+          description
+            "Install a trap policy, which will catch matching traffic and tries
+             to re-negotiate the tunnel on-demand action.";
+        }
+        enum "restart" {
+          description
+            "Immediately try to re-negotiate the CHILD_SA under a fresh IKE_SA.";
+        }
+      }
+      description
+        "Action to perform for a CHILD_SA on DPD timeout.";
+    }
+    leaf replay-window {
+      type uint16 {
+        range "0..4096";
+      }
+      description
+        "Replay window size. 0 disables IPsec replay protection.";
+    }
+    leaf rekey-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Time before initiating CHILD_SA rekeying.";
+    }
+    leaf inactivity {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Timeout before closing CHILD_SA after inactivity.
+         If no traffic has been processed in either direction for the
+         configured timeout, the CHILD_SA gets closed due to inactivity
+         (default value of 0 disables inactivity checks).";
+    }
+    leaf life-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Maximum lifetime before CHILD_SA gets closed (default rekey-time +
+         10%).";
+    }
+    leaf rand-time {
+      type ike-duration-t {
+        vr-ext:nc-cli-shortdesc "<time-duration>";
+      }
+      description
+        "Time range from which to choose a random value to subtract from
+         rekey_time (default life_time - rekey_time).";
+    }
+    leaf rekey-bytes {
+      type uint64;
+      description
+        "Number of bytes processed before initiating CHILD_SA rekeying.";
+    }
+    leaf life-bytes {
+      type uint64;
+      description
+        "Maximum bytes processed before CHILD_SA gets closed (default
+         rekey-bytes + 10%).";
+    }
+    leaf rand-bytes {
+      type uint64;
+      description
+        "Byte range from which to choose a random value to subtract from
+         rekey_bytes (default life_bytes - rekey_bytes).";
+    }
+    leaf rekey-packets {
+      type uint64;
+      description
+        "Number of packets processed before initiating CHILD_SA rekeying.";
+    }
+    leaf life-packets {
+      type uint64;
+      description
+        "Maximum packets processed before CHILD_SA gets closed (default
+         rekey-bytes + 10%).";
+    }
+    leaf rand-packets {
+      type uint64;
+      description
+        "Packet range from which to choose a random value to subtract from
+         rekey_packets (default life_bytes - rekey_bytes).";
+    }
+    leaf encap-copy-dscp {
+      type boolean;
+      description
+        "Whether to copy DSCP from inner to outer IP header at IPsec
+         encapsulation.";
+    }
+    leaf decap-copy-dscp {
+      type boolean;
+      description
+        "Whether to copy DSCP from outer to inner IP header at IPsec
+         decapsulation.";
+    }
+    leaf encap-copy-df {
+      type boolean;
+      description
+        "Whether to copy the Don't Fragment bit from outer to inner IP header at
+         IPsec encapsulation.";
+    }
+  }
+
+  grouping ipsec-policy-template-grouping {
+    description
+      "IPsec policy template.";
+    uses ipsec-policy-grouping {
+      refine "start-action" {
+        default "trap";
+      }
+      refine "close-action" {
+        default "trap";
+      }
+      refine "dpd-action" {
+        default "restart";
+      }
+      refine "replay-window" {
+        default "32";
+      }
+      refine "rekey-time" {
+        default "1h";
+      }
+      refine "inactivity" {
+        default "0";
+      }
+      refine "rekey-bytes" {
+        default "0";
+      }
+      refine "rekey-packets" {
+        default "0";
+      }
+      refine "encap-copy-dscp" {
+        default "true";
+      }
+      refine "decap-copy-dscp" {
+        default "false";
+      }
+      refine "encap-copy-df" {
+        default "true";
+      }
+    }
+  }
+
+  grouping traffic-selector-grouping {
+    description
+      "Traffic selectors.";
+    leaf subnet {
+      vr-ext:feature "ipsec";
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+        type vr-inet:ipv4-prefix {
+          vr-ext:nc-cli-shortdesc "<ipv4-prefix>";
+        }
+        type vr-inet:ipv6-prefix {
+          vr-ext:nc-cli-shortdesc "<ipv6-prefix>";
+        }
+      }
+      description
+        "Private subnet or address (default: the tunnel outer address or virtual
+         IP, if negotiated).";
+    }
+    leaf protocol {
+      type uint8;
+      description
+        "Protocol number (default any).";
+    }
+  }
+
+  grouping traffic-selector-grouping-config {
+    description
+      "Traffic selectors config.";
+    uses traffic-selector-grouping;
+    leaf port {
+      type uint16;
+      description
+        "Port number or ICMP type/code (default any).";
+    }
+  }
+
+  grouping traffic-selector-grouping-state {
+    description
+      "Traffic selectors state.";
+    uses traffic-selector-grouping;
+    leaf port {
+      type union {
+        type uint16;
+        type string;
+      }
+      description
+        "Port number or ICMP type/code (default any).";
+    }
+    leaf unsupported {
+      type empty;
+      description
+        "The type of traffic selector proposed by the remote peer is not
+         supported. The configuration may not work as expected.";
+    }
+  }
+
+  grouping ike-counters-grouping {
+    description
+      "IKE counters.";
+    leaf ike-rekey-init {
+      type uint64;
+      description
+        "Initiated IKE_SA rekeyings.";
+    }
+    leaf ike-rekey-resp {
+      type uint64;
+      description
+        "Responded IKE_SA rekeyings.";
+    }
+    leaf child-rekey {
+      type uint64;
+      description
+        "Completed CHILD_SA rekeyings.";
+    }
+    leaf invalid {
+      type uint64;
+      description
+        "Messages with an invalid IKE SPI.";
+    }
+    leaf invalid-spi {
+      type uint64;
+      description
+        "Messages with invalid types, length, or a value out of range.";
+    }
+    leaf ike-init-in-req {
+      type uint64;
+      description
+        "Received IKE_SA_INIT requests.";
+    }
+    leaf ike-init-in-resp {
+      type uint64;
+      description
+        "Received IKE_SA_INIT responses.";
+    }
+    leaf ike-init-out-req {
+      type uint64;
+      description
+        "Sent IKE_SA_INIT requests.";
+    }
+    leaf ike-init-out-resp {
+      type uint64;
+      description
+        "Sent IKE_SA_INIT responses.";
+    }
+    leaf ike-auth-in-req {
+      type uint64;
+      description
+        "Received IKE_AUTH requests.";
+    }
+    leaf ike-auth-in-resp {
+      type uint64;
+      description
+        "Received IKE_AUTH responses.";
+    }
+    leaf ike-auth-out-req {
+      type uint64;
+      description
+        "Sent IKE_AUTH requests.";
+    }
+    leaf ike-auth-out-resp {
+      type uint64;
+      description
+        "Sent IKE_AUTH responses.";
+    }
+    leaf create-child-in-req {
+      type uint64;
+      description
+        "Received CREATE_CHILD_SA requests.";
+    }
+    leaf create-child-in-resp {
+      type uint64;
+      description
+        "Received CREATE_CHILD_SA responses.";
+    }
+    leaf create-child-out-req {
+      type uint64;
+      description
+        "Sent CREATE_CHILD_SA requests.";
+    }
+    leaf create-child-out-resp {
+      type uint64;
+      description
+        "Sent CREATE_CHILD_SA responses.";
+    }
+    leaf info-in-req {
+      type uint64;
+      description
+        "Received INFORMATIONAL requests.";
+    }
+    leaf info-in-resp {
+      type uint64;
+      description
+        "Received INFORMATIONAL responses.";
+    }
+    leaf info-out-req {
+      type uint64;
+      description
+        "Sent INFORMATIONAL requests.";
+    }
+    leaf info-out-resp {
+      type uint64;
+      description
+        "Sent INFORMATIONAL responses.";
+    }
+  }
+
+  grouping radius-server-grouping {
+    description
+      "RADIUS server parameters.";
+    leaf nas-identifier {
+      type string;
+      description
+        "Network Access Server identifier.";
+    }
+    leaf auth-port {
+      type uint16;
+      description
+        "RADIUS server port number for EAP authentication.";
+    }
+    leaf sockets {
+      type uint32 {
+        range "1..1024";
+      }
+      description
+        "Maximum simultaneous authentication sessions with the RADIUS server.";
+    }
+    leaf retransmit-tries {
+      type uint32 {
+        vr-ext:nc-cli-shortdesc "<0..100>";
+        range "0..100";
+      }
+      description
+        "Number of times to retransmit a packet before giving up.";
+    }
+    leaf retransmit-timeout {
+      type decimal64 {
+        vr-ext:nc-cli-shortdesc "<0.000 .. 60.000>";
+        range "0 .. 60";
+        fraction-digits 3;
+      }
+      description
+        "Timeout in seconds before sending first retransmit.";
+    }
+    leaf retransmit-base {
+      type decimal64 {
+        vr-ext:nc-cli-shortdesc "<0.000 .. 10.000>";
+        range "0 .. 10";
+        fraction-digits 3;
+      }
+      description
+        "Base to use for calculating retransmit exponential back off.";
+    }
+    leaf source {
+      type vr-inet:ip-address;
+      description
+        "Source address.";
+    }
+  }
+
+  grouping ike-pool-attributes {
+    description
+      "Configuration attributes for IKE VIP pools as defined by RFC7296.";
+    leaf-list dns {
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+      }
+      ordered-by user;
+      description
+        "List of DNS (Domain Name Service) servers IP addresses.";
+    }
+    leaf-list nbns {
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+      }
+      ordered-by user;
+      description
+        "List of NBNS (NetBIOS Name Service) servers IP addresses.";
+    }
+    leaf-list dhcp {
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+      }
+      ordered-by user;
+      description
+        "List of DHCP servers IP addresses.";
+    }
+    leaf-list subnet {
+      type inet:ip-prefix {
+        vr-ext:nc-cli-shortdesc "<subnet-ip-address>";
+      }
+      ordered-by user;
+      description
+        "List of sub-networks that this device protects
+         (attributes INTERNAL_IP4_SUBNET/INTERNAL_IP6_SUBNET).";
+    }
+    leaf netmask {
+      type vr-inet:ipv4-address {
+        vr-ext:nc-cli-shortdesc "<ipv4-netmask>";
+        pattern '(255\.)*(255|254|252|248|240|224|192|128|0+)(\.0+)*' {
+          error-message
+            "Invalid IPv4 subnet mask";
+        }
+      }
+      description
+        "The internal network's netmask.
+         This attribute should only be used with IPv4 pools.";
+    }
+  }
+
+  grouping radius-plugin-grouping {
+    description
+      "RADIUS plugin parameters.";
+    list server {
+      key "name";
+      ordered-by user;
+      description
+        "List of RADIUS servers.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of the RADIUS server.";
+      }
+      leaf address {
+        type union {
+          type vr-inet:ipv4-address {
+            vr-ext:nc-cli-shortdesc "<ipv4-address>";
+          }
+          type vr-inet:ipv6-address {
+            vr-ext:nc-cli-shortdesc "<ipv6-address>";
+          }
+        }
+        mandatory true;
+        description
+          "RADIUS server IP address.";
+      }
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        description
+          "RADIUS server VRF.";
+      }
+      leaf secret {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type pre-shared-secret-t;
+        mandatory true;
+        description
+          "Secret shared with the RADIUS server.";
+      }
+      uses radius-server-grouping;
+    }
+    uses radius-server-grouping {
+      refine "nas-identifier" {
+        default "6WINDvRouter";
+      }
+      refine "auth-port" {
+        default "1812";
+      }
+      refine "sockets" {
+        default "1";
+      }
+      refine "retransmit-tries" {
+        default "4";
+      }
+      refine "retransmit-timeout" {
+        default "2.0";
+      }
+      refine "retransmit-base" {
+        default "1.4";
+      }
+    }
+  }
+
+  grouping ike-config {
+    description
+      "Configuration data for IKE.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the IKE protocol and indicate whether
+         the system should negotiate Security Associations for the
+         IPsec protocol.";
+    }
+    list pool {
+      vr-ext:feature "ipsec";
+      key "name";
+      ordered-by user;
+      description
+        "List of virtual address pools.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of the virtual address pool.";
+      }
+      leaf address {
+        type address-pool-t;
+        mandatory true;
+        description
+          "Virtual addresses in the pool.";
+      }
+      uses ike-pool-attributes;
+    }
+    list deterministic-pool {
+      vr-ext:feature "reserved-ike-deterministic-pool";
+      key "name";
+      description
+        "List of deterministic virtual address pools.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the virtual address pool.";
+      }
+      leaf prefix {
+        type vr-inet:ipv6-prefix {
+          vr-ext:nc-cli-shortdesc "<X:X:X:X::/64>";
+          pattern '.*/64' {
+            error-message
+              "IPv6 prefixes for deterministic pools must have a prefix length of 64.";
+          }
+        }
+        mandatory true;
+        description
+          "IPv6 prefix used to generate addresses. Must have a prefix length of 64.";
+      }
+    }
+    container dhcpv6-pool {
+      presence "DHCPv6 pool available";
+      description
+        "Assign virtual IPv6 addresses by acting as a DHCPv6 relay.";
+      leaf-list server-address {
+        vr-ext:feature "ipsec";
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+        min-elements 1;
+        max-elements 2;
+        ordered-by user;
+        description
+          "DHCPv6 server addresses to relay DHCPv6 requests.";
+      }
+      leaf link-address {
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+        mandatory true;
+        description
+          "An IPv6 address that may be used by the server to identify the link on which the client
+           is located.";
+      }
+      leaf interface-id {
+        type string {
+          vr-ext:nc-cli-shortdesc "<ascii-interface-id>";
+          pattern '[- !#$%&()*+,./:;<=>?@\[\]^_{|}~0-9A-Za-z]{1,128}';
+        }
+        description
+          "An opaque value that may be used by the server to identify the link on which the client
+           is located (DHCPv6 option OPTION_INTERFACE_ID).";
+      }
+      leaf renew-poll-interval {
+        type uint32 {
+          range "2 .. 120";
+        }
+        units "seconds";
+        default "4";
+        description
+          "Interval at which lease renewal are checked.";
+      }
+    }
+    list certificate {
+      key "name";
+      description
+        "List of X509 certificates.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of the X509 certificate.";
+      }
+      leaf certificate {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vrouter-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "PEM-encoded X509 certificate.";
+      }
+      leaf private-key {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vrouter-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "PEM-encoded X509 private key.";
+      }
+    }
+    list certificate-authority {
+      key "name";
+      description
+        "List of X509 CA certificates.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of Certificate Authority.";
+      }
+      leaf certificate {
+        type string;
+        mandatory true;
+        description
+          "PEM-encoded X509 certificate.";
+      }
+      leaf crl {
+        type string;
+        description
+          "PEM-encoded X509 certificate revocation list.";
+      }
+      leaf-list crl-uri {
+        type vr-inet:uri;
+        ordered-by user;
+        description
+          "List of CRL distribution points (ldap or http URIs).";
+      }
+    }
+    list pre-shared-key {
+      key "name";
+      ordered-by user;
+      description
+        "List of pre-shared keys.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of the pre-shared key.";
+      }
+      leaf-list id {
+        type ike-id-t {
+          vr-ext:nc-cli-shortdesc "<ike-id>";
+        }
+        ordered-by user;
+        description
+          "List of IKE identities the IKE pre-shared secret belongs to.";
+      }
+      leaf secret {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type pre-shared-secret-t;
+        mandatory true;
+        description
+          "Value of the IKE pre-shared secret.";
+      }
+    }
+    list ppk {
+      key "name";
+      description
+        "List of Post-quantum Pre-shared Keys.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the post-quantum pre-shared key.";
+      }
+      choice id-choice {
+        mandatory true;
+        description
+          "PPK_ID value used by IKE peers to refer to the secret.";
+        case id {
+          leaf id {
+            type string {
+              vr-ext:nc-cli-shortdesc "<ascii-ppk-id>";
+              pattern '[ !$%&(-Z\[\]^_a-~][ !#$%&(-Z\[\]^_a-~]*';
+            }
+            description
+              "ASCII PPK_ID value. May contain all printable characters except `'`, `\"`, `\\`` and
+               `\\\\`.  Must not start with `#`.";
+          }
+        }
+        case id-hex {
+          leaf id-hex {
+            type string {
+              vr-ext:nc-cli-shortdesc "<hex-ppk-id>";
+              pattern '([0-9a-fA-F]{2})+';
+            }
+            description
+              "Hexadecimal PPK_ID value, optionally prefixed with '0x'.";
+          }
+        }
+      }
+      leaf secret {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type pre-shared-secret-t;
+        mandatory true;
+        description
+          "Value of the IKE PPK secret.";
+      }
+    }
+    list eap-key {
+      key "name";
+      ordered-by user;
+      description
+        "List of EAP keys.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of the EAP key.";
+      }
+      leaf-list id {
+        type eap-id-t {
+          vr-ext:nc-cli-shortdesc "<eap-id>";
+        }
+        ordered-by user;
+        description
+          "List of EAP identities the EAP secret belongs to.";
+      }
+      leaf secret {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type pre-shared-secret-t;
+        mandatory true;
+        description
+          "Value of the EAP secret.";
+      }
+    }
+    container eap-radius {
+      presence "EAP radius available";
+      description
+        "EAP RADIUS parameters.";
+      uses radius-plugin-grouping;
+    }
+    list qkd-profile {
+      key "name";
+      description
+        "List of Quantum Key Distribution (QKD) profiles.";
+      leaf name {
+        type vrouter-types:ike-object-name {
+          length "1..64";
+        }
+        description
+          "Name of the dynamic PPK.";
+      }
+      container etsi-qkd-014 {
+        description
+          "Parameters for a QKD profile using an ETSI-GS-QKD-014 API.";
+        reference
+          "ETSI GS QKD 014 (V1.1.1): Quantum Key Distribution (QKD); Protocol and data format of
+                                     REST-based key delivery API";
+        leaf kme-hostname {
+          type inet:host;
+          mandatory true;
+          description
+            "Hostname or IP address used to reach the Key Management Entity (KME). Will be used to
+             construct the API URLs.";
+        }
+        leaf kme-port {
+          type inet:port-number;
+          default "443";
+          description
+            "Port number used to reach the Key Management Entity (KME).";
+        }
+        leaf remote-sae-id {
+          type string {
+            length "1..512" {
+              error-message
+                "The remote SAE ID cannot be empty and currently cannot be composed of more than 512
+                 characters.";
+            }
+            pattern '[-0-9A-Za-z_.~]*' {
+              error-message
+                "Only characters from the URI unreserved character set are allowed.";
+            }
+          }
+          mandatory true;
+          description
+            "ID of the remote Secure Application Entity (SAE). Will be used to construct the API
+             URLs.";
+        }
+        container trust {
+          description
+            "Define which CA certificates to trust to authenticate the Key Management Entity
+             (KME).";
+          leaf-list ca-certificate-store {
+            vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+            type vrouter-types:cacert-store-name;
+            min-elements 1;
+            description
+              "CA Certificate store to trust.";
+          }
+        }
+        leaf certificate {
+          vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+          type vrouter-types:cert-name;
+          mandatory true;
+          description
+            "Certificate to use for authentication with the Key Management Entity (KME).";
+        }
+        leaf key-size {
+          type uint32 {
+            range "1..65536";
+          }
+          units "bits";
+          description
+            "Key size to request through the \"Get key\" API.";
+        }
+        leaf request-timeout {
+          type uint32 {
+            range "1..max";
+          }
+          units "seconds";
+          default "5";
+          description
+            "Timeout for API requests. A request timing out is equivalent to failing to find the
+             requested secret.";
+        }
+      }
+    }
+    container psk-radius {
+      vr-api:tree-removed "gre";
+      presence "Make PSK RADIUS configuration available.";
+      description
+        "PSK RADIUS parameters.";
+      leaf password {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vrouter-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "Password used to authenticate users on RADIUS servers.";
+      }
+      uses radius-plugin-grouping;
+    }
+    container logging {
+      description
+        "Logs configuration.";
+      container daemon {
+        description
+          "Max level of messages logged in the system daemons facility.";
+        uses ike-log-level-grouping {
+          refine "default" {
+            default "0";
+          }
+        }
+      }
+      container authpriv {
+        description
+          "Max level of messages logged in the private security/authorization
+           messages facility.";
+        uses ike-log-level-grouping {
+          refine "default" {
+            default "disable";
+          }
+        }
+      }
+    }
+    container global-options {
+      description
+        "Global ike options.";
+      container dos-protection {
+        description
+          "Denial of Service protection using cookies and aggressiveness
+           checks.";
+        leaf cookie-threshold {
+          type union {
+            type enumeration {
+              enum "always" {
+                description
+                  "Always activate the cookie mechanism.";
+              }
+            }
+            type uint32;
+          }
+          default "10";
+          description
+            "Number of half-open IKE SAs that activate the cookie mechanism. 0
+             disables cookies.";
+        }
+        leaf block-threshold {
+          type uint32;
+          default "5";
+          description
+            "Maximum number of half-open IKE SAs for a single peer IP. 0
+             disables this limit.";
+        }
+        leaf init-limit-half-open {
+          type uint32;
+          default "0";
+          description
+            "Refuse new connections if the current number of half open IKE SAs
+             reaches this limit. 0 disables the limit.";
+        }
+        leaf init-limit-job-load {
+          type uint32;
+          default "0";
+          description
+            "Refuse new connections if the current number of pending jobs waiting for an available
+             thread reaches this limit. 0 disables the limit.";
+        }
+        leaf ike-sa-limit {
+          type uint32;
+          default "0";
+          description
+            "Number of established IKE SAs after which new connection attempts
+             are blocked. 0 disables the limit.";
+        }
+      }
+      leaf threads {
+        type uint32;
+        default "16";
+        description
+          "Number of worker threads in IKE daemon.";
+      }
+      leaf acquire-timeout {
+        type uint32;
+        default "30";
+        description
+          "Lifetime of SA acquire messages created when traffic matches a trap
+           policy (seconds).";
+      }
+      leaf half-open-timeout {
+        type uint32;
+        default "30";
+        description
+          "Timeout for connecting an IKE SA (seconds).";
+      }
+      leaf sa-table-size {
+        type uint32;
+        default "1";
+        description
+          "Size of the IKE SA hash table.";
+      }
+      leaf sa-table-segments {
+        type uint32;
+        default "1";
+        description
+          "Number of locks to use for the IKE SA hash table.";
+      }
+      container sp-hash-ipv4 {
+        vr-ext:nc-cli-one-liner;
+        description
+          "Thresholds for hashing IPv4 Security Policies in IPsec stack.";
+        leaf local {
+          type uint8 {
+            range "0..32";
+          }
+          default "32";
+          description
+            "Number of sp local address bits to include in hash key.";
+        }
+        leaf remote {
+          type uint8 {
+            range "0..32";
+          }
+          default "32";
+          description
+            "Number of sp remote address bits to include in hash key.";
+        }
+      }
+      container sp-hash-ipv6 {
+        vr-ext:nc-cli-one-liner;
+        description
+          "Thresholds for hashing IPv6 Security Policies in IPsec stack.";
+        leaf local {
+          type uint8 {
+            range "0..128";
+          }
+          default "128";
+          description
+            "Number of sp local address bits to include in hash key.";
+        }
+        leaf remote {
+          type uint8 {
+            range "0..128";
+          }
+          default "128";
+          description
+            "Number of sp remote address bits to include in hash key.";
+        }
+      }
+      leaf install-routes {
+        type boolean;
+        default "false";
+        description
+          "If true, install routes into a separate routing table for established
+           IPsec tunnels.";
+      }
+      leaf routing-table {
+        type uint32;
+        default "220";
+        description
+          "Numerical routing table to install routes to.";
+      }
+      leaf routing-table-prio {
+        type uint32;
+        default "220";
+        description
+          "Priority of the routing table.";
+      }
+      leaf retransmit-tries {
+        type uint32 {
+          vr-ext:nc-cli-shortdesc "<0..100>";
+          range "0..100";
+        }
+        default "5";
+        description
+          "Number of times to retransmit a packet before giving up.";
+      }
+      leaf retransmit-timeout {
+        type decimal64 {
+          vr-ext:nc-cli-shortdesc "<0.000 .. 60.000>";
+          range "0 .. 60";
+          fraction-digits 3;
+        }
+        units "seconds";
+        default "4.0";
+        description
+          "Timeout before sending first retransmit.";
+      }
+      leaf retransmit-base {
+        type decimal64 {
+          vr-ext:nc-cli-shortdesc "<0.000 .. 10.000>";
+          range "0 .. 10";
+          fraction-digits 3;
+        }
+        default "1.8";
+        description
+          "Base to use for calculating retransmit exponential back off.";
+      }
+      leaf retransmit-jitter {
+        type uint32 {
+          vr-ext:nc-cli-shortdesc "<0..100>";
+          range "0..20";
+        }
+        units "percent";
+        default "0";
+        description
+          "Maximum random percent to subtract from calculated relative retransmit timeout. (0 to disable).";
+      }
+      leaf retransmit-limit {
+        type uint32 {
+          vr-ext:nc-cli-shortdesc "<0..100>";
+          range "0..100";
+        }
+        units "seconds";
+        default "0";
+        description
+          "Upper limit of calculated relative retransmit timeout (0 to disable).";
+      }
+      leaf delete-rekeyed {
+        type boolean;
+        default "false";
+        description
+          "Whether to immediately delete the old child SAs after an IKEv1 rekey.
+           If false, old child SAs will be deleted after their hard lifetime, or
+           on reception of a delete notification from the IKE peer.";
+      }
+      leaf delete-rekeyed-delay {
+        type union {
+          type enumeration {
+            enum "never" {
+              description
+                "Keep the inbound child SA until its lifetime.";
+            }
+          }
+          type uint32;
+        }
+        default "5";
+        description
+          "Delay in seconds before deleting the old inbound child SAs after an
+           IKEv2 rekey as initiator.";
+      }
+      leaf make-before-break {
+        type boolean;
+        default "false";
+        description
+          "During reauthentication, whether to recreate all new SAs before
+           deleting the old ones. This implies to use overlapping IKE and child
+           SAs, which must be supported by the IKE peer.";
+      }
+      leaf-list interface-use {
+        vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        ordered-by user;
+        description
+          "List of network interfaces that should be used. All other interfaces
+           are ignored.";
+      }
+      leaf-list interface-ignore {
+        vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+        type vrouter-types:ifname;
+        ordered-by user;
+        description
+          "List of network interfaces that should be ignored, if
+           interfaces-use is specified this option has no effect.";
+      }
+      leaf snmp {
+        type boolean;
+        default "false";
+        description
+          "Enable or disable the IKE SNMP agent (default false).";
+      }
+      leaf mobike-prefer-best-path {
+        type boolean;
+        default "false";
+        description
+          "Dynamically update SAs with MOBIKE on routing changes using
+           the cheapest path.";
+      }
+      leaf install-vip {
+        vr-ext:feature "ipsec";
+        type boolean;
+        default "true";
+        description
+          "Whether the virtual IP addresses should be installed.";
+      }
+      leaf install-vip-on {
+        vr-ext:nc-cli-completion-xpath "../../vrouter-interface:interface/*/*[local-name()='name']";
+        vr-ext:feature "ipsec";
+        type vrouter-types:ifname;
+        description
+          "The name of the interface on which virtual IP addresses should be
+           installed. If not specified the addresses will be installed on the
+           outbound interface.";
+      }
+      leaf retry-initiate-interval {
+        type uint8;
+        units "seconds";
+        default "0";
+        description
+          "Interval in seconds to use when retrying to initiate an IKE_SA
+           (e.g. if DNS resolution failed), 0 to disable retries.";
+      }
+      leaf dn-matching {
+        type enumeration {
+          enum "strict" {
+            description
+              "The number, type, order and value of all RDNs must match. Wildcards (*) for RDN
+               values are allowed.";
+          }
+          enum "reordered" {
+            description
+              "The number, type and value of all RDNs must match, but the RDNs may appear in
+               different order. Wildcards (*) for RDN values are allowed.";
+          }
+          enum "relaxed" {
+            description
+              "The type and value of all RDNs have to match. The IKE identity may contain more
+               RDNs than the filter. Wildcards (*) for RDN values are allowed.";
+          }
+        }
+        default "strict";
+        description
+          "Distinguished Name matching policy when checking if a remote peer identity matches a
+           vpn remote-id.";
+      }
+      leaf initiator-only {
+        type boolean;
+        default "false";
+        description
+          "Act as initiator only: drop all incoming IKE_SA_INIT requests.";
+      }
+      leaf revocation-timeout {
+        type uint32;
+        units "seconds";
+        default "10";
+        description
+          "Timeout for fetching a single CRL or completing an OCSP exchange. 0 for unlimited.";
+      }
+    }
+    container trust {
+      presence "Makes CA certificate trust context available";
+      description
+        "Define which CA certificates to trust.";
+      leaf global-store {
+        type boolean;
+        default "true";
+        description
+          "Whether to trust CA certificates from the global certificate store.";
+      }
+      leaf-list certificate-store {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:name";
+        type vrouter-types:cacert-store-name;
+        description
+          "CA certificate store to trust.";
+      }
+    }
+    container ha {
+      vr-api:must-added "(local-address and remote-address and not(peer)) or (not(local-address) and not(remote-address))";
+      ext-cond:unique-values "peer/remote-address" {
+        error-message
+          "Peers must have different remote addresses.";
+      }
+      vr-api:extension-added "extra-conditions:unique-values 'peer/remote-address'";
+      vr-ext:feature "ipsec";
+      must '(local-address and remote-address and not(peer)) or (not(local-address) and not(remote-address))' {
+        error-message
+          "Use either legacy format (local-address + remote-address) or peer list.";
+      }
+      presence "Makes IKE High Availability available";
+      description
+        "IKE High Availability parameters.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable or disable IKE High Availability.";
+      }
+      leaf listen-ha-group {
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+        type string;
+        mandatory true;
+        description
+          "The HA group to be monitored. If the state of this group changes,
+           it will trigger a failover of the IKE service to/from another IKE HA node.";
+      }
+      leaf local-address {
+        type union {
+          type vr-inet:ipv4-address {
+            vr-ext:nc-cli-shortdesc "<ipv4-address>";
+          }
+          type vr-inet:ipv6-address {
+            vr-ext:nc-cli-shortdesc "<ipv6-address>";
+          }
+        }
+        description
+          "Local IP address to communicate with the HA peer.";
+      }
+      leaf remote-address {
+        type union {
+          type vr-inet:ipv4-address {
+            vr-ext:nc-cli-shortdesc "<ipv4-address>";
+          }
+          type vr-inet:ipv6-address {
+            vr-ext:nc-cli-shortdesc "<ipv6-address>";
+          }
+        }
+        description
+          "Remote IP address to communicate with the HA peer.";
+      }
+      list peer {
+        key "name";
+        max-elements 8;
+        description
+          "List of HA peers.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          description
+            "Name of the HA peer.";
+        }
+        leaf local-address {
+          type union {
+            type vr-inet:ipv4-address {
+              vr-ext:nc-cli-shortdesc "<ipv4-address>";
+            }
+            type vr-inet:ipv6-address {
+              vr-ext:nc-cli-shortdesc "<ipv6-address>";
+            }
+          }
+          mandatory true;
+          description
+            "Local IP address to communicate with the HA peer.";
+        }
+        leaf remote-address {
+          type union {
+            type vr-inet:ipv4-address {
+              vr-ext:nc-cli-shortdesc "<ipv4-address>";
+            }
+            type vr-inet:ipv6-address {
+              vr-ext:nc-cli-shortdesc "<ipv6-address>";
+            }
+          }
+          mandatory true;
+          description
+            "Remote IP address to communicate with the HA peer.";
+        }
+      }
+      leaf dscp {
+        type uint8 {
+          range "0..63";
+        }
+        default "0";
+        description
+          "DSCP of HA synchronization messages.";
+      }
+      container seqnum-sync {
+        description
+          "SA sequence number synchronization.";
+        leaf oseq-shift {
+          type uint64;
+          default "65536";
+          description
+            "SA output sequence number advance on backup node.";
+        }
+        leaf sync-period-time {
+          type ike-duration-t;
+          default "10s";
+          description
+            "SA sequence number synchronization period in time.
+             State is always printed in seconds.";
+        }
+        leaf sync-period-packets {
+          type uint32 {
+            range "0..2147483647";
+          }
+          default "2";
+          description
+            "SA sequence number synchronization period in packets.";
+        }
+      }
+      list pool {
+        key "name";
+        description
+          "List of virtual address pools synchronized via HA.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          mandatory true;
+          description
+            "Name of the virtual address pool.";
+        }
+        leaf address {
+          type address-pool-t;
+          mandatory true;
+          description
+            "Virtual addresses in the pool.";
+        }
+        uses ike-pool-attributes;
+      }
+    }
+  }
+
+  grouping vpn-config {
+    description
+      "VPN configuration.";
+    leaf description {
+      type string;
+      description
+        "Description of the VPN.";
+    }
+    leaf version {
+      type uint8 {
+        range "0..2";
+      }
+      default "2";
+      description
+        "IKE version. 0 accepts both IKEv1 and IKEv2 as responder, and
+         initiates the connection actively with IKEv2.";
+    }
+    leaf-list local-address {
+      type peer-address-t;
+      ordered-by user;
+      description
+        "List of IKE local peer addresses.";
+    }
+    leaf-list remote-address {
+      type peer-address-t;
+      ordered-by user;
+      description
+        "List of IKE remote peer addresses.";
+    }
+    leaf local-id {
+      type ike-id-t {
+        vr-ext:nc-cli-shortdesc "<ike-id>";
+      }
+      description
+        "Local IKE identifier (IP address, fqdn, user-fqdn, ASN.1
+         Distinguished Name) (Default psk: IP address, certificates:
+          SubjectName).";
+    }
+    leaf remote-id {
+      type ike-id-t {
+        vr-ext:nc-cli-shortdesc "<ike-id>";
+      }
+      description
+        "Remote IKE identifier (IP address, fqdn, user-fqdn, ASN.1
+         Distinguished Name) (Default psk: IP address, certificates:
+          SubjectName).";
+    }
+    leaf local-eap-id {
+      type eap-id-t {
+        vr-ext:nc-cli-shortdesc "<eap-id>";
+      }
+      description
+        "Local EAP identifier (Default = local-id). Only taken into account if
+         the server initiates an EAP-Identity exchange and asks for an EAP
+         identity.";
+    }
+    leaf remote-eap-id {
+      type eap-id-t {
+        vr-ext:nc-cli-shortdesc "<eap-id>";
+      }
+      description
+        "Remote EAP identifier (Default = remote-id). Setting it to %any will
+         initiate an EAP-Identity exchange with the client and ask for its EAP
+         identity.";
+    }
+    leaf-list certificate {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:certificate/vrouter-ike:name |
+         /vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name";
+      type string;
+      ordered-by user;
+      description
+        "List of certificates to use for authentication of the local peer.";
+    }
+    leaf-list remote-ca-certificate {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:certificate/vrouter-ike:name |
+         /vrouter:state/vrouter-certificate:pki/vrouter-certificate:certificate/vrouter-certificate:name |
+         /vrouter:state/vrouter-certificate:pki/vrouter-certificate:ca-certificate-store/vrouter-certificate:certificate/vrouter-certificate:name";
+      type string;
+      ordered-by user;
+      description
+        "List of certificate authority certificates to accept for authentication of the remote peer.";
+    }
+    leaf-list vip-request {
+      vr-ext:feature "ipsec";
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+      }
+      ordered-by user;
+      description
+        "List of virtual IP addresses to request (0.0.0.0 for any
+         IPv4 address, :: for any IPv6 address).";
+    }
+    leaf-list vip-pool {
+      vr-ext:feature "ipsec";
+      type union {
+        type leafref {
+          path "../../pool/name";
+          require-instance false;
+        }
+        type leafref {
+          path "../../deterministic-pool/name";
+          require-instance false;
+        }
+        type leafref {
+          path "../../ha/pool/name";
+          require-instance false;
+        }
+      }
+      ordered-by user;
+      description
+        "List of virtual IP pools, to assign a virtual IP to an IKE peer.";
+    }
+    list security-policy {
+      vr-api:child-removed "vti-mark-in";
+      vr-api:child-removed "vti-mark-out";
+      must 'mode != "beet" or not(contains(local-ts/subnet, "/") or contains(remote-ts/subnet, "/"))' {
+        error-message
+          "In BEET mode, only use addresses in local-ts and remote-ts, not subnets.";
+      }
+      must
+        "count(local-ts/subnet) = 0 or count(remote-ts/subnet) = 0
+                     or contains(local-ts/subnet, \":\") = contains(remote-ts/subnet, \":\")" {
+        error-message
+          "IP version of local-ts and remote-ts must be the same.";
+      }
+      key "name";
+      ordered-by user;
+      description
+        "List of IPsec bidirectional security policies.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Name of IPsec security policy.";
+      }
+      leaf local-ts-dynamic-type {
+        type ts-dynamic-type-t;
+        default "vip-or-ikeip";
+        description
+          "If the local-ts subnet is unspecified, dynamically set it to this type of addresses.";
+      }
+      leaf remote-ts-dynamic-type {
+        type ts-dynamic-type-t;
+        default "vip-or-ikeip";
+        description
+          "If the remote-ts subnet is unspecified, dynamically set it to this type of addresses.";
+      }
+      container local-ts {
+        vr-ext:nc-cli-one-liner;
+        description
+          "Local traffic selector (default the tunnel outer address or the
+           virtual IP, if negotiated).";
+        uses traffic-selector-grouping-config;
+      }
+      container remote-ts {
+        vr-ext:nc-cli-one-liner;
+        description
+          "Remote traffic selector (default the tunnel outer address or the
+           virtual IP, if negotiated).";
+        uses traffic-selector-grouping-config;
+      }
+      container traffic-selectors {
+        must
+          "((../local-ts/protocol or ../local-ts/port or ../local-ts/subnet) and
+                   not(local-ts)) or (not(../local-ts/protocol) and not(../local-ts/port)
+                   and not(../local-ts/subnet))" {
+          error-message
+            "Configure local-ts or traffic-selectors/local-ts, not both.";
+        }
+        must
+          "((../remote-ts/protocol or ../remote-ts/port or ../remote-ts/subnet) and
+                   not(remote-ts)) or (not(../remote-ts/protocol) and not(../remote-ts/port)
+                   and not(../remote-ts/subnet))" {
+          error-message
+            "Configure remote-ts or traffic-selectors/remote-ts, not both.";
+        }
+        description
+          "Traffic selectors (default the tunnel outer address or the
+           virtual IP, if negotiated).";
+        list local-ts {
+          vr-ext:nc-cli-one-liner;
+          must 'subnet or protocol or port' {
+            error-message
+              "Set a subnet, protocol or port";
+          }
+          key "index";
+          max-elements 32;
+          description
+            "List of local traffic selectors (default the tunnel outer address or the
+             virtual IP, if negotiated).";
+          leaf index {
+            type uint8 {
+              range "1..32";
+            }
+            description
+              "Traffic selectors index. Traffic selectors are sorted by increasing order of index.";
+          }
+          uses traffic-selector-grouping-config;
+        }
+        list remote-ts {
+          vr-ext:nc-cli-one-liner;
+          must 'subnet or protocol or port' {
+            error-message
+              "Set a subnet, protocol or port";
+          }
+          key "index";
+          max-elements 32;
+          description
+            "List of remote traffic selectors (default the tunnel outer address or the
+             virtual IP, if negotiated).";
+          leaf index {
+            type uint8 {
+              range "1..32";
+            }
+            description
+              "Traffic selectors index. Traffic selectors are sorted by increasing order of index.";
+          }
+          uses traffic-selector-grouping-config;
+        }
+      }
+      leaf svti-id-in {
+        vr-ext:nc-cli-completion-xpath
+          "../../../vrouter-interface:interface/vrouter-svti:svti[count(vrouter-svti:link-vrf)=0]/vrouter-svti:svti-id |
+           /vrouter:config/vrf[vrouter:name!=string(
+             current()/../../../*[local-name()='name']
+           )]/vrouter-interface:interface/vrouter-svti:svti[vrouter-svti:link-vrf=string(
+             current()/../../../*[local-name()='name']
+           )]/vrouter-svti:svti-id";
+        if-feature "vrouter-svti:svti";
+        type uint32;
+        description
+          "SVTI ID set on inbound policies/SA.";
+      }
+      leaf svti-id-out {
+        vr-ext:nc-cli-completion-xpath
+          "../../../vrouter-interface:interface/vrouter-svti:svti[count(vrouter-svti:link-vrf)=0]/vrouter-svti:svti-id |
+           /vrouter:config/vrf[vrouter:name!=string(
+             current()/../../../*[local-name()='name']
+           )]/vrouter-interface:interface/vrouter-svti:svti[vrouter-svti:link-vrf=string(
+             current()/../../../*[local-name()='name']
+           )]/vrouter-svti:svti-id";
+        if-feature "vrouter-svti:svti";
+        type uint32;
+        description
+          "SVTI ID set on outbound policies/SA.";
+      }
+      leaf action {
+        type ipsec-action-t;
+        default "esp";
+        description
+          "IPsec action.";
+      }
+      leaf mode {
+        type ipsec-mode-t;
+        default "tunnel";
+        description
+          "IPsec mode if action is esp or ah.";
+      }
+      leaf priority {
+        type uint32;
+        default "0";
+        description
+          "Security policy priority (0 stands for dynamically calculated).";
+      }
+      container inject-routes {
+        vr-ext:feature "ipsec";
+        must 'count(l3vrf) + count(table) <= 1' {
+          error-message
+            "Select either l3vrf or table.";
+        }
+        presence "Makes inject-routes available";
+        description
+          "Reverse Route Injection parameters.";
+        leaf next-hop {
+          vr-ext:nc-cli-completion-xpath
+            "../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+             ../../../../vrouter:l3vrf[vrouter:name=current()/vrouter-ike:l3vrf]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter:l3vrf[vrouter:name=current()/vrouter-ike:l3vrf]/vrouter-interface:interface/*/*[local-name()='name']";
+          type inject-routes-next-hop-t;
+          mandatory true;
+          description
+            "Injected routes next hop.";
+        }
+        leaf next-hop-backup {
+          vr-ext:nc-cli-completion-xpath
+            "../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+             ../../../../vrouter:l3vrf[vrouter:name=current()/vrouter-ike:l3vrf]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter-interface:interface/*/*[local-name()='name'] |
+             /vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter:l3vrf[vrouter:name=current()/vrouter-ike:l3vrf]/vrouter-interface:interface/*/*[local-name()='name']";
+          type inject-routes-next-hop-t;
+          description
+            "Injected routes next hop when ha is enabled and the node is backup.";
+        }
+        leaf vrf {
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+          type vrouter:vrf-name;
+          description
+            "Injected routes vrf.";
+        }
+        leaf l3vrf {
+          vr-ext:nc-cli-completion-xpath
+            "../../../../vrouter:l3vrf/vrouter:name |
+             /vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter:l3vrf/vrouter:name";
+          type vrouter:l3vrf-name;
+          description
+            "Injected routes l3vrf.";
+        }
+        leaf table {
+          type uint32 {
+            range "1..max";
+          }
+          description
+            "Table in which the route must be injected.";
+        }
+      }
+    }
+  }
+
+  grouping ike-policy-config {
+    description
+      "Policy for IKE SA parameters.";
+    leaf template {
+      type leafref {
+        path "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:ike-policy-template/vrouter-ike:name";
+      }
+      mandatory true;
+      description
+        "Template from which this IKE policy derives.";
+    }
+    uses ike-policy-grouping;
+  }
+
+  grouping ike-pool-status-grouping {
+    description
+      "IKE pool status parameters.";
+    leaf address {
+      type union {
+        type vr-inet:ipv4-address {
+          vr-ext:nc-cli-shortdesc "<ipv4-address>";
+        }
+        type vr-inet:ipv6-address {
+          vr-ext:nc-cli-shortdesc "<ipv6-address>";
+        }
+      }
+      description
+        "First virtual address in the pool.";
+    }
+    leaf size {
+      type uint32;
+      description
+        "Virtual address pool size.";
+    }
+    leaf online {
+      type uint32;
+      description
+        "Number of online virtual addresses.";
+    }
+    leaf offline {
+      type uint32;
+      description
+        "Number of offline virtual addresses.";
+    }
+  }
+
+  grouping ipsec-policy-config {
+    description
+      "Policy of IPsec SA parameters.";
+    leaf template {
+      type leafref {
+        path "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:ipsec-policy-template/vrouter-ike:name";
+      }
+      mandatory true;
+      description
+        "Template from which this IPsec policy derives.";
+    }
+    uses ipsec-policy-grouping;
+  }
+
+  grouping ike-policy-state {
+    description
+      "Policy for IKE SA parameters.";
+    uses ike-policy-grouping;
+  }
+
+  grouping ipsec-policy-state {
+    description
+      "Policy of IPsec SA parameters.";
+    uses ipsec-policy-grouping;
+  }
+
+  grouping pool-lease-state {
+    description
+      "List of virtual address pool leases.";
+    list pool-lease {
+      vr-ext:nc-cli-show-key-name;
+      key "name";
+      description
+        "List of virtual address pool leases.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the virtual address pool.";
+      }
+      leaf address {
+        type union {
+          type vr-inet:ipv4-address {
+            vr-ext:nc-cli-shortdesc "<ipv4-address>";
+          }
+          type vr-inet:ipv6-address {
+            vr-ext:nc-cli-shortdesc "<ipv6-address>";
+          }
+        }
+        description
+          "Base virtual address of the pool.";
+      }
+      leaf size {
+        type uint32;
+        description
+          "Virtual address pool size.";
+      }
+      leaf online {
+        type uint32;
+        description
+          "Number of online virtual addresses.";
+      }
+      leaf offline {
+        type uint32;
+        description
+          "Number of offline virtual addresses.";
+      }
+    }
+  }
+
+  grouping ike-state {
+    description
+      "State data for IKE.";
+    container ike-sas {
+      description
+        "Number of IKE SAs.";
+      leaf total {
+        type uint32;
+        description
+          "Total number of IKE SAs (half-open or established).";
+      }
+      leaf half-open {
+        type uint32;
+        description
+          "Number of half-open IKE SAs.";
+      }
+    }
+    container task-processing {
+      description
+        "Internal task processing statistics.";
+      container worker-threads {
+        description
+          "State of IKE daemon threads.";
+        leaf total {
+          type uint32;
+          description
+            "Total number of threads.";
+        }
+        leaf idle {
+          type uint32;
+          description
+            "Number of idle threads.";
+        }
+        leaf critical {
+          type uint32;
+          description
+            "Number of threads executing critical priority tasks.";
+        }
+        leaf high {
+          type uint32;
+          description
+            "Number of threads executing high priority tasks.";
+        }
+        leaf medium {
+          type uint32;
+          description
+            "Number of threads executing medium priority tasks.";
+        }
+        leaf low {
+          type uint32;
+          description
+            "Number of threads executing low priority tasks.";
+        }
+      }
+      container task-queues {
+        description
+          "Counters of pending tasks.";
+        leaf critical {
+          type uint32;
+          description
+            "Number of critical priority tasks waiting for an available thread.";
+        }
+        leaf high {
+          type uint32;
+          description
+            "Number of high priority tasks waiting for an available thread.";
+        }
+        leaf medium {
+          type uint32;
+          description
+            "Number of medium priority tasks waiting for an available thread.";
+        }
+        leaf low {
+          type uint32;
+          description
+            "Number of low priority tasks waiting for an available thread.";
+        }
+        leaf scheduled {
+          type uint32;
+          description
+            "Number of tasks waiting for a timer to expire.";
+        }
+      }
+    }
+    container counters {
+      description
+        "Global IKE message counters.";
+      uses ike-counters-grouping;
+    }
+    list vpn-counters {
+      vr-ext:nc-cli-show-key-name;
+      key "name";
+      description
+        "List of per-VPN IKE message counters.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the VPN.";
+      }
+      uses ike-counters-grouping;
+    }
+    list ike-sa {
+      vr-ext:nc-cli-show-key-name;
+      key "unique-id";
+      description
+        "List of IKE Security Associations.";
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the VPN.";
+      }
+      leaf unique-id {
+        type uint32;
+        description
+          "Unique ID of the IKE SA.";
+      }
+      leaf version {
+        type uint8 {
+          range "1..2";
+        }
+        description
+          "IKE version.";
+      }
+      leaf state {
+        type ike-sa-state-t;
+        description
+          "IKE SA state.";
+      }
+      leaf local-address {
+        type union {
+          type vr-inet:ipv4-address;
+          type vr-inet:ipv6-address;
+        }
+        description
+          "Local IKE IP address.";
+      }
+      leaf remote-address {
+        type union {
+          type vr-inet:ipv4-address;
+          type vr-inet:ipv6-address;
+        }
+        description
+          "Remote IKE IP address.";
+      }
+      leaf local-port {
+        type uint16;
+        description
+          "Local IKE UDP port.";
+      }
+      leaf remote-port {
+        type uint16;
+        description
+          "Remote IKE UDP port.";
+      }
+      leaf local-id {
+        type ike-id-t;
+        description
+          "Local IKE identifier.";
+      }
+      leaf remote-id {
+        type ike-id-t;
+        description
+          "Remote IKE identifier.";
+      }
+      leaf remote-eap-id {
+        type eap-id-t;
+        description
+          "Remote EAP identifier.";
+      }
+      leaf initiator-spi {
+        type ike-sa-spi-t;
+        description
+          "IKE initiator SPI.";
+      }
+      leaf responder-spi {
+        type ike-sa-spi-t;
+        description
+          "IKE responder SPI.";
+      }
+      leaf enc-alg {
+        type ike-encryption-algorithm-t;
+        description
+          "IKE encryption algorithm.";
+      }
+      leaf auth-alg {
+        type ike-integrity-algorithm-t;
+        description
+          "IKE authentication algorithm.";
+      }
+      leaf aead-alg {
+        type ike-aead-algorithm-t;
+        description
+          "IKE combined-mode algorithm.";
+      }
+      leaf prf-alg {
+        type prf-algorithm-t;
+        description
+          "IKE pseudo-random algorithm.";
+      }
+      leaf dh-group {
+        vr-api:enum-removed "modp1024s256";
+        vr-api:enum-removed "modp1024s224";
+        type dh-group-t;
+        description
+          "IKE Diffie Hellman group (a.k.a. Key Exchange Mechanism).";
+      }
+      list additional-key-exchange {
+        key "index";
+        description
+          "List of additional key exchanges.";
+        leaf index {
+          type uint8 {
+            range "1..7";
+          }
+          description
+            "Index in list of additional key exchanges.";
+        }
+        leaf dh-group {
+          type dh-group-t;
+          description
+            "IKE Diffie Hellman group (a.k.a. Key Exchange Mechanism).";
+        }
+      }
+      leaf established-time {
+        type uint64;
+        description
+          "Seconds since IKE session was established.";
+      }
+      leaf rekey-time {
+        vr-api:base-type-removed "uint64";
+        type int64;
+        description
+          "Seconds before IKE session is rekeyed.";
+      }
+      leaf reauth-time {
+        vr-api:base-type-removed "uint64";
+        type int64;
+        description
+          "Seconds before IKE session is reauthenticated.";
+      }
+      leaf udp-encap {
+        type boolean;
+        default "false";
+        description
+          "UDP encapsulation state.";
+      }
+      leaf mobike {
+        type boolean;
+        default "false";
+        description
+          "IKEv2 Mobility and Multihoming Protocol (MOBIKE) state.";
+      }
+      leaf-list local-vip {
+        type union {
+          type vr-inet:ipv4-address;
+          type vr-inet:ipv6-address;
+        }
+        description
+          "List of local virtual IP addresses.";
+      }
+      leaf-list remote-vip {
+        type union {
+          type vr-inet:ipv4-address;
+          type vr-inet:ipv6-address;
+        }
+        description
+          "List of local virtual IP addresses.";
+      }
+      leaf ppk-used {
+        type boolean;
+        default "false";
+        description
+          "Keys derived by using a PPK.";
+      }
+      list child-sa {
+        vr-ext:nc-cli-show-key-name;
+        vr-api:child-removed "vti-mark-in";
+        vr-api:child-removed "vti-mark-out";
+        key "unique-id";
+        description
+          "List of Child Security Associations.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          description
+            "Name of the policy.";
+        }
+        leaf unique-id {
+          type uint32;
+          description
+            "Unique ID of the Child SA.";
+        }
+        leaf state {
+          type child-sa-state-t;
+          description
+            "Child SA state.";
+        }
+        leaf reqid {
+          type uint32;
+          description
+            "Request ID of the Child SA, that binds IPsec SAs to SPs.";
+        }
+        leaf protocol {
+          type ipsec-protocol-t;
+          description
+            "IPsec protocol.";
+        }
+        leaf udp-encap {
+          type boolean;
+          default "false";
+          description
+            "UDP encapsulation state.";
+        }
+        leaf mobike {
+          type boolean;
+          default "false";
+          description
+            "IKEv2 Mobility and Multihoming Protocol (MOBIKE) state.";
+        }
+        leaf spi-in {
+          type ipsec-sa-spi-t;
+          description
+            "Inbound Security Parameters Index.";
+        }
+        leaf spi-out {
+          type ipsec-sa-spi-t;
+          description
+            "Outbound Security Parameters Index.";
+        }
+        leaf svti-id-in {
+          if-feature "vrouter-svti:svti";
+          type uint32;
+          description
+            "SVTI ID set on inbound SA.";
+        }
+        leaf svti-id-out {
+          if-feature "vrouter-svti:svti";
+          type uint32;
+          description
+            "SVTI ID set on outbound SA.";
+        }
+        leaf enc-alg {
+          type esp-encryption-algorithm-t;
+          description
+            "ESP encryption algorithm.";
+        }
+        leaf auth-alg {
+          type union {
+            type esp-integrity-algorithm-t;
+            type ah-integrity-algorithm-t;
+          }
+          description
+            "ESP or AH authentication algorithm.";
+        }
+        leaf aead-alg {
+          type esp-aead-algorithm-t;
+          description
+            "ESP combined-mode algorithm.";
+        }
+        leaf dh-group {
+          vr-api:enum-removed "modp1024s256";
+          vr-api:enum-removed "modp1024s224";
+          type dh-group-t;
+          description
+            "Diffie Hellman group (a.k.a. Key Exchange Mechanism) for Perfect Forward Secrecy.";
+        }
+        list additional-key-exchange {
+          key "index";
+          description
+            "List of additional key exchanges.";
+          leaf index {
+            type uint8 {
+              range "1..7";
+            }
+            description
+              "Index in list of additional key exchanges.";
+          }
+          leaf dh-group {
+            type dh-group-t;
+            description
+              "IKE Diffie Hellman group (a.k.a. Key Exchange Mechanism).";
+          }
+        }
+        leaf esn {
+          type boolean;
+          default "false";
+          description
+            "Extended Sequence Number state.";
+        }
+        leaf bytes-in {
+          type uint64;
+          description
+            "Input bytes processed by this Child SA.";
+        }
+        leaf packets-in {
+          type uint64;
+          description
+            "Input packets processed by this Child SA.";
+        }
+        leaf bytes-out {
+          type uint64;
+          description
+            "Output bytes processed by this Child SA.";
+        }
+        leaf packets-out {
+          type uint64;
+          description
+            "Output packets processed by this Child SA.";
+        }
+        leaf installed-time {
+          type uint64;
+          description
+            "Seconds since IPsec SAs were installed.";
+        }
+        leaf rekey-time {
+          vr-api:base-type-removed "uint64";
+          type int64;
+          description
+            "Seconds before IPsec SAs are rekeyed.";
+        }
+        leaf life-time {
+          vr-api:base-type-removed "uint64";
+          type int64;
+          description
+            "Seconds before IPsec SAs are deleted.";
+        }
+        container local-ts {
+          vr-ext:nc-cli-one-liner;
+          description
+            "Local traffic selector.";
+          uses traffic-selector-grouping-state;
+        }
+        container remote-ts {
+          vr-ext:nc-cli-one-liner;
+          description
+            "Remote traffic selector.";
+          uses traffic-selector-grouping-state;
+        }
+        container traffic-selectors {
+          description
+            "Traffic selectors.";
+          list local-ts {
+            vr-ext:nc-cli-one-liner;
+            key "index";
+            description
+              "List of local traffic selectors (default the tunnel outer address or the
+               virtual IP, if negotiated).";
+            leaf index {
+              type uint16;
+              description
+                "Traffic selectors index.";
+            }
+            uses traffic-selector-grouping-state;
+          }
+          list remote-ts {
+            vr-ext:nc-cli-one-liner;
+            key "index";
+            description
+              "List of remote traffic selectors (default the tunnel outer address or the
+               virtual IP, if negotiated).";
+            leaf index {
+              type uint16;
+              description
+                "Traffic selectors index.";
+            }
+            uses traffic-selector-grouping-state;
+          }
+        }
+        leaf mode {
+          type ipsec-mode-t;
+          description
+            "IPsec mode.";
+        }
+      }
+    }
+    container pool-usage {
+      description
+        "Container for pool usage.";
+      list vpn {
+        key "name";
+        description
+          "List of virtual address pool usages per VPN.";
+        leaf name {
+          type string;
+          description
+            "Name of the virtual private network.";
+        }
+        leaf size {
+          type uint32;
+          description
+            "Virtual address pool size.";
+        }
+        leaf online {
+          type uint32;
+          description
+            "Number of online virtual addresses.";
+        }
+      }
+    }
+    uses pool-lease-state;
+  }
+
+  grouping vpn-initiate-input {
+    description
+      "Initiate VPN.";
+    leaf vrf {
+      vr-api:pattern-added "[-_a-zA-Z0-9]+";
+      vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+      type vrouter:vrf-name;
+      default "main";
+      description
+        "VRF from where the IKE is initiated.";
+    }
+    leaf local-address {
+      type vr-inet:ip-address;
+      description
+        "Local IP to use for IKE initiation.";
+    }
+    leaf remote-address {
+      type vr-inet:ip-address;
+      description
+        "Local IP to use for IKE initiation.";
+    }
+    leaf timeout {
+      type uint32;
+      units "seconds";
+      default "30";
+      description
+        "Timeout in seconds before giving control back to the user.
+         The negotiation continues in background.";
+    }
+    leaf log-level {
+      type log-level-t;
+      default "1";
+      description
+        "Log level for the command.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Top-level container for ike operational state.";
+    container ike {
+      vr-ext:feature "ipsec | bng-lns";
+      ext-cond:unique-values "pool/name | ha/pool/name | deterministic-pool/name" {
+        error-message
+          "Pool names must be unique among regular and ha pools.";
+      }
+      ext-cond:unique-values "vpn/security-policy/name" {
+        error-message
+          "Security-policy name must be unique among all vpns.";
+      }
+      presence "Makes IKE available";
+      description
+        "IKE configuration.";
+      uses ike-config;
+      list ike-policy-template {
+        vr-api:must-added "boolean(ike-proposal) or not(../vpn[not(ike-policy/ike-proposal) and ike-policy/template = current()/name])";
+        must 'boolean(ike-proposal) or not(../vpn[not(ike-policy/ike-proposal) and ike-policy/template = current()/name])' {
+          error-message
+            "Specify at least one ike-proposal in the vpn ike-policy or in the template referenced by the vpn.";
+        }
+        key "name";
+        description
+          "List of IKE VPN policies.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          mandatory true;
+          description
+            "Name of IKE VPN policy.";
+        }
+        uses ike-policy-template-grouping;
+      }
+      list ipsec-policy-template {
+        vr-api:must-added "boolean(ah-proposal) or not(../vpn[not(ipsec-policy/ah-proposal) and boolean(security-policy[action='ah']) and ipsec-policy/template = current()/name])";
+        vr-api:must-added "boolean(esp-proposal) or not(../vpn[not(ipsec-policy/esp-proposal) and boolean(security-policy[action='esp']) and ipsec-policy/template = current()/name])";
+        must "boolean(esp-proposal) or not(../vpn[not(ipsec-policy/esp-proposal) and boolean(security-policy[action='esp']) and ipsec-policy/template = current()/name])" {
+          error-message
+            "Specify at least one esp-proposal in the vpn ipsec-policy or in the template referenced by the vpn.";
+        }
+        must "boolean(ah-proposal) or not(../vpn[not(ipsec-policy/ah-proposal) and boolean(security-policy[action='ah']) and ipsec-policy/template = current()/name])" {
+          error-message
+            "Specify at least one ah-proposal in the vpn ipsec-policy or in the template it referenced by the vpn.";
+        }
+        key "name";
+        description
+          "List of IPsec VPN policies.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          mandatory true;
+          description
+            "Name of IPsec VPN policy.";
+        }
+        uses ipsec-policy-template-grouping;
+      }
+      list vpn {
+        key "name";
+        ordered-by user;
+        description
+          "List of IKE Virtual Private Networks.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          mandatory true;
+          description
+            "Name of IKE connection.";
+        }
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "State of the VPN.";
+        }
+        container dynamic-svti {
+          vr-ext:feature "ipsec";
+          if-feature "vrouter-svti:svti";
+          must
+            "(count(vrf) and
+                           count(/vrouter:config/vrouter:vrf[vrouter:name=current()/vrouter-ike:vrf]/vrouter-interface:interface/vrouter-svti:svti-template[vrouter-svti:name=current()/vrouter-ike:svti-template]))
+                         or
+                         (count(vrf) = 0 and
+                          count(../../../vrouter-interface:interface/vrouter-svti:svti-template[vrouter-svti:name=current()/vrouter-ike:svti-template]))" {
+            error-message
+              "Dynamic SVTI template does not exist.";
+          }
+          must 'count(../security-policy/svti-id-in) + count(../security-policy/svti-id-out) = 0' {
+            error-message
+              "Dynamic SVTI is enabled, do not specify svti-ids in security-policies.";
+          }
+          presence "Makes dynamic-svti available";
+          description
+            "Dynamic SVTI interfaces creation.";
+          leaf svti-template {
+            type leafref {
+              path "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-svti:svti-template/vrouter-svti:name";
+            }
+            mandatory true;
+            description
+              "Dynamic SVTI template.";
+          }
+          leaf vrf {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+            type vrouter:vrf-name;
+            description
+              "Dynamic SVTI template vrf.";
+          }
+        }
+        container dynamic-gre {
+          vr-api:must-added
+            "/vrouter:config
+             /vrouter:vrf[
+               vrouter:name=current()/vrouter-ike:vrf
+               or (not(current()/vrouter-ike:vrf) and vrouter:name=current()/../../../vrouter:name)
+             ]
+             /vrouter-interface:interface
+             /vr-gre-tmpl:gre-template[vr-gre-tmpl:name=current()/vrouter-ike:template]";
+          vr-ext:feature "ipsec";
+          must
+            "/vrouter:config
+             /vrouter:vrf[
+               vrouter:name=current()/vrouter-ike:vrf
+               or (not(current()/vrouter-ike:vrf) and vrouter:name=current()/../../../vrouter:name)
+             ]
+             /vrouter-interface:interface
+             /vr-gre-tmpl:gre-template[vr-gre-tmpl:name=current()/vrouter-ike:template]" {
+            error-message
+              "GRE interface template does not exist.";
+          }
+          presence "Makes dynamic GRE tunnel creation available.";
+          description
+            "Dynamic GRE tunnel parameters.";
+          leaf template {
+            vr-ext:nc-cli-completion-xpath
+              "/vrouter:config
+               /vrouter:vrf[
+                 vrouter:name=current()/vrouter-ike:vrf
+                 or (not(current()/vrouter-ike:vrf) and vrouter:name=current()/../../../vrouter:name)
+               ]
+               /vrouter-interface:interface
+               /vrouter-gre-template:gre-template
+               /vrouter-gre-template:name";
+            type vr-gre-tmpl:template-name;
+            mandatory true;
+            description
+              "GRE interface template.";
+          }
+          leaf vrf {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter:name";
+            type vrouter:vrf-name;
+            description
+              "GRE interface template vrf.";
+          }
+        }
+        container ike-policy {
+          description
+            "IKE policy configuration.";
+          uses ike-policy-config;
+        }
+        container ipsec-policy {
+          description
+            "IPsec policy configuration.";
+          uses ipsec-policy-config;
+        }
+        uses vpn-config;
+        choice ppk-choice {
+          description
+            "Choice of static or dynamic PPK.";
+          leaf ppk {
+            type leafref {
+              path "../../vrouter-ike:ppk/vrouter-ike:name";
+            }
+            description
+              "Identifier of the PPK to use.";
+          }
+          container dynamic-ppk {
+            vr-ext:nc-cli-one-liner;
+            description
+              "A dynamic PPK.";
+            choice dynamic-ppk-choice {
+              description
+                "Choice of dynamic PPK method.";
+              leaf qkd-profile {
+                type leafref {
+                  path "../../../vrouter-ike:qkd-profile/vrouter-ike:name";
+                }
+                mandatory true;
+                description
+                  "Name of the qkd-profile used to fetch PPKs.";
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "IKE operational state data.";
+    container ike {
+      vr-ext:feature "ipsec | bng-lns";
+      description
+        "IKE state.";
+      uses ike-config {
+        refine "enabled" {
+          vr-ext:pushed;
+        }
+      }
+      list vpn {
+        key "name";
+        ordered-by user;
+        description
+          "List of IKE Virtual Private Networks.";
+        leaf name {
+          type string;
+          mandatory true;
+          description
+            "Name of IKE connection.";
+        }
+        leaf enabled {
+          type boolean;
+          description
+            "State of the VPN.";
+        }
+        uses vpn-config;
+        choice ppk-choice {
+          description
+            "Choice of static or dynamic PPK.";
+          case static-ppk {
+            leaf ppk {
+              type leafref {
+                path "../../vrouter-ike:ppk/vrouter-ike:name";
+              }
+              description
+                "Identifier of the PPK to use.";
+            }
+            choice ppk_id_choice {
+              description
+                "PPK_ID value used by IKE peers to refer to the secret.";
+              leaf ppk-id {
+                type string;
+                description
+                  "ASCII PPK_ID value. If printable.";
+              }
+              leaf ppk-id-hex {
+                type string;
+                description
+                  "Hexadecimal PPK_ID value, If not printable.";
+              }
+            }
+          }
+          case dynamic-ppk {
+            container dynamic-ppk {
+              vr-ext:nc-cli-one-liner;
+              description
+                "A dynamic PPK.";
+              choice dynamic-ppk-choice {
+                description
+                  "Choice of dynamic PPK method.";
+                case ppk-from-qkd-profile {
+                  leaf qkd-profile {
+                    type leafref {
+                      path "../../../vrouter-ike:qkd-profile/vrouter-ike:name";
+                    }
+                    description
+                      "Name of the qkd-profile used to fetch PPKs.";
+                  }
+                }
+              }
+            }
+          }
+        }
+        container ike-policy {
+          description
+            "IKE policy state.";
+          uses ike-policy-state;
+        }
+        container ipsec-policy {
+          description
+            "IPsec policy state.";
+          uses ipsec-policy-state;
+        }
+      }
+      uses ike-state;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-ike:ike/vrouter-ike:ha" {
+    vr-ext:feature "ipsec";
+    description
+      "IKE HA operational state data.";
+    uses pool-lease-state;
+  }
+
+  rpc initiate-ike-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-cmd "ike initiate ike-sa";
+    vr-api:internal;
+    description
+      "Initiate IKE SA.";
+
+    input {
+      leaf vpn {
+        vr-ext:nc-cli-group "ike-subcommand";
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:name";
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Initiate IKE SA for this VPN.";
+      }
+      uses vpn-initiate-input;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc initiate-child-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-cmd "ike initiate child-sa";
+    vr-api:internal;
+    description
+      "Initiate Child SA.";
+
+    input {
+      leaf security-policy {
+        vr-ext:nc-cli-group "ike-subcommand";
+        vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:security-policy/vrouter-ike:name";
+        type vrouter-types:ike-object-name;
+        mandatory true;
+        description
+          "Initiate child SA for this security policy.";
+      }
+      uses vpn-initiate-input;
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-ike-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-flush "ike ike-sa";
+    vr-api:internal;
+    description
+      "Flush IKE SA.";
+
+    input {
+      leaf vrf {
+        vr-api:pattern-added "[-_a-zA-Z0-9]+";
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Flush objects in selected VRF only.";
+      }
+      choice specifier {
+        mandatory true;
+        description
+          "IKE SA specifier.";
+        case vpn {
+          leaf vpn {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:name";
+            vr-ext:nc-cli-group "ike-subcommand";
+            type string;
+            description
+              "Flush SA for selected VPN.";
+          }
+        }
+        case unique-id {
+          leaf unique-id {
+            vr-ext:nc-cli-group "ike-subcommand";
+            type string;
+            description
+              "Flush IKE SA with this unique id.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-child-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-flush "ike child-sa";
+    vr-api:internal;
+    description
+      "Flush child SA.";
+
+    input {
+      leaf vrf {
+        vr-api:pattern-added "[-_a-zA-Z0-9]+";
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Flush objects in selected VRF only.";
+      }
+      choice specifier {
+        mandatory true;
+        description
+          "Child SA specifier.";
+        case security-policy {
+          leaf security-policy {
+            vr-ext:nc-cli-group "ike-subcommand";
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:security-policy/vrouter-ike:name";
+            type string;
+            description
+              "Flush child SAs issued from this security-policy.";
+          }
+        }
+        case unique-id {
+          leaf unique-id {
+            vr-ext:nc-cli-group "ike-subcommand";
+            type string;
+            description
+              "Flush child SA with this unique id.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc ping-and-rekey {
+    vr-ext:feature "reserved-ike-private-commands";
+    vr-ext:nc-cli-cmd "ike ping-and-rekey";
+    vr-api:internal;
+    description
+      "Ping the peer virtual IP of all established IKE SAs. Rekey child SAs if unreachable.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Ping peer virtual IPs in selected VRF only.";
+      }
+      leaf ping-size {
+        type uint32;
+        units "bytes";
+        default "1000";
+        description
+          "Number of ping data bytes (not including the 8 bytes of ICMP header).";
+      }
+      leaf ping-deadline {
+        type uint32 {
+          range "0 .. 60";
+        }
+        units "seconds";
+        default "1";
+        description
+          "Total timeout before ping exits regardless of how many packets have been sent or
+           received, or until all probes are answered, or some error was notified from network.
+           0 means no timeout.";
+      }
+      leaf icmp-reply-timeout {
+        type uint32 {
+          vr-ext:nc-cli-shortdesc "<0 .. 10000>";
+          range "0 .. 10000";
+        }
+        units "milliseconds";
+        default "1000";
+        description
+          "Time to wait for an ICMP Echo Reply. 0 means no timeout.";
+      }
+      leaf ping-interval {
+        type uint32 {
+          vr-ext:nc-cli-shortdesc "<0 .. 10000>";
+          range "0 .. 100000";
+        }
+        units "milliseconds";
+        default "1000";
+        description
+          "Interval between each ICMP request.";
+      }
+      leaf partner {
+        type boolean;
+        default "false";
+        description
+          "Whether to ping partner peers.";
+      }
+      leaf rekey {
+        type boolean;
+        default "false";
+        description
+          "Whether to trigger a rekey of all child SAs when ping the virtual IP fails.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc rekey-ike-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-cmd "ike rekey ike-sa";
+    vr-ext:nc-cli-text-output;
+    description
+      "Rekey IKE SAs.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Rekey IKE SAs in the selected VRF only.";
+      }
+      choice specifier {
+        mandatory true;
+        description
+          "IKE SA specifier.";
+        case vpn {
+          leaf vpn {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:name";
+            type string;
+            description
+              "Rekey IKE SAs for the selected VPN.";
+          }
+        }
+        case unique-id {
+          leaf unique-id {
+            type uint32;
+            description
+              "Rekey the IKE SA with this unique id.";
+          }
+        }
+      }
+    }
+    output {
+      leaf count {
+        type uint32;
+        description
+          "Number of initiated IKE SA rekeys.";
+      }
+    }
+  }
+  rpc reauth-ike-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-cmd "ike reauth ike-sa";
+    vr-ext:nc-cli-text-output;
+    description
+      "Reauthenticate IKE SA.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Reauthenticate IKE SAs in the selected VRF only.";
+      }
+      choice specifier {
+        mandatory true;
+        description
+          "IKE SA specifier.";
+        case vpn {
+          leaf vpn {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:name";
+            type string;
+            description
+              "Reauth IKE SAs for the selected VPN.";
+          }
+        }
+        case unique-id {
+          leaf unique-id {
+            type uint32;
+            description
+              "Reauthenticate the IKE SA with this unique id.";
+          }
+        }
+      }
+    }
+    output {
+      leaf count {
+        type uint32;
+        description
+          "Number of initiated IKE SA reauthentications.";
+      }
+    }
+  }
+  rpc rekey-child-sa {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-cmd "ike rekey child-sa";
+    vr-ext:nc-cli-text-output;
+    description
+      "Rekey child SAs.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Rekey child SAs in selected VRF only.";
+      }
+      choice specifier {
+        mandatory true;
+        description
+          "Child SA specifier.";
+        case security-policy {
+          leaf security-policy {
+            vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf[vrouter:name=string(current()/vrouter-ike:vrf)]/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:security-policy/vrouter-ike:name";
+            type string;
+            description
+              "Rekey child SAs issued from this security-policy.";
+          }
+        }
+        case unique-id {
+          leaf unique-id {
+            type uint32;
+            description
+              "Rekey the child SA with this unique id.";
+          }
+        }
+      }
+    }
+    output {
+      leaf count {
+        type uint32;
+        description
+          "Number of initiated child SA rekeys.";
+      }
+    }
+  }
+  rpc flush-ike-certificate {
+    vr-ext:protected;
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-flush "ike certificate";
+    vr-api:internal;
+    description
+      "Flush IKE certificate cache.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Flush objects in selected VRF only.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-ike-crl {
+    vr-ext:protected;
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-flush "ike crl";
+    vr-api:internal;
+    description
+      "Flush IKE Certificate Revocation List cache.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Flush objects in selected VRF only.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc flush-ike-ocsp {
+    vr-ext:protected;
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-flush "ike ocsp";
+    vr-api:internal;
+    description
+      "Flush IKE Online Certificate Status Protocol response cache.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Flush objects in selected VRF only.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-ike {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-show "ike";
+    vr-api:internal;
+    description
+      "Show filtered SA state or general information.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Show objects in the selected VRF only.";
+      }
+      container counters {
+        vr-ext:nc-cli-exclusive;
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show IKE counters";
+        description
+          "Show IKE counters.";
+        leaf vpn {
+          type string;
+          description
+            "Show counters for the selected VPN.";
+        }
+      }
+      container ike-sa {
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show IKE SAs";
+        description
+          "Show IKE SAs.";
+        leaf details {
+          type empty;
+          description
+            "Show detailed output.";
+        }
+        leaf with-keys {
+          type empty;
+          description
+            "Show detailed output with IKE and IPsec keys.";
+        }
+        leaf vpn {
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:name";
+          type string;
+          description
+            "Show IKE SAs for the selected VPN.";
+        }
+        leaf remote-address {
+          type vr-inet:ip-address;
+          description
+            "Show IKE SAs to the selected remote-address.";
+        }
+        leaf remote-id {
+          vr-ext:nc-cli-completion-xpath "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:vpn/vrouter-ike:remote-id";
+          type string;
+          description
+            "Show IKE SAs to the selected remote-id.";
+        }
+        leaf state {
+          type ike-sa-state-t;
+          description
+            "Show IKE SAs in the selected state.";
+        }
+      }
+      container ike-sa-count {
+        vr-ext:nc-cli-group "ike-subcommand";
+        vr-ext:nc-cli-exclusive;
+        presence "Show IKE SA count";
+        description
+          "Show IKE SA count.";
+        leaf state {
+          type ike-sa-state-t;
+          description
+            "Only count SAs in selected state.";
+        }
+      }
+      container ipsec-sa-count {
+        vr-ext:nc-cli-exclusive;
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show IPsec SA count";
+        description
+          "Show IPsec SA count (default is from Linux).";
+        leaf fastpath {
+          type empty;
+          description
+            "Show IPsec SA count from Fast-Path.";
+        }
+      }
+      container ipsec-sa {
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show IPsec SAs";
+        description
+          "Show IPsec SAs (default is from Linux).";
+        leaf source-address {
+          type vr-inet:ip-address;
+          description
+            "Show IPsec SAs with the specified source Address.";
+        }
+        leaf destination-address {
+          type vr-inet:ip-address;
+          description
+            "Show IPsec SAs with the specified destination Address.";
+        }
+        leaf protocol {
+          type ipsec-protocol-t;
+          description
+            "Show IPsec SAs with the specified IPsec protocol.";
+        }
+        leaf spi {
+          type uint32-dec-hex-t;
+          description
+            "Show IPsec SAs with the specified Security Parameters Index.";
+        }
+        leaf mode {
+          type ipsec-mode-t;
+          description
+            "Show IPsec SAs with the specified IPsec mode.";
+        }
+        leaf svti-id {
+          if-feature "vrouter-svti:svti";
+          type union {
+            type uint32-dec-hex-t;
+            type enumeration {
+              enum "any" {
+                description
+                  "Show SVTI IPsec SAs with any SVTI ID.";
+              }
+              enum "none" {
+                description
+                  "Show non-SVTI SAs.";
+              }
+            }
+          }
+          description
+            "Show IPsec SAs with the specified SVTI ID.";
+        }
+        leaf with-keys {
+          type empty;
+          description
+            "Show IPsec keys.";
+        }
+        leaf fastpath {
+          type empty;
+          description
+            "Show IPsec SAs from the fast-path.";
+        }
+      }
+      container ipsec-sp {
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show IPsec SPs";
+        description
+          "Show IPsec SPs (default is from Linux).";
+        leaf direction {
+          type enumeration {
+            enum "out" {
+              description
+                "Outbound SPs.";
+            }
+            enum "in" {
+              description
+                "Inbound SPs.";
+            }
+            enum "forward" {
+              description
+                "Forward SPs.";
+            }
+          }
+          description
+            "Show SPs in the specified direction.";
+        }
+        leaf svti-id {
+          if-feature "vrouter-svti:svti";
+          type union {
+            type uint32-dec-hex-t;
+            type enumeration {
+              enum "any" {
+                description
+                  "Show SVTI SPs with any SVTI ID.";
+              }
+              enum "none" {
+                description
+                  "Show non-SVTI SPs.";
+              }
+            }
+          }
+          description
+            "Show SPs with the specified SVTI ID.";
+        }
+        leaf fastpath {
+          type empty;
+          description
+            "Show IPsec SPs from Fast-Path.";
+        }
+      }
+      container certificate {
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show cached certificates.";
+        description
+          "Show cached certificates.";
+        leaf subject {
+          type ike-id-t;
+          description
+            "Filter by certificate Subject or Subject Alternative Name.";
+        }
+        choice format {
+          description
+            "The output format.";
+          case pem {
+            leaf pem {
+              type empty;
+              description
+                "Show the certificate in PEM format.";
+            }
+          }
+          case brief {
+            leaf brief {
+              type empty;
+              description
+                "Show brief information about the certificate.";
+            }
+          }
+          case details {
+            leaf details {
+              type empty;
+              description
+                "Show the certificate details.";
+            }
+          }
+        }
+      }
+      container crl {
+        vr-ext:nc-cli-group "ike-subcommand";
+        presence "Show cached Certificate Revocation Lists.";
+        description
+          "Show cached Certificate Revocation Lists.";
+        leaf issuer {
+          type string {
+            vr-ext:nc-cli-shortdesc "<distinguished-name>";
+          }
+          description
+            "Filter by CRL Issuer.";
+        }
+        choice format {
+          description
+            "The output format.";
+          case pem {
+            leaf pem {
+              type empty;
+              description
+                "Show the CRL in PEM format.";
+            }
+          }
+          case brief {
+            leaf brief {
+              type empty;
+              description
+                "Show brief information about the CRL.";
+            }
+          }
+          case details {
+            leaf details {
+              type empty;
+              description
+                "Show the CRL details.";
+            }
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-ike-ocsp {
+    vr-ext:feature "ipsec | bng-lns";
+    vr-ext:nc-cli-show "ike ocsp";
+    vr-api:internal;
+    description
+      "Show cached Online Certificate Status Protocol responses.";
+
+    input {
+      vr-ext:nc-cli-group "ike-subcommand";
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Show objects in selected VRF only.";
+      }
+      choice format {
+        description
+          "The output format.";
+        case pem {
+          leaf pem {
+            type empty;
+            description
+              "Show the OCSP response in PEM format.";
+          }
+        }
+        case brief {
+          leaf brief {
+            type empty;
+            description
+              "Show brief information about the OCSP response.";
+          }
+        }
+        case details {
+          leaf details {
+            type empty;
+            description
+              "Show the OCSP response details.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+  rpc show-ike-pool {
+    vr-ext:feature "ipsec";
+    vr-ext:nc-cli-show "ike pool";
+    vr-api:internal;
+    description
+      "Show IKE Pool Leases.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Show objects in selected VRF only.";
+      }
+      leaf name {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:pool/vrouter-ike:name |
+           /vrouter:config/vrouter:vrf/vrouter-ike:ike/vrouter-ike:ha/vrouter-ike:pool/vrouter-ike:name";
+        type string;
+        description
+          "Show selected pool.";
+      }
+      leaf type {
+        type enumeration {
+          enum "pool" {
+            description
+              "Display regular pools only.";
+          }
+          enum "ha-pool" {
+            description
+              "Display ha pools only.";
+          }
+        }
+        description
+          "Show only selected pool type.";
+      }
+    }
+    output {
+      list pool {
+        key "name";
+        description
+          "IKE Pool List.";
+        leaf name {
+          type string;
+          description
+            "IKE pool name.";
+        }
+        uses ike-pool-status-grouping;
+      }
+      list ha-pool {
+        key "name";
+        description
+          "IKE HA Pool List.";
+        leaf name {
+          type string;
+          description
+            "IKE HA pool name.";
+        }
+        uses ike-pool-status-grouping;
+      }
+    }
+  }
+  rpc show-ha-ike-state {
+    vr-ext:feature "ipsec";
+    vr-ext:nc-cli-show "ha-ike state";
+    vr-ext:nc-cli-text-output;
+    description
+      "Show IKE HA state.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Show state in selected VRF only.";
+      }
+    }
+    output {
+      leaf state {
+        type enumeration {
+          enum "master" {
+            description
+              "Master state.";
+          }
+          enum "backup" {
+            description
+              "Backup state.";
+          }
+        }
+        description
+          "The high-availability state of IKE.";
+      }
+    }
+  }
+  rpc show-ha-ike-peer {
+    vr-ext:feature "ipsec";
+    vr-ext:nc-cli-show "ha-ike peer";
+    vr-ext:nc-cli-text-output;
+    description
+      "Show IKE HA peers.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Show state in selected VRF only.";
+      }
+      leaf name {
+        type vrouter-types:ike-object-name;
+        description
+          "Name of the HA peer.";
+      }
+    }
+    output {
+      list peer {
+        key "name";
+        description
+          "List of HA peers.";
+        leaf name {
+          type vrouter-types:ike-object-name;
+          description
+            "Name of the HA peer.";
+        }
+        leaf local-address {
+          type vr-inet:ip-address;
+          description
+            "Local IP address to communicate with the HA peer.";
+        }
+        leaf remote-address {
+          type vr-inet:ip-address;
+          description
+            "Remote IP address to communicate with the HA peer.";
+        }
+        leaf role {
+          type enumeration {
+            enum "client" {
+              description
+                "TCP client.";
+            }
+            enum "server" {
+              description
+                "TCP server.";
+            }
+          }
+          description
+            "Local role in the connection.";
+        }
+        leaf state {
+          type union {
+            type enumeration {
+              enum "created" {
+                description
+                  "Peer context created.";
+              }
+              enum "init" {
+                description
+                  "Peer context initialized, waiting for ha module to start.";
+              }
+              enum "stop-recv" {
+                description
+                  "Sending is stopped, waiting for receiving to stop.";
+              }
+              enum "need-connect" {
+                description
+                  "Sending and receiving are stopped, connection with peer needed.";
+              }
+              enum "connecting" {
+                description
+                  "Connection with peer in progress.";
+              }
+              enum "connected" {
+                description
+                  "Connection with peer established.";
+              }
+              enum "dead" {
+                description
+                  "Peer context ready to be freed.";
+              }
+            }
+            type string;
+          }
+          description
+            "Status of the connection.";
+        }
+      }
+    }
+  }
+}

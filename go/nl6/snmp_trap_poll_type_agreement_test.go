@@ -220,8 +220,8 @@ const (
 	// entries UNCHANGED in their effective catalog. A profile declaring
 	// `extends: false`, or an overlay that overrides a universal entry name with
 	// different varbinds, would legitimately move the second number.
-	trapCatalogProfiles           = 31 // +1: cisco_asr9902
-	trapProfilesCarryingUniversal = 31 // +1: cisco_asr9902 ships no traps overlay
+	trapCatalogProfiles           = 32 // +1: cisco_asr9902, +1: 6wind_vrouter
+	trapProfilesCarryingUniversal = 32 // +1: cisco_asr9902 and 6wind_vrouter ship no traps overlay
 )
 
 // trapPollJoinedPairsShipped is the joined set BY IDENTITY, not by count.
@@ -297,7 +297,7 @@ const trapUniversalCatalogLabel = "<universal, as carried by profiles with no ov
 // a surface the catalog does not control, not a near-miss.
 const (
 	trapPrependedJoinedPairs   = 0  // nl6#1031 deleted the 26 static sysUpTime.0 rows
-	trapPrependedUnservedPairs = 66 // 31x2 prepends + 4 profiles whose catalog sets snmpTrapEnterprise
+	trapPrependedUnservedPairs = 68 // 32x2 prepends + 4 profiles whose catalog sets snmpTrapEnterprise
 )
 
 // ── the type vocabulary, driven off the PRODUCTION accept-set ───────────────

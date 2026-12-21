@@ -4,6 +4,7 @@ Engineering record for the NETCONF subsystem.
 Files: `go/nl6/netconf_*.go`.
 Operator reference: `docs/reference/netconf.md`.
 Limitations: `go/nl6/resources/cisco_catalyst_9500_limitations.md` and `go/nl6/resources/juniper_mx10004_limitations.md`.
+The VRP and 6WNOS dialects are YANG-Push companions and are recorded in `context/yang-push.md`.
 
 ## Shape
 
@@ -175,6 +176,19 @@ The captures, the lab files and the probe client live in the planning artifacts 
 - Each link event arrives in both forms, with the same `eventTime`. Delivery lagged by 21 to 23 s on vJunos.
 - A logical unit sends `SNMP_TRAP_LINK_UP` at INFORMATIONAL on enable. No unit down was seen on disable.
 - Not probed: `kill-session`, `version-1.1` framing, replay, `get-schema`, a cabled carrier loss (vrnetlab passes no carrier), unit down on disable, idle keepalive behaviour.
+
+## YANG-Push dialects
+
+`huawei_ne8000` (VRP) and `6wind_vrouter` (6WNOS) serve NETCONF over SSH on `-netconf-port` for a YANG-Push collector.
+Both share `netconf_yangpush.go`: the RPC table (`get`, `get-schema`, `close-session`, `kill-session`, everything else `operation-not-supported`), the get-filter parser and the receiver-instances view.
+The parser groups the top-level filter elements by name, and each subtree is rendered once from every element of its name.
+So a `get` answers each subtree at most once, and a reply cannot outgrow the device's data.
+Elements that repeat `<subscriptions>` with different ids select the union of those subscriptions, in one `<subscriptions>`.
+Do not render a subtree once per filter element.
+With that, one request of 1 MiB that repeated `<system-capabilities/>` made a `6wind_vrouter` build a reply of about 12.5 GB (measured: 300 repeats in 7 KB gave 90 MB).
+A dialect in `netconf_dialect.go` supplies its hello, its `get` data and its module lookup.
+The 6WNOS hello is nl6's own, because the capture holds none.
+The record is in `context/yang-push.md`.
 
 ## Call home
 

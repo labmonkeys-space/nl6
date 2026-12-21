@@ -1,0 +1,32 @@
+module ext-subscribed-notifications {
+  yang-version 1.1;
+  namespace "urn:extended:ext-subscribed-notifications";
+  prefix ext-subscribed-notifications;
+
+  import ietf-subscribed-notifications {
+    prefix sn;
+    reference
+      "RFC 8639: A YANG Data Model for Subscriptions to
+                 Event Notifications";
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "Modify existing data model of subscribed notifications.";
+
+  revision 2023-11-16 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  deviation "/sn:subscriptions/sn:subscription/sn:notification-message-origin/sn:address-originated/sn:source-vrf" {
+    deviate replace {
+      type string;
+    }
+  }
+}

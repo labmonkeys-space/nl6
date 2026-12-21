@@ -62,6 +62,7 @@ var nbar2IncapableTypes = map[string]string{
 	"dell_emc_unity.json":          "storage: no flow classification engine",
 	"aws_s3_storage.json":          "storage: no flow classification engine",
 	"ciena_waveserver5.json":       "layer-1 optical transport: exports no flow at all (flowIncapableTypes)",
+	"6wind_vrouter.json":           "the profile exports no flow at all (flowIncapableTypes)",
 }
 
 // SupportsNbar2 reports whether a device type can emit NBAR2 AVC records.

@@ -1,0 +1,270 @@
+module vrouter-mirror-traffic {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/mirror-traffic";
+  prefix vrouter-mirror-traffic;
+
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter {
+    prefix vr;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter mirror traffic.";
+
+  revision 2025-11-06 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping mirror-traffic {
+    description
+      "Mirror traffic.";
+    container mirror-traffic {
+      vr-ext:feature "mirror-traffic | fast-path";
+      presence "Makes mirror traffic configuration available.";
+      description
+        "Mirror traffic filtered on source, destination and/or protocol.";
+      list filter {
+        key "name";
+        description
+          "List of filters to be applied for the mirroring.
+           Each interface/direction pair can be associated with one filter.";
+        leaf name {
+          type string {
+            length "1..255";
+            pattern '[-A-Za-z0-9._@]+';
+          }
+          description
+            "Name of the filter.";
+        }
+        list rule {
+          key "id";
+          description
+            "List of filtering rules. All the rules will be applied to the
+             same interface/direction pair.";
+          leaf id {
+            type uint32;
+            description
+              "Id of the rule.";
+          }
+          choice family {
+            mandatory true;
+            description
+              "IP version of the rule.";
+            case ipv4 {
+              container ipv4 {
+                presence "Activate filter on IPv4 traffic.";
+                description
+                  "Configure an IPv4 rule.";
+                choice source {
+                  description
+                    "Source IPv4 address or prefix.";
+                  leaf source-address {
+                    type vr-inet:ipv4-address;
+                    description
+                      "Source IPv4 address.";
+                  }
+                  leaf source-prefix {
+                    type vr-inet:ipv4-prefix;
+                    description
+                      "Source IPv4 prefix.";
+                  }
+                }
+                choice destination {
+                  description
+                    "Destination IP address or prefix.";
+                  leaf destination-address {
+                    type vr-inet:ipv4-address;
+                    description
+                      "Destination IPv4 address.";
+                  }
+                  leaf destination-prefix {
+                    type vr-inet:ipv4-prefix;
+                    description
+                      "Destination IPv4 prefix.";
+                  }
+                }
+                leaf source-port {
+                  type vr-inet:port-number;
+                  description
+                    "Source port.";
+                }
+                leaf destination-port {
+                  type vr-inet:port-number;
+                  description
+                    "Destination port.";
+                }
+                leaf protocol {
+                  type union {
+                    type uint8;
+                    type enumeration {
+                      enum "icmp" {
+                        value 1;
+                        description
+                          "ICMP protocol.";
+                      }
+                      enum "tcp" {
+                        value 6;
+                        description
+                          "TCP protocol.";
+                      }
+                      enum "udp" {
+                        value 17;
+                        description
+                          "UDP protocol.";
+                      }
+                    }
+                  }
+                  description
+                    "The protocol to filter, allows protocol number or name.";
+                }
+              }
+            }
+            case ipv6 {
+              container ipv6 {
+                presence "Activate filter on IPv6 traffic.";
+                description
+                  "Configure an IPv6 rule.";
+                choice source {
+                  description
+                    "Source IPv6 address or prefix.";
+                  leaf source-address {
+                    type vr-inet:ipv6-address;
+                    description
+                      "Source IPv6 address.";
+                  }
+                  leaf source-prefix {
+                    type vr-inet:ipv6-prefix;
+                    description
+                      "Source IPv6 prefix.";
+                  }
+                }
+                choice destination {
+                  description
+                    "Destination IPv6 address or prefix.";
+                  leaf destination-address {
+                    type vr-inet:ipv6-address;
+                    description
+                      "Destination IPv6 address.";
+                  }
+                  leaf destination-prefix {
+                    type vr-inet:ipv6-prefix;
+                    description
+                      "Destination IPv6 prefix.";
+                  }
+                }
+                leaf source-port {
+                  type vr-inet:port-number;
+                  description
+                    "Source port.";
+                }
+                leaf destination-port {
+                  type vr-inet:port-number;
+                  description
+                    "Destination port.";
+                }
+                leaf protocol {
+                  type union {
+                    type uint8;
+                    type enumeration {
+                      enum "icmpv6" {
+                        value 58;
+                        description
+                          "ICMPv6 protocol.";
+                      }
+                      enum "tcp" {
+                        value 6;
+                        description
+                          "TCP protocol.";
+                      }
+                      enum "udp" {
+                        value 17;
+                        description
+                          "UDP protocol.";
+                      }
+                    }
+                  }
+                  description
+                    "The protocol to filter, allows protocol number or name.";
+                }
+              }
+            }
+          }
+        }
+      }
+      list rule {
+        vr-ext:nc-cli-one-liner;
+        vr-ext:nc-cli-show-key-name;
+        must 'not (../rule[to=current()/from])' {
+          error-message
+            "An interface cannot be source and destination.";
+        }
+        key "from direction to";
+        description
+          "The source of mirroring.";
+        leaf from {
+          vr-ext:nc-cli-completion-xpath
+            "../vrouter-interface:interface/*/*[local-name()='name'] |
+             ../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The interface that is mirrored.";
+        }
+        leaf direction {
+          type enumeration {
+            enum "ingress" {
+              description
+                "Mirror only incoming traffic.";
+            }
+            enum "egress" {
+              description
+                "Mirror only outgoing traffic.";
+            }
+          }
+          description
+            "The type of traffic to mirror.";
+        }
+        leaf to {
+          vr-ext:nc-cli-completion-xpath
+            "../vrouter-interface:interface/*/*[local-name()='name'] |
+             ../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+          type vr-types:ifname;
+          description
+            "The destination of mirroring.";
+        }
+        leaf filter {
+          type leafref {
+            path "../../filter/name";
+          }
+          description
+            "Name of the filter list to apply to this mirroring rule.";
+        }
+      }
+    }
+  }
+
+  augment "/vr:config/vr:vrf" {
+    description
+      "Mirror traffic configuration.";
+    uses mirror-traffic;
+  }
+  augment "/vr:state/vr:vrf" {
+    description
+      "Mirror traffic operational state data.";
+    uses mirror-traffic;
+  }
+}

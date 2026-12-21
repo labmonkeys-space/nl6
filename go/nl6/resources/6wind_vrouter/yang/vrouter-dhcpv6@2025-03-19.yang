@@ -1,0 +1,708 @@
+module vrouter-dhcpv6 {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/dhcpv6";
+  prefix vrouter-dhcpv6;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import ietf-yang-types {
+    prefix ietf-yang-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter DHCPv6 server.";
+
+  revision 2025-03-19 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity dhcpv6-server {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "DHCPv6 Server service.";
+  }
+
+  grouping dhcpv6-option {
+    description
+      "DHCPv6 configuration options.";
+    leaf unicast {
+      type vr-inet:ipv6-address;
+      description
+        "The unicast address the client can use to contact the DHCPv6 server.";
+    }
+    leaf-list domain-name-server {
+      type vr-inet:ipv6-address;
+      ordered-by user;
+      description
+        "The list (in order of preference) of one or more IPv6 addresses of DNS recursive name
+         servers to which a client's DNS resolver may send DNS queries.";
+    }
+    leaf-list dns-search-domain-name {
+      type string;
+      ordered-by user;
+      description
+        "The list of domain search (in order of preference) that the client uses when resolving
+         hostnames with DNS.";
+    }
+    list option {
+      key "code";
+      unique "name";
+      description
+        "Specify a custom DHCPv6 option.";
+      leaf code {
+        type uint16 {
+          range "7|10|19..22|27..65535";
+        }
+        description
+          "DHCPv6 option identifier code.";
+      }
+      leaf name {
+        type string {
+          pattern '[-_0-9a-zA-Z]+';
+        }
+        mandatory true;
+        description
+          "A name to identify the option.";
+      }
+      list parameter {
+        vr-ext:nc-cli-one-liner;
+        key "order";
+        description
+          "The list of parameters of the option.";
+        leaf order {
+          type uint8;
+          description
+            "The index of the parameter.";
+        }
+        choice type {
+          mandatory true;
+          description
+            "Choose a type.";
+          case boolean {
+            leaf boolean {
+              type boolean;
+              description
+                "Boolean value.";
+            }
+          }
+          case int8 {
+            leaf int8 {
+              type int8;
+              description
+                "Int8 value.";
+            }
+          }
+          case int16 {
+            leaf int16 {
+              type int16;
+              description
+                "Int16 value.";
+            }
+          }
+          case int32 {
+            leaf int32 {
+              type int32;
+              description
+                "Int32 value.";
+            }
+          }
+          case uint8 {
+            leaf uint8 {
+              type uint8;
+              description
+                "Uint8 value.";
+            }
+          }
+          case uint16 {
+            leaf uint16 {
+              type uint16;
+              description
+                "Uint16 value.";
+            }
+          }
+          case uint32 {
+            leaf uint32 {
+              type uint32;
+              description
+                "Uint32 value.";
+            }
+          }
+          case ipv4-address {
+            leaf ipv4-address {
+              type vr-inet:ipv4-address;
+              description
+                "IPv4 address value.";
+            }
+          }
+          case ipv6-address {
+            leaf ipv6-address {
+              type vr-inet:ipv6-address;
+              description
+                "IPv6 address value.";
+            }
+          }
+          case ipv6-prefix {
+            leaf ipv6-prefix {
+              type vr-inet:ipv6-prefix;
+              description
+                "IPv6 prefix value.";
+            }
+          }
+          case fully-qualified-domain-name {
+            leaf fqdn {
+              type vr-inet:fully-qualified-domain-name;
+              description
+                "FQDN value.";
+            }
+          }
+          case psid {
+            leaf psid {
+              type uint16;
+              description
+                "The PSID value.";
+            }
+          }
+          case tuple {
+            leaf tuple {
+              type ietf-yang-types:hex-string {
+                length "0..65535";
+              }
+              description
+                "The hex string part of a tuple.";
+            }
+          }
+          case text {
+            leaf text {
+              type string {
+                length "1..254";
+              }
+              must 'not(../order < ../../parameter/order)' {
+                error-message
+                  "The Text parameter must be the last element of the parameters.";
+              }
+              description
+                "Text value.";
+            }
+          }
+          case hex {
+            leaf hex {
+              type ietf-yang-types:hex-string {
+                length "1..254";
+              }
+              must 'not(../order < ../../parameter/order)' {
+                error-message
+                  "The Hex parameter must be the last element of the parameters.";
+              }
+              description
+                "Hexadecimal string value.";
+            }
+          }
+          case array {
+            container array {
+              must 'not(../order < ../../parameter/order)' {
+                error-message
+                  "The array must be the last element of the parameters.";
+              }
+              presence "add an array";
+              description
+                "Array value.";
+              choice array-type {
+                description
+                  "Choose an array-type.";
+                case int8 {
+                  leaf-list int8 {
+                    type int8;
+                    description
+                      "Array of int8.";
+                  }
+                }
+                case int16 {
+                  leaf-list int16 {
+                    type int16;
+                    description
+                      "Array of int16.";
+                  }
+                }
+                case int32 {
+                  leaf-list int32 {
+                    type int32;
+                    description
+                      "Array of int32.";
+                  }
+                }
+                case uint8 {
+                  leaf-list uint8 {
+                    type uint8;
+                    description
+                      "Array of uint8.";
+                  }
+                }
+                case uint16 {
+                  leaf-list uint16 {
+                    type uint16;
+                    description
+                      "Array of uint16.";
+                  }
+                }
+                case uint32 {
+                  leaf-list uint32 {
+                    type uint32;
+                    description
+                      "Array of uint32.";
+                  }
+                }
+                case ipv4-address {
+                  leaf-list ipv4-address {
+                    type vr-inet:ipv4-address;
+                    description
+                      "Array of IPv4 addresses.";
+                  }
+                }
+                case ipv6-address {
+                  leaf-list ipv6-address {
+                    type vr-inet:ipv6-address;
+                    description
+                      "Array of IPv6 addresses.";
+                  }
+                }
+                case ipv6-prefix {
+                  leaf-list ipv6-prefix {
+                    type vr-inet:ipv6-prefix;
+                    description
+                      "Array of IPv6 prefixes.";
+                  }
+                }
+                case fully-qualified-domain-name {
+                  leaf-list fqdn {
+                    type vr-inet:fully-qualified-domain-name;
+                    description
+                      "Array of FQDN.";
+                  }
+                }
+                case psid {
+                  leaf-list psid {
+                    type uint16;
+                    description
+                      "Array of PSID.";
+                  }
+                }
+                case tuple {
+                  leaf-list tuple {
+                    type ietf-yang-types:hex-string {
+                      length "0..65535";
+                    }
+                    description
+                      "Array of  tuples.";
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  grouping dhcpv6-server-config {
+    description
+      "Configuration data for DHCPv6 server.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable the DHCPv6 server.";
+    }
+    container dhcpv6-options {
+      description
+        "Default DHCPv6 options configuration.";
+      uses dhcpv6-option;
+    }
+    leaf default-lease-time {
+      type uint32 {
+        range "180..31536000";
+      }
+      units "seconds";
+      default "43200";
+      description
+        "Default network address lease time assigned to DHCPv6 clients.";
+    }
+    leaf max-lease-time {
+      type uint32 {
+        range "180..31536000";
+      }
+      units "seconds";
+      default "86400";
+      description
+        "Maximum network address lease time assigned to DHCPv6 clients.";
+    }
+    leaf renewal-time {
+      type uint32 {
+        range "90..31536000";
+      }
+      units "seconds";
+      description
+        "Time after a client should send a Renew message (the recommended and default value is half
+         of the default-lease-time).";
+    }
+    leaf rebinding-time {
+      type uint32 {
+        range "144..31536000";
+      }
+      units "seconds";
+      description
+        "Time after a client should send a Rebind message (the recommended and default value is 4/5
+         of the default-lease-time).";
+    }
+    list subnet {
+      key "prefix";
+      description
+        "The DHCPv6 subnet configuration. The DHCPv6 server will allocate IP addresses within this
+         subnet to client requests comming from the subnet interface.";
+      leaf prefix {
+        type vr-inet:ipv6-prefix;
+        description
+          "The subnet in which the server will assign IPv6 address and delegated prefixes.";
+      }
+      leaf-list relay-server {
+        type vr-inet:ipv6-address;
+        description
+          "The list of relay server addresses (not being part of the subnet) the DHCPv6 server will
+           be able to answer to.";
+      }
+      container dhcpv6-options {
+        description
+          "Subnet DHCPv6 options configuration (overrides default DHCPv6 options).";
+        uses dhcpv6-option;
+      }
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        mandatory true;
+        description
+          "Interface on which the DHCPv6 server should listen.";
+      }
+      leaf listen-unicast {
+        vr-ext:nc-cli-completion-xpath "../../../vrouter-interface:interface/*/*[local-name()='name'][text()=current()/interface]/../*[local-name()='ipv6']/*[local-name()='address']/ip";
+        type vr-inet:ipv6-non-multicast-address;
+        description
+          "The unicast IPv6 Address on which the server should listen (listen to multicast and link
+           local address by default).";
+      }
+      list range {
+        vr-ext:nc-cli-one-liner;
+        key "start-ip end-ip";
+        description
+          "The IPv6 range of addresses that can be assigned. It must be part of the server subnet.";
+        leaf start-ip {
+          type vr-inet:ipv6-address;
+          description
+            "The starting IPv6 Address of the range.";
+        }
+        leaf end-ip {
+          type vr-inet:ipv6-address;
+          description
+            "The last IPv6 Address of the range.";
+        }
+      }
+      list prefix-delegation {
+        vr-ext:nc-cli-one-liner;
+        must "count(../prefix-delegation[substring-before(prefix, '/') = substring-before(current()/prefix, '/')]) = 1" {
+          error-message
+            "prefix-delegation subnets cannot overlap.";
+        }
+        key "prefix";
+        description
+          "Configure the subnet which will be subdivided into smaller subnets to be used by a client
+           router. Example: configuring fd::/64 with a length of 66 will allow to have 4 pools of
+           subnets usable by the router client.";
+        leaf prefix {
+          type vr-inet:ipv6-prefix;
+          description
+            "IPv6 Network prefix.";
+        }
+        leaf length {
+          type uint8 {
+            range "0..255";
+          }
+          must ". >= number(substring-after(../prefix, '/'))" {
+            error-message
+              "The delegated length must be greater than or equal to the prefix mask.";
+          }
+          mandatory true;
+          description
+            "The delegated IPv6 prefix length.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "DHCPv6 server configuration.";
+    container dhcpv6 {
+      vr-ext:feature "product";
+      presence "Makes the DHCPv6 server available.";
+      description
+        "DHCPv6 server configuration.";
+      container server {
+        must 'default-lease-time <= max-lease-time' {
+          error-message
+            "Default-lease must be less or equal to max-lease-time.";
+        }
+        must "enabled = 'false' or subnet" {
+          error-message
+            "At least one subnet must be defined.";
+        }
+        presence "Makes the DHCPv6 server available.";
+        description
+          "DHCPv6 server configuration.";
+        uses dhcpv6-server-config;
+      }
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DHCPv6 server configuration.";
+    container dhcpv6 {
+      vr-ext:feature "product";
+      presence "Makes the DHCPv6 server available.";
+      description
+        "DHCPv6 server L3VRF configuration.";
+      container server {
+        must 'default-lease-time <= max-lease-time' {
+          error-message
+            "Default-lease must be less or equal to max-lease-time.";
+        }
+        must "enabled = 'false' or count(subnet) >= 1" {
+          error-message
+            "At least one subnet must be defined.";
+        }
+        presence "Makes the DHCPv6 server available.";
+        description
+          "DHCPv6 server configuration.";
+        uses dhcpv6-server-config;
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "DHCPv6 server operational state data.";
+    container dhcpv6 {
+      vr-ext:feature "product";
+      presence "DHCPv6 server operational state data.";
+      description
+        "DHCPv6 server operational state data.";
+      container server {
+        presence "DHCPv6 server operational state data.";
+        description
+          "DHCPv6 server operational state data.";
+        uses dhcpv6-server-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+      }
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "DHCPv6 server operational state data.";
+    container dhcpv6 {
+      vr-ext:feature "product";
+      presence "DHCPv6 server operational state data.";
+      description
+        "DHCPv6 server operational state data.";
+      container server {
+        presence "DHCPv6 server operational state data.";
+        description
+          "DHCPv6 server L3VRF operational state data.";
+        uses dhcpv6-server-config {
+          refine "enabled" {
+            vr-ext:pushed;
+          }
+        }
+      }
+    }
+  }
+
+  rpc show-dhcpv6-server-lease {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-show "dhcpv6-server lease";
+    description
+      "Show DHCPv6 server leases.";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf/vrouter:name";
+        type string;
+        description
+          "Specify the l3vrf.";
+      }
+      leaf type {
+        type enumeration {
+          enum "non-temporary-address" {
+            description
+              "Only shows non-temporary-addresses (IA_NA) leases.";
+          }
+          enum "prefix-delegation" {
+            description
+              "Only shows prefix-delegation (IA_PD) leases.";
+          }
+        }
+        description
+          "The type of leases to display.";
+      }
+      leaf interface {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf[vrouter:name=string(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name'] |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)][not(current()/l3vrf)]/vrouter-interface:interface/*/*[local-name()='name']";
+        type vr-types:ifname;
+        description
+          "Specify the interface.";
+      }
+      leaf address {
+        type vr-inet:ipv6-address;
+        description
+          "Specify the client IPv6 address.";
+      }
+    }
+    output {
+      list dhcpv6-lease {
+        description
+          "DHCPv6 server lease information.";
+        leaf type {
+          type union {
+            type enumeration {
+              enum "non-temporary-address" {
+                description
+                  "The lease is for non-temporary-address.";
+              }
+              enum "prefix-delegation" {
+                description
+                  "The lease is for prefix-delegation.";
+              }
+            }
+            type string;
+          }
+          description
+            "The type of lease.";
+        }
+        leaf address {
+          type vr-inet:ipv6-address;
+          description
+            "The client IP address.";
+        }
+        leaf prefix-length {
+          type uint8;
+          description
+            "The prefix length.";
+        }
+        leaf mac-address {
+          type vr-if:mac-address;
+          description
+            "Client MAC address.";
+        }
+        leaf hostname {
+          type string;
+          description
+            "Client hostname.";
+        }
+        leaf preferred-lifetime {
+          type uint32;
+          description
+            "Client preferred lifetime.";
+        }
+        leaf valid-lifetime {
+          type uint32;
+          description
+            "Client valid lifetime.";
+        }
+      }
+    }
+  }
+  rpc flush-dhcpv6-server-lease {
+    vr-ext:feature "product";
+    vr-ext:nc-cli-flush "dhcpv6-server lease";
+    description
+      "Flush DHCPv6 server lease(s).";
+
+    input {
+      leaf vrf {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type vrouter:vrf-name;
+        default "main";
+        description
+          "Specify the VRF.";
+      }
+      leaf l3vrf {
+        vr-ext:nc-cli-completion-xpath
+          "/vrouter:state/vrouter:vrf[vrouter:name=string(current()/vrf)]/vrouter:l3vrf/vrouter:name |
+           /vrouter:state/vrouter:vrf[vrouter:name='main'][not(current()/vrf)]/vrouter:l3vrf/vrouter:name";
+        type vrouter:l3vrf-name;
+        description
+          "Specify the l3vrf.";
+      }
+      container type {
+        description
+          "Flush the specified lease type.";
+        choice type {
+          mandatory true;
+          description
+            "The type of leases to flush.";
+          leaf non-temporary-address {
+            type vr-inet:ipv6-address;
+            description
+              "Flush non-temporary-address leases.";
+          }
+          leaf prefix-delegation {
+            type vr-inet:ipv6-address;
+            description
+              "Flush prefix-delegation leases.";
+          }
+          leaf any {
+            type empty;
+            description
+              "Flush all leases.";
+          }
+        }
+      }
+    }
+    output {
+      uses vr-cmd:cmd-output-buffer;
+    }
+  }
+}

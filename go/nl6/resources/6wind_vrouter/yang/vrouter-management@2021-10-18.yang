@@ -1,0 +1,251 @@
+module vrouter-management {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/management";
+  prefix vrouter-management;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND management service.";
+
+  revision 2021-10-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity management {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "Management service.";
+  }
+
+  typedef log-level {
+    type vr-types:log-level {
+      enum "critical" {
+        description
+          "Critical conditions.";
+      }
+      enum "error" {
+        description
+          "Error conditions.";
+      }
+      enum "warning" {
+        description
+          "Warning conditions.";
+      }
+      enum "notice" {
+        description
+          "Normal but significant condition.";
+      }
+      enum "info" {
+        description
+          "Informational messages.";
+      }
+      enum "debug" {
+        description
+          "Debug-level messages.";
+      }
+    }
+    description
+      "Management log levels.";
+  }
+
+  grouping management-config {
+    description
+      "Management log configuration.";
+    container logging {
+      description
+        "Set logging configuration.";
+      leaf level {
+        type log-level;
+        description
+          "Set minimal logging level.";
+      }
+      container netlink {
+        description
+          "Set netlink log level.";
+        leaf level {
+          type log-level;
+          description
+            "Set minimal logging level.";
+        }
+      }
+      container sysrepo {
+        description
+          "Set sysrepo log level.";
+        leaf level {
+          type log-level;
+          description
+            "Set minimal logging level.";
+        }
+      }
+      container asyncio {
+        description
+          "Set asyncio log level.";
+        leaf level {
+          type log-level;
+          description
+            "Set minimal logging level.";
+        }
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "System log configuration.";
+    container management {
+      presence "Makes management configuration available.";
+      description
+        "Configure management log levels.";
+      uses management-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "System log state data.";
+    container management {
+      presence "Makes management state available.";
+      description
+        "Management log levels.";
+      uses management-config;
+    }
+  }
+
+  rpc show-management-tasks {
+    vr-ext:nc-cli-show "management tasks";
+    vr-ext:nc-cli-text-output;
+    vr-api:internal;
+    description
+      "Show management tasks debug information.";
+
+    input {
+      leaf details {
+        type empty;
+        description
+          "Display detailed information.";
+      }
+    }
+    output {
+      leaf count {
+        type uint32;
+        description
+          "The number of tasks.";
+      }
+      list task {
+        description
+          "The list of running tasks.";
+        leaf name {
+          type string;
+          description
+            "The name of the task.";
+        }
+        leaf method {
+          type string;
+          description
+            "The function called by the task.";
+        }
+        leaf service {
+          type string;
+          description
+            "The service calling the task.";
+        }
+        leaf resource {
+          type string;
+          description
+            "The relevant resource for the task.";
+        }
+        leaf cancelled {
+          type boolean;
+          description
+            "True if the task has been cancelled.";
+        }
+        leaf done {
+          type boolean;
+          description
+            "True if the task is done.";
+        }
+        leaf age {
+          type uint32;
+          units "seconds";
+          description
+            "The age of the task.";
+        }
+        leaf created-by {
+          type string;
+          description
+            "The location of the code that created the task. Only filled
+             when the 'details' input parameter is set.";
+        }
+        leaf stack {
+          type string;
+          description
+            "The stack of frames the task is currently suspended at. Only
+             filled when the 'details' input parameter is set.";
+        }
+        leaf-list tag {
+          type enumeration {
+            enum "event" {
+              description
+                "This task processes notifications.";
+            }
+            enum "init" {
+              description
+                "This task is started at init.";
+            }
+            enum "per-vrf-init" {
+              description
+                "This task is started for each vrf.";
+            }
+            enum "manager" {
+              description
+                "This task is a manager (e.g: network managers).";
+            }
+            enum "config" {
+              description
+                "This task is the result of a configuration request.";
+            }
+            enum "state" {
+              description
+                "This task is the result of a state request.";
+            }
+            enum "push-state" {
+              description
+                "This task is pushing state.";
+            }
+            enum "rpc" {
+              description
+                "This task is the result of a rpc.";
+            }
+            enum "summary" {
+              description
+                "This task is the result of a summary request.";
+            }
+          }
+          description
+            "The tags associated to the task.";
+        }
+      }
+    }
+  }
+}

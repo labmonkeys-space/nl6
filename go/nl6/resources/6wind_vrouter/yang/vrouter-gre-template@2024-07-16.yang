@@ -1,0 +1,154 @@
+module vrouter-gre-template {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/gre-template";
+  prefix vrouter-gre-template;
+
+  import vrouter {
+    prefix vr;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-interface {
+    prefix vr-iface;
+  }
+  import vrouter-qos {
+    prefix vr-qos;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter GRE interface templates.";
+
+  revision 2024-07-16 {
+    description
+      "Add QoS support.";
+    reference
+      "";
+  }
+  revision 2023-11-15 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef template-name {
+    type string {
+      pattern '[-A-Za-z0-9._@]+';
+    }
+    description
+      "Name of an interface template.";
+  }
+
+  grouping gre-template-config {
+    description
+      "Dynamic GRE template configuration container.";
+    leaf name {
+      type template-name;
+      description
+        "GRE interface template name.";
+    }
+    leaf mtu {
+      type uint32;
+      description
+        "Set the max transmission unit size in octets. IPv6
+         requires an MTU of 1280 octets or greater.";
+    }
+    leaf install-routes-to {
+      type enumeration {
+        enum "vip-or-remote-ts" {
+          description
+            "Routes to the remote VIP, if any, else to the remote traffic selector.";
+        }
+        enum "remote-ts" {
+          description
+            "Routes to the remote traffic selector.";
+        }
+        enum "vip" {
+          description
+            "Routes to the remote VIP, if any.";
+        }
+        enum "none" {
+          description
+            "Do not add any route.";
+        }
+      }
+      default "vip-or-remote-ts";
+      description
+        "Install routes via the instantiated GRE interface.";
+    }
+    container qos {
+      presence "Makes QoS available for dynamic GRE tunnels.";
+      description
+        "QoS configuration templates.";
+      container egress {
+        presence "Egress QoS configuration";
+        description
+          "Egress QoS configuration.";
+        leaf default-template {
+          type leafref {
+            path "../template/name";
+          }
+          description
+            "Default template to use when no template is selected through RADIUS.";
+        }
+        list template {
+          key "name";
+          description
+            "List of QoS templates.";
+          leaf name {
+            type string;
+            description
+              "Template name.";
+          }
+          container rate-limit {
+            presence "Rate limit configuration";
+            description
+              "Rate limit configuration.";
+            leaf shaper {
+              type leafref {
+                path "/vr:config/vr-qos:qos/vr-qos:shaper/vr-qos:name";
+              }
+              description
+                "Traffic shaper defined in the QoS context.";
+            }
+          }
+          leaf scheduler {
+            type leafref {
+              path "/vr:config/vr-qos:qos/vr-qos:scheduler/vr-qos:name";
+            }
+            description
+              "Traffic scheduler defined in the QoS context.";
+          }
+        }
+      }
+    }
+  }
+
+  augment "/vr:state/vr:vrf/vr-iface:interface" {
+    description
+      "GRE template configuration.";
+    list gre-template {
+      vr-ext:feature "ipsec";
+      key "name";
+      description
+        "The list of dynamic GRE interface templates on the device.";
+      uses gre-template-config;
+    }
+  }
+  augment "/vr:config/vr:vrf/vr-iface:interface" {
+    description
+      "GRE template configuration.";
+    list gre-template {
+      vr-ext:feature "ipsec";
+      key "name";
+      description
+        "The list of dynamic GRE interface templates on the device.";
+      uses gre-template-config;
+    }
+  }
+}

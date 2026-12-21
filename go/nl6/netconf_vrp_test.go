@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,8 +27,16 @@ import (
 // net.Pipe with base:1.1 chunked framing, as NetGauze connects.
 func startVrpTestClient(t *testing.T, dev *DeviceSimulator) *netconfTestClient {
 	t.Helper()
+	return startDialectTestClient(t, newVrpNetconfSession, dev, newNetconfSessionRegistry(), 5)
+}
+
+// startDialectTestClient drives a session with id on reg, built by
+// newSession, over net.Pipe with base:1.1 chunked framing.
+func startDialectTestClient(t *testing.T, newSession func(uint32, *DeviceSimulator, io.ReadWriter, *netconfSessionRegistry, string) *netconfSession,
+	dev *DeviceSimulator, reg *netconfSessionRegistry, id uint32) *netconfTestClient {
+	t.Helper()
 	srv, cli := net.Pipe()
-	sess := newVrpNetconfSession(5, dev, srv, newNetconfSessionRegistry(), USERNAME)
+	sess := newSession(id, dev, srv, reg, USERNAME)
 	done := make(chan error, 1)
 	go func() { done <- sess.Serve(context.Background()) }()
 	t.Cleanup(func() { _ = cli.Close(); sess.close() })
@@ -90,6 +99,20 @@ func vrpNGSubscriptionReq(id int) string {
                     <id>%d</id>
                   </subscription>
                 </subscriptions></filter></get>`, id)
+}
+
+// Two filter elements of one name select the union of their subscriptions,
+// in one <subscriptions>. A repeated id adds nothing.
+func TestVrpGetRepeatedSubscriptionsFilter(t *testing.T) {
+	c := startVrpTestClient(t, newVrpTestDevice(true))
+	node := func(id int) string {
+		return fmt.Sprintf(`<subscriptions xmlns="%s"><subscription><id>%d</id></subscription></subscriptions>`, netconfRFC8639, id)
+	}
+	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(9)+node(8)+node(77)+`</filter></get>`))
+	if strings.Count(in, "<subscriptions ") != 1 || strings.Count(in, "<subscription>") != 2 ||
+		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>9</id>") {
+		t.Fatalf("ids 8 and 9 selected:\n%s", in)
+	}
 }
 
 func vrpGetSchemaReq(name, version string) string {
@@ -312,9 +335,9 @@ func TestVrpGetFilterHandling(t *testing.T) {
 	if in := vrpDataInner(t, r); !strings.HasPrefix(in, "<filters ") || strings.Contains(in, "yang-library") {
 		t.Fatalf("element after the filter was selected:\n%.300s", in)
 	}
-	f := parseVrpGetFilter([]byte(`<get><filter><a xmlns="x"/></filter><b xmlns="y"><c/></b></get>`))
-	if !f.filtered || f.xpath || len(f.nodes) != 1 || f.nodes[0].name.Local != "a" {
-		t.Fatalf("parseVrpGetFilter = %+v", f)
+	f := parseNetconfGetFilter([]byte(`<get><filter><a xmlns="x"/></filter><b xmlns="y"><c/></b></get>`))
+	if !f.filtered || f.xpath || len(f.nodes) != 1 || f.nodes[0].name.Local != "a" || len(f.nodes[0].elems) != 1 {
+		t.Fatalf("parseNetconfGetFilter = %+v", f)
 	}
 }
 

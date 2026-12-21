@@ -1,0 +1,1282 @@
+module vrouter-firewall-modules {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/firewall-modules";
+  prefix vrouter-firewall-modules;
+
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-firewall-types {
+    prefix vr-fwt;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-group {
+    prefix vr-grp;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter firewall modules.";
+
+  revision 2021-01-04 {
+    description
+      "Update set-match grouping according to the new address/network-group
+       management.";
+    reference
+      "";
+  }
+  revision 2018-10-03 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  typedef standard-actions {
+    type enumeration {
+      enum "accept" {
+        description
+          "Let the packet through.";
+      }
+      enum "drop" {
+        description
+          "Drop the packet.";
+      }
+      enum "return" {
+        description
+          "Stop traversing this chain and resume at the next rule in the parent chain. For built-ins, go through the policy.";
+      }
+    }
+    description
+      "Standard actions.";
+  }
+
+  typedef policy-standard-actions {
+    type enumeration {
+      enum "accept" {
+        description
+          "Let the packet through.";
+      }
+      enum "drop" {
+        description
+          "Drop the packet.";
+      }
+    }
+    description
+      "Standard policy actions.";
+  }
+
+  grouping dest6-match {
+    description
+      "Destination match.";
+    container destination {
+      presence "makes destination available";
+      description
+        "Match on destination fields.";
+      container address {
+        presence "makes address available";
+        description
+          "Match on destination address.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address6-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on destination port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on destination port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping source6-match {
+    description
+      "Source match.";
+    container source {
+      presence "makes source available";
+      description
+        "Match on source fields.";
+      container address {
+        presence "makes address available";
+        description
+          "Match on source address.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address6-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on source port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on source port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping icmp6-type-match {
+    description
+      "ICMP type match.";
+    container icmpv6-type {
+      when "../protocol/value='ipv6-icmp'";
+      presence "makes icmp type available";
+      description
+        "Match the packet ICMP type.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-fwt:icmp6-types;
+        mandatory true;
+        description
+          "The ICMP type to match.";
+      }
+    }
+  }
+
+  grouping reject6-action {
+    description
+      "Reject action.";
+    leaf reject {
+      type vr-fwt:reject6-type;
+      description
+        "Used to send back an error packet in response to the matched packet.";
+    }
+  }
+
+  grouping protocol-match {
+    description
+      "Protocol match.";
+    container protocol {
+      presence "makes protocol available";
+      description
+        "Match the protocol. The list can be obtained from the 'show filter protocols' command
+         or the show-filter-protocols rpc.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-fwt:protocol-types;
+        mandatory true;
+        description
+          "The protocol to match.";
+      }
+    }
+  }
+
+  grouping protocol6-match {
+    description
+      "Protocol match.";
+    container protocol {
+      presence "makes protocol available";
+      description
+        "Match the protocol.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-fwt:protocol6-types;
+        mandatory true;
+        description
+          "The protocol to match.";
+      }
+    }
+  }
+
+  grouping fragment-match {
+    description
+      "Fragment match.";
+    container ipv4 {
+      presence "makes ipv4 available";
+      description
+        "Match the fragment.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf fragment {
+        type empty;
+        mandatory true;
+        description
+          "Match if the packet is a fragment.";
+      }
+    }
+  }
+
+  grouping outbound-interface-match {
+    description
+      "Outbound interface match.";
+    container outbound-interface {
+      presence "makes interface available";
+      description
+        "Name of an interface via which a packet is going to be sent. Only for forward, output and postrouting.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf name {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath
+          "../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type string;
+        mandatory true;
+        description
+          "The interface to match.";
+      }
+    }
+  }
+
+  grouping dest-match {
+    description
+      "Destination match.";
+    container destination {
+      presence "makes destination available";
+      description
+        "Match on destination fields.";
+      container address {
+        presence "makes address available";
+        description
+          "Match on destination address.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on destination port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on destination port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping inbound-interface-match {
+    description
+      "Inbound interface match.";
+    container inbound-interface {
+      presence "makes interface available";
+      description
+        "Name of an interface via which a packet was received. Only for input, forward and prerouting.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf name {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath
+          "../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type string;
+        mandatory true;
+        description
+          "The interface to match.";
+      }
+    }
+  }
+
+  grouping inbound-bridge-port-match {
+    description
+      "Input physical interface match.";
+    container inbound-bridge-port {
+      presence "makes interface available";
+      description
+        "Name of a bridge port interface via which a packet was received. Only for input, forward
+         and prerouting, when using the firewall on a bridge (see call-ipv4-filtering and
+         call-ipv6-filtering in network-stack bridge configuration).";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf name {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath
+          "../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter-interface:interface/*/*[local-name()='name'] |
+           ../../../../../../vrouter:l3vrf/vrouter-interface:interface/*/*[local-name()='name']";
+        type string;
+        mandatory true;
+        description
+          "The bridge port interface to match.";
+      }
+    }
+  }
+
+  grouping source-match {
+    description
+      "Source match.";
+    container source {
+      presence "makes source available";
+      description
+        "Match on source fields.";
+      container address {
+        presence "makes address available";
+        description
+          "Match on source address.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:address-types;
+          mandatory true;
+          description
+            "The address to match.";
+        }
+      }
+      container port {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on source port.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-number;
+          mandatory true;
+          description
+            "The port to match.";
+        }
+      }
+      container port-range {
+        when "../../protocol/value='tcp' or ../../protocol/value='udp' or ../../protocol/value='sctp'";
+        presence "makes port available";
+        description
+          "Match on source port range (syntax: port[,port|,port-port]).";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-inet:port-ranges;
+          mandatory true;
+          description
+            "Port range, syntax is port[,port|,port-port].";
+        }
+      }
+      uses set-match;
+    }
+  }
+
+  grouping dscp-action {
+    description
+      "DSCP action.";
+    leaf dscp {
+      type vr-fwt:dscp-type;
+      description
+        "Alters the value of the DSCP bits within
+         the tos header of the IPv4 packet.";
+    }
+  }
+
+  grouping dscp-match {
+    description
+      "DSCP match.";
+    container dscp {
+      presence "makes dscp available";
+      description
+        "Match the DSCP.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-fwt:dscp-type;
+        mandatory true;
+        description
+          "The DSCP value to match.";
+      }
+    }
+  }
+
+  grouping tos-action {
+    description
+      "TOS action.";
+    container tos {
+      presence "enable tos";
+      description
+        "Alters the value of the tos header of the IPv4 packet.";
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xff>";
+          pattern '0x[0-9a-fA-F]{1,2}';
+        }
+        mandatory true;
+        description
+          "Bits that should be XORed into the tos.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xff>";
+          pattern '0x[0-9a-fA-F]{1,2}';
+        }
+        description
+          "Zero the bits given by this mask in the tos.";
+      }
+    }
+  }
+
+  grouping tos-match {
+    description
+      "TOS match.";
+    container tos {
+      presence "makes tos available";
+      description
+        "Match the tos.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xff>";
+          pattern '0x[0-9a-fA-F]{1,2}';
+        }
+        mandatory true;
+        description
+          "The tos value. Packets in connections are matched against this value.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xff>";
+          pattern '0x[0-9a-fA-F]{1,2}';
+        }
+        description
+          "Logically ANDed with the tos before the comparison.";
+      }
+    }
+  }
+
+  grouping icmp-type-match {
+    description
+      "ICMP type match.";
+    container icmp-type {
+      when "../protocol/value='icmp'";
+      presence "makes icmp type available";
+      description
+        "Match the packet ICMP type.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type vr-fwt:icmp-types;
+        mandatory true;
+        description
+          "The ICMP type to match.";
+      }
+    }
+  }
+
+  grouping tcp-flags-match {
+    description
+      "Available TCP flags.";
+    container tcp-flags {
+      when "../protocol/value='tcp'";
+      presence "makes tcp type available";
+      description
+        "Match the packet TCP flags.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf-list set {
+        type vr-fwt:tcp-flags;
+        min-elements 1;
+        description
+          "Set flags.";
+      }
+      leaf-list examined {
+        vr-api:mandatory-added;
+        type vr-fwt:tcp-flags;
+        min-elements 1;
+        description
+          "Examined flags.";
+      }
+    }
+  }
+
+  grouping conntrack-match {
+    description
+      "Conntrack match.";
+    container conntrack {
+      presence "makes conntrack available";
+      description
+        "Match conntrack information.";
+      container status {
+        presence "makes status available";
+        description
+          "Match the connection status.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf-list value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:ctstatus-types;
+          min-elements 1;
+          description
+            "The conntrack status to match.";
+        }
+      }
+      container state {
+        presence "makes state available";
+        description
+          "Match the packet state regarding conntrack.";
+        leaf not {
+          vrouter-extensions:nc-cli-order "1";
+          type empty;
+          description
+            "Invert the match.";
+        }
+        leaf-list value {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:ctstate-types;
+          min-elements 1;
+          description
+            "The packet states to match.";
+        }
+      }
+    }
+  }
+
+  grouping set-priority-action {
+    description
+      "Set-priority action.";
+    leaf set-priority {
+      type uint32;
+      description
+        "Value of the priority to attach to the packet.";
+    }
+  }
+
+  grouping connmark-action {
+    description
+      "Connmark action.";
+    container connmark {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(*) = 1' {
+        error-message
+          "Choose between set-xmark, save-mark and restore-mark.";
+      }
+      presence "makes connmark available";
+      description
+        "Sets the mark value associated with a connection. The mark is 32 bits wide.";
+      container set-xmark {
+        presence "makes set-xmark available";
+        description
+          "Zero out the bits given by mask and XOR value into the ctmark.";
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          mandatory true;
+          description
+            "XOR with this value.";
+        }
+        leaf mask {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          description
+            "Zero the bits given by this mask.";
+        }
+      }
+      container save-mark {
+        presence "makes save-mark available";
+        description
+          "Copy the packet mark (nfmark) to the connection mark (ctmark) using
+           the given masks. The new value is determined as follows:
+           ctmark = (ctmark & ~ctmask) ^ (nfmark & nfmask)
+           i.e. ctmask defines what bits to clear and nfmask what bits of the
+           nfmark to XOR into the ctmark. ctmask and nfmask default to
+           0xFFFFFFFF.";
+        leaf nfmask {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          description
+            "Bits that should be XORed into the connection mark.";
+        }
+        leaf ctmask {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          description
+            "Bits that should be cleared.";
+        }
+      }
+      container restore-mark {
+        presence "makes restore-mark available";
+        description
+          "Copy the connection mark (ctmark) to the packet mark (nfmark) using
+           the given masks. The new ctmark value is determined as follows:
+           nfmark = (nfmark & ~nfmask) ^ (ctmark & ctmask)
+
+           i.e. nfmask defines what bits to clear and ctmask what bits of the
+           ctmark to XOR into the packet mark. ctmask and nfmask default to
+           0xFFFFFFFF.
+
+           restore-mark is only valid in the mangle table.";
+        leaf nfmask {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          description
+            "Bits that should be cleared.";
+        }
+        leaf ctmask {
+          type string {
+            vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+            pattern '0x[0-9a-fA-F]{1,8}';
+          }
+          description
+            "Bits that should be XORed into the packet mark.";
+        }
+      }
+    }
+  }
+
+  grouping connmark-match {
+    description
+      "Connmark match.";
+    container connmark {
+      presence "makes connmark available";
+      description
+        "Matches the mark field associated with a connection.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        mandatory true;
+        description
+          "The mark value. Packets in connections are matched against this value.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        description
+          "Logically ANDed with the mark before the comparison.";
+      }
+    }
+  }
+
+  grouping log-action {
+    description
+      "Log action.";
+    container log {
+      presence "makes log available";
+      description
+        "Turn on logging of matching packets.";
+      leaf level {
+        type vr-fwt:level-types;
+        description
+          "Level of logging.";
+      }
+      leaf prefix {
+        type string {
+          length "1..29";
+        }
+        description
+          "Prefix log messages with the specified prefix, up to 29 letters long.";
+      }
+      leaf-list additional-infos {
+        type vr-fwt:additional-infos-types;
+        description
+          "Append additional informations to the logs.";
+      }
+    }
+  }
+
+  grouping limit-match {
+    description
+      "Limit match.";
+    container limit {
+      presence "makes limit available";
+      description
+        "Matches packets at a limited rate. If not set,
+         the rate value is 3/hour and the burst value is 5.";
+      container rate {
+        vr-api:must-added "(./value <= 10000 and (./unit = \"second\" or not(./unit))) or (./value <= 600000 and ./unit = \"minute\") or (./value <= 36000000 and ./unit = \"hour\") or (./value <= 864000000 and ./unit = \"day\")";
+        must '(./value <= 10000 and (./unit = "second" or not(./unit))) or (./value <= 600000 and ./unit = "minute") or (./value <= 36000000 and ./unit = "hour") or (./value <= 864000000 and ./unit = "day")' {
+          error-message
+            "Maximum rate is 10000/600000/36000000/864000000 packets per second/minute/hour/day";
+        }
+        presence "makes limit available";
+        description
+          "Matching rate, default unit is per second.";
+        leaf value {
+          vrouter-extensions:nc-cli-no-name;
+          type uint32;
+          mandatory true;
+          description
+            "The rate.";
+        }
+        leaf unit {
+          vrouter-extensions:nc-cli-no-name;
+          type vr-fwt:unit-types;
+          default "second";
+          description
+            "Unit for rate.";
+        }
+      }
+      leaf burst {
+        type uint32;
+        description
+          "Maximum initial number of packets to match.
+           This number gets recharged by one every time
+           the rate is not reached, up to this number.";
+      }
+    }
+  }
+
+  grouping mark-match {
+    description
+      "Mark match.";
+    container mark {
+      presence "makes mark available";
+      description
+        "Matches the mark field associated with a packet.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        mandatory true;
+        description
+          "The mark value. Packets in connections are matched against this value.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        description
+          "Logically ANDed with the mark before the comparison.";
+      }
+    }
+  }
+
+  grouping rpfilter-match {
+    description
+      "Reverse path filter test.";
+    container rpfilter {
+      presence "makes rpfilter available";
+      description
+        "Performs a reverse path filter test on a packet. If a reply to the
+         packet would be sent via the same interface that the packet arrived on,
+         the packet will match.";
+      leaf invert {
+        type boolean;
+        default "false";
+        description
+          "This will invert the sense of the match. Instead of matching packets
+           that passed the reverse path filter test, match those that have
+           failed it.";
+      }
+    }
+  }
+
+  grouping chunk-types {
+    description
+      "Available chunk types.";
+    container data {
+      presence "enable data";
+      description
+        "DATA chunk.";
+      leaf-list examined {
+        type vr-fwt:sctp-data-flags;
+        min-elements 1;
+        description
+          "Examined flags.";
+      }
+      leaf-list set {
+        type vr-fwt:sctp-data-flags;
+        description
+          "Set flags.";
+      }
+    }
+    container abort {
+      presence "enable abort";
+      description
+        "ABORT chunk.";
+      leaf-list examined {
+        type vr-fwt:sctp-abort-flags;
+        min-elements 1;
+        description
+          "Examined flags.";
+      }
+      leaf-list set {
+        type vr-fwt:sctp-abort-flags;
+        description
+          "Set flags.";
+      }
+    }
+    container shutdown-complete {
+      presence "enable shutdown_complete";
+      description
+        "SHUTDOWN COMPLETE chunk.";
+      leaf-list examined {
+        type vr-fwt:sctp-abort-flags;
+        min-elements 1;
+        description
+          "Examined flags.";
+      }
+      leaf-list set {
+        type vr-fwt:sctp-abort-flags;
+        description
+          "Set flags.";
+      }
+    }
+    leaf init {
+      type empty;
+      description
+        "INIT chunk.";
+    }
+    leaf init-ack {
+      type empty;
+      description
+        "INIT ACK chunk.";
+    }
+    leaf sack {
+      type empty;
+      description
+        "SACK chunk.";
+    }
+    leaf heartbeat {
+      type empty;
+      description
+        "HEARTBEAT chunk.";
+    }
+    leaf heartbeat-ack {
+      type empty;
+      description
+        "HEARTBEAT ACK chunk.";
+    }
+    leaf shutdown {
+      type empty;
+      description
+        "SHUTDOWN chunk.";
+    }
+    leaf shutdown-ack {
+      type empty;
+      description
+        "SHUTDOWN ACK chunk.";
+    }
+    leaf error {
+      type empty;
+      description
+        "ERROR chunk.";
+    }
+    leaf cookie-echo {
+      type empty;
+      description
+        "COOKIE ECHO chunk.";
+    }
+    leaf cookie-ack {
+      type empty;
+      description
+        "COOKIE ACK chunk.";
+    }
+    leaf ecn-ecne {
+      type empty;
+      description
+        "ECN ECNE chunk.";
+    }
+    leaf ecn-cwr {
+      type empty;
+      description
+        "ECN CWR chunk.";
+    }
+    leaf asconf {
+      type empty;
+      description
+        "ASCONF chunk.";
+    }
+    leaf asconf-ack {
+      type empty;
+      description
+        "ASCONF ACK chunk.";
+    }
+    leaf forward-tsn {
+      type empty;
+      description
+        "FORWARD TSN chunk.";
+    }
+  }
+
+  grouping sctp-match {
+    description
+      "SCTP chunk type match.";
+    container sctp-chunk-types {
+      when "../protocol/value='sctp'";
+      presence "makes chunk-types available";
+      description
+        "This module matches Stream Control Transmission Protocol headers.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Invert the match.";
+      }
+      leaf scope {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-order "2";
+        type enumeration {
+          enum "all" {
+            description
+              "Match all chunk types.";
+          }
+          enum "any" {
+            description
+              "Match any chunk type.";
+          }
+          enum "only" {
+            description
+              "Match exactly chunk type.";
+          }
+        }
+        mandatory true;
+        description
+          "Invert the match.";
+      }
+      uses chunk-types;
+    }
+  }
+
+  grouping mark-action {
+    description
+      "Mark action.";
+    container mark {
+      presence "enable mark";
+      description
+        "Used to set the mark value associated with the packet.";
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        mandatory true;
+        description
+          "Bits that should be XORed into the packet mark.";
+      }
+      leaf mask {
+        type string {
+          vrouter-extensions:nc-cli-shortdesc "<0x0-0xffffffff>";
+          pattern '0x[0-9a-fA-F]{1,8}';
+        }
+        description
+          "Zero the bits given by this mask in the packet mark.";
+      }
+    }
+  }
+
+  grouping notrack-action {
+    description
+      "Notrack action.";
+    leaf notrack {
+      type empty;
+      description
+        "Disables connection tracking for this packet.";
+    }
+  }
+
+  grouping helper-action {
+    description
+      "Conntrack action.";
+    leaf conntrack-helper {
+      type enumeration {
+        enum "sftp" {
+          description
+            "Use SFTP helper.";
+        }
+        enum "pptp" {
+          description
+            "Use PPTP helper.";
+        }
+        enum "ftp" {
+          description
+            "Use FTP helper.";
+        }
+      }
+      description
+        "Used to load a conntrack helper for matched packets.";
+    }
+  }
+
+  grouping reject-action {
+    description
+      "Reject action.";
+    leaf reject {
+      type vr-fwt:reject-type;
+      description
+        "Used to send back an error packet in response to the matched packet.";
+    }
+  }
+
+  grouping tcpmss-action {
+    description
+      "TCPMSS action.";
+    container tcpmss {
+      vrouter-extensions:nc-cli-exclusive;
+      must 'count(set-mss) + count(clamp-mss-to-pmtu) = 1';
+      must
+        "../../protocol/value='tcp' and ../../tcp-flags/examined[.='syn']
+         and ../../tcp-flags/set[.='syn']";
+      presence "enable tcpmss";
+      description
+        "Alters the MSS value of TCP SYN packets,
+         to control the maximum size for that connection.";
+      leaf set-mss {
+        type uint32;
+        description
+          "Explicitly sets MSS option to specified value.";
+      }
+      leaf clamp-mss-to-pmtu {
+        type empty;
+        description
+          "Automatically clamp MSS value to (path_MTU - 40 for IPv4, - 60 for IPv6).";
+      }
+    }
+  }
+
+  grouping set-match {
+    description
+      "Administration tool for IP sets.";
+    container group {
+      presence "makes not available";
+      description
+        "Matches a set of addresses or networks.";
+      leaf not {
+        vrouter-extensions:nc-cli-order "1";
+        type empty;
+        description
+          "Not match-set.";
+      }
+      leaf value {
+        vrouter-extensions:nc-cli-no-name;
+        vrouter-extensions:nc-cli-completion-xpath "../../../../../../../vrouter-group:group/*[local-name()=local-name(current()/../../../../..)]/*/vrouter-group:name";
+        vr-api:must-added "../../../../../../../../vr-grp:group/*[local-name()=local-name(current()/../../../../../..)]/vr-grp:network-group/vr-grp:name = current() or ../../../../../../../../vr-grp:group/*[local-name()=local-name(current()/../../../../../..)]/vr-grp:address-group/vr-grp:name = current()";
+        type string;
+        must '../../../../../../../../vr-grp:group/*[local-name()=local-name(current()/../../../../../..)]/vr-grp:network-group/vr-grp:name = current() or ../../../../../../../../vr-grp:group/*[local-name()=local-name(current()/../../../../../..)]/vr-grp:address-group/vr-grp:name = current()' {
+          error-message
+            "Group doesn't exist for this IP version.";
+        }
+        mandatory true;
+        description
+          "The name of the group.";
+      }
+    }
+  }
+}

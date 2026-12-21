@@ -1,0 +1,374 @@
+module vrouter-pppoe {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/pppoe";
+  prefix vrouter-pppoe;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+  import vrouter-qos {
+    prefix vr-qos;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-ip {
+    prefix vrouter-ip;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter PPPoE.";
+
+  revision 2021-10-29 {
+    description
+      "Add LCP echo parameters.";
+    reference
+      "";
+  }
+  revision 2021-10-15 {
+    description
+      "Add connectivity status.";
+    reference
+      "";
+  }
+  revision 2021-08-11 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity pppoe {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "PPPoE.";
+  }
+
+  identity pppoe-client {
+    base vr-types:INTERFACE_TYPE;
+    description
+      "PPPoE client.";
+  }
+
+  typedef ipv6-ifid {
+    type vr-inet:ipv6-address {
+      vr-ext:nc-cli-shortdesc "<::X:X>";
+      pattern '(:(:([^:]+)){1,4})' {
+        error-message
+          "Invalid IPv6 interface identifier.";
+      }
+    }
+    description
+      "An IPv6 interface identifier.";
+  }
+
+  grouping pppoe-config {
+    description
+      "PPPoE configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Establish/Tear down the PPPoE session.";
+    }
+    leaf link-interface {
+      vr-ext:nc-cli-completion-xpath
+        "/vrouter:state/vrouter:vrf[
+          vrouter:name=string(current()/../../vrouter:name
+         )]/vrouter-interface:interface/*/*[local-name()='ethernet']/../*[local-name()='name']";
+      type vr-types:ifname;
+      must 'count(../../pppoe[link-interface=current()]) = 1' {
+        error-message
+          "This interface is already used by another PPPoE client.";
+      }
+      mandatory true;
+      description
+        "Underlying ethernet interface on which the PPPoE interface will be
+         linked.";
+    }
+    leaf service-name {
+      type string;
+      description
+        "Requested PPPoE service name.";
+    }
+    leaf ac-name {
+      type string;
+      description
+        "Only accept server with this access concentrator name.";
+    }
+    leaf remote-mac-address {
+      type vr-if:unicast-mac-address;
+      description
+        "Only accept server with this mac address.";
+    }
+    leaf mtu {
+      type uint32;
+      description
+        "Set the max transmission unit size in bytes.";
+    }
+    leaf mru {
+      type uint16 {
+        range "128..16384";
+      }
+      description
+        "Set the max receive unit size in bytes advertised to the peer.";
+    }
+    container auth {
+      presence "Configure PPP authentication.";
+      description
+        "Configure PPP authentication with the peer before allowing network
+         packets to be sent or received.";
+      leaf-list reply {
+        type enumeration {
+          enum "pap" {
+            description
+              "Authenticate to the peer using PAP.";
+          }
+          enum "chap" {
+            description
+              "Authenticate to the peer using CHAP.";
+          }
+          enum "mschap" {
+            description
+              "Authenticate to the peer using MS-CHAP.";
+          }
+          enum "mschap-v2" {
+            description
+              "Authenticate to the peer using MS-CHAPv2.";
+          }
+        }
+        default "pap";
+        default "chap";
+        default "mschap";
+        default "mschap-v2";
+        description
+          "Set authentication modes.";
+      }
+      leaf user {
+        type string;
+        mandatory true;
+        description
+          "User name used for authenticating the local system to the peer.";
+      }
+      leaf secret {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        mandatory true;
+        description
+          "Secret used for authenticating the local system to the peer.";
+      }
+    }
+    container ipcp {
+      description
+        "IPv4 control protocol configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable/Disable IPv4 control protocol.";
+      }
+      leaf local-address {
+        type vr-inet:ipv4-address;
+        description
+          "Accept only this local address in IPCP negotiation.";
+      }
+      leaf remote-address {
+        type vr-inet:ipv4-address;
+        description
+          "Accept only this remote address in IPCP negotiation.";
+      }
+    }
+    container ipv6cp {
+      description
+        "IPv6 control protocol configuration.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable/Disable IPv6 control protocol.";
+      }
+      leaf local-ifid {
+        type ipv6-ifid;
+        description
+          "Accept only this local interface identifier in IPv6CP negotiation.";
+      }
+      leaf remote-ifid {
+        type ipv6-ifid;
+        description
+          "Accept only this remote interface identifier in IPv6CP negotiation.";
+      }
+    }
+    leaf-list request {
+      type enumeration {
+        enum "domain-name-servers" {
+          description
+            "Ask the peer for DNS server addresses.";
+        }
+      }
+      description
+        "Request information from the server.";
+    }
+    container lcp {
+      presence "Configure link control protocol parameters.";
+      description
+        "Link control protocol configuration.";
+      leaf echo-interval {
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Send LCP echo-requests at this period (in seconds).
+           The peer is expected to reply with LCP echo-reply messages.";
+      }
+      leaf echo-failure {
+        type uint32 {
+          range "1..2147483647";
+        }
+        description
+          "Terminate the PPP connection if this number of consecutive LCP
+           echo-requests were sent without receiving a valid LCP echo-reply
+           from the peer.";
+      }
+    }
+    container logging {
+      presence "Enable logging PPP control packets.";
+      description
+        "Log PPP control packets.";
+      leaf enabled {
+        type boolean;
+        description
+          "Enable logging PPP contents of all control packets sent or
+           received.";
+      }
+    }
+  }
+
+  grouping pppoe-state {
+    description
+      "PPPoE operational state data.";
+    leaf link-status {
+      type enumeration {
+        enum "up" {
+          description
+            "The PPPoE instance is connected to the server.";
+        }
+        enum "down" {
+          description
+            "The PPPoE instance is not connected to the server.";
+        }
+      }
+      description
+        "The PPPoE instance status.";
+    }
+    leaf session {
+      type string;
+      description
+        "PPPoE session identifier.";
+    }
+    leaf rpf {
+      type boolean;
+      description
+        "The value of IPv4 Reverse Path Filtering.";
+    }
+    uses pppoe-config;
+  }
+
+  augment "/vrouter:config/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "PPPoE configuration.";
+    list pppoe {
+      key "name";
+      description
+        "The list of PPPoE interfaces on the device.";
+      uses vrouter-interface:interface-name-config;
+      container ipv6 {
+        description
+          "Parameters for the IPv6 address family.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Controls whether IPv6 is enabled or disabled on this
+             interface.  When IPv6 is enabled, this interface is
+             connected to an IPv6 stack, and the interface can send
+             and receive IPv6 packets.";
+        }
+        container dhcp {
+          must 'count(dhcp-client-identifier-ascii) + count(dhcp-client-identifier-hexa) <= 1' {
+            error-message
+              "At maximum one of dhcp-client-identifier-ascii or dhcp-client-identifier-hexa must be specified";
+          }
+          presence "Enables DHCPv6 on this interface.";
+          description
+            "DHCPv6 client configuration.";
+          uses vrouter-ip:dhcp6-client-config;
+          leaf-list request {
+            type vrouter-ip:dhcp6-request;
+            default "name-servers";
+            default "domain-search";
+            description
+              "DHCPv6 requests.";
+          }
+        }
+      }
+      uses vr-qos:if-qos-config;
+      uses pppoe-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter-interface:interface" {
+    description
+      "PPPoE operational state data.";
+    list pppoe {
+      key "name";
+      description
+        "The list of PPPoE interfaces on the device.";
+      uses vrouter-interface:interface-name-config;
+      container ipv6 {
+        description
+          "Parameters for the IPv6 address family.";
+        leaf enabled {
+          type boolean;
+          default "true";
+          description
+            "Controls whether IPv6 is enabled or disabled on this
+             interface.  When IPv6 is enabled, this interface is
+             connected to an IPv6 stack, and the interface can send
+             and receive IPv6 packets.";
+        }
+        container dhcp {
+          description
+            "DHCPv6 client configuration.";
+          uses vrouter-ip:dhcp6-client-config;
+          uses vrouter-ip:dhcp6-client-state;
+          leaf-list request {
+            type vrouter-ip:dhcp6-request;
+            description
+              "DHCPv6 requests.";
+          }
+        }
+      }
+      uses vr-qos:if-qos-state;
+      uses pppoe-state;
+    }
+  }
+}

@@ -1,0 +1,214 @@
+module vrouter-aws {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/aws";
+  prefix vrouter-aws;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-network-ports {
+    prefix vrouter-network-ports;
+  }
+  import vrouter-ha {
+    prefix vrouter-ha;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-inet-types {
+    prefix vrouter-inet-types;
+  }
+  import vrouter-interface {
+    prefix vrouter-interface;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "AWS service.";
+
+  revision 2023-08-30 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping common-state {
+    description
+      "AWS state.";
+    leaf account-id {
+      type string;
+      description
+        "The identifier of the AWS account that launched the instance.";
+    }
+    leaf architecture {
+      type string;
+      description
+        "The architecture of the AMI used to launch the instance.";
+    }
+    leaf availability-zone {
+      type string;
+      description
+        "The availability zone in which the instance is running.";
+    }
+    leaf image-id {
+      type string;
+      description
+        "The identifier of the AMI used to launch the instance.";
+    }
+    leaf instance-id {
+      type string;
+      description
+        "The identifier of the instance.";
+    }
+    leaf instance-type {
+      type string;
+      description
+        "The type of the instance.";
+    }
+    leaf private-ip {
+      type string;
+      description
+        "The private IPv4 address of the instance.";
+    }
+    leaf region {
+      type string;
+      description
+        "The region in which the instance is running.";
+    }
+  }
+
+  grouping ha-group-config {
+    description
+      "AWS high-availability group configuration.";
+    list assign-private-ip {
+      vr-ext:nc-cli-one-liner;
+      vr-ext:nc-cli-show-key-name;
+      key "ip interface vrf";
+      description
+        "Assign a private IP to an interface of the AWS VPC when HA group is active.";
+      leaf ip {
+        type vrouter-inet-types:ipv4-address;
+        description
+          "The virtual IP to set on the AWS VPC interface.";
+      }
+      leaf interface {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-interface:physical/vrouter-interface:name";
+        }
+        must 'count(/vrouter:config/vrouter:vrf[vrouter:name=string(current()/../vrouter-aws:vrf)]/vrouter-interface:interface/vrouter-interface:physical[vrouter-interface:name=string(current())]) = 1' {
+          error-message
+            "interface must reference an existing physical interface in the specified vrf.";
+        }
+        description
+          "The interface on which the virtual IP is set.";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        mandatory true;
+        description
+          "The vrf where the interface is located.";
+      }
+    }
+    list change-route {
+      vr-ext:nc-cli-one-liner;
+      vr-ext:nc-cli-show-key-name;
+      key "subnet destination";
+      description
+        "Change a route on the AWS VPC when HA group is active.";
+      leaf subnet {
+        type vrouter-inet-types:ipv4-prefix;
+        description
+          "The AWS subnet on which the route must be added.";
+      }
+      leaf destination {
+        type vrouter-inet-types:ipv4-prefix;
+        description
+          "The destination subnet of the route.";
+      }
+      leaf interface {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter-interface:interface/vrouter-interface:physical/vrouter-interface:name";
+        }
+        must 'count(/vrouter:config/vrouter:vrf[vrouter:name=string(current()/../vrouter-aws:vrf)]/vrouter-interface:interface/vrouter-interface:physical[vrouter-interface:name=string(current())]) = 1' {
+          error-message
+            "interface must reference an existing physical interface in the specified vrf.";
+        }
+        mandatory true;
+        description
+          "The destination interface for the route.";
+      }
+      leaf vrf {
+        type leafref {
+          path "/vrouter:config/vrouter:vrf/vrouter:name";
+        }
+        mandatory true;
+        description
+          "The vrf where the interface is located.";
+      }
+    }
+  }
+
+  grouping ha-notification-config {
+    description
+      "AWS HA notifications configuration.";
+    container ha-notification {
+      description
+        "Specify AWS configuration changes when HA group state switch to master.";
+      list group {
+        key "name";
+        description
+          "The HA group to monitor.";
+        leaf name {
+          type leafref {
+            path "/vrouter:config/vrouter-ha:ha/vrouter-ha:group/vrouter-ha:name";
+          }
+          description
+            "The name of the HA group to monitor.";
+        }
+        uses ha-group-config;
+      }
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "AWS configuration.";
+    container aws {
+      vr-ext:feature "product";
+      presence "Makes AWS configuration available.";
+      description
+        "AWS configuration.";
+      uses ha-notification-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "AWS operational data.";
+    container aws {
+      vr-ext:feature "product";
+      presence "Makes AWS state available.";
+      description
+        "AWS operational data.";
+      uses common-state;
+      uses ha-notification-config;
+    }
+  }
+  augment "/vrouter:state/vrouter-network-ports:network-port" {
+    description
+      "AWS operational data for network port.";
+    leaf aws-interface-id {
+      type string;
+      description
+        "The AWS interface identifier.";
+    }
+  }
+}

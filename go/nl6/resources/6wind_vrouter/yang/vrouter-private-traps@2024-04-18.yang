@@ -1,0 +1,99 @@
+module vrouter-private-traps {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/private-traps";
+  prefix vrouter-private-traps;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import vrouter-system {
+    prefix vrouter-system;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter private-traps config.";
+
+  revision 2024-04-18 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  identity private-traps {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "PRIVATE-TRAPS service.";
+  }
+
+  grouping private-traps-configuration {
+    description
+      "Private traps configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable or disable the private traps.";
+    }
+    leaf trap-on-alarms {
+      type boolean;
+      default "true";
+      description
+        "Trigger private traps upon netconf alarms.";
+    }
+    leaf trap-on-ipv4-firewall-change {
+      type boolean;
+      default "true";
+      description
+        "Trigger private traps upon ipv4 firewall netconf configuration change.";
+    }
+    leaf trap-on-ipv6-firewall-change {
+      type boolean;
+      default "true";
+      description
+        "Trigger private traps upon ipv6 firewall netconf configuration change.";
+    }
+    leaf hostname {
+      type string {
+        length "1..64";
+        pattern '[a-zA-Z0-9~@$%*_=.+/-]+';
+      }
+      mandatory true;
+      description
+        "Alternate hostname included in private traps.";
+    }
+  }
+
+  augment "/vrouter:config/vrouter-system:system" {
+    description
+      "Private traps configuration.";
+    container private-traps {
+      vr-ext:feature "reserved-snmp-private-traps";
+      presence "Makes private-traps daemon available.";
+      description
+        "Configuration data for private-traps.";
+      uses private-traps-configuration;
+    }
+  }
+  augment "/vrouter:state/vrouter-system:system" {
+    description
+      "Netconf-snmp daemon state.";
+    container private-traps {
+      vr-ext:feature "reserved-snmp-private-traps";
+      vr-ext:pushed;
+      description
+        "Operational state for private-traps.";
+      uses private-traps-configuration;
+    }
+  }
+}

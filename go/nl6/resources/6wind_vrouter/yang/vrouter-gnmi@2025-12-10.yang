@@ -1,0 +1,212 @@
+module vrouter-gnmi {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/gnmi";
+  prefix vrouter-gnmi;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-extensions {
+    prefix vr-ext;
+  }
+  import iana-crypt-hash {
+    prefix ianach;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter gNMI.";
+
+  revision 2025-12-10 {
+    description
+      "Initial revision.";
+    reference
+      "";
+  }
+
+  identity gnmi {
+    base vr-types:SERVICE_LOG_ID;
+    description
+      "GNMI service.";
+  }
+
+  grouping gnmi-dialin-config {
+    description
+      "GNMI dial-in configuration.";
+    leaf enabled {
+      type boolean;
+      default "true";
+      description
+        "Enable the gNMI dial-in service.";
+    }
+    leaf address {
+      type vr-inet:ip-address;
+      default "::";
+      description
+        "GNMI server address.";
+    }
+    leaf port {
+      type vr-inet:port-number;
+      default "9339";
+      description
+        "GNMI server port.";
+    }
+    leaf log-level {
+      type vr-types:log-level;
+      default "error";
+      description
+        "GNMI log level.";
+    }
+    container tls {
+      must 'enabled = "false" or boolean(certificate) = boolean(private-key)' {
+        error-message
+          "When TLS is enabled, certificate/private-key must be both set or both unset.";
+      }
+      presence "Make gNMI dial-in TLS (or mTLS) authentication available.";
+      description
+        "Configure the gNMI dial-in TLS (or mTLS) authentication.";
+      leaf enabled {
+        type boolean;
+        default "true";
+        description
+          "Enable TLS or mTLS authentication.";
+      }
+      leaf ca-certificate {
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/pki/certificate/name";
+        type string;
+        description
+          "PEM-encoded X509 certificate authority certificate.";
+      }
+      leaf certificate {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        vr-ext:nc-cli-completion-xpath "/vrouter:state/pki/certificate/name";
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "PEM-encoded X509 certificate.";
+      }
+      leaf private-key {
+        vr-ext:protected;
+        vr-ext:nc-cli-hidden-secret;
+        type union {
+          type vr-types:secret;
+          type string;
+        }
+        description
+          "PEM-encoded X509 private key.";
+      }
+      leaf require-mtls {
+        type boolean;
+        must '. = "false" or boolean(../ca-certificate)' {
+          error-message
+            "Mutual TLS authentication requires CA certificate to be set.";
+        }
+        default "false";
+        description
+          "Authorize only mutual TLS authentication.";
+      }
+    }
+    container auth {
+      presence "Make user authentication configuration available.";
+      description
+        "GNMI dial-in authentication configuration.";
+      leaf username {
+        type string {
+          pattern '[\w\-\.]{1,32}';
+        }
+        mandatory true;
+        description
+          "Username for gNMI dial-in authentication towards the collector.";
+      }
+      leaf password {
+        vr-ext:protected;
+        vr-ext:nc-cli-hashed-password "sha-256";
+        type ianach:crypt-hash;
+        description
+          "The gNMI password between the device and the collector, supplied as its hashed
+           value (md5 / sha-256 / sha-512), or using the interactive password prompt.";
+      }
+    }
+  }
+
+  grouping gnmi-config {
+    description
+      "GNMI configuration.
+       The gNMI protocol is used to get/subscribe data using gRPCs
+       It is mostly used to export telemetry data from the vRouter to a gNMI collector.";
+    leaf enabled {
+      vr-ext:pushed;
+      type boolean;
+      default "true";
+      description
+        "Enable the gNMI service.";
+    }
+    container dial-in {
+      presence "Makes gNMI dial-in service available.";
+      description
+        "GNMI dial-in configuration.
+         This daemon exposes the state of the vRouter via gNMI.
+         Dial-in allows this service to listen for gNMI collectors queries.";
+      uses gnmi-dialin-config;
+    }
+  }
+
+  augment "/vrouter:config/vrouter:vrf" {
+    description
+      "Augment with gNMI configuration.";
+    container gnmi {
+      vr-ext:feature "product";
+      presence "Make gNMI service available.";
+      description
+        "GNMI service configuration.";
+      uses gnmi-config;
+    }
+  }
+  augment "/vrouter:config/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Augment L3VRF with gNMI configuration.";
+    container gnmi {
+      vr-ext:feature "product";
+      presence "Make gNMI service available.";
+      description
+        "GNMI service configuration.";
+      uses gnmi-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf" {
+    description
+      "Augment state with gNMI state.";
+    container gnmi {
+      vr-ext:feature "product";
+      vr-ext:pushed;
+      presence "Make gNMI service available.";
+      description
+        "GNMI service state.";
+      uses gnmi-config;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf" {
+    description
+      "Augment L3VRF state with gNMI state.";
+    container gnmi {
+      vr-ext:feature "product";
+      vr-ext:pushed;
+      presence "Make gNMI service available.";
+      description
+        "GNMI service state.";
+      uses gnmi-config;
+    }
+  }
+}

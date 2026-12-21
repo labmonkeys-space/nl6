@@ -1,0 +1,261 @@
+module vrouter-evpn {
+  yang-version 1.1;
+  namespace "urn:6wind:vrouter/evpn";
+  prefix vrouter-evpn;
+
+  import vrouter {
+    prefix vrouter;
+  }
+  import vrouter-api {
+    prefix vr-api;
+  }
+  import vrouter-extensions {
+    prefix vrouter-extensions;
+  }
+  import vrouter-commands {
+    prefix vr-cmd;
+  }
+  import vrouter-if-types {
+    prefix vr-if;
+  }
+  import vrouter-inet-types {
+    prefix vr-inet;
+  }
+  import vrouter-routing {
+    prefix vr-rt;
+  }
+  import vrouter-types {
+    prefix vr-types;
+  }
+  import vrouter-vlan {
+    prefix vr-vlan;
+  }
+  import vrouter-vxlan {
+    prefix vr-vxlan;
+  }
+
+  organization
+    "6WIND";
+  contact
+    "6WIND support - <support@6wind.com>";
+  description
+    "6WIND vRouter routing EVPN.";
+
+  revision 2020-01-16 {
+    description
+      "Initial version.";
+    reference
+      "";
+  }
+
+  grouping evpn-arp-mac-common {
+    description
+      "Common info between ARP/neighbor discovery and MAC lists.";
+    leaf type {
+      type string;
+      description
+        "ARP/Neighbor discovery entry type.";
+    }
+    leaf remote-vtep-ip {
+      type vr-inet:ip-address;
+      description
+        "Remote virtual termination end point IP address.";
+    }
+  }
+
+  grouping common-evpn-state {
+    description
+      "Operational EVPN state.";
+    list vni {
+      key "vni";
+      description
+        "Operational EVPN state for a specific VNI.";
+      leaf vni {
+        type vr-vxlan:vni;
+        description
+          "VXLAN Network Identifier.";
+      }
+      leaf type {
+        type string;
+        description
+          "VNI type (L2/L3).";
+      }
+      leaf vxlan {
+        type vr-types:ifname;
+        description
+          "VXLAN name.";
+      }
+      leaf svi {
+        type vr-types:ifname;
+        description
+          "Switched Virtual Interface name.";
+      }
+      leaf num-mac {
+        type uint32;
+        description
+          "Number of mac entries.";
+      }
+      leaf num-arp-nd {
+        type uint32;
+        description
+          "Number of ARP and neighbor discovery entries.";
+      }
+      leaf local-vtep-ip {
+        type vr-inet:ip-address;
+        description
+          "Local virtual termination end point IP address.";
+      }
+      leaf advertise-gateway-mac-ip {
+        type boolean;
+        description
+          "Advertise gateway MAC IP.";
+      }
+      leaf state {
+        type string;
+        description
+          "VNI state.";
+      }
+      leaf router-mac {
+        type union {
+          type vr-if:mac-address;
+          type enumeration {
+            enum "None" {
+              description
+                "No router.";
+            }
+          }
+        }
+        description
+          "Router MAC address.";
+      }
+      leaf-list l2-vni {
+        type vr-vxlan:vni;
+        description
+          "List of L2 VNIs linked.";
+      }
+      list arp-neighbor-discovery {
+        key "address";
+        description
+          "List of ARP/neighbor discovery entries.";
+        leaf address {
+          type vr-inet:ip-address;
+          description
+            "ARP/Neighbor discovery entry address.";
+        }
+        leaf state {
+          type string;
+          description
+            "ARP/Neighbor discovery entry state.";
+        }
+        leaf default-gateway {
+          type boolean;
+          description
+            "Default gateway.";
+        }
+        leaf mac {
+          type vr-if:mac-address;
+          description
+            "Entry mac address.";
+        }
+        uses evpn-arp-mac-common;
+      }
+      list mac {
+        key "address";
+        description
+          "List of MAC entries.";
+        leaf address {
+          type vr-if:mac-address;
+          description
+            "MAC address.";
+        }
+        leaf vlan-id {
+          type vr-vlan:vlan-id;
+          description
+            "VLAN identifier.";
+        }
+        uses evpn-arp-mac-common;
+      }
+    }
+  }
+
+  augment "/vrouter:state/vrouter:vrf/vr-rt:routing" {
+    description
+      "Operational EVPN state.";
+    container evpn {
+      vrouter-extensions:feature "product";
+      presence "Make EVPN state available";
+      description
+        "Operational EVPN state.";
+      uses common-evpn-state;
+    }
+  }
+  augment "/vrouter:state/vrouter:vrf/vrouter:l3vrf/vr-rt:routing" {
+    description
+      "Operational EVPN state.";
+    container evpn {
+      vrouter-extensions:feature "product";
+      presence "Make EVPN state available";
+      description
+        "Operational EVPN state.";
+      uses common-evpn-state;
+    }
+  }
+
+  rpc show-evpn {
+    vrouter-extensions:feature "product";
+    vrouter-extensions:nc-cli-show "evpn";
+    vr-api:internal;
+    description
+      "Show EVPN information.";
+
+    input {
+      leaf vrf {
+        vrouter-extensions:nc-cli-completion-xpath "/vrouter:state/vrouter:vrf/vrouter:name";
+        type string;
+        description
+          "Specify the VRF.";
+      }
+      leaf arp-cache {
+        vrouter-extensions:nc-cli-group "subcommand";
+        vrouter-extensions:nc-cli-exclusive;
+        type empty;
+        description
+          "Show ARP and ND cache information.";
+      }
+      leaf mac {
+        vrouter-extensions:nc-cli-group "subcommand";
+        vrouter-extensions:nc-cli-exclusive;
+        type empty;
+        description
+          "Show MAC addresses information.";
+      }
+      leaf vni {
+        type union {
+          type enumeration {
+            enum "all" {
+              description
+                "Show all VNIs.";
+            }
+          }
+          type vr-vxlan:vni;
+        }
+        mandatory true;
+        description
+          "Show EVPN information about a specific VNI or all.";
+      }
+      leaf detail {
+        type empty;
+        must '../vni = "all"' {
+          error-message
+            "cannot be used in a specific VNI.";
+        }
+        description
+          "Detail information on each VNI.";
+      }
+    }
+    output {
+      uses vr-cmd:long-cmd-status;
+      uses vr-cmd:long-cmd-output;
+    }
+  }
+}
