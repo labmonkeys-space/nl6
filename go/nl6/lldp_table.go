@@ -159,6 +159,12 @@ func (s *SNMPServer) localSysName() string {
 	return s.device.sysName
 }
 
+// linkLabel is the label of a topology link as its near end shows it: the far
+// end's sysName and port name, whole and unbounded.
+func linkLabel(peerName, peerPort string) string {
+	return "to_" + peerName + "_" + peerPort
+}
+
 // devIfAlias is the ifAlias of dev's interface: the label of the topology link
 // on that port, or "" when the port has no resolvable link.
 func devIfAlias(dev *DeviceSimulator, ifIndex int) string {
@@ -183,7 +189,7 @@ func devIfAliasVia(mgr *SimulatorManager, dev *DeviceSimulator, ifIndex int, fin
 	if peer == nil || peer.sysName == "" {
 		return "" // unresolvable peer / no sysName → no label (never "to__")
 	}
-	return "to_" + peer.sysName + "_" + devIfDescr(peer, ll.PeerIfIndex)
+	return linkLabel(peer.sysName, devIfDescr(peer, ll.PeerIfIndex))
 }
 
 // lldpGet resolves a single LLDP-MIB or ifAlias OID to its dynamic value,
@@ -368,7 +374,7 @@ func (s *SNMPServer) buildLLDPServedOIDs(mgr *SimulatorManager) []kvOID {
 		// ifAlias label (intent — present regardless of liveness). Skipped
 		// when the peer has no sysName so we never emit a malformed "to__".
 		if peer.sysName != "" {
-			add(ifAliasPrefix+strconv.Itoa(port), "to_"+peer.sysName+"_"+peerDesc)
+			add(ifAliasPrefix+strconv.Itoa(port), linkLabel(peer.sysName, peerDesc))
 		}
 
 		// Remote table — live links only.
