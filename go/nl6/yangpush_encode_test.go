@@ -8,10 +8,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -249,33 +252,108 @@ func TestYpIfaceFromStatus(t *testing.T) {
 	}
 }
 
+// ypLibraryForSources reduces the served library lib to one yanglint can
+// load from the sources mods. libyang must find a source for every module a
+// library names, and it reads only the first module set, while the router
+// splits its schema over two. The result holds one module set with exactly
+// the entries of lib whose name and revision are in mods, each once (the two
+// captured sets repeat some, identically), modules-state holds the same
+// entries, and a deviation or augmented-by naming a module
+// outside mods is dropped, because both are leafrefs to a listed module.
+// Everything else is copied as captured. This is a test fixture: nl6 serves
+// lib whole.
+//
+// libyang 6.5 holds its own ietf-yang-library-augmentedby (2026-08-26) and
+// refuses a library that lists the module at another revision. The yanglint
+// test therefore leaves that module out of mods; libyang still parses the
+// augmented-by rows with its own copy.
+func ypLibraryForSources(lib []byte, mods []yangModule) []byte {
+	// nameRev returns the name@revision of an entry, or "" when mods lacks it.
+	nameRev := func(entry []byte) string {
+		n := regexp.MustCompile(`<name>([^<]+)</name>`).FindSubmatch(entry)
+		r := regexp.MustCompile(`<revision>([^<]*)</revision>`).FindSubmatch(entry)
+		if n == nil || r == nil {
+			return ""
+		}
+		if _, ok := findYangModule(mods, string(n[1]), string(r[1])); !ok {
+			return ""
+		}
+		return string(n[1]) + "@" + string(r[1])
+	}
+	ref := regexp.MustCompile(`(?s)<deviation>\s*(?:<name>)?([\w.-]+)(?:</name>.*?)?</deviation>|<augmented-by[^>]*>([\w.-]+)</augmented-by>`)
+	dropRefs := func(entry []byte) []byte {
+		return ref.ReplaceAllFunc(entry, func(m []byte) []byte {
+			g := ref.FindSubmatch(m)
+			if _, ok := findYangModule(mods, string(g[1])+string(g[2]), ""); ok {
+				return m
+			}
+			return nil
+		})
+	}
+	entries := func(part []byte, re *regexp.Regexp) []byte {
+		var b bytes.Buffer
+		seen := map[string]bool{}
+		for _, e := range re.FindAll(part, -1) {
+			if k := nameRev(e); k != "" && !seen[k] {
+				seen[k] = true
+				b.Write(dropRefs(e))
+			}
+		}
+		return b.Bytes()
+	}
+	yl, ms := ypSplitLibrary(lib)
+	id := regexp.MustCompile(`<content-id>[^<]*</content-id>`).Find(yl)
+	setID := regexp.MustCompile(`<module-set-id>[^<]*</module-set-id>`).Find(ms)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `<yang-library xmlns="%s">%s<module-set><name>sources</name>`, yangLibNS, id)
+	b.Write(entries(yl, regexp.MustCompile(`(?s)<(?:module|import-only-module)>.*?</(?:module|import-only-module)>`)))
+	b.WriteString(`</module-set></yang-library>`)
+	fmt.Fprintf(&b, `<modules-state xmlns="%s">%s`, yangLibNS, setID)
+	b.Write(entries(ms, regexp.MustCompile(`(?s)<module>.*?</module>`)))
+	b.WriteString(`</modules-state>`)
+	return b.Bytes()
+}
+
+// ypYanglintDir writes every embedded module and the library reduced to the
+// sources yanglint can load into a fresh directory, and returns the
+// directory and the library file.
+func ypYanglintDir(t *testing.T) (dir, libFile string) {
+	t.Helper()
+	dir = t.TempDir()
+	var mods []yangModule
+	for _, m := range vrpYangModules() {
+		if err := os.WriteFile(filepath.Join(dir, m.Name+"@"+m.Revision+".yang"), m.Source, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if m.Name != "ietf-yang-library-augmentedby" { // libyang holds its own, see ypLibraryForSources
+			mods = append(mods, m)
+		}
+	}
+	libFile = filepath.Join(dir, "yang-library.xml")
+	if err := os.WriteFile(libFile, ypLibraryForSources(vrpYangLibrary, mods), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, libFile
+}
+
+// ypYanglintErrors returns the error lines of yanglint output. yanglint 6.5
+// exits 0 on some errors, so the lines decide.
+func ypYanglintErrors(out []byte) []string {
+	var errs []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(l, "libyang err") || strings.HasPrefix(l, "YANGLINT[E]") {
+			errs = append(errs, l)
+		}
+	}
+	return errs
+}
+
 func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 	yl, err := exec.LookPath("yanglint")
 	if err != nil {
 		t.Skip("yanglint not on PATH")
 	}
-	dir := t.TempDir()
-	for _, m := range vrpYangModules() {
-		if err := os.WriteFile(filepath.Join(dir, m.Name+"@"+m.Revision+".yang"), m.Source, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Validate against the library nl6 serves: the whole get reply. libyang
-	// rejects it without <modules-state>, whose module-set-id is mandatory.
-	lib := vrpYangLibraryXML()
-	libFile := filepath.Join(dir, "yang-library.xml")
-	if err := os.WriteFile(libFile, lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// A module the library names must exist in the search path. Never drop one.
-	for _, m := range vrpYangModules() {
-		if !bytes.Contains(lib, []byte("<name>"+m.Name+"</name>")) {
-			t.Fatalf("served library does not name module %s", m.Name)
-		}
-		if _, err := os.Stat(filepath.Join(dir, m.Name+"@"+m.Revision+".yang")); err != nil {
-			t.Fatalf("module %s@%s missing from the search path: %v", m.Name, m.Revision, err)
-		}
-	}
+	dir, libFile := ypYanglintDir(t)
 	// The envelope is an sx:structure, which yanglint cannot take as data.
 	// Validate the notification inside "contents" as a top-level notification.
 	for _, name := range []string{"subscription-started-8", "subscription-started-6", "subscription-started-11", "subscription-started-12",
@@ -293,10 +371,46 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 		if err := os.WriteFile(file, env.E.Contents, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"-p", dir, "-Y", libFile, "-f", "json", "-t", "notif"}
-		args = append(args, file)
-		if out, err := exec.Command(yl, args...).CombinedOutput(); err != nil {
+		out, err := exec.Command(yl, "-p", dir, "-Y", libFile, "-f", "json", "-t", "notif", file).CombinedOutput()
+		if errs := ypYanglintErrors(out); err != nil || len(errs) > 0 {
 			t.Errorf("%s: yanglint: %v\n%s", name, err, out)
+		}
+	}
+}
+
+// The router's deviation limits description to 1..242 characters, and its
+// subscription 11 sync update writes an empty description, as nl6 does. As
+// data the update must fail on that length rule and on nothing else.
+func TestVrpDeviationRejectsEmptyDescription(t *testing.T) {
+	yl, err := exec.LookPath("yanglint")
+	if err != nil {
+		t.Skip("yanglint not on PATH")
+	}
+	dir, libFile := ypYanglintDir(t)
+	var env struct {
+		E struct {
+			Contents struct {
+				Update struct {
+					Data json.RawMessage `json:"datastore-contents"`
+				} `json:"ietf-yang-push:push-update"`
+			} `json:"contents"`
+		} `json:"ietf-yp-notification:envelope"`
+	}
+	if err := json.Unmarshal(ypFixture(t, "push-update-11.json"), &env); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "datastore-contents-11.json")
+	if err := os.WriteFile(file, env.E.Contents.Update.Data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := exec.Command(yl, "-p", dir, "-Y", libFile, "-f", "json", "-t", "data", file).CombinedOutput()
+	errs := ypYanglintErrors(out)
+	if len(errs) == 0 {
+		t.Fatalf("yanglint accepted the datastore-contents of push-update-11:\n%s", out)
+	}
+	for _, l := range errs {
+		if !strings.Contains(l, "Unsatisfied length") {
+			t.Errorf("unexpected yanglint error: %s", l)
 		}
 	}
 }

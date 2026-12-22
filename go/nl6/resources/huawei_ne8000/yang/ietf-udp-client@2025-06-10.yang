@@ -34,7 +34,7 @@ module ietf-udp-client {
     This version of this YANG module is part of RFC-to-be; see the RFC
     itself for full legal notices.";
 
-  revision 2025-05-14 {
+  revision 2025-06-10 {
     description
       "Initial revision";
     reference
@@ -68,10 +68,7 @@ module ietf-udp-client {
         "The IP address or hostname of the remote UDP server.
         If a domain name is configured, then the name resolution
         should happen before each datagram is sent, unless a
-        previously resolved address is cached and still valid.
-        If the name resolution results in multiple IP addresses,
-        the IP addresses are tried until a connection has been
-        established or until all IP addresses have failed. ";
+        previously resolved address is cached and still valid.";
     }
 
     leaf remote-port {
@@ -102,3 +99,4 @@ module ietf-udp-client {
     }
   }
 }
+  

@@ -145,8 +145,8 @@ func TestVrpHello(t *testing.T) {
 		t.Fatalf("session-id = %d, want 5", h.SessionID)
 	}
 	// Every module the hello names is in the library and served.
-	if !strings.Contains(string(vrpYangLibraryXML()), "<module><name>ietf-netconf-monitoring</name><revision>2010-10-04</revision>") {
-		t.Fatal("ietf-netconf-monitoring@2010-10-04 is not an implemented module in the YANG library")
+	if !regexp.MustCompile(`<module>\s*<name>ietf-netconf-monitoring</name>\s*<revision>2010-10-04</revision>`).Match(vrpYangLibraryXML()) {
+		t.Fatal("ietf-netconf-monitoring@2010-10-04 is not a module in the YANG library")
 	}
 	if r := c.rpc(vrpGetSchemaReq("ietf-netconf-monitoring", "2010-10-04")); !strings.Contains(r, "module ietf-netconf-monitoring") {
 		t.Fatalf("get-schema ietf-netconf-monitoring:\n%.300s", r)
@@ -158,30 +158,47 @@ func TestVrpHello(t *testing.T) {
 }
 
 func TestVrpGetYangLibrary(t *testing.T) {
+	want, err := os.ReadFile("resources/huawei_ne8000/netconf/get-yang-library.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := startVrpTestClient(t, newVrpTestDevice(false))
+	if !strings.Contains(c.hello, "content-id=2338653103<") {
+		t.Fatalf("hello does not carry content-id 2338653103:\n%s", c.hello)
+	}
 	r := c.rpc(vrpNGYangLibraryReq)
 	if !strings.HasPrefix(r, `<rpc-reply xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="m1"`) {
 		t.Fatalf("reply envelope:\n%.300s", r)
 	}
-	// NetGauze takes the YangLibrary branch only when <yang-library> is the
-	// first child of <data>.
-	if got := vrpDataInner(t, r); got != string(vrpYangLibraryXML()) {
-		t.Fatalf("data\n got: %.400s\nwant: %.400s", got, vrpYangLibraryXML())
+	if got := vrpDataInner(t, r); got != string(want) {
+		t.Fatalf("data differs from the captured file\n got: %.400s\nwant: %.400s", got, want)
 	}
 
-	// Each subtree alone returns only itself.
-	lib := c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`)
-	if in := vrpDataInner(t, lib); !strings.HasPrefix(in, "<yang-library ") || strings.Contains(in, "modules-state") {
-		t.Fatalf("yang-library alone:\n%.300s", in)
+	// Each subtree alone returns only itself, as captured. NetGauze takes the
+	// YangLibrary branch only when <yang-library> is the first child of <data>.
+	wantLib, wantMS := ypSplitLibrary(want)
+	lib := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
+	if lib != string(wantLib) || !strings.HasPrefix(strings.TrimSpace(lib), "<yang-library ") {
+		t.Fatalf("yang-library alone differs from the captured subtree:\n%.300s", lib)
 	}
-	// RFC 8525: ds:operational, the subscriptions' datastore, resolves to a schema.
-	if in := vrpDataInner(t, lib); !strings.Contains(in, `ds:operational</name><schema>state-schema</schema></datastore>`) ||
-		!strings.Contains(in, `<schema><name>state-schema</name><module-set>yang-push</module-set></schema>`) {
-		t.Fatalf("yang-library has no operational datastore:\n%.300s", in)
+	ms := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
+	if ms != string(wantMS) {
+		t.Fatalf("modules-state alone differs from the captured subtree:\n%.300s", ms)
 	}
-	ms := c.rpc(`<get><filter type="subtree"><modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`)
-	if in := vrpDataInner(t, ms); !strings.HasPrefix(in, "<modules-state ") || strings.Contains(in, "<yang-library") {
-		t.Fatalf("modules-state alone:\n%.300s", in)
+}
+
+// A module the library lists but nl6 holds no source for, and a listed module
+// at a revision the library does not list, answer invalid-value.
+func TestVrpGetSchemaNoSource(t *testing.T) {
+	c := startVrpTestClient(t, newVrpTestDevice(false))
+	if !vrpLibraryLists("ieee802-dot1ax-linkagg", "2025-09-30") {
+		t.Fatal("ieee802-dot1ax-linkagg@2025-09-30 is not in the library")
+	}
+	for _, m := range [][2]string{{"ieee802-dot1ax-linkagg", "2025-09-30"}, {"ietf-interfaces", "2014-05-08"}} {
+		r := c.rpc(vrpGetSchemaReq(m[0], m[1]))
+		if !strings.Contains(r, "<error-tag>invalid-value</error-tag>") || strings.Contains(r, "<data") {
+			t.Errorf("get-schema %s@%s:\n%.300s", m[0], m[1], r)
+		}
 	}
 }
 
