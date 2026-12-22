@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-// The NE8000 publisher description holds the decisions the exporter used to
-// hard-wire: subscriptions 8, 9 and 10, the 3 s offset of 9, the sync
-// push-update of 10, the 9-byte first-segment shortfall and the IPv4
-// publisher id.
+// The NE8000 publisher description holds the per-type decisions:
+// subscriptions 6, 8, 11 and 12, the offsets of 1 s for 6 and 2 s for 12,
+// the sync push-update of 11, the push-change-update, the first-segment
+// shortfall of 10 minus the message ID's digits and the IPv4 publisher id.
 func TestYangPushPublisherNE8000(t *testing.T) {
 	dev := &DeviceSimulator{IP: net.IPv4(10, 42, 0, 1), resourceFile: "huawei_ne8000.json"}
 	p, ok := ypPublisherFor(dev)

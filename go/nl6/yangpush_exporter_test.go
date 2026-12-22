@@ -660,7 +660,7 @@ func TestYangPushOnChangeMutedWindow(t *testing.T) {
 }
 
 // An admin-status transition that also moves oper-status broadcasts both
-// LeafAdminStatus and LeafOperStatus at the same instant. Subscription 10
+// LeafAdminStatus and LeafOperStatus at the same instant. Subscription 11
 // sends the whole entry on the first and must not send a duplicate 5 seconds
 // later for the twin oper event.
 func TestYangPushOnChangeAdminSkipsTwinOper(t *testing.T) {

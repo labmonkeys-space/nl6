@@ -130,8 +130,9 @@ func sixwindDatastoreContents(e *YangPushExporter, s ypSub, obs time.Time) []byt
 }
 
 // sixwindInterfaces encodes ifs in the order given, which the captured device
-// sends in ifIndex order: the leaves of the captured entry (name, type, enabled, oper-status, if-index, phys-address) or,
-// for stats, the name and the statistics container.
+// sends in ifIndex order: the leaves of the captured entry (name, type,
+// enabled, oper-status, if-index, phys-address) or, for stats, the name and
+// the statistics container.
 func sixwindInterfaces(ifs []ypIface, stats bool) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"ietf-interfaces:interfaces":{"interface":[`)

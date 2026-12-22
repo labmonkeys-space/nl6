@@ -52,7 +52,8 @@ type ypPublisher struct {
 	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte
 	// InterfacePageSize is the most interface entries one periodic
 	// ietf-interfaces push-update carries; a longer list goes out as further
-	// messages with the same observation timestamp. 0 means no limit.
+	// messages with the same observation timestamp. 0 means no limit. Only a
+	// publisher whose PushUpdate pages reads it; today that is the NE 8000.
 	InterfacePageSize int
 	// ChangeUpdate renders one edit per event: the interface as read at now,
 	// with the status leaves and last-change taken from its event. It drives

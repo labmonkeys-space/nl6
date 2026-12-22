@@ -28,6 +28,10 @@ These things differ from the capture.
   The capture cannot confirm this either.
 - The shipped profile has no subinterface.
   A default device therefore sends no `higher-layer-if` or `lower-layer-if`, where the router sends one of each.
+- `higher-layer-if` and `lower-layer-if` are references to other interfaces.
+  With paging, a port on one page can name a subinterface on another page.
+  A change-update can name an interface it does not carry.
+  A collector that validates each message strictly on its own rejects that, on the router as on nl6.
 
 Only a change of `admin-status` or `oper-status` triggers a change-update.
 A new `description`, for example after a topology link is added, appears in subscriptions 6 and 12 and not in subscription 11 until that interface changes state.
@@ -54,7 +58,8 @@ Every other listed module answers `invalid-value`.
 So does a listed module asked for at another revision.
 
 The library lists the deviation `huawei-ietf-interfaces-deviations-NE8000-F1A` for `ietf-interfaces`, and nl6 serves it.
-It allows a `description` of 1 to 242 characters.
+It allows a `description` of 1 to 242 characters and a `name` of 1 to 63.
+nl6 cuts neither, so a long topology link label in `description` or a long `ifDescr` in `name` breaks the served schema.
 Subscription 11 sends an empty `description` on interfaces without one, as the router does.
 That breaks the deviation's length rule, on the router as on nl6.
 A collector that validates the update as data against the deviation rejects it.

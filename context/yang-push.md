@@ -95,7 +95,9 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   `point-in-time` is `state-changed`.
 - An interface entry has the leaves `name`, `description`, `type`, `enabled`, `link-up-down-trap-enable`, `admin-status`, `oper-status`, `last-change`, `if-index`, `phys-address` and `speed`, in that order, for subscriptions 6, 11 and 12.
   `description` is the whole topology link label, else the `ifAlias` in the device profile.
-  SNMP serves the same label cut to the 64 octets IF-MIB allows; the leaf here is a YANG `string` with no limit.
+  SNMP serves the same label cut to the 64 octets IF-MIB allows, and the leaf here carries it whole.
+  The served Huawei deviation limits `description` to 1..242 characters and `name`, the `ifDescr`, to 1..63.
+  nl6 does not cut either, so a long topology link label or `ifDescr` breaks the served schema.
   Subscription 11 writes it on every entry, empty or not, as the IETF 127 capture does.
   Subscriptions 6 and 12 leave an empty `description` out, as the IETF 125 capture and the IETF 127 samples of 6 do.
   `phys-address` is upper case in a periodic `push-update` and in a `push-change-update`, and lower case in the sync `push-update` of 11, as captured.

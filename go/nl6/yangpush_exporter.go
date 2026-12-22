@@ -404,7 +404,10 @@ func (e *YangPushExporter) speaks(now time.Time) bool {
 
 // gate decides whether one message goes out at now, and counts it. When ok,
 // the caller sends the message and reports the result through done. A refused
-// message must not be built or sent, so it consumes no message id.
+// message is not sent and takes no message id. It counts as suppressed or
+// dropped, never as emitted or sent. emit builds a message only after its
+// gate lets it out. emitAll builds all pages of a push once the first is let
+// out, so a later page the gate refuses was built but is not sent.
 //
 // For a claimed device it follows the gNMI dial-out gate for the decision and
 // syslog for the write: the drain admit is held across all segments, and the
