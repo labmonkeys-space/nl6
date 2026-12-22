@@ -252,8 +252,8 @@ curl -X POST http://localhost:8080/api/v1/devices \
 | `if_flap_scenario` | string | `clean` | Per-device link-flap scenario: `clean`, `rare`, `typical` or `aggressive`. Not inherited from `-if-flap-scenario`. An unknown value is rejected with 400. |
 | `optical_scenario` | string | `clean` | Optical health band. See [Optical health band](#optical-health-band). |
 | `write_community` | string | empty | SNMPv1/v2c write community. See [Write admission](#write-admission). |
-| `sys_name` | string | empty (drawn at random) | The device's `sysName.0`, served as written. Needs `device_count: 1`. See [Device name and location](#device-name-and-location). |
-| `location` | string | empty (drawn at random) | The device's `sysLocation.0`. Needs `device_count: 1`. |
+| `sys_name` | string | empty (drawn from the device IP) | The device's `sysName.0`, served as written. Needs `device_count: 1`. See [Device name and location](#device-name-and-location). |
+| `location` | string | empty (drawn from the device IP) | The device's `sysLocation.0`. Needs `device_count: 1`. |
 | `latitude`, `longitude` | number | absent | Coordinates of `location`, given as a pair and only with `location`. |
 | `flow`, `traps`, `syslog`, `gnmi_dialout`, `yang_push` | object | absent | Per-device export blocks. See [Per-device export blocks](#per-device-export-blocks). |
 | `netconf_callhome` | object | absent | NETCONF call home for the created `juniper_mx10004` devices: `client` (`host:port`, required) and `device_id` (optional, default sysName). `400` when `-netconf-enable` is off, when `client` is IPv6, or when no requested profile has call home. See [NETCONF reference](netconf.md#call-home). |
@@ -295,7 +295,8 @@ The admission rules are in [SNMP → Write admission for a `SET`](snmp.md#write-
 
 ### Device name and location
 
-A device draws a random `sysName` and a random world-city location unless the request names them.
+A device draws a `sysName` and a world-city location unless the request names them.
+Both draws are derived from the device IP, so the same fleet comes up under the same names and locations at every start; see [Name stability](prometheus-sd.md#name-stability).
 Name them to make the fleet match an inventory: the same name then reaches `sysName.0`, the [Prometheus SD](prometheus-sd.md) `__meta_nl6_sys_name` label, the DNS label derived from it, the syslog `HOSTNAME`, the LLDP neighbour tables, the `SysName` field of the trap and syslog catalogs, and the gNMI, NETCONF and YANG-Push hostnames.
 
 ```bash
@@ -729,7 +730,7 @@ The four fields carry the names `POST /api/v1/devices` accepts, so a record post
   "location": "Amsterdam, Netherlands", "latitude": 52.3676, "longitude": 4.9041 }
 ```
 
-Note: a location not given at creation is drawn **randomly per device**, so a fabric created without them is geographically scattered rather than clustered by site.
+Note: a location not given at creation is drawn **per device, from its IP**, so a fabric created without them is geographically scattered rather than clustered by site.
 
 ## Reload device profiles
 

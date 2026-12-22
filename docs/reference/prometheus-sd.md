@@ -54,13 +54,22 @@ Keep the ones you want by copying them to a plain label, as the example below do
 
 ### Name uniqueness
 
-Each device draws a random `sysName` at creation, unless the create request names one with [`sys_name`](web-api.md#device-name-and-location).
-A draw that matches a name held by a running device is drawn again.
+Each device draws a `sysName` at creation, unless the create request names one with [`sys_name`](web-api.md#device-name-and-location).
+The draw is derived from the device IP.
+A draw that matches a name held by a running device is drawn again, from the same per-device sequence.
 If 64 draws in a row are taken, the device gets the first draw with its IP appended, for example `loki-van-cisco-crs-x-172-27-0-1`.
 A `sys_name` held by a running device is refused with `409`.
 A deleted device frees its name for later devices.
-Drawn names are not stable across restarts. To keep a name across restarts, create the device with `sys_name`, or replay an export with [`fleet.sh import`](../getting-started/fleet.md), which carries it.
 Uniqueness holds within one simulator process, not across several.
+
+### Name stability
+
+The same flags give every device of the `-auto-start-ip` batch the same name at every start.
+A larger `-auto-count` keeps the name of every device that already existed.
+A name can change when the fleet around the device changes, because a redraw depends on the names held when the device is created.
+That applies to a device created over REST without `sys_name`, and to a batch whose start IP or device types changed.
+To pin a name, create the device with `sys_name`, or replay an export with [`fleet.sh import`](../getting-started/fleet.md), which carries it.
+The drawn location is derived from the device IP alone, and is stable for one city dataset.
 
 ## What the body does not carry
 
