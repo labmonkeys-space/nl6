@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0
+
+- No role changes. The collection version follows the nl6 0.42.0 release.
+
 ## 0.41.0
 
 - No role changes. The collection version follows the nl6 0.41.0 release.
