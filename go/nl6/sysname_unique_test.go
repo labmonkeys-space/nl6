@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math/rand/v2"
 	"net"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func stubDeviceNames(t *testing.T, names ...string) {
 	t.Cleanup(func() { randomDeviceName = orig })
 	var mu sync.Mutex
 	i := 0
-	randomDeviceName = func(string) string {
+	randomDeviceName = func(*rand.Rand, string) string {
 		mu.Lock()
 		defer mu.Unlock()
 		n := names[i%len(names)]

@@ -37,6 +37,14 @@ func gpuSeed(base int64, k int) int64 {
 	return int64(h.Sum64())
 }
 
+// sysNameSeedSalt and sysLocationSeedSalt separate the two identity streams of
+// a device from its curves and from each other. The location has its own
+// stream so the number of name redraws never moves it.
+const (
+	sysNameSeedSalt     int64 = 0x4e41_0000
+	sysLocationSeedSalt int64 = 0x4c4f_0000
+)
+
 // seedPCGStream is the fixed second word of every seeded generator. The seed is
 // the first, so the stream depends on all 64 bits of it.
 const seedPCGStream = 0x6e6c_365f_7365_6564

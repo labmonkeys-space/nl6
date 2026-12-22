@@ -132,6 +132,10 @@ func validateIdentityString(field, v string) error {
 // drawn: the location here, the name by reserveSysName, which reserves it. Both
 // creation paths take their identity here, so they draw it in one place.
 //
+// Both draws are seeded from ip. A drawn location is a function of ip alone. A
+// drawn name also depends on the names held at the call, so a batch must call
+// this in ascending IP order to reproduce its names at every start.
+//
 // A caller-given name is reserved again here, at the device. The batch claimed
 // it, but when the claim found the name held by the device already running at
 // the address (a replay), a single DELETE, which does not take the create
@@ -146,7 +150,7 @@ func (sm *SimulatorManager) reserveDeviceIdentity(seed *ExportSeed, typeSlug str
 	if seed != nil && seed.Location != nil {
 		loc = *seed.Location
 	} else {
-		loc = getRandomLocation()
+		loc = getRandomLocation(newSeededRand(deviceSeed(ip) ^ sysLocationSeedSalt))
 	}
 	if seed == nil || seed.SysName == "" {
 		return sm.reserveSysName(typeSlug, ip), loc

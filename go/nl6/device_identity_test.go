@@ -14,6 +14,7 @@ import (
 	"go/parser"
 	"go/token"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"reflect"
@@ -273,7 +274,7 @@ func TestClaimSysNameFreeAndHeld(t *testing.T) {
 func TestReserveDeviceIdentity(t *testing.T) {
 	orig := randomDeviceName
 	t.Cleanup(func() { randomDeviceName = orig })
-	randomDeviceName = func(typeSlug string) string { return "drawn-" + typeSlug }
+	randomDeviceName = func(_ *rand.Rand, typeSlug string) string { return "drawn-" + typeSlug }
 	ip := net.IPv4(10, 42, 5, 1).To4()
 	lyon := &WorldCity{Name: "Lyon", NoCoordinates: true}
 	for _, tc := range []struct {
