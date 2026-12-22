@@ -70,9 +70,21 @@ func TestVrpEmbeddedModulesAreListed(t *testing.T) {
 	}
 }
 
-func TestVrpDeviationEmbedded(t *testing.T) {
-	if _, ok := vrpYangModule("huawei-ietf-interfaces-deviations-NE8000-F1A", "2026-02-24"); !ok {
-		t.Fatal("huawei-ietf-interfaces-deviations-NE8000-F1A@2026-02-24 is not embedded")
+// Every Huawei deviation of an embedded module with a source at the listed
+// revision is embedded.
+func TestVrpDeviationsEmbedded(t *testing.T) {
+	for name, rev := range map[string]string{
+		"huawei-ietf-interfaces-deviations-NE8000-F1A":         "2026-02-24",
+		"huawei-ietf-ip-deviations-NE8000-F1A":                 "2026-02-24",
+		"huawei-ietf-yang-push-deviations-NE8000-F1A":          "2025-02-24",
+		"huawei-ietf-yang-push-revision-deviations-NE8000-F1A": "2025-02-24",
+	} {
+		if _, ok := vrpYangModule(name, rev); !ok {
+			t.Errorf("%s@%s is not embedded", name, rev)
+		}
+	}
+	if n := len(vrpYangModules()); n != 38 {
+		t.Errorf("%d modules embedded, want 38", n)
 	}
 }
 

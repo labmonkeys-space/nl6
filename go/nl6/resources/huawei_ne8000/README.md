@@ -19,11 +19,14 @@ It carries no hostname, address or user name.
 Each file is named `<name>@<revision>.yang`, carries that revision in its own `revision` statement, and is listed in the library at that revision.
 `get-schema` answers `invalid-value` for every other module the library lists.
 
-Five files come from the NetCalyx receiver cache of the IETF 127 ALIVE test, under `modules/` of `127/Hackathon/mb-alive-test-result/netcalyx/netcalyx-yangpush-receiver/alive-netcalyx-receiver-cache-content.tar.gz`.
+Eight files come from the NetCalyx receiver cache of the IETF 127 ALIVE test, under `modules/` of `127/Hackathon/mb-alive-test-result/netcalyx/netcalyx-yangpush-receiver/alive-netcalyx-receiver-cache-content.tar.gz`.
 The NetGauze caches of the same test hold identical copies.
+The four Huawei deviations carry Huawei's copyright notice.
 
 - `huawei-ietf-interfaces-deviations-NE8000-F1A@2026-02-24.yang`, the deviation the library lists for `ietf-interfaces`.
-  It carries Huawei's copyright notice.
+- `huawei-ietf-ip-deviations-NE8000-F1A@2026-02-24.yang`, the deviation the library lists for `ietf-ip`.
+- `huawei-ietf-yang-push-deviations-NE8000-F1A@2025-02-24.yang`, the deviation the library lists for `ietf-yang-push`.
+- `huawei-ietf-yang-push-revision-deviations-NE8000-F1A@2025-02-24.yang`, the deviation the library lists for `ietf-yang-push-revision`.
 - `ietf-udp-client@2025-06-10.yang`
 - `ietf-udp-notif-transport@2025-06-04.yang`
 - `ietf-yp-notification@2025-06-04.yang`
@@ -39,3 +42,10 @@ Its source file was not recorded.
 Every module an embedded module imports is embedded.
 The library lists far more modules than these, most of them `huawei-*`.
 They are not embedded, because no simulated subscription needs them.
+
+A Huawei deviation the library lists for an embedded module that a push uses is embedded when the cache holds it at the listed revision and every module it imports is embedded.
+Those modules are `ietf-interfaces`, `ietf-ip`, `ietf-subscribed-notifications`, `ietf-yang-push`, `ietf-yang-push-revision`, `ietf-distributed-notif` and `ietf-udp-notif-transport`.
+Three such deviations are out.
+`huawei-ietf-subscribed-notifications-deviations-NE8000-F1A` imports the Huawei native modules `huawei-ifm` and `huawei-network-instance`, which nl6 has no source for.
+The cache holds the deviations of `ietf-distributed-notif` and `ietf-udp-notif-transport` only at `2025-02-24`, and the library lists them at `2026-02-24`.
+The deviations of the other embedded modules, such as `ietf-keystore` or `ietf-yang-library`, are out, because no push uses those modules.

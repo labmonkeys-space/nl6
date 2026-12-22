@@ -44,7 +44,12 @@ The messages of that capture name an older library, `2300156437`.
 nl6 announces `2338653103`, the library it serves.
 
 The library lists far more modules than nl6 holds.
-`get-schema` answers for the 35 modules nl6 embeds, at the revision the library lists.
+`get-schema` answers for the 38 modules nl6 embeds, at the revision the library lists.
+They include the Huawei deviations of `ietf-interfaces`, `ietf-ip`, `ietf-yang-push` and `ietf-yang-push-revision`.
+A listed deviation of an embedded module that a push uses is embedded when a source at the listed revision exists and its imports are embedded.
+The others are out.
+Some import Huawei native modules nl6 has no source for.
+Some exist only at another revision than the library lists.
 Every other listed module answers `invalid-value`.
 So does a listed module asked for at another revision.
 

@@ -115,7 +115,14 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   That library could not carry the router's content-id, and it needed features and `augmented-by` rows added by hand.
   The router's library lists all of them itself.
 - `get-schema` answers only from an embedded source at the exact revision the library lists.
-  35 modules are embedded, listed with their origin in `go/nl6/resources/huawei_ne8000/README.md`.
+  38 modules are embedded, listed with their origin in `go/nl6/resources/huawei_ne8000/README.md`.
+  A Huawei deviation the library lists for an embedded module that a push uses is embedded when a source at the exact listed revision exists and every module it imports is embedded.
+  Four are: those of `ietf-interfaces`, `ietf-ip`, `ietf-yang-push` and `ietf-yang-push-revision`, all from the NetCalyx receiver cache of the IETF 127 ALIVE test.
+  The others are out.
+  The deviation of `ietf-subscribed-notifications` imports Huawei native modules nl6 has no source for.
+  The cache holds the deviations of `ietf-distributed-notif` and `ietf-udp-notif-transport` only at another revision than the library lists.
+  The deviations of modules no push uses, such as `ietf-keystore`, are out as well.
+  The test-only reduced library lists all four, so libyang applies them when the fixtures are validated.
   Every other module the library lists answers `invalid-value`, and so does a listed name at a revision the library does not list.
   `TestVrpEmbeddedModulesAreListed` fails when an embedded file is not listed at its revision.
   Never rename a source to a revision the library lists to make a module available: the text would claim a revision it does not have.

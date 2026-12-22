@@ -145,9 +145,9 @@ A collector can read the YANG library, the module list, and the modules with `ge
 The library is the one the IETF 127 router serves, unchanged, with content-id `2338653103`.
 The NETCONF hello and `yang-library-content-id` in every `subscription-started` carry that content-id as a decimal string.
 The library lists about 1100 modules and submodules, most of them `huawei-*`.
-`get-schema` serves the 35 modules nl6 embeds, each at the revision the library lists.
+`get-schema` serves the 38 modules nl6 embeds, each at the revision the library lists.
 Every other listed module, and a listed module at another revision, answers `invalid-value`.
-The embedded modules include `huawei-ietf-interfaces-deviations-NE8000-F1A`, the deviation the library lists for `ietf-interfaces`.
+The embedded modules include the Huawei deviations the library lists for `ietf-interfaces`, `ietf-ip`, `ietf-yang-push` and `ietf-yang-push-revision`.
 
 `get` returns the four subscriptions and their filters.
 The filters are answered by reference, each once: `STATSINTERFACE`, `STATEINTERFACE2` and `STATEINTERFACE`.

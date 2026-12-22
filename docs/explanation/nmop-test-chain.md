@@ -96,7 +96,7 @@ nl6 differs from the captures in these points:
   The capture cannot confirm that either.
 - The captured messages name library `2300156437`.
   nl6 announces `2338653103`, the library it serves.
-- `get-schema` serves only the 35 modules nl6 embeds and answers `invalid-value` for the rest of the library.
+- `get-schema` serves only the 38 modules nl6 embeds and answers `invalid-value` for the rest of the library.
 - Every interface appears in subscription 8.
   The router sent statistics for a subset.
 - The values are simulated.
