@@ -204,7 +204,10 @@ func TestSysNameReservationWiring(t *testing.T) {
 					}
 					return true
 				})
-				if fname == "device.go" {
+				// The sequential path releases in its Start failure branch. The
+				// parallel path releases in its worker, which
+				// TestParallelPathReservesBeforeItStartsWorkers pins.
+				if fname == "device.go" && fd.Name.Name == "createDevicesWithOptionsLocked" {
 					checkStopFollowedByRelease(t, fset, fd)
 				}
 				return false

@@ -96,3 +96,21 @@ func TestWorldCitiesAreSortedAtLoad(t *testing.T) {
 		t.Fatal("worldCities is not sorted by name, so a seeded index picks a different city per process")
 	}
 }
+
+// All names are reserved before a worker runs, so a failed device can only
+// give its own name back.
+func TestFailedDeviceMovesNoOtherName(t *testing.T) {
+	want := reserveAscending(2000)
+	sm := &SimulatorManager{}
+	got := make([]string, 2000)
+	for i := range got {
+		got[i] = sm.reserveSysName("cisco-crs-x", net.IPv4(10, 42, byte(i>>8), byte(i)).To4())
+	}
+	sm.releaseSysName(got[700])
+	if !slices.Equal(got, want) {
+		t.Fatal("a released name changed another device's draw")
+	}
+	if _, held := sm.sysNamesInUse[got[700]]; held {
+		t.Fatal("the failed device kept its name")
+	}
+}

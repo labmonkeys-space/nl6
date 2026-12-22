@@ -932,6 +932,21 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 		}
 	}
 
+	// Every identity is reserved here, in ascending IP order, before any
+	// worker starts. A drawn name depends on the names already held, so a
+	// worker that reserved would let goroutine timing decide which of two
+	// colliding devices keeps the plain name, and the fleet would come up
+	// under other names at the next start. Reserving them all first also
+	// means a worker that fails can only give its own name back.
+	type pendingDevice struct {
+		ip           net.IP
+		id           string
+		resources    *DeviceResources
+		resourceFile string
+		sysName      string
+		location     WorldCity
+	}
+	pending := make([]pendingDevice, 0, count)
 	for i := 0; i < count; i++ {
 		deviceIP := deviceIPs[i]
 
@@ -943,7 +958,8 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			deviceResources = roundRobinResources[rrIndex]
 			deviceResourceFile = roundRobinResourceFiles[rrIndex]
 		}
-		deviceID := makeDeviceID(deviceIP, slugifyDeviceType(deviceResourceFile))
+		typeSlug := slugifyDeviceType(deviceResourceFile)
+		deviceID := makeDeviceID(deviceIP, typeSlug)
 
 		// Check IP (not deviceID) so the duplicate check stays robust against
 		// the device-ID format including a resource-type slug.
@@ -963,8 +979,13 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			continue
 		}
 
+		sysName, location := sm.reserveDeviceIdentity(seed, typeSlug, deviceIP)
+		pending = append(pending, pendingDevice{deviceIP, deviceID, deviceResources, deviceResourceFile, sysName, location})
+	}
+
+	for _, dev := range pending {
 		wg.Add(1)
-		go func(ip net.IP, devID string, devResources *DeviceResources, devResourceFile string) {
+		go func(dev pendingDevice) {
 			defer wg.Done()
 
 			// Acquire worker slot
@@ -972,17 +993,20 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			defer func() { <-sem }()
 
 			// Create device in parallel
-			if sm.createSingleDevice(ip, devID, netmask, devResourceFile, devResources, v3Config, snmpPort, seed) {
-				mu.Lock()
-				(*successCount)++
-				progress := *successCount
-				mu.Unlock()
-
-				// Update progress counter
-				sm.deviceCreateProgress.Store(progress)
+			if !sm.createSingleDevice(dev.ip, dev.id, dev.sysName, dev.location, netmask, dev.resourceFile, dev.resources, v3Config, snmpPort, seed) {
+				// The one release of this path. It covers every failure,
+				// the TUN interface included.
+				sm.releaseSysName(dev.sysName)
+				return
 			}
+			mu.Lock()
+			(*successCount)++
+			progress := *successCount
+			mu.Unlock()
 
-		}(deviceIP, deviceID, deviceResources, deviceResourceFile)
+			// Update progress counter
+			sm.deviceCreateProgress.Store(progress)
+		}(dev)
 	}
 
 	// Wait for all workers to complete
@@ -1039,7 +1063,11 @@ func initDeviceCyclers(device *DeviceSimulator) {
 
 // createSingleDevice creates a single device - used by parallel device creation.
 // `seed` propagates the batch-level export configuration (phase 3).
-func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string, netmask string, resourceFile string, resources *DeviceResources, v3Config *SNMPv3Config, snmpPort int, seed *ExportSeed) bool {
+//
+// sysNameValue and locationValue are the identity the dispatcher reserved for the
+// device. It reports false when the device was not created; the caller then
+// releases the name.
+func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string, sysNameValue string, locationValue WorldCity, netmask string, resourceFile string, resources *DeviceResources, v3Config *SNMPv3Config, snmpPort int, seed *ExportSeed) bool {
 	// Check if we have a pre-allocated interface for this IP
 	var tunIface *TunInterface
 
@@ -1069,8 +1097,6 @@ func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string,
 		}
 	}
 
-	// Mirror of the sequential path.
-	sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, slugifyDeviceType(resourceFile), deviceIP)
 	sysLocationValue := locationValue.Name
 
 	device := &DeviceSimulator{
@@ -1195,7 +1221,6 @@ func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string,
 	if err := device.Start(); err != nil {
 		log.Printf("Failed to start device %s: %v", deviceID, err)
 		device.Stop() // Clean up
-		sm.releaseSysName(sysNameValue)
 		return false
 	}
 

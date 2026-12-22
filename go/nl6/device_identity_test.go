@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -432,8 +433,8 @@ func TestSeedIdentityWiring(t *testing.T) {
 			return true
 		})
 	}
-	if got := calls["reserveDeviceIdentity"]; len(got) != 2 {
-		t.Errorf("reserveDeviceIdentity called from %v, want the two creation paths", got)
+	if got := calls["reserveDeviceIdentity"]; !slices.Equal(got, []string{"createDevicesWithOptionsLocked", "createDevicesParallel"}) {
+		t.Errorf("reserveDeviceIdentity called from %v, want the sequential loop and the parallel dispatcher", got)
 	}
 	if got := calls["getRandomLocation"]; len(got) != 0 {
 		t.Errorf("device.go draws a location directly in %v; draw through reserveDeviceIdentity", got)
@@ -811,5 +812,80 @@ func seedIdentityField(e ast.Expr) string {
 		default:
 			return ""
 		}
+	}
+}
+
+// The parallel path reserves every identity in ascending IP order before it
+// starts a worker. A worker that reserved would let goroutine timing decide
+// which of two colliding devices keeps the plain name, and the names would
+// differ from one start to the next. The path needs root, so this is pinned by
+// source.
+func TestParallelPathReservesBeforeItStartsWorkers(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "device.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	funcs := map[string]*ast.FuncDecl{}
+	for _, decl := range f.Decls {
+		if fd, ok := decl.(*ast.FuncDecl); ok {
+			funcs[fd.Name.Name] = fd
+		}
+	}
+	// callsIn reports whether n calls a function of one of the names.
+	callsIn := func(n ast.Node, names ...string) bool {
+		found := false
+		ast.Inspect(n, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && slices.Contains(names, callName(call)) {
+				found = true
+			}
+			return !found
+		})
+		return found
+	}
+	hasGo := func(n ast.Node) bool {
+		found := false
+		ast.Inspect(n, func(n ast.Node) bool {
+			if _, ok := n.(*ast.GoStmt); ok {
+				found = true
+			}
+			return !found
+		})
+		return found
+	}
+
+	dispatcher := funcs["createDevicesParallel"]
+	var reserveLoop *ast.ForStmt
+	var firstGo *ast.GoStmt
+	ast.Inspect(dispatcher.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.ForStmt:
+			if reserveLoop == nil && callsIn(n, "reserveDeviceIdentity") {
+				reserveLoop = n
+			}
+		case *ast.GoStmt:
+			if firstGo == nil {
+				firstGo = n
+			}
+		}
+		return true
+	})
+	switch {
+	case reserveLoop == nil:
+		t.Fatal("createDevicesParallel reserves no identity in a loop")
+	case firstGo == nil:
+		t.Fatal("createDevicesParallel starts no worker")
+	}
+	if hasGo(reserveLoop) {
+		t.Error("the loop that reserves identities also starts workers; reserve them all first")
+	}
+	if reserveLoop.End() > firstGo.Pos() {
+		t.Error("createDevicesParallel starts a worker before it has reserved every identity")
+	}
+	if !callsIn(firstGo, "releaseSysName") {
+		t.Error("the worker does not release the name of a device that failed to start")
+	}
+	if callsIn(funcs["createSingleDevice"].Body, "reserveDeviceIdentity", "reserveSysName", "releaseSysName") {
+		t.Error("createSingleDevice reserves or releases a name; the dispatcher reserves and the worker releases")
 	}
 }
