@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"net"
 	"slices"
 	"strings"
@@ -97,20 +98,72 @@ func TestWorldCitiesAreSortedAtLoad(t *testing.T) {
 	}
 }
 
-// All names are reserved before a worker runs, so a failed device can only
-// give its own name back.
-func TestFailedDeviceMovesNoOtherName(t *testing.T) {
-	want := reserveAscending(2000)
+// batchOf reserves a batch of n devices from 10.42.0.1 on sm.
+func batchOf(sm *SimulatorManager, n int, resourceFiles ...string) []batchIdentity {
+	sm.currentIP = net.IPv4(10, 42, 0, 1).To4()
+	return sm.reserveBatchIdentities(nil, n, 16, resourceFiles)
+}
+
+// A batch draws its names in ascending IP order: device i sees the names of
+// the devices below it and of no other. 3,000 devices of two types collide
+// often enough that any other order gives other names.
+func TestBatchReservesInAscendingIPOrder(t *testing.T) {
+	batch := batchOf(&SimulatorManager{}, 3000, "cisco_crs_x.json", "asr9k.json")
+	if len(batch) != 3000 {
+		t.Fatalf("batch of %d, want 3000", len(batch))
+	}
+	oneByOne := &SimulatorManager{}
+	for i, d := range batch {
+		if i > 0 && bytes.Compare(batch[i-1].ip, d.ip) >= 0 {
+			t.Fatalf("address %d is %s after %s, want ascending", i, d.ip, batch[i-1].ip)
+		}
+		slug := []string{"cisco-crs-x", "asr9k"}[i%2]
+		if want := oneByOne.reserveSysName(slug, d.ip); d.sysName != want {
+			t.Fatalf("device %d at %s is %q, want %q, the name it draws after the devices below it", i, d.ip, d.sysName, want)
+		}
+	}
+}
+
+func TestGrownBatchKeepsExistingIdentities(t *testing.T) {
+	small := batchOf(&SimulatorManager{}, 2000, "asr9k.json")
+	large := batchOf(&SimulatorManager{}, 3000, "asr9k.json")
+	for i, d := range small {
+		if d.sysName != large[i].sysName || d.location != large[i].location {
+			t.Fatalf("device %d at %s changed from %q in %q to %q in %q when the batch grew",
+				i, d.ip, d.sysName, d.location.Name, large[i].sysName, large[i].location.Name)
+		}
+	}
+}
+
+// Every name of the batch is held when the reservation returns, before a
+// device is created. A device that then fails can only give its own name
+// back, so it cannot change the draw of another device.
+func TestBatchHoldsEveryNameBeforeADeviceIsCreated(t *testing.T) {
 	sm := &SimulatorManager{}
-	got := make([]string, 2000)
-	for i := range got {
-		got[i] = sm.reserveSysName("cisco-crs-x", net.IPv4(10, 42, byte(i>>8), byte(i)).To4())
+	batch := batchOf(sm, 2000, "asr9k.json")
+	if len(sm.sysNamesInUse) != len(batch) {
+		t.Fatalf("%d names held for %d devices", len(sm.sysNamesInUse), len(batch))
 	}
-	sm.releaseSysName(got[700])
-	if !slices.Equal(got, want) {
-		t.Fatal("a released name changed another device's draw")
+	for _, d := range batch {
+		if _, held := sm.sysNamesInUse[d.sysName]; !held {
+			t.Fatalf("%q of %s is not held", d.sysName, d.ip)
+		}
 	}
-	if _, held := sm.sysNamesInUse[got[700]]; held {
-		t.Fatal("the failed device kept its name")
+}
+
+// A device already running at an address of the batch stays as it is: the
+// batch reserves nothing for it, and the other devices draw as if it were not
+// part of the batch.
+func TestBatchReservesNothingForARunningDevice(t *testing.T) {
+	sm := &SimulatorManager{deviceIPs: map[string]struct{}{"10.42.0.2": {}}}
+	batch := batchOf(sm, 3, "asr9k.json")
+	if !batch[1].running || batch[1].sysName != "" {
+		t.Fatalf("the running device got %+v, want running and no name", batch[1])
+	}
+	if batch[0].running || batch[2].running {
+		t.Fatal("a free address was reported as running")
+	}
+	if len(sm.sysNamesInUse) != 2 {
+		t.Fatalf("%d names held, want 2", len(sm.sysNamesInUse))
 	}
 }

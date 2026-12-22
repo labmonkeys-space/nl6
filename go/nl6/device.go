@@ -587,7 +587,9 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 	} else {
 		// No pre-allocation - create devices sequentially (original logic)
 		prefix := parsePrefix(netmask)
+		identities := sm.reserveBatchIdentities(seed, count, prefix, batchResourceFiles(resourceFile, roundRobin, roundRobinResourceFiles))
 		for i := 0; i < count; i++ {
+			identity := identities[i]
 			// Select resources first so the device-type slug is available for the device ID
 			deviceResources := resources
 			deviceResourceFile := resourceFile
@@ -603,13 +605,9 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 			currentIP := make(net.IP, len(sm.currentIP))
 			copy(currentIP, sm.currentIP)
 			deviceID := makeDeviceID(currentIP, typeSlug)
-
-			// Check IP (not deviceID) so re-invocations with a different
-			// resource file still detect the collision.
-			_, exists := sm.deviceIPs[currentIP.String()]
 			sm.mu.RUnlock()
 
-			if exists {
+			if identity.running {
 				// An already-present IP counts as a success: the device exists
 				// as requested, so it must not inflate the "failed" count the
 				// REST handler derives (requested - created). Without this, a
@@ -653,6 +651,7 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 				}
 				if err != nil {
 					log.Printf("Failed to create TUN interface %s for %s: %v", tunName, deviceID, err)
+					sm.releaseSysName(identity.sysName)
 					sm.mu.Lock()
 					sm.incrementIP(prefix)
 					sm.mu.Unlock()
@@ -664,7 +663,7 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 			deviceIP := make(net.IP, len(currentIP))
 			copy(deviceIP, currentIP)
 
-			sysNameValue, locationValue := sm.reserveDeviceIdentity(seed, typeSlug, deviceIP)
+			sysNameValue, locationValue := identity.sysName, identity.location
 			sysLocationValue := locationValue.Name
 
 			device := &DeviceSimulator{
@@ -901,14 +900,8 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 // `createSingleDevice` which copies per-device.
 func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, resourceFile string, resources *DeviceResources, v3Config *SNMPv3Config, successCount *int, roundRobin bool, roundRobinResources []*DeviceResources, roundRobinResourceFiles []string, snmpPort int, seed *ExportSeed) {
 	// maxWorkers is an sm.mu field too, and sizing the semaphore from a bare
-	// read raced a concurrent batch's reservation (nl6#556).
+	// read raced a concurrent batch's reservation.
 	_, workers := sm.preAllocSnapshot()
-
-	// Get starting IP with read lock
-	sm.mu.RLock()
-	startingIP := make(net.IP, len(sm.currentIP))
-	copy(startingIP, sm.currentIP)
-	sm.mu.RUnlock()
 
 	// Worker pool for parallel device creation
 	sem := make(chan struct{}, workers) // Limit concurrent workers
@@ -919,37 +912,12 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 	parallelStartTime := time.Now()
 	log.Printf("PARALLEL DEVICE START TIME: %v", parallelStartTime.Format("15:04:05.000"))
 
-	// Pre-compute all device IPs in O(n) instead of O(n²)
-	prefix := parsePrefix(netmask)
-	deviceIPs := make([]net.IP, count)
-	currentDevIP := make(net.IP, len(startingIP))
-	copy(currentDevIP, startingIP)
-	for i := 0; i < count; i++ {
-		deviceIPs[i] = make(net.IP, len(currentDevIP))
-		copy(deviceIPs[i], currentDevIP)
-		if i < count-1 {
-			currentDevIP = nextHost(currentDevIP, prefix)
-		}
-	}
+	// Every identity is reserved before the first worker starts. A worker
+	// that reserved its own would let goroutine timing decide which of two
+	// colliding devices keeps the plain name.
+	identities := sm.reserveBatchIdentities(seed, count, parsePrefix(netmask), batchResourceFiles(resourceFile, roundRobin, roundRobinResourceFiles))
 
-	// Every identity is reserved here, in ascending IP order, before any
-	// worker starts. A drawn name depends on the names already held, so a
-	// worker that reserved would let goroutine timing decide which of two
-	// colliding devices keeps the plain name, and the fleet would come up
-	// under other names at the next start. Reserving them all first also
-	// means a worker that fails can only give its own name back.
-	type pendingDevice struct {
-		ip           net.IP
-		id           string
-		resources    *DeviceResources
-		resourceFile string
-		sysName      string
-		location     WorldCity
-	}
-	pending := make([]pendingDevice, 0, count)
-	for i := 0; i < count; i++ {
-		deviceIP := deviceIPs[i]
-
+	for i, identity := range identities {
 		// Select resources first so the device-type slug is available for the device ID
 		deviceResources := resources
 		deviceResourceFile := resourceFile
@@ -958,16 +926,9 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			deviceResources = roundRobinResources[rrIndex]
 			deviceResourceFile = roundRobinResourceFiles[rrIndex]
 		}
-		typeSlug := slugifyDeviceType(deviceResourceFile)
-		deviceID := makeDeviceID(deviceIP, typeSlug)
+		deviceID := makeDeviceID(identity.ip, slugifyDeviceType(deviceResourceFile))
 
-		// Check IP (not deviceID) so the duplicate check stays robust against
-		// the device-ID format including a resource-type slug.
-		sm.mu.RLock()
-		_, exists := sm.deviceIPs[deviceIP.String()]
-		sm.mu.RUnlock()
-
-		if exists {
+		if identity.running {
 			// Already-present IPs count as successes (see the sequential path):
 			// the device exists as requested, so it must not be tallied as a
 			// start-failure by the handler's requested-created arithmetic.
@@ -979,13 +940,8 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			continue
 		}
 
-		sysName, location := sm.reserveDeviceIdentity(seed, typeSlug, deviceIP)
-		pending = append(pending, pendingDevice{deviceIP, deviceID, deviceResources, deviceResourceFile, sysName, location})
-	}
-
-	for _, dev := range pending {
 		wg.Add(1)
-		go func(dev pendingDevice) {
+		go func(identity batchIdentity, devID string, devResources *DeviceResources, devResourceFile string) {
 			defer wg.Done()
 
 			// Acquire worker slot
@@ -993,10 +949,10 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 			defer func() { <-sem }()
 
 			// Create device in parallel
-			if !sm.createSingleDevice(dev.ip, dev.id, dev.sysName, dev.location, netmask, dev.resourceFile, dev.resources, v3Config, snmpPort, seed) {
+			if !sm.createSingleDevice(identity, devID, netmask, devResourceFile, devResources, v3Config, snmpPort, seed) {
 				// The one release of this path. It covers every failure,
 				// the TUN interface included.
-				sm.releaseSysName(dev.sysName)
+				sm.releaseSysName(identity.sysName)
 				return
 			}
 			mu.Lock()
@@ -1006,7 +962,7 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 
 			// Update progress counter
 			sm.deviceCreateProgress.Store(progress)
-		}(dev)
+		}(identity, deviceID, deviceResources, deviceResourceFile)
 	}
 
 	// Wait for all workers to complete
@@ -1061,13 +1017,13 @@ func initDeviceCyclers(device *DeviceSimulator) {
 	device.metricsCycler.InitOpticalCycler(device.resources, devSeed, opticalBandFor(opticalScenario))
 }
 
-// createSingleDevice creates a single device - used by parallel device creation.
-// `seed` propagates the batch-level export configuration (phase 3).
-//
-// sysNameValue and locationValue are the identity the dispatcher reserved for the
-// device. It reports false when the device was not created; the caller then
-// releases the name.
-func (sm *SimulatorManager) createSingleDevice(deviceIP net.IP, deviceID string, sysNameValue string, locationValue WorldCity, netmask string, resourceFile string, resources *DeviceResources, v3Config *SNMPv3Config, snmpPort int, seed *ExportSeed) bool {
+// createSingleDevice creates the device of one reserved identity - used by
+// parallel device creation. `seed` propagates the batch-level export
+// configuration (phase 3). It reports false when the device was not created;
+// the caller then releases the identity's name.
+func (sm *SimulatorManager) createSingleDevice(identity batchIdentity, deviceID string, netmask string, resourceFile string, resources *DeviceResources, v3Config *SNMPv3Config, snmpPort int, seed *ExportSeed) bool {
+	deviceIP, sysNameValue, locationValue := identity.ip, identity.sysName, identity.location
+
 	// Check if we have a pre-allocated interface for this IP
 	var tunIface *TunInterface
 
@@ -1274,6 +1230,15 @@ func (sm *SimulatorManager) publishDevice(device *DeviceSimulator) {
 // broadcast). Callers hold sm.mu. See ipalloc.go.
 func (sm *SimulatorManager) incrementIP(prefix int) {
 	sm.currentIP = nextHost(sm.currentIP, prefix)
+}
+
+// batchResourceFiles returns the resource files a batch cycles through: device
+// i of the batch is of the type files[i%len(files)].
+func batchResourceFiles(resourceFile string, roundRobin bool, roundRobinResourceFiles []string) []string {
+	if roundRobin && len(roundRobinResourceFiles) > 0 {
+		return roundRobinResourceFiles
+	}
+	return []string{resourceFile}
 }
 
 // DeviceSimulator implementation

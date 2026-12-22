@@ -426,15 +426,18 @@ func TestSeedIdentityWiring(t *testing.T) {
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok {
 				switch name := callName(call); name {
-				case "reserveDeviceIdentity", "claimSysName", "releaseUnpublishedSysName", "getRandomLocation":
+				case "reserveDeviceIdentity", "reserveBatchIdentities", "claimSysName", "releaseUnpublishedSysName", "getRandomLocation":
 					calls[name] = append(calls[name], fd.Name.Name)
 				}
 			}
 			return true
 		})
 	}
-	if got := calls["reserveDeviceIdentity"]; !slices.Equal(got, []string{"createDevicesWithOptionsLocked", "createDevicesParallel"}) {
-		t.Errorf("reserveDeviceIdentity called from %v, want the sequential loop and the parallel dispatcher", got)
+	if got := calls["reserveDeviceIdentity"]; len(got) != 0 {
+		t.Errorf("device.go reserves one identity at a time in %v; reserve the batch through reserveBatchIdentities", got)
+	}
+	if got := calls["reserveBatchIdentities"]; !slices.Equal(got, []string{"createDevicesWithOptionsLocked", "createDevicesParallel"}) {
+		t.Errorf("reserveBatchIdentities called from %v, want once from each creation path", got)
 	}
 	if got := calls["getRandomLocation"]; len(got) != 0 {
 		t.Errorf("device.go draws a location directly in %v; draw through reserveDeviceIdentity", got)
@@ -815,12 +818,13 @@ func seedIdentityField(e ast.Expr) string {
 	}
 }
 
-// The parallel path reserves every identity in ascending IP order before it
-// starts a worker. A worker that reserved would let goroutine timing decide
-// which of two colliding devices keeps the plain name, and the names would
-// differ from one start to the next. The path needs root, so this is pinned by
-// source.
-func TestParallelPathReservesBeforeItStartsWorkers(t *testing.T) {
+// Both creation paths reserve the identities of the whole batch with one
+// reserveBatchIdentities call before they create a device, and release the name
+// of every device that fails. A path that reserved per device would let a
+// failure, or in the parallel path goroutine timing, decide which of two
+// colliding devices keeps the plain name, and the names would differ from one
+// start to the next. The paths need root, so this is pinned by source.
+func TestBothPathsReserveTheBatchBeforeTheyCreateADevice(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "device.go", nil, 0)
 	if err != nil {
@@ -832,60 +836,109 @@ func TestParallelPathReservesBeforeItStartsWorkers(t *testing.T) {
 			funcs[fd.Name.Name] = fd
 		}
 	}
-	// callsIn reports whether n calls a function of one of the names.
-	callsIn := func(n ast.Node, names ...string) bool {
-		found := false
+	// callsTo returns the calls under n to a function of one of the names.
+	callsTo := func(n ast.Node, names ...string) []*ast.CallExpr {
+		var found []*ast.CallExpr
 		ast.Inspect(n, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok && slices.Contains(names, callName(call)) {
-				found = true
+				found = append(found, call)
 			}
-			return !found
+			return true
 		})
 		return found
 	}
-	hasGo := func(n ast.Node) bool {
-		found := false
-		ast.Inspect(n, func(n ast.Node) bool {
-			if _, ok := n.(*ast.GoStmt); ok {
-				found = true
+	// firstRepeat returns the position of the first loop or goroutine of fd:
+	// everything before it runs once per batch.
+	firstRepeat := func(fd *ast.FuncDecl) token.Pos {
+		first := fd.End()
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			switch n.(type) {
+			case *ast.ForStmt, *ast.RangeStmt, *ast.GoStmt:
+				if n.Pos() < first {
+					first = n.Pos()
+				}
 			}
-			return !found
+			return true
 		})
-		return found
+		return first
 	}
 
-	dispatcher := funcs["createDevicesParallel"]
-	var reserveLoop *ast.ForStmt
-	var firstGo *ast.GoStmt
-	ast.Inspect(dispatcher.Body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.ForStmt:
-			if reserveLoop == nil && callsIn(n, "reserveDeviceIdentity") {
-				reserveLoop = n
-			}
-		case *ast.GoStmt:
-			if firstGo == nil {
-				firstGo = n
+	for _, name := range []string{"createDevicesWithOptionsLocked", "createDevicesParallel"} {
+		fd := funcs[name]
+		reserves := callsTo(fd.Body, "reserveBatchIdentities")
+		if len(reserves) != 1 {
+			t.Fatalf("%s calls reserveBatchIdentities %d times, want once", name, len(reserves))
+		}
+		// The sequential path reserves inside its branch of the function, so
+		// its bound is the device loop that follows the call.
+		bound := firstRepeat(fd)
+		if name == "createDevicesWithOptionsLocked" {
+			bound = token.NoPos
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if loop, ok := n.(*ast.ForStmt); ok && bound == token.NoPos && len(callsTo(loop, "Start")) > 0 {
+					bound = loop.Pos()
+				}
+				return true
+			})
+		}
+		if bound == token.NoPos || reserves[0].Pos() > bound {
+			t.Errorf("%s reserves the batch at %s, inside or after its device loop", name, fset.Position(reserves[0].Pos()))
+		}
+	}
+
+	// The parallel worker releases in the branch where createSingleDevice
+	// failed, and nowhere else.
+	var worker *ast.GoStmt
+	ast.Inspect(funcs["createDevicesParallel"].Body, func(n ast.Node) bool {
+		if g, ok := n.(*ast.GoStmt); ok && worker == nil {
+			worker = g
+		}
+		return true
+	})
+	if worker == nil {
+		t.Fatal("createDevicesParallel starts no worker")
+	}
+	var failed *ast.IfStmt
+	ast.Inspect(worker, func(n ast.Node) bool {
+		if ifs, ok := n.(*ast.IfStmt); ok {
+			if not, ok := ifs.Cond.(*ast.UnaryExpr); ok && not.Op == token.NOT {
+				if call, ok := not.X.(*ast.CallExpr); ok && callName(call) == "createSingleDevice" {
+					failed = ifs
+				}
 			}
 		}
 		return true
 	})
 	switch {
-	case reserveLoop == nil:
-		t.Fatal("createDevicesParallel reserves no identity in a loop")
-	case firstGo == nil:
-		t.Fatal("createDevicesParallel starts no worker")
+	case failed == nil:
+		t.Error("the worker has no `if !sm.createSingleDevice(...)` branch")
+	case len(callsTo(failed.Body, "releaseSysName")) != 1 || len(callsTo(worker, "releaseSysName")) != 1:
+		t.Error("the worker must release the name once, in the branch where createSingleDevice failed")
 	}
-	if hasGo(reserveLoop) {
-		t.Error("the loop that reserves identities also starts workers; reserve them all first")
+	if n := len(callsTo(funcs["createSingleDevice"].Body,
+		"reserveBatchIdentities", "reserveDeviceIdentity", "reserveSysName", "releaseSysName", "releaseSysNameLocked")); n != 0 {
+		t.Error("createSingleDevice reserves or releases a name; the batch reserves and the worker releases")
 	}
-	if reserveLoop.End() > firstGo.Pos() {
-		t.Error("createDevicesParallel starts a worker before it has reserved every identity")
-	}
-	if !callsIn(firstGo, "releaseSysName") {
-		t.Error("the worker does not release the name of a device that failed to start")
-	}
-	if callsIn(funcs["createSingleDevice"].Body, "reserveDeviceIdentity", "reserveSysName", "releaseSysName") {
-		t.Error("createSingleDevice reserves or releases a name; the dispatcher reserves and the worker releases")
-	}
+
+	// The sequential loop releases on every exit that creates no device. The
+	// one exit that keeps its hands off is the device already running.
+	ast.Inspect(funcs["createDevicesWithOptionsLocked"].Body, func(n ast.Node) bool {
+		ifs, ok := n.(*ast.IfStmt)
+		if !ok {
+			return true
+		}
+		skips := false
+		for _, st := range ifs.Body.List {
+			if br, ok := st.(*ast.BranchStmt); ok && br.Tok == token.CONTINUE {
+				skips = true
+			}
+		}
+		if sel, ok := ifs.Cond.(*ast.SelectorExpr); ok && sel.Sel.Name == "running" {
+			return true
+		}
+		if skips && len(callsTo(ifs.Body, "releaseSysName")) != 1 {
+			t.Errorf("%s: the sequential loop skips a device here without releasing its name", fset.Position(ifs.Pos()))
+		}
+		return true
+	})
 }

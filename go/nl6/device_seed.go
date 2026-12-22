@@ -17,7 +17,7 @@ import (
 // of the device's IP, so a device serves the same values whichever request
 // created it and in whatever position. It used to be the device's index within
 // its creation request, which restarts at 0 on every request, so the first
-// device of every request served identical curves (nl6#989). Each subsystem
+// device of every request served identical curves. Each subsystem
 // still salts it, so the streams of one device differ from one another.
 func deviceSeed(ip net.IP) int64 {
 	h := fnv.New64a()

@@ -196,6 +196,10 @@ func TestSysNameReservationWiring(t *testing.T) {
 							t.Errorf("%s: %s calls the sysName generator directly; reserve through reserveSysName (nl6#743)",
 								fname, fd.Name.Name)
 						}
+					case "reserveDeviceIdentity":
+						if fd.Name.Name != "reserveBatchIdentities" {
+							t.Errorf("%s: %s reserves one identity; reserve the batch through reserveBatchIdentities", fname, fd.Name.Name)
+						}
 					case "reserveSysName":
 						if fd.Name.Name != "reserveDeviceIdentity" {
 							t.Errorf("%s: %s calls reserveSysName; take the identity through reserveDeviceIdentity", fname, fd.Name.Name)
@@ -206,7 +210,7 @@ func TestSysNameReservationWiring(t *testing.T) {
 				})
 				// The sequential path releases in its Start failure branch. The
 				// parallel path releases in its worker, which
-				// TestParallelPathReservesBeforeItStartsWorkers pins.
+				// TestBothPathsReserveTheBatchBeforeTheyCreateADevice pins.
 				if fname == "device.go" && fd.Name.Name == "createDevicesWithOptionsLocked" {
 					checkStopFollowedByRelease(t, fset, fd)
 				}

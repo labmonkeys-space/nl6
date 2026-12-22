@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -133,8 +134,8 @@ func validateIdentityString(field, v string) error {
 // creation paths take their identity here, so they draw it in one place.
 //
 // Both draws are seeded from ip. A drawn location is a function of ip alone. A
-// drawn name also depends on the names held at the call, so a batch must call
-// this in ascending IP order to reproduce its names at every start.
+// drawn name also depends on the names held at the call, which is why only
+// reserveBatchIdentities calls this, in ascending IP order.
 //
 // A caller-given name is reserved again here, at the device. The batch claimed
 // it, but when the claim found the name held by the device already running at
@@ -159,6 +160,54 @@ func (sm *SimulatorManager) reserveDeviceIdentity(seed *ExportSeed, typeSlug str
 	sm.sysNamesLocked()[seed.SysName] = struct{}{}
 	sm.mu.Unlock()
 	return seed.SysName, loc
+}
+
+// batchIdentity is the address of one device of a batch and the identity
+// reserved for it. running marks an address where a device already runs: the
+// batch leaves that device as it is, so nothing is reserved for it and sysName
+// and location are empty.
+type batchIdentity struct {
+	ip       net.IP
+	running  bool
+	sysName  string
+	location WorldCity
+}
+
+// reserveBatchIdentities reserves the identity of every device a batch of
+// count devices will create, before the batch creates any. The addresses
+// start at sm.currentIP and ascend through the hosts of the /prefix network;
+// device i is of the type resourceFiles[i%len(resourceFiles)]. The caller
+// holds createBatchGate and releases the name of every device it then fails
+// to create.
+//
+// Both creation paths take their identities here, because a drawn name depends
+// on the names already held. Reserving the whole batch in ascending order
+// makes each name depend only on the lower addresses of the batch and on the
+// fleet before it, so the same batch reproduces its names at every start and
+// a larger one keeps them. Reserving per device let a failed device, and in
+// the parallel path goroutine timing, decide which of two colliding devices
+// kept the plain name.
+func (sm *SimulatorManager) reserveBatchIdentities(seed *ExportSeed, count, prefix int, resourceFiles []string) []batchIdentity {
+	sm.mu.RLock()
+	ip := sm.currentIP
+	sm.mu.RUnlock()
+
+	identities := make([]batchIdentity, count)
+	for i := range identities {
+		id := &identities[i]
+		id.ip = slices.Clone(ip)
+		ip = nextHost(ip, prefix)
+
+		sm.mu.RLock()
+		_, id.running = sm.deviceIPs[id.ip.String()]
+		sm.mu.RUnlock()
+		if id.running {
+			continue
+		}
+		typeSlug := slugifyDeviceType(resourceFiles[i%len(resourceFiles)])
+		id.sysName, id.location = sm.reserveDeviceIdentity(seed, typeSlug, id.ip)
+	}
+	return identities
 }
 
 // identityCountError refuses a seed that gives one name or one location to a

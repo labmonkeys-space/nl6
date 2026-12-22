@@ -129,8 +129,9 @@ const maxSysNameDraws = 64
 // The draws are a function of ip: the same address draws the same sequence of
 // names in every process, so the name returned depends only on ip, typeSlug
 // and the names held when it is called. A batch that reserves in ascending IP
-// order therefore reproduces its names at every start. A
-// held draw is redrawn; if every draw within maxSysNameDraws is held, the first
+// order therefore reproduces its names at every start.
+//
+// A held draw is redrawn; if every draw within maxSysNameDraws is held, the first
 // draw gets the device IPv4 appended as "-a-b-c-d", which is unique because
 // live device IPs are. Both creation paths MUST reserve through
 // reserveDeviceIdentity, which calls it, and release on every exit that drops

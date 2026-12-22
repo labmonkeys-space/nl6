@@ -1256,8 +1256,8 @@ type ExportSeed struct {
 	// SysName and Location are the caller's identity for the one device of a
 	// REST batch (validateCreateIdentity). The batch claims SysName before it
 	// commits any resource (claimSysName), and both creation paths read the
-	// two through reserveDeviceIdentity. Empty and nil draw at random, as the
-	// auto-start batch always does.
+	// two through reserveDeviceIdentity. Empty and nil are drawn from the
+	// device IP, as the auto-start batch always does.
 	SysName  string
 	Location *WorldCity
 }

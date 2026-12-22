@@ -245,8 +245,9 @@ func processCSVFile(filePath string, uniqueLocations map[string]WorldCity) error
 
 // getRandomLocation draws a world city (name + coordinates) from the loaded
 // list with rng. The list is sorted at load, so one generator state picks the
-// same city in every process that loaded the same dataset. When the dataset is empty it returns a coordinate-less
-// "Unknown Location" sentinel so callers always get a usable display string.
+// same city in every process that loaded the same dataset. When the dataset
+// is empty it returns a coordinate-less "Unknown Location" sentinel so callers
+// always get a usable display string.
 func getRandomLocation(rng *rand.Rand) WorldCity {
 	// Ensure cities are loaded
 	if len(worldCities) == 0 {
