@@ -821,3 +821,32 @@ func TestLLDP_IfAliasTooLongPortFallsThroughToStatic(t *testing.T) {
 		t.Errorf("GETNEXT = %s %q, want %s1 with the static value", gotOID, gotVal, ifAliasPrefix)
 	}
 }
+
+// Without a static row, a port whose peer port name leaves no room for the
+// peer name has no ifAlias at all: absent on GET, skipped by the walk, and
+// not in a GETBULK answer. The walk reads a cached served set, a different
+// path from GET.
+func TestLLDP_IfAliasTooLongPortWithoutStaticIsAbsent(t *testing.T) {
+	f := newLLDPFixture(t)
+	a := f.addDevice(t, 1, 4, "alpha")
+	b := f.addDevice(t, 2, 4, "bravo")
+	b.resources.oidIndex.Store(".1.3.6.1.2.1.2.2.1.2.2", strings.Repeat("p", 60))
+	indexResources(b.resources)
+	must(t, f.mgr.topology.AddLink(ep(a.IP.String(), 1), ep(b.IP.String(), 2)))
+
+	oid := ifAliasPrefix + "1"
+	if got := a.snmpServer.findResponse(oid); got != valueNoSuchObject {
+		t.Errorf("GET ifAlias = %q, want noSuchObject", got)
+	}
+	if gotOID, gotVal := a.snmpServer.findNextOID(ifAliasPrefix + "0"); gotOID == oid {
+		t.Errorf("GETNEXT landed on %s with %q, want the walk to skip it", gotOID, gotVal)
+	}
+	col := strings.TrimSuffix(ifAliasPrefix, ".")
+	resp := a.snmpServer.handleGetBulk(col, buildGetBulkPDUForFuzz(0, 1, col))
+	if len(resp) == 0 {
+		t.Fatal("GETBULK gave no response")
+	}
+	if bytes.Contains(resp, encodeOID(oid)) {
+		t.Errorf("GETBULK answer carries %s, want the port skipped", oid)
+	}
+}

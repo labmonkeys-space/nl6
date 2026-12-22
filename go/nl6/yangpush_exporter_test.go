@@ -369,7 +369,7 @@ func TestYangPushOnChangeSyncThenChange(t *testing.T) {
 
 // description is the topology link label, else the ifAlias the device profile
 // holds. A label within 64 octets is also what SNMP serves as ifAlias.
-func TestYangPushDescriptionIsServedIfAlias(t *testing.T) {
+func TestYangPushDescriptionIsLinkLabelElseProfileIfAlias(t *testing.T) {
 	dev, _ := newYangPushTestDevice(t)
 	e := &YangPushExporter{dev: dev}
 	static := lookupIfColumn(dev, ifAliasPrefix, 1)
