@@ -71,6 +71,9 @@ type ypIface struct {
 	Speed                                uint64
 	Stats                                iosxeStats
 	InUnknownProtos                      uint32
+	// HigherLayerIf and LowerLayerIf name the subinterfaces of a port and the
+	// port of a subinterface. Each is empty when there is none.
+	HigherLayerIf, LowerLayerIf []string
 }
 
 // ypPhysAddress returns v as six lower-case hex bytes joined by colons, or ""
@@ -280,6 +283,10 @@ func ypStatistics(b *bytes.Buffer, i ypIface) {
 // push-change-update. Only the on-change sync push-update has it in lower
 // case.
 func ypEntryLeaves(b *bytes.Buffer, i ypIface, onChange, upperPhys bool) {
+	layers := func() {
+		ypNameList(b, "higher-layer-if", i.HigherLayerIf)
+		ypNameList(b, "lower-layer-if", i.LowerLayerIf)
+	}
 	if i.Description != "" || onChange {
 		b.WriteString(`,"description":`)
 		ypStr(b, i.Description)
@@ -304,10 +311,33 @@ func ypEntryLeaves(b *bytes.Buffer, i ypIface, onChange, upperPhys bool) {
 		b.WriteString(`,"phys-address":`)
 		ypStr(b, phys)
 	}
+	// The on-change subscription writes the layer leaves before speed, the
+	// periodic ones after it.
+	if onChange {
+		layers()
+	}
 	if i.Speed > 0 {
 		b.WriteString(`,"speed":`)
 		ypU64Str(b, i.Speed)
 	}
+	if !onChange {
+		layers()
+	}
+}
+
+// ypNameList writes a leaf-list of interface names, or nothing for none.
+func ypNameList(b *bytes.Buffer, leaf string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	b.WriteString(`,"` + leaf + `":[`)
+	for n, name := range names {
+		if n > 0 {
+			b.WriteByte(',')
+		}
+		ypStr(b, name)
+	}
+	b.WriteByte(']')
 }
 
 // encodePushUpdate renders a push-update for subscription s. A periodic

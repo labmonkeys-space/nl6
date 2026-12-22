@@ -6,6 +6,7 @@
 package main
 
 import (
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -356,5 +357,31 @@ func TestInterfaceState_Broadcast_ConcurrentProducers(t *testing.T) {
 	}
 	if totalProduced == 0 {
 		t.Error("no events accounted across 8 producers × 200 ops")
+	}
+}
+
+func TestInterfaceStateChildren(t *testing.T) {
+	s := NewInterfaceState(5, nil, nil)
+	s.setParents(map[int]int{4: 1, 2: 1})
+	if got := s.Children(1); !slices.Equal(got, []int{2, 4}) {
+		t.Errorf("Children(1) = %v, want [2 4]", got)
+	}
+	got := s.Children(1)
+	got[0] = 99
+	if again := s.Children(1); again[0] != 2 {
+		t.Errorf("Children returned its own slice, a caller changed it to %v", again)
+	}
+	for _, idx := range []int{3, 2, 0, 6} {
+		if got := s.Children(idx); got != nil {
+			t.Errorf("Children(%d) = %v, want nil", idx, got)
+		}
+	}
+	var none *InterfaceState
+	if got := none.Children(1); got != nil {
+		t.Errorf("nil engine Children = %v, want nil", got)
+	}
+	flat := NewInterfaceState(2, nil, nil)
+	if got := flat.Children(1); got != nil {
+		t.Errorf("engine without subinterfaces Children = %v, want nil", got)
 	}
 }

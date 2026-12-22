@@ -279,7 +279,8 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 	// The envelope is an sx:structure, which yanglint cannot take as data.
 	// Validate the notification inside "contents" as a top-level notification.
 	for _, name := range []string{"subscription-started-8", "subscription-started-6", "subscription-started-11", "subscription-started-12",
-		"push-update-8", "push-update-6", "push-update-11", "push-update-12", "push-change-update-11"} {
+		"push-update-8", "push-update-6", "push-update-11", "push-update-12", "push-change-update-11",
+		"push-update-6-layers", "push-update-11-layers", "push-change-update-11-layers"} {
 		var env struct {
 			E struct {
 				Contents json.RawMessage `json:"contents"`
@@ -320,4 +321,22 @@ func TestVrpSubscriptionSet(t *testing.T) {
 	if s := vrpSubs[vrpSubOnChange]; s.Periodic || s.DampeningCs != 500 {
 		t.Errorf("subscription 11 = %+v, want on-change with dampening 500", s)
 	}
+}
+
+// ypLayerIfaces is a parent and its subinterface, the shape of a VRP port with
+// one VLAN subinterface.
+func ypLayerIfaces() []ypIface {
+	ifs := ypTestIfaces(false)
+	ifs[0].Name, ifs[0].HigherLayerIf = "100GE0/1/2", []string{"100GE0/1/2.23"}
+	ifs[1].Name, ifs[1].LowerLayerIf = "100GE0/1/2.23", []string{"100GE0/1/2"}
+	return ifs
+}
+
+// higher-layer-if and lower-layer-if sit after speed in a periodic push-update
+// and between phys-address and speed in the on-change subscription, whose
+// sync and change updates agree. An empty list writes nothing.
+func TestEncodeEntryLayerLeaves(t *testing.T) {
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic], ypLayerIfaces()), "push-update-6-layers.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubOnChange], ypLayerIfaces()), "push-update-11-layers.json")
+	ypCompare(t, ypChange(t, 0, ypLayerIfaces()), "push-change-update-11-layers.json")
 }

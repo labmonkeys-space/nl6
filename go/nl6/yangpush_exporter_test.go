@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -1149,6 +1150,65 @@ func TestYangPushInterfacesAscendingIfIndex(t *testing.T) {
 		}
 		if len(idxs) != 101 || !slices.IsSorted(idxs) {
 			t.Errorf("sub %d: %d entries, if-index order %v, want 101 ascending", s.ID, len(idxs), idxs)
+		}
+	}
+}
+
+// ypLayerOf returns the layer leaves of the entry named name in one message.
+func ypLayerOf(t *testing.T, m ypRecv, name string) (higher, lower any) {
+	t.Helper()
+	for _, e := range ypRecvEntries(t, m) {
+		if ent := e.(map[string]any); ent["name"] == name {
+			return ent["higher-layer-if"], ent["lower-layer-if"]
+		}
+	}
+	t.Fatalf("message %d has no entry %s", m.MsgID, name)
+	return nil, nil
+}
+
+// A subinterface streams lower-layer-if and its parent higher-layer-if in
+// subscriptions 6, 11 and 12, from the state engine. Statistics carry neither.
+// A device without a subinterface streams neither leaf.
+func TestYangPushLayerLeavesFromStateEngine(t *testing.T) {
+	dev, st := newYangPushTestDeviceN(t, 3)
+	idxs := dev.metricsCycler.ifCounters.Load().SortedIfIndices()
+	parent, child := idxs[0], idxs[1]
+	pName, cName := devIfDescr(dev, parent), devIfDescr(dev, child)
+	st.setParents(map[int]int{child: parent})
+	c := newYPCollector(t)
+	_, fc := startYangPushTest(t, dev, c.addr())
+	sync := readStart(t, c)[4]
+	waitArmed(t, fc)
+	fc.Advance(ypFirstTick)
+	stats := ypReadPush(t, c, vrpSubs[vrpSubStats].ID, 5, 1)[0]
+	fc.Advance(time.Second)
+	periodic := ypReadPush(t, c, vrpSubs[vrpSubPeriodic].ID, 6, 1)[0]
+	for name, m := range map[string]ypRecv{"sub 11 sync": sync, "sub 6": periodic} {
+		if h, l := ypLayerOf(t, m, pName); !reflect.DeepEqual(h, []any{cName}) || l != nil {
+			t.Errorf("%s parent: higher %v lower %v, want [%s] and none", name, h, l, cName)
+		}
+		if h, l := ypLayerOf(t, m, cName); h != nil || !reflect.DeepEqual(l, []any{pName}) {
+			t.Errorf("%s child: higher %v lower %v, want none and [%s]", name, h, l, pName)
+		}
+	}
+	if h, l := ypLayerOf(t, stats, pName); h != nil || l != nil {
+		t.Errorf("statistics carry higher %v lower %v, want neither", h, l)
+	}
+	fc.Advance(time.Second)
+	resync := ypReadPush(t, c, vrpSubs[vrpSubResync].ID, 7, 1)[0]
+	if h, _ := ypLayerOf(t, resync, pName); !reflect.DeepEqual(h, []any{cName}) {
+		t.Errorf("sub 12 parent higher %v, want [%s]", h, cName)
+	}
+}
+
+func TestYangPushNoLayerLeavesWithoutSubinterface(t *testing.T) {
+	dev, _ := newYangPushTestDevice(t)
+	c := newYPCollector(t)
+	startYangPushTest(t, dev, c.addr())
+	for _, e := range ypRecvEntries(t, readStart(t, c)[4]) {
+		ent := e.(map[string]any)
+		if ent["higher-layer-if"] != nil || ent["lower-layer-if"] != nil {
+			t.Fatalf("entry %v carries a layer leaf without a subinterface", ent["name"])
 		}
 	}
 }

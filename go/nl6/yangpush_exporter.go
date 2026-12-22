@@ -550,7 +550,15 @@ func (e *YangPushExporter) entry(row iosxeRow) ypIface {
 	if alias == "" {
 		alias = lookupIfColumn(e.dev, ifAliasPrefix, row.IfIndex)
 	}
-	return ypIfaceFrom(row, lookupIfType(e.dev, row.IfIndex), uint32(unknown), alias)
+	ifc := ypIfaceFrom(row, lookupIfType(e.dev, row.IfIndex), uint32(unknown), alias)
+	st := e.cycler().State()
+	if parent := st.Parent(row.IfIndex); parent != 0 {
+		ifc.LowerLayerIf = []string{devIfDescr(e.dev, parent)}
+	}
+	for _, child := range st.Children(row.IfIndex) {
+		ifc.HigherLayerIf = append(ifc.HigherLayerIf, devIfDescr(e.dev, child))
+	}
+	return ifc
 }
 
 // linkAlias is the whole topology link label of the port, or "" without a

@@ -27,6 +27,10 @@ The second entry of `push-update-11` has an empty `description`, as 82 of the 86
 
 `subscription-started-12` and `push-update-12` are the encoder output for subscription 12, which differs from subscription 6 in its ID only.
 
+`push-update-6-layers`, `push-update-11-layers` and `push-change-update-11-layers` are encoder output for a port `100GE0/1/2` with one subinterface `100GE0/1/2.23`.
+The port carries `higher-layer-if` and the subinterface `lower-layer-if`.
+The leaf-lists sit where the captures put them: after `speed` in a periodic push-update, and between `phys-address` and `speed` in the on-change sync and change updates.
+
 `segments-8.hex` holds the segment headers and lengths of `8-yp-subscripton.pcap`.
 The captured publisher id is replaced with the documentation address 192.0.2.13 (0xC000020D).
 Segment numbers, flags and lengths are unchanged.
