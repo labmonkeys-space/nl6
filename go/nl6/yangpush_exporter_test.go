@@ -1130,3 +1130,25 @@ func TestYangPushPagingThreePages(t *testing.T) {
 		t.Errorf("the pages do not hold the interfaces of the unpaged push, in its order")
 	}
 }
+
+// Every interface list is in ascending if-index order, and page two of a
+// periodic push continues where page one ended.
+func TestYangPushInterfacesAscendingIfIndex(t *testing.T) {
+	e := ypPagingExporter(t, 101)
+	ifIndexOf := map[string]int{}
+	for _, idx := range e.cycler().IfIndices() {
+		ifIndexOf[devIfDescr(e.dev, idx)] = idx
+	}
+	for _, sub := range []int{vrpSubPeriodic, vrpSubStats, vrpSubOnChange, vrpSubResync} {
+		s := vrpSubs[sub]
+		var idxs []int
+		for _, page := range ypPushPages(t, e, s) {
+			for _, name := range page {
+				idxs = append(idxs, ifIndexOf[name])
+			}
+		}
+		if len(idxs) != 101 || !slices.IsSorted(idxs) {
+			t.Errorf("sub %d: %d entries, if-index order %v, want 101 ascending", s.ID, len(idxs), idxs)
+		}
+	}
+}

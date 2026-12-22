@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -130,12 +129,10 @@ func sixwindDatastoreContents(e *YangPushExporter, s ypSub, obs time.Time) []byt
 	panic(fmt.Sprintf("6wind_vrouter subscription %d: no encoder for source %d", s.ID, s.Source))
 }
 
-// sixwindInterfaces encodes every interface in ifIndex order: the leaves of the
-// captured entry (name, type, enabled, oper-status, if-index, phys-address) or,
+// sixwindInterfaces encodes ifs in the order given, which the captured device
+// sends in ifIndex order: the leaves of the captured entry (name, type, enabled, oper-status, if-index, phys-address) or,
 // for stats, the name and the statistics container.
 func sixwindInterfaces(ifs []ypIface, stats bool) []byte {
-	ifs = slices.Clone(ifs)
-	slices.SortFunc(ifs, func(a, b ypIface) int { return cmp.Compare(a.IfIndex, b.IfIndex) })
 	var b bytes.Buffer
 	b.WriteString(`{"ietf-interfaces:interfaces":{"interface":[`)
 	for n, i := range ifs {

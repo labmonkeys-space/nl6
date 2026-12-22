@@ -581,9 +581,9 @@ func (e *YangPushExporter) linkAlias(ifIndex int) string {
 	return linkLabel(name, port)
 }
 
-// interfaces reads every interface at obs.
+// interfaces reads every interface at obs, in ascending ifIndex order.
 func (e *YangPushExporter) interfaces(obs time.Time) []ypIface {
-	idxs := e.cycler().IfIndices()
+	idxs := e.cycler().SortedIfIndices()
 	out := make([]ypIface, 0, len(idxs))
 	for _, idx := range idxs {
 		out = append(out, e.entry(e.row(idx, obs)))
