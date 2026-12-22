@@ -108,10 +108,10 @@ func TestVrpGetRepeatedSubscriptionsFilter(t *testing.T) {
 	node := func(id int) string {
 		return fmt.Sprintf(`<subscriptions xmlns="%s"><subscription><id>%d</id></subscription></subscriptions>`, netconfRFC8639, id)
 	}
-	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(9)+node(8)+node(77)+`</filter></get>`))
+	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(12)+node(8)+node(77)+`</filter></get>`))
 	if strings.Count(in, "<subscriptions ") != 1 || strings.Count(in, "<subscription>") != 2 ||
-		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>9</id>") {
-		t.Fatalf("ids 8 and 9 selected:\n%s", in)
+		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>12</id>") {
+		t.Fatalf("ids 8 and 12 selected:\n%s", in)
 	}
 }
 
@@ -289,12 +289,12 @@ func TestVrpGetSubscriptionByID(t *testing.T) {
 		t.Fatal("receiver-instances precede the subscription")
 	}
 
-	on := vrpDataInner(t, c.rpc(vrpNGSubscriptionReq(10)))
+	on := vrpDataInner(t, c.rpc(vrpNGSubscriptionReq(11)))
 	want := `<on-change xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><dampening-period>500</dampening-period></on-change>`
-	if !strings.Contains(on, "<id>10</id>") || !strings.Contains(on, want) || strings.Contains(on, "periodic") ||
+	if !strings.Contains(on, "<id>11</id>") || !strings.Contains(on, want) || strings.Contains(on, "periodic") ||
 		strings.Contains(on, "sync-on-start") ||
-		!strings.Contains(on, ">ONCHANGEINTERFACE</selection-filter-ref>") {
-		t.Fatalf("subscription 10:\n%s", on)
+		!strings.Contains(on, ">STATEINTERFACE</selection-filter-ref>") {
+		t.Fatalf("subscription 11:\n%s", on)
 	}
 
 	if r := c.rpc(vrpNGSubscriptionReq(77)); !strings.Contains(r, "<data/>") {
@@ -311,9 +311,9 @@ func TestVrpGetFilters(t *testing.T) {
 	c := startVrpTestClient(t, newVrpTestDevice(true))
 	in := vrpDataInner(t, c.rpc(vrpNGFiltersReq))
 	want := `<filters xmlns="urn:ietf:params:xml:ns:yang:ietf-subscribed-notifications">` +
+		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATSINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
 		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATEINTERFACE2</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface/if:statistics</datastore-xpath-filter></selection-filter>` +
-		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATSINTERFACE2</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
-		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>ONCHANGEINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
+		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATEINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
 		`</filters>`
 	if in != want {
 		t.Fatalf("filters\n got: %s\nwant: %s", in, want)
@@ -374,7 +374,7 @@ func TestVrpReconnectStable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("session %d get-schema: %v", i, err)
 		}
-		sub, err := netconfRPCWithin(f, "2", vrpNGSubscriptionReq(9), 5*time.Second)
+		sub, err := netconfRPCWithin(f, "2", vrpNGSubscriptionReq(12), 5*time.Second)
 		if err != nil {
 			t.Fatalf("session %d get subscription: %v", i, err)
 		}
@@ -522,7 +522,7 @@ func TestNetconfDialectTableVrp(t *testing.T) {
 func TestVrpGetSubscriptionsEmptyIDSelectsAll(t *testing.T) {
 	c := startVrpTestClient(t, newVrpTestDevice(true))
 	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><subscriptions xmlns="urn:ietf:params:xml:ns:yang:ietf-subscribed-notifications"><subscription><id/></subscription></subscriptions></filter></get>`))
-	for _, id := range []string{"<id>8</id>", "<id>9</id>", "<id>10</id>"} {
+	for _, id := range []string{"<id>6</id>", "<id>8</id>", "<id>11</id>", "<id>12</id>"} {
 		if !strings.Contains(in, id) {
 			t.Fatalf("missing %s in\n%.500s", id, in)
 		}

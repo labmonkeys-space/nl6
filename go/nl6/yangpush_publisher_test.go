@@ -30,13 +30,13 @@ func TestYangPushPublisherNE8000(t *testing.T) {
 		offsets = append(offsets, s.Offset)
 		syncs = append(syncs, s.SyncAtStart)
 	}
-	if want := []uint32{8, 9, 10}; !slices.Equal(ids, want) {
+	if want := []uint32{6, 8, 11, 12}; !slices.Equal(ids, want) {
 		t.Errorf("sub ids = %v, want %v", ids, want)
 	}
-	if want := []time.Duration{0, 3 * time.Second, 0}; !slices.Equal(offsets, want) {
+	if want := []time.Duration{time.Second, 0, 0, 2 * time.Second}; !slices.Equal(offsets, want) {
 		t.Errorf("offsets = %v, want %v", offsets, want)
 	}
-	if want := []bool{false, false, true}; !slices.Equal(syncs, want) {
+	if want := []bool{false, false, true, false}; !slices.Equal(syncs, want) {
 		t.Errorf("SyncAtStart = %v, want %v", syncs, want)
 	}
 	if p.ChangeUpdate == nil {

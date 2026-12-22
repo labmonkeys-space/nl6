@@ -21,7 +21,7 @@ var ne8000StartKinds = []struct {
 	kind string
 	sub  uint32
 }{
-	{ypKindStarted, 8}, {ypKindStarted, 9}, {ypKindStarted, 10}, {ypKindPush, 10},
+	{ypKindStarted, 6}, {ypKindStarted, 8}, {ypKindStarted, 11}, {ypKindStarted, 12}, {ypKindPush, 11},
 }
 
 // readNE8000Burst reads one start burst and checks its order and that its
@@ -60,8 +60,8 @@ func TestYangPushResetRepeatsStartBurst(t *testing.T) {
 	if !e.Reset() {
 		t.Fatal("Reset() = false for a device that may speak")
 	}
-	readNE8000Burst(t, c, 5)
-	ypEventually(t, "messages_sent == 8", func() bool { return e.messagesSent.Load() == 8 })
+	readNE8000Burst(t, c, 6)
+	ypEventually(t, "messages_sent == 10", func() bool { return e.messagesSent.Load() == 10 })
 	if m, ok := c.next(t, 100*time.Millisecond); ok {
 		t.Fatalf("after the reset burst got %s id %d", m.Kind, m.SubID)
 	}
@@ -86,8 +86,8 @@ func TestYangPushResetDeferredUnderFidelity(t *testing.T) {
 	fidelitySilent.Store(false)
 	fc.Advance(time.Minute)
 	readNE8000Burst(t, c, 1)
-	if m := c.mustNext(t); m.Kind != ypKindPush || m.MsgID != 5 {
-		t.Fatalf("after the burst got %s msg %d, want a periodic push-update as message 5", m.Kind, m.MsgID)
+	if m := c.mustNext(t); m.Kind != ypKindPush || m.MsgID != 6 {
+		t.Fatalf("after the burst got %s msg %d, want a periodic push-update as message 6", m.Kind, m.MsgID)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestYangPushResetsCoalesce(t *testing.T) {
 		s.e.Reset()
 	}
 	close(release)
-	readNE8000Burst(t, s.c, 5)
-	readNE8000Burst(t, s.c, 9)
+	readNE8000Burst(t, s.c, 6)
+	readNE8000Burst(t, s.c, 11)
 	if m, ok := s.c.next(t, 300*time.Millisecond); ok {
 		t.Fatalf("a third burst started: %s id %d msg %d", m.Kind, m.SubID, m.MsgID)
 	}
@@ -122,10 +122,10 @@ func TestYangPushResetKeepsDampeningWindow(t *testing.T) {
 	e, fc, c, st, dev, up := ypOnChangeSetup(t)
 	ypSetLink(st, up[0], OperDown)
 	c.mustNext(t)
-	waitArmedN(t, fc, 3)
+	waitArmedN(t, fc, 4)
 	ypSetLink(st, up[1], OperDown)
 	e.Reset()
-	readNE8000Burst(t, c, 6)
+	readNE8000Burst(t, c, 7)
 	fc.Advance(ypDampening)
 	id, entries := ypEditEntries(t, c.mustNext(t).Raw)
 	if id != "1" || len(entries) != 1 || entries[0]["name"] != devIfDescr(dev, up[1]) || entries[0]["oper-status"] != "down" {
@@ -171,7 +171,7 @@ func TestYangPushScenarioResetBeforeWindow(t *testing.T) {
 	if m := s.c.mustNext(t); m.Kind != ypKindPush || m.SubID != 8 {
 		t.Fatalf("after the burst got %s id %d, want push-update 8", m.Kind, m.SubID)
 	}
-	ypEventually(t, "in_window == 5", func() bool { return s.led.inWindow.Load() == 5 })
+	ypEventually(t, "in_window == 6", func() bool { return s.led.inWindow.Load() == 6 })
 	ypLedgerIdentity(t, s.led)
 }
 
@@ -182,10 +182,10 @@ func TestYangPushScenarioResetInWindow(t *testing.T) {
 	if !s.e.Reset() {
 		t.Fatal("Reset() = false inside the window")
 	}
-	readNE8000Burst(t, s.c, 5)
-	ypEventually(t, "in_window == 4", func() bool { return s.led.inWindow.Load() == 4 })
-	if em := s.led.emitted.Load(); em != 4 {
-		t.Errorf("emitted %d, want 4", em)
+	readNE8000Burst(t, s.c, 6)
+	ypEventually(t, "in_window == 5", func() bool { return s.led.inWindow.Load() == 5 })
+	if em := s.led.emitted.Load(); em != 5 {
+		t.Errorf("emitted %d, want 5", em)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -346,7 +346,7 @@ func TestYangPushResetEndpoint(t *testing.T) {
 			}
 			for bit, c := range map[int]*ypCollector{a: f.a, b: f.b} {
 				if tc.bursts&bit != 0 {
-					readNE8000Burst(t, c, 5)
+					readNE8000Burst(t, c, 6)
 				} else if m, ok := c.next(t, 200*time.Millisecond); ok {
 					t.Errorf("collector %d got %s id %d, want silence", bit, m.Kind, m.SubID)
 				}

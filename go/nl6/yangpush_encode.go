@@ -42,13 +42,22 @@ const ypDampeningCs = 500
 
 var ypAnchor = time.Date(2025, 1, 1, 0, 0, 30, 0, time.UTC)
 
-// vrpSubs lists the subscriptions a NE8000 model exposes: ids 8, 9 and 10.
-// Subscription 9 fires 3 s after 8, and 10 sends its sync push-update in the
-// start burst.
+// Indexes into vrpSubs, which lists the subscriptions in announcement order.
+const (
+	vrpSubPeriodic = iota // 6
+	vrpSubStats           // 8
+	vrpSubOnChange        // 11
+	vrpSubResync          // 12
+)
+
+// vrpSubs lists the subscriptions a NE8000 model exposes: ids 6, 8, 11 and 12.
+// Within a period 8 fires at the anchor, 6 one second later and 12 two
+// seconds later. 11 sends its sync push-update in the start burst.
 var vrpSubs = []ypSub{
+	{ID: 6, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 1 * time.Second, Source: ypSourceInterfaces},
 	{ID: 8, XPath: ypXPathStatistics, FilterRef: "STATEINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Source: ypSourceInterfaceStats},
-	{ID: 9, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 3 * time.Second, Source: ypSourceInterfaces},
-	{ID: 10, XPath: ypXPathInterface, FilterRef: "ONCHANGEINTERFACE", DampeningCs: ypDampeningCs, SyncAtStart: true, Source: ypSourceInterfaces},
+	{ID: 11, XPath: ypXPathInterface, FilterRef: "STATEINTERFACE", DampeningCs: ypDampeningCs, SyncAtStart: true, Source: ypSourceInterfaces},
+	{ID: 12, XPath: ypXPathInterface, FilterRef: "STATEINTERFACE", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 2 * time.Second, Source: ypSourceInterfaces},
 }
 
 // ypIface holds the ietf-interfaces leaves nl6 serves for one interface.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -70,12 +71,13 @@ func ypStarted(t *testing.T, s ypSub) []byte {
 }
 
 func TestEncodeSubscriptionStartedPeriodic(t *testing.T) {
-	ypCompare(t, ypStarted(t, vrpSubs[0]), "subscription-started-8.json")
-	ypCompare(t, ypStarted(t, vrpSubs[1]), "subscription-started-9.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubStats]), "subscription-started-8.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubPeriodic]), "subscription-started-6.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubResync]), "subscription-started-12.json")
 }
 
 func TestEncodeSubscriptionStartedOnChange(t *testing.T) {
-	ypCompare(t, ypStarted(t, vrpSubs[2]), "subscription-started-10.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubOnChange]), "subscription-started-11.json")
 }
 
 func ypUpdate(t *testing.T, s ypSub, ifs []ypIface) []byte {
@@ -84,19 +86,20 @@ func ypUpdate(t *testing.T, s ypSub, ifs []ypIface) []byte {
 }
 
 func TestEncodePushUpdateStatistics(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[0], ypTestIfaces(true)), "push-update-8.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubStats], ypTestIfaces(true)), "push-update-8.json")
 }
 
 func TestEncodePushUpdateInterface(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[1], ypTestIfaces(false)), "push-update-9.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic], ypTestIfaces(false)), "push-update-6.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubResync], ypTestIfaces(false)), "push-update-12.json")
 }
 
 func TestEncodePushUpdateOnChangeSync(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[2], ypTestIfaces(false)), "push-update-10.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubOnChange], ypTestIfaces(false)), "push-update-11.json")
 }
 
 func ypChange(t *testing.T, patchID uint64, ifcs []ypIface) []byte {
-	c := encodePushChangeUpdate(vrpSubs[2], ypMustTime(t, "2026-01-20T08:17:12.240Z"), ypTestPublisher, patchID, ifcs)
+	c := encodePushChangeUpdate(vrpSubs[vrpSubOnChange], ypMustTime(t, "2026-01-20T08:17:12.240Z"), ypTestPublisher, patchID, ifcs)
 	return encodeEnvelope(ypMillis(ypMustTime(t, "2026-01-20T08:17:12.250Z")), ypTestHost, 1, c)
 }
 
@@ -134,7 +137,7 @@ func ypEdits(t *testing.T, raw []byte) (patchID string, edits []struct {
 func TestEncodePushChangeUpdateOneEdit(t *testing.T) {
 	ifc := ypTestIfaces(false)[0]
 	ifc.Oper, ifc.LastChange = "down", "2026-01-20T08:17:12Z"
-	ypCompare(t, ypChange(t, 0, []ypIface{ifc}), "push-change-update-10.json")
+	ypCompare(t, ypChange(t, 0, []ypIface{ifc}), "push-change-update-11.json")
 }
 
 func TestEncodePushChangeUpdateTwoEdits(t *testing.T) {
@@ -275,8 +278,8 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 	}
 	// The envelope is an sx:structure, which yanglint cannot take as data.
 	// Validate the notification inside "contents" as a top-level notification.
-	for _, name := range []string{"subscription-started-8", "subscription-started-9", "subscription-started-10",
-		"push-update-8", "push-update-9", "push-update-10", "push-change-update-10"} {
+	for _, name := range []string{"subscription-started-8", "subscription-started-6", "subscription-started-11", "subscription-started-12",
+		"push-update-8", "push-update-6", "push-update-11", "push-update-12", "push-change-update-11"} {
 		var env struct {
 			E struct {
 				Contents json.RawMessage `json:"contents"`
@@ -294,5 +297,27 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 		if out, err := exec.Command(yl, args...).CombinedOutput(); err != nil {
 			t.Errorf("%s: yanglint: %v\n%s", name, err, out)
 		}
+	}
+}
+
+func TestVrpSubscriptionSet(t *testing.T) {
+	var ids []uint32
+	for _, s := range vrpSubs {
+		ids = append(ids, s.ID)
+	}
+	if !reflect.DeepEqual(ids, []uint32{6, 8, 11, 12}) {
+		t.Fatalf("subscription ids = %v, want [6 8 11 12]", ids)
+	}
+	for _, c := range []struct {
+		idx    int
+		offset time.Duration
+	}{{vrpSubPeriodic, time.Second}, {vrpSubStats, 0}, {vrpSubResync, 2 * time.Second}} {
+		s := vrpSubs[c.idx]
+		if !s.Periodic || s.PeriodCs != 6000 || !s.Anchor.Equal(ypMustTime(t, "2025-01-01T00:00:30Z")) || s.Offset != c.offset {
+			t.Errorf("subscription %d = %+v, want periodic 6000 cs, anchor 2025-01-01T00:00:30Z, offset %s", s.ID, s, c.offset)
+		}
+	}
+	if s := vrpSubs[vrpSubOnChange]; s.Periodic || s.DampeningCs != 500 {
+		t.Errorf("subscription 11 = %+v, want on-change with dampening 500", s)
 	}
 }

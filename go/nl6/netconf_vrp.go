@@ -66,7 +66,8 @@ func vrpXPathXML(p string) string {
 	return "/" + strings.Join(steps, "/")
 }
 
-// vrpFiltersXML renders the selection filters of e's subscriptions. The if:
+// vrpFiltersXML renders the selection filters of e's subscriptions, each
+// FilterRef once, in the order the subscriptions first name it. The if:
 // prefix is declared on the element that uses it, because NetGauze parses
 // the copied <filters> subtree on its own.
 func vrpFiltersXML(e *YangPushExporter) []byte {
@@ -75,7 +76,12 @@ func vrpFiltersXML(e *YangPushExporter) []byte {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<filters xmlns="%s">`, netconfRFC8639)
+	seen := map[string]bool{}
 	for _, sub := range e.Subscriptions() {
+		if seen[sub.FilterRef] {
+			continue
+		}
+		seen[sub.FilterRef] = true
 		fmt.Fprintf(&b, `<selection-filter xmlns="%s"><filter-id>%s</filter-id><datastore-xpath-filter xmlns:if="%s">%s</datastore-xpath-filter></selection-filter>`,
 			ypYangPushNS, netconfEscape(sub.FilterRef), vrpInterfacesNS, netconfEscape(vrpXPathXML(sub.XPath)))
 	}

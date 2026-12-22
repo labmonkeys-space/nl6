@@ -192,7 +192,9 @@ func TestScenarioYangPush_EndToEnd(t *testing.T) {
 	sm, c, dev, col, fc := ypLiveScenario(t)
 	fc.Advance(ypFirstTick)
 	waitArmed(t, fc)
-	fc.Advance(3 * time.Second)
+	fc.Advance(time.Second)
+	waitArmed(t, fc)
+	fc.Advance(time.Second)
 	waitArmed(t, fc)
 	received := 0
 	for {
@@ -212,8 +214,8 @@ func TestScenarioYangPush_EndToEnd(t *testing.T) {
 	if row.Protocol != "yang-push" || row.SourceIP != dev.IP.String() || row.Collector != col.addr() {
 		t.Errorf("row key = (%s, %s, %s), want (yang-push, %s, %s)", row.Protocol, row.SourceIP, row.Collector, dev.IP, col.addr())
 	}
-	if received != 2 || row.Emitted != 2 || row.Sent != 2 {
-		t.Errorf("received %d, emitted %d, sent %d, want 2 each", received, row.Emitted, row.Sent)
+	if received != 3 || row.Emitted != 3 || row.Sent != 3 {
+		t.Errorf("received %d, emitted %d, sent %d, want 3 each", received, row.Emitted, row.Sent)
 	}
 	if rep := buildScenarioReport(sm, c); rep.Summary.Metadata.Rate.Paced {
 		t.Error("rate.paced = true for yang-push")
@@ -223,8 +225,8 @@ func TestScenarioYangPush_EndToEnd(t *testing.T) {
 		t.Fatal("claim not released at stop")
 	}
 	fc.Advance(time.Minute)
-	if m := col.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.MsgID != 7 {
-		t.Errorf("after the scenario got %s msg %d, want push-update msg 7", m.Kind, m.MsgID)
+	if m := col.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.MsgID != 9 {
+		t.Errorf("after the scenario got %s msg %d, want push-update msg 9", m.Kind, m.MsgID)
 	}
 }
 
