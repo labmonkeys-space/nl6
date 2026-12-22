@@ -524,8 +524,8 @@ func (e *YangPushExporter) row(idx int, obs time.Time) iosxeRow {
 // entry converts a row into the leaves nl6 serves for that interface.
 func (e *YangPushExporter) entry(row iosxeRow) ypIface {
 	unknown, _ := strconv.ParseUint(lookupIfColumn(e.dev, ifTablePrefix+"15.", row.IfIndex), 10, 32)
-	// The ifAlias as SNMP serves it: the topology link label, else the value
-	// in the device profile.
+	// The whole topology link label, which SNMP serves cut to 64 octets as
+	// ifAlias, else the ifAlias in the device profile.
 	alias := e.linkAlias(row.IfIndex)
 	if alias == "" {
 		alias = lookupIfColumn(e.dev, ifAliasPrefix, row.IfIndex)
@@ -533,7 +533,8 @@ func (e *YangPushExporter) entry(row iosxeRow) ypIface {
 	return ypIfaceFrom(row, lookupIfType(e.dev, row.IfIndex), uint32(unknown), alias)
 }
 
-// linkAlias is devIfAlias for the run goroutine. DeleteDevice holds the
+// linkAlias is the whole topology link label of the port, or "" without a
+// resolvable link, for the run goroutine. DeleteDevice holds the
 // manager write lock while Close waits for this goroutine, so the peer lookup
 // must not block on that lock. It polls for the lock and gives up when the
 // exporter stops.
@@ -542,7 +543,7 @@ func (e *YangPushExporter) linkAlias(ifIndex int) string {
 	if mgr == nil {
 		return ""
 	}
-	return devIfAliasVia(mgr, e.dev, ifIndex, func(ip string) *DeviceSimulator {
+	name, port, ok := linkPeer(mgr, e.dev, ifIndex, func(ip string) *DeviceSimulator {
 		for !mgr.mu.TryRLock() {
 			select {
 			case <-e.stop:
@@ -554,6 +555,10 @@ func (e *YangPushExporter) linkAlias(ifIndex int) string {
 		defer mgr.mu.RUnlock()
 		return mgr.devicesByIP[ip]
 	})
+	if !ok {
+		return ""
+	}
+	return linkLabel(name, port)
 }
 
 // interfaces reads every interface at obs.
