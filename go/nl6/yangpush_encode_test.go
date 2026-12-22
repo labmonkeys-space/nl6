@@ -378,15 +378,11 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 	}
 }
 
-// The router's deviation limits description to 1..242 characters, and its
-// subscription 11 sync update writes an empty description, as nl6 does. As
-// data the update must fail on that length rule and on nothing else.
-func TestVrpDeviationRejectsEmptyDescription(t *testing.T) {
-	yl, err := exec.LookPath("yanglint")
-	if err != nil {
-		t.Skip("yanglint not on PATH")
-	}
-	dir, libFile := ypYanglintDir(t)
+// ypYanglintDataErrors validates the datastore-contents of the push-update
+// fixture name as data against the embedded modules and the reduced library
+// in dir, and returns the yanglint error lines.
+func ypYanglintDataErrors(t *testing.T, yl, dir, libFile, name string) []string {
+	t.Helper()
 	var env struct {
 		E struct {
 			Contents struct {
@@ -396,21 +392,56 @@ func TestVrpDeviationRejectsEmptyDescription(t *testing.T) {
 			} `json:"contents"`
 		} `json:"ietf-yp-notification:envelope"`
 	}
-	if err := json.Unmarshal(ypFixture(t, "push-update-11.json"), &env); err != nil {
+	if err := json.Unmarshal(ypFixture(t, name+".json"), &env); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "datastore-contents-11.json")
+	if len(env.E.Contents.Update.Data) == 0 {
+		t.Fatalf("%s has no push-update datastore-contents", name)
+	}
+	file := filepath.Join(dir, "datastore-contents-"+name+".json")
 	if err := os.WriteFile(file, env.E.Contents.Update.Data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := exec.Command(yl, "-p", dir, "-Y", libFile, "-f", "json", "-t", "data", file).CombinedOutput()
-	errs := ypYanglintErrors(out)
-	if len(errs) == 0 {
-		t.Fatalf("yanglint accepted the datastore-contents of push-update-11:\n%s", out)
+	return ypYanglintErrors(out)
+}
+
+// -t notif takes datastore-contents as anydata, so the interface entries of
+// the periodic updates are checked against ietf-interfaces as data here.
+func TestYangPushDatastoreContentsValidateAsData(t *testing.T) {
+	yl, err := exec.LookPath("yanglint")
+	if err != nil {
+		t.Skip("yanglint not on PATH")
 	}
-	for _, l := range errs {
-		if !strings.Contains(l, "Unsatisfied length") {
-			t.Errorf("unexpected yanglint error: %s", l)
+	dir, libFile := ypYanglintDir(t)
+	for _, name := range []string{"push-update-6", "push-update-12", "push-update-8", "push-update-6-layers"} {
+		if errs := ypYanglintDataErrors(t, yl, dir, libFile, name); len(errs) > 0 {
+			t.Errorf("%s: datastore-contents fail as data:\n%s", name, strings.Join(errs, "\n"))
+		}
+	}
+}
+
+// The router's deviation limits description to 1..242 characters, and its
+// subscription 11 sync update writes an empty description, as nl6 does. As
+// data the update must fail on that length rule of description and on
+// nothing else. The deviation limits name to 1..63 with the same message,
+// so every error line must carry the path of a description leaf.
+func TestVrpDeviationRejectsEmptyDescription(t *testing.T) {
+	yl, err := exec.LookPath("yanglint")
+	if err != nil {
+		t.Skip("yanglint not on PATH")
+	}
+	dir, libFile := ypYanglintDir(t)
+	descPath := regexp.MustCompile(`\(/ietf-interfaces:interfaces/interface\[name='[^']*'\]/description\)`)
+	for _, name := range []string{"push-update-11", "push-update-11-layers"} {
+		errs := ypYanglintDataErrors(t, yl, dir, libFile, name)
+		if len(errs) == 0 {
+			t.Errorf("yanglint accepted the datastore-contents of %s", name)
+		}
+		for _, l := range errs {
+			if !strings.Contains(l, "Unsatisfied length") || !descPath.MatchString(l) {
+				t.Errorf("%s: unexpected yanglint error: %s", name, l)
+			}
 		}
 	}
 }

@@ -134,13 +134,17 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   The router's own sync update of 11 writes `"description":""` on 82 of 86 entries, so the captured message breaks the router's deviation.
   nl6 writes an empty `description` the same way.
   yanglint accepts the message as a notification (`-t notif`) and rejects its `datastore-contents` as data (`-t data`) with `Unsatisfied length`.
-  `TestVrpDeviationRejectsEmptyDescription` pins that error and fails on any other.
+  `TestVrpDeviationRejectsEmptyDescription` pins that error on `push-update-11` and `push-update-11-layers`.
+  It fails on any error line that does not name the path of a `description` leaf, because a `name` longer than 63 characters prints the same `Unsatisfied length`.
   nl6 reproduces the router, flaw included: do not drop the module or fill in a `description` to make the error go away.
 - `TestYangPushPayloadsValidateWithYanglint` validates every fixture with `-t notif` against a test-only reduction of the library (`ypLibraryForSources`).
   The reduction is one module set with the embedded modules.
   libyang reads only the first module set of a library, and the router splits its schema over two.
   It also leaves out `ietf-yang-library-augmentedby`, because libyang 6.5 holds that module built in at `2026-08-26` and refuses a library that lists it at another revision.
   The reduction exists in the test only, never in what nl6 serves.
+- `-t notif` takes `datastore-contents` as anydata, so it does not check the interface entries against `ietf-interfaces`.
+  `TestYangPushDatastoreContentsValidateAsData` validates the `datastore-contents` of `push-update-6`, `push-update-12`, `push-update-8` and `push-update-6-layers` with `-t data` and fails on any error line.
+  No test checks a `push-change-update` edit as data.
 - `ietf-netconf-monitoring` is served because the library lists it.
 
 ## Where nl6 goes beyond the captures

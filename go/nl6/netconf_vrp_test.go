@@ -194,6 +194,9 @@ func TestVrpGetSchemaNoSource(t *testing.T) {
 	if !vrpLibraryLists("ieee802-dot1ax-linkagg", "2025-09-30") {
 		t.Fatal("ieee802-dot1ax-linkagg@2025-09-30 is not in the library")
 	}
+	if vrpLibraryLists("ietf-interfaces", "2014-05-08") {
+		t.Fatal("ietf-interfaces@2014-05-08 is in the library")
+	}
 	for _, m := range [][2]string{{"ieee802-dot1ax-linkagg", "2025-09-30"}, {"ietf-interfaces", "2014-05-08"}} {
 		r := c.rpc(vrpGetSchemaReq(m[0], m[1]))
 		if !strings.Contains(r, "<error-tag>invalid-value</error-tag>") || strings.Contains(r, "<data") {
