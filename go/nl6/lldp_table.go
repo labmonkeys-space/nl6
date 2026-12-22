@@ -400,8 +400,10 @@ func (s *SNMPServer) buildLLDPServedOIDs(mgr *SimulatorManager) []kvOID {
 		}
 		peerDesc := devIfDescr(peer, ll.PeerIfIndex)
 
-		// ifAlias label (intent — present regardless of liveness). Skipped
+		// ifAlias label (intent, present regardless of liveness). Skipped
 		// when the peer has no sysName so we never emit a malformed "to__".
+		// ifAliasLabel is "" when the peer port leaves no room for the name,
+		// and add drops an empty value, so the profile's ifAlias is served.
 		if peer.sysName != "" {
 			add(ifAliasPrefix+strconv.Itoa(port), ifAliasLabel(peer.sysName, peerDesc))
 		}
