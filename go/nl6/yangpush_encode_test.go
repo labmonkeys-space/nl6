@@ -76,7 +76,7 @@ func ypStarted(t *testing.T, s ypSub) []byte {
 func TestEncodeSubscriptionStartedPeriodic(t *testing.T) {
 	ypCompare(t, ypStarted(t, vrpSubs[vrpSubStats]), "subscription-started-8.json")
 	ypCompare(t, ypStarted(t, vrpSubs[vrpSubPeriodic]), "subscription-started-6.json")
-	ypCompare(t, ypStarted(t, vrpSubs[vrpSubResync]), "subscription-started-12.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubPeriodic2]), "subscription-started-12.json")
 }
 
 func TestEncodeSubscriptionStartedOnChange(t *testing.T) {
@@ -94,7 +94,7 @@ func TestEncodePushUpdateStatistics(t *testing.T) {
 
 func TestEncodePushUpdateInterface(t *testing.T) {
 	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic], ypTestIfaces(false)), "push-update-6.json")
-	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubResync], ypTestIfaces(false)), "push-update-12.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic2], ypTestIfaces(false)), "push-update-12.json")
 }
 
 func TestEncodePushUpdateOnChangeSync(t *testing.T) {
@@ -457,7 +457,7 @@ func TestVrpSubscriptionSet(t *testing.T) {
 	for _, c := range []struct {
 		idx    int
 		offset time.Duration
-	}{{vrpSubPeriodic, time.Second}, {vrpSubStats, 0}, {vrpSubResync, 2 * time.Second}} {
+	}{{vrpSubPeriodic, time.Second}, {vrpSubStats, 0}, {vrpSubPeriodic2, 2 * time.Second}} {
 		s := vrpSubs[c.idx]
 		if !s.Periodic || s.PeriodCs != 6000 || !s.Anchor.Equal(ypMustTime(t, "2025-01-01T00:00:30Z")) || s.Offset != c.offset {
 			t.Errorf("subscription %d = %+v, want periodic 6000 cs, anchor 2025-01-01T00:00:30Z, offset %s", s.ID, s, c.offset)

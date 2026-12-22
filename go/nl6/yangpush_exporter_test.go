@@ -1090,7 +1090,7 @@ func TestYangPushPeriodicPaging(t *testing.T) {
 		t.Fatalf("sub 6 sent a third message: %s id %d", m.Kind, m.SubID)
 	}
 	fc.Advance(time.Second)
-	if got := ypRecvSizes(t, ypReadPush(t, c, vrpSubs[vrpSubResync].ID, 8, 2)); !slices.Equal(got, []int{50, 46}) {
+	if got := ypRecvSizes(t, ypReadPush(t, c, vrpSubs[vrpSubPeriodic2].ID, 8, 2)); !slices.Equal(got, []int{50, 46}) {
 		t.Errorf("sub 12 pages %v, want [50 46]", got)
 	}
 }
@@ -1140,7 +1140,7 @@ func TestYangPushInterfacesAscendingIfIndex(t *testing.T) {
 	for _, idx := range e.cycler().IfIndices() {
 		ifIndexOf[devIfDescr(e.dev, idx)] = idx
 	}
-	for _, sub := range []int{vrpSubPeriodic, vrpSubStats, vrpSubOnChange, vrpSubResync} {
+	for _, sub := range []int{vrpSubPeriodic, vrpSubStats, vrpSubOnChange, vrpSubPeriodic2} {
 		s := vrpSubs[sub]
 		var idxs []int
 		for _, page := range ypPushPages(t, e, s) {
@@ -1195,8 +1195,8 @@ func TestYangPushLayerLeavesFromStateEngine(t *testing.T) {
 		t.Errorf("statistics carry higher %v lower %v, want neither", h, l)
 	}
 	fc.Advance(time.Second)
-	resync := ypReadPush(t, c, vrpSubs[vrpSubResync].ID, 7, 1)[0]
-	if h, _ := ypLayerOf(t, resync, pName); !reflect.DeepEqual(h, []any{cName}) {
+	periodic2 := ypReadPush(t, c, vrpSubs[vrpSubPeriodic2].ID, 7, 1)[0]
+	if h, _ := ypLayerOf(t, periodic2, pName); !reflect.DeepEqual(h, []any{cName}) {
 		t.Errorf("sub 12 parent higher %v, want [%s]", h, cName)
 	}
 }

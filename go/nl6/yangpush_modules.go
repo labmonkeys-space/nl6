@@ -120,7 +120,3 @@ var vrpContentID = sync.OnceValue(func() string {
 })
 
 const yangLibNS = "urn:ietf:params:xml:ns:yang:ietf-yang-library"
-
-// vrpYangLibraryXML returns the <yang-library> (RFC 8525) and <modules-state>
-// (RFC 7895) data for a <get> reply.
-func vrpYangLibraryXML() []byte { return vrpYangLibrary }

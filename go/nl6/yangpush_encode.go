@@ -44,10 +44,10 @@ var ypAnchor = time.Date(2025, 1, 1, 0, 0, 30, 0, time.UTC)
 
 // Indexes into vrpSubs, which lists the subscriptions in announcement order.
 const (
-	vrpSubPeriodic = iota // 6
-	vrpSubStats           // 8
-	vrpSubOnChange        // 11
-	vrpSubResync          // 12
+	vrpSubPeriodic  = iota // 6
+	vrpSubStats            // 8
+	vrpSubOnChange         // 11
+	vrpSubPeriodic2        // 12
 )
 
 // vrpSubs lists the subscriptions a NE8000 model exposes: ids 6, 8, 11 and 12.

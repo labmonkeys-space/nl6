@@ -473,7 +473,7 @@ func TestYangPushScenarioWindowClosesBetweenPages(t *testing.T) {
 
 	s.e.scenPart.Store(nil)
 	s.tick(t, time.Second) // subscription 12
-	ypReadPush(t, s.c, vrpSubs[vrpSubResync].ID, 7, 2)
+	ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic2].ID, 7, 2)
 	s.tick(t, ypFirstTick+8*time.Second) // subscription 8 of the next period
 	ypReadPush(t, s.c, vrpSubs[vrpSubStats].ID, 9, 1)
 	s.tick(t, time.Second) // subscription 6 of the next period

@@ -44,7 +44,7 @@ func vrpHelloCaps() []string {
 
 // vrpLibraryPart and vrpModulesStatePart are the two subtrees of the
 // captured library.
-var vrpLibraryPart, vrpModulesStatePart = ypSplitLibrary(vrpYangLibraryXML())
+var vrpLibraryPart, vrpModulesStatePart = ypSplitLibrary(vrpYangLibrary)
 
 // vrpSubtrees is what a VRP get serves: the library, the filters and the
 // subscriptions.
