@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,8 +41,8 @@ type ypPublisher struct {
 	// Timestamp formats the envelope event-time.
 	Timestamp func(time.Time) string
 	// FirstSegShortfall is how many bytes the first segment of a segmented
-	// message stays below the segment size.
-	FirstSegShortfall int
+	// message with this ID stays below the segment size.
+	FirstSegShortfall func(messageID uint32) int
 
 	// Each encoder returns the whole contents object of one notification.
 	SubscriptionStarted func(e *YangPushExporter, s ypSub) []byte
@@ -107,10 +108,14 @@ func ypPages(ifs []ypIface, size int) [][]ypIface {
 	return slices.Collect(slices.Chunk(ifs, size))
 }
 
-// The captured VRP device sizes its first segment 9 bytes below the later
-// ones (1427 vs 1436 on the wire, max-segment-size 1436 is the whole UDP
-// payload including the header). The cause is unknown, the fixture pins it.
-const vrpFirstSegShortfall = 9
+// vrpFirstSegShortfall is 10 minus the decimal digits of the message ID. The
+// captured VRP device sizes its first segment that far below the later ones
+// (1427 for ID 5, 1430 for ID 2446, 1436 for a ten-digit ID; max-segment-size
+// 1436 is the whole UDP payload including the header). The cause is unknown,
+// the captures pin it.
+func vrpFirstSegShortfall(messageID uint32) int {
+	return 10 - len(strconv.FormatUint(uint64(messageID), 10))
+}
 
 // ypPublishers is the CAPABLE set, keyed by resource directory name.
 var ypPublishers = map[string]*ypPublisher{

@@ -525,7 +525,7 @@ func (e *YangPushExporter) send(eventTime time.Time, contents []byte) bool {
 	e.msgID++
 	id := e.msgID
 	payload := encodeEnvelope(e.pub.Timestamp(eventTime), gnmiDeviceSysName(e.dev), uint64(id), contents)
-	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall) {
+	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall(id)) {
 		if _, err := e.conn.Write(seg); err != nil {
 			e.sendFailures.Add(1)
 			return false

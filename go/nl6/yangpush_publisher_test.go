@@ -42,8 +42,8 @@ func TestYangPushPublisherNE8000(t *testing.T) {
 	if p.ChangeUpdate == nil {
 		t.Error("ChangeUpdate is nil; the NE8000 sends push-change-update")
 	}
-	if p.FirstSegShortfall != 9 {
-		t.Errorf("FirstSegShortfall = %d, want 9", p.FirstSegShortfall)
+	if got := p.FirstSegShortfall(48); got != 8 {
+		t.Errorf("FirstSegShortfall(48) = %d, want 8", got)
 	}
 	if got := p.PublisherID(net.IPv4(10, 42, 0, 1)); got != 0x0A2A0001 {
 		t.Errorf("PublisherID = %#x, want 0x0A2A0001", got)
@@ -65,6 +65,22 @@ func TestYangPushPublisherSubsNameASource(t *testing.T) {
 			if s.Source == ypSourceNone {
 				t.Errorf("%s subscription %d names no source", name, s.ID)
 			}
+		}
+	}
+}
+
+func TestVrpFirstSegShortfall(t *testing.T) {
+	// First segment sizes seen on the wire, by message ID, at segment size 1436.
+	for _, c := range []struct {
+		id   uint32
+		want int
+	}{{5, 1427}, {48, 1428}, {244, 1429}, {2446, 1430}, {4294967295, 1436}} {
+		segs := udpNotifFrame(1, c.id, testPayload(3000), 1436, vrpFirstSegShortfall(c.id))
+		if len(segs) < 2 {
+			t.Fatalf("id %d: %d segments, want several", c.id, len(segs))
+		}
+		if got := len(segs[0]); got != c.want {
+			t.Errorf("id %d: first segment %d bytes, want %d", c.id, got, c.want)
 		}
 	}
 }

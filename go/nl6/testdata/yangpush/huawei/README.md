@@ -30,5 +30,7 @@ The second entry of `push-update-11` has an empty `description`, as 82 of the 86
 `segments-8.hex` holds the segment headers and lengths of `8-yp-subscripton.pcap`.
 The captured publisher id is replaced with the documentation address 192.0.2.13 (0xC000020D).
 Segment numbers, flags and lengths are unchanged.
+The message ID is 1, one digit long, so the first segment is 1427 bytes.
+That size belongs to a one-digit ID, the shortfall grows less as the ID gets longer.
 
 The JSON fixtures use publisher id 3221225997 (192.0.2.13, 0xC000020D) instead of the captured value.

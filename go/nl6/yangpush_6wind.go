@@ -24,7 +24,7 @@ var sixwindPublisher = ypPublisher{
 	Subs:                sixwindSubs,
 	PublisherID:         func(net.IP) uint32 { return 0 },
 	Timestamp:           func(t time.Time) string { return t.UTC().Format(sixwindTimestampLayout) },
-	FirstSegShortfall:   0,
+	FirstSegShortfall:   func(uint32) int { return 0 },
 	SubscriptionStarted: sixwindSubscriptionStarted,
 	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
 		return [][]byte{sixwindPushUpdate(e, s, obs)}
