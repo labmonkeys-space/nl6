@@ -6,38 +6,57 @@ It models Huawei VRP R025C00.
 This page says where the simulation ends.
 See the [YANG-Push reference](../../../docs/reference/yang-push-udp-notif.md) for the wire behavior.
 
-## Subscription 10 follows a capture, with four differences
+## Subscriptions follow the IETF 127 capture, with differences
 
-Subscription 10 is the on-change subscription of a captured VRP router: the whole interface entry, dampening 5 seconds.
-Four things differ from the capture.
+The interface subscriptions 6, 11 and 12 follow the IETF 127 capture of a real NE8000.
+They carry its IDs, filter references, periods and dampening period.
+A periodic interface update holds at most 50 entries per message, as the router sends it.
+These things differ from the capture.
 
-- `higher-layer-if` and `lower-layer-if` are not sent.
-- The sync `push-update` goes out right after `subscription-started`, not 5 seconds later.
+- Subscription 8 is an IETF 125 shape that the IETF 127 router does not send.
+  It is kept so a collector still gets an interface counter stream.
+- The offsets are fixed: subscription 6 fires 1 s after the anchor and 12 fires 2 s after it.
+  The router's offsets vary, and so does its period on subscription 12.
+- The four `subscription-started` go out in one burst.
+  The router sends two bursts about 4.5 s apart.
+- The sync `push-update` of subscription 11 goes out right after `subscription-started`, not 5 seconds later.
+- The sync `push-update` of subscription 11 lists the interfaces in `if-index` order.
+  The router sorts it by name.
 - `patch-id` counts the change-updates of a device from 0.
   The capture has one change-update and cannot confirm the counter.
 - Changes inside a dampening period are collected into one update with one edit per interface.
   The capture cannot confirm this either.
-
-The ID 10 and the filter reference `ONCHANGEINTERFACE` are nl6's own.
+- The shipped profile has no subinterface.
+  A default device therefore sends no `higher-layer-if` or `lower-layer-if`, where the router sends one of each.
 
 Only a change of `admin-status` or `oper-status` triggers a change-update.
-A new `description`, for example after a topology link is added, appears in subscription 9 and not in subscription 10 until that interface changes state.
+A new `description`, for example after a topology link is added, appears in subscriptions 6 and 12 and not in subscription 11 until that interface changes state.
 
 ## Statistics cover every interface
 
 Subscription 8 reports statistics for every interface.
 A real NE8000 sends statistics for a subset.
 
-## A guessed module revision
+## The YANG library
 
-The `ietf-udp-client` revision `2025-05-14` is a guess.
-`ietf-yang-push-revision` is served at revision `2025-08-29`, the revision NetGauze v0.13.0 bundled when the fixtures were written. NetCalyx v0.4.0 bundles 2025-12-07, not yet checked against nl6. The NE library does not list the module. Its payload keys `module-version` by `name`, which only 2025-08-29 defines (2024-12-17 used `module-name`).
-The device library lists none.
-Two `augmented-by` rows under `ietf-subscribed-notifications` follow a Huawei MA5800T, not the NE8000.
+The device serves the captured library of the IETF 127 router, content-id `2338653103`.
+The messages of that capture name an older library, `2300156437`.
+nl6 announces `2338653103`, the library it serves.
+
+The library lists far more modules than nl6 holds.
+`get-schema` answers for the 35 modules nl6 embeds, at the revision the library lists.
+Every other listed module answers `invalid-value`.
+So does a listed module asked for at another revision.
+
+The library lists the deviation `huawei-ietf-interfaces-deviations-NE8000-F1A` for `ietf-interfaces`, and nl6 serves it.
+It allows a `description` of 1 to 242 characters.
+Subscription 11 sends an empty `description` on interfaces without one, as the router does.
+That breaks the deviation's length rule, on the router as on nl6.
+A collector that validates the update as data against the deviation rejects it.
 
 ## Fixed subscriptions
 
-The three subscriptions are fixed, with IDs 8, 9 and 10.
+The four subscriptions are fixed, with IDs 6, 8, 11 and 12.
 The period is 60 s and the anchor time is `2025-01-01T00:00:30Z`.
 A collector cannot create, change or delete subscriptions over NETCONF.
 nl6 serves `get`, `get-schema`, `close-session` and `kill-session`.
@@ -53,7 +72,7 @@ NetCalyx reports that as a parse error.
 
 ## Fidelity and scenarios
 
-`-fidelity` mutes all three subscriptions.
+`-fidelity` mutes all four subscriptions.
 The `subscription-started` notification waits for the first unmuted activity.
 A load-test scenario with protocol `yang-push` gates the device's own schedule.
 A participant is silent outside the window and sends as usual inside it.
@@ -61,7 +80,7 @@ The scenario rate is ignored, and a state change outside the window is dropped.
 
 ## One burst a minute
 
-Every device fires subscription 8 at the same wall-clock second and subscription 9 three seconds later.
+Every device fires subscription 8 at the same wall-clock second, 6 one second later and 12 two seconds later.
 A large fleet sends a synchronized burst each minute.
 nl6 gives every device the same anchor, so the whole fleet bursts together.
 A real fleet does only if every device is configured with one anchor.

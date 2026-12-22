@@ -56,37 +56,47 @@ nl6 is a model of it, and the next section says how close the model is.
 
 ## What the simulated router sends
 
-Each device starts three subscriptions on `ietf-interfaces`.
+Each device starts four subscriptions on `ietf-interfaces`.
 
 | ID | Mode | Filter |
 | --- | --- | --- |
+| 6 | periodic, 60 s | `/ietf-interfaces:interfaces/interface` |
 | 8 | periodic, 60 s | `/ietf-interfaces:interfaces/interface/statistics` |
-| 9 | periodic, 60 s | `/ietf-interfaces:interfaces/interface` |
-| 10 | on-change, dampening 5 s | `/ietf-interfaces:interfaces/interface` |
+| 11 | on-change, dampening 5 s | `/ietf-interfaces:interfaces/interface` |
+| 12 | periodic, 60 s | `/ietf-interfaces:interfaces/interface` |
+
+Subscriptions 6, 11 and 12 carry the IDs of the IETF 127 router, so a message from nl6 can be matched to the capture by subscription ID.
+A periodic update of 6 or 12 holds at most 50 interfaces, and further interfaces go out in further messages of the same period, as on the router.
 
 The behaviour on the wire follows captures in [network-analytics/ietf-network-analytics-document-status](https://github.com/network-analytics/ietf-network-analytics-document-status).
 
 | Behaviour | Capture |
 | --- | --- |
-| YANG library, module sets and features | IETF 123 |
-| Subscriptions 8 and 9: `subscription-started`, push-update leaves and their order, segment sizes | IETF 125, `yangpush-publisher/huawei-vrp-ip` |
-| Subscription 10: `subscription-started`, the sync push-update, the YANG Patch target and value of a `push-change-update` | IETF 127, `mb-alive-test-result`, the router's subscription 11 |
+| YANG library `2338653103`, served unchanged | IETF 127, `yangpush-publisher/huawei-vrp-ip/nc-get-reply` |
+| Subscriptions 6 and 12: IDs, filter references, periods, anchor, paging at 50 entries | IETF 127 packet capture, `yangpush-publisher/huawei-vrp-ip` |
+| Subscription 8: `subscription-started` and push-update leaves | IETF 125, `yangpush-publisher/huawei-vrp-ip` |
+| Subscription 11: `subscription-started`, the sync push-update, the YANG Patch target and value of a `push-change-update` | IETF 127, `mb-alive-test-result` |
+| First segment size by message ID length | IETF 125 and the IETF 127 packet capture |
 | One message counter per publisher for the UDP-notif message ID and the envelope `sequence-number`, starting at 1 | IETF 127 packet capture, all 2446 messages |
 | `subscription-started` with `module-version` and `yang-library-content-id` | IETF 125 and IETF 127 |
 
 nl6 differs from the captures in these points:
 
-- The subscription IDs are 8, 9 and 10.
-  The IETF 127 router uses 6, 11 and 12 for its interface subscriptions and has no statistics subscription.
-- `higher-layer-if` and `lower-layer-if` are not sent.
-- The sync push-update of subscription 10 follows `subscription-started` at once.
+- Subscription 8 streams statistics.
+  The IETF 127 router has no such subscription.
+- The offsets of subscriptions 6 and 12 are fixed, and all four `subscription-started` go out in one burst.
+- The sync push-update of subscription 11 follows `subscription-started` at once.
   The router sends it 5 seconds later.
+- The sync push-update of subscription 11 lists interfaces in `if-index` order.
+  The router sorts them by name.
+- The shipped profile has no subinterface, so `higher-layer-if` and `lower-layer-if` do not appear.
 - `patch-id` is a counter per device.
   The capture holds one change-update and cannot confirm that.
 - Changes inside a dampening period are collected into one update, as RFC 8641 describes.
   The capture cannot confirm that either.
-- The served YANG library holds only IETF and IANA modules.
-  nl6 adds two features and a few `augmented-by` rows that the router's library does not list, because the payloads it sends depend on them.
+- The captured messages name library `2300156437`.
+  nl6 announces `2338653103`, the library it serves.
+- `get-schema` serves only the 35 modules nl6 embeds and answers `invalid-value` for the rest of the library.
 - Every interface appears in subscription 8.
   The router sent statistics for a subset.
 - The values are simulated.
@@ -101,12 +111,13 @@ Its README has the steps.
 It needs a Linux Docker engine, starts three devices by default and ends with a count of the messages at four points in the chain.
 
 The stack pins the nl6 release v0.40.2.
-That release has an older subscription 10 and one message counter per subscription.
+That release has subscriptions 8, 9 and 10, its own YANG library and one message counter per subscription.
 Set `NL6_IMAGE` to a build of nl6 `main` to get the behaviour on this page.
 
 ## What a run shows today
 
-Result of 18 November 2026 with a build of nl6 that has the subscription 10 described above, three devices, about three minutes of traffic:
+Result of 18 November 2026 with an earlier build of nl6, three devices, about three minutes of traffic.
+That build had subscriptions 8, 9 and 10, with 10 shaped like the router's subscription 11, and its own YANG library.
 
 | Point in the chain | Messages |
 | --- | --- |
@@ -130,8 +141,9 @@ The 14 invalid messages fail strict validation at the consumer for two reasons, 
 
 The first finding was measured with a changed device.
 When the device names `iana-if-type` in `module-version`, the consumer validates every interface push-update.
-A receiver with strict validation still drops them, because the device lists the module as import-only and the receiver keeps that marking.
-Receiver and consumer then validate against different contexts built from the same library.
+A receiver with strict validation still dropped them, because that build listed the module as import-only and the receiver kept that marking.
+The library nl6 serves now lists `iana-if-type` as implemented.
+Receiver and consumer then validated against different contexts built from the same library.
 
 The receiver in this chain runs with `anydata_strict_validation` off.
 That is why it forwards all 32 messages.
@@ -140,7 +152,7 @@ That is why it forwards all 32 messages.
 
 - Only `ietf-interfaces`.
   The IETF 127 capture also has hardware, LLDP, alarm and Huawei native subscriptions.
-- Three fixed subscriptions per device.
+- Four fixed subscriptions per device.
   A subscription cannot be configured over NETCONF, and the dialect serves only `get`, `get-schema`, `close-session` and `kill-session`.
 - One vendor.
   Only `huawei_ne8000` streams YANG-Push.

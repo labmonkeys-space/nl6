@@ -10,9 +10,19 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
 ## Sources
 
 - Captures from `network-analytics/ietf-network-analytics-document-status`.
-  - `125/Hackathon/yangpush-publisher/huawei-vrp-ip` holds the wire, the payloads and the subscription config.
-  - `123/Hackathon/ipf-zbl1243-r-daisy-21_huawei_vrp_ne_20250717_141629` holds the YANG library and modules.
-  - `127/Hackathon/mb-alive-test-result/netcalyx/netcalyx-yangpush-receiver` holds the on-change subscription of a VRP router: `yp-s11-subscription-started.json`, `yp-s11-push-update.json` and `yp-s11-push-change-update.json`.
+  - `125/Hackathon/yangpush-publisher/huawei-vrp-ip` holds the wire, the payloads and the subscription config of the statistics subscription 8.
+  - `127/Hackathon/yangpush-publisher/huawei-vrp-ip` holds three snapshots of one router, taken at different times. They do not agree.
+    - The JSON samples `yp-notifications/yp-s*.json` (10 September 2026) hold one message per kind and subscription. Subscription 12 announces period 360000 there.
+    - The pcap `yp-notifications/yp-notifications.pcap` (18 September 2026) holds 2446 messages over 4943 s from 16 subscriptions. Subscription 12 announces period 6000.
+    - The NETCONF replies `nc-get-reply/` (after 2 November 2026) hold library `2338653103` and 41 subscriptions, with other IDs above 12.
+  - Which snapshot is the reference for what:
+    - the pcap for the subscription set, the periods, the timing and the message count per period;
+    - the JSON samples for message shapes where they agree with the pcap;
+    - `nc-get-reply/get-yang-library.xml` for the YANG library;
+    - `nc-get-reply/get-sp-subscription.xml` for the filter references only.
+  - `127/Hackathon/mb-alive-test-result/netcalyx/netcalyx-yangpush-receiver` holds the same router's subscription 11 (`yp-s11-subscription-started.json`, `yp-s11-push-update.json`, `yp-s11-push-change-update.json`) and the receiver cache with the deviation module.
+  - `123/Hackathon/ipf-zbl1243-r-daisy-21_huawei_vrp_ne_20250717_141629` is where most embedded module sources came from, before nl6 served the IETF 127 library.
+  - `go/nl6/resources/huawei_ne8000/README.md` names the origin of every embedded file.
 - The capture repo has no licence.
   The derived fixtures may be redistributed under the Apache License 2.0.
   They are test data and do not ship in the binary.
@@ -29,47 +39,117 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
 
 - UDP-notif version 1, JSON, segmentation at `max-segment-size` 1436.
   That size counts the whole UDP payload, including the 16-byte header.
-- The first segment is 9 bytes shorter (1427).
-  Both captured subscriptions show it with identical headers.
-  The cause is unknown, so nl6 copies it.
+- The first segment of a segmented message is short by 10 minus the number of decimal digits of its message ID (`vrpFirstSegShortfall`).
+  At segment size 1436 it is 1427 bytes for a one-digit ID, 1428 for two digits, 1429 for three and 1430 for four.
+  Every later segment but the last is 1436.
+  The IETF 127 pcap shows 1428 for 32 messages, 1429 for 421 and 1430 for 694.
+  The IETF 125 capture has one-digit IDs and 1427, so the one rule explains both captures.
+  An earlier version copied a fixed 9-byte shortfall from IETF 125.
+  That matched one-digit IDs only, and a comparison of segment sizes against the IETF 127 pcap showed it.
+  The cause on the router is unknown.
+  6WIND has no shortfall.
+  A test with a one-digit message ID cannot tell the two rules apart; `TestVrpFirstSegShortfall` checks IDs of one, two, three, four and ten digits.
 - The publisher ID is the device IPv4 address as a big-endian uint32.
   It is the header observation domain and the payload `message-publisher-id`.
   The capture value `16843789` is `0x0101040D`, which is `1.1.4.13`.
 - The message ID and the envelope `sequence-number` are one counter per publisher over all its subscriptions.
   It starts at 1 and steps by 1, as in all 2446 messages of the IETF 127 capture.
   The IETF 125 capture counted per subscription from 0. nl6 follows the newer capture.
-- Subscriptions 8 (statistics) and 9 (interface) are periodic at 60 s with anchor `2025-01-01T00:00:30Z`.
-  Subscription 9 runs three seconds after subscription 8.
-  Their filters are by reference (`STATEINTERFACE2`, `STATSINTERFACE2`), answered through `get` on `filters`.
+- Four subscriptions, announced in the order 6, 8, 11, 12 (`vrpSubs`).
+  The router announces its own in ID order too.
+
+  | ID | Filter reference | Subtree | Mode | Offset after the anchor | Shape from |
+  | --- | --- | --- | --- | --- | --- |
+  | 6 | `STATSINTERFACE` | `/ietf-interfaces:interfaces/interface` | periodic, 60 s | 1 s | IETF 127 pcap |
+  | 8 | `STATEINTERFACE2` | `/ietf-interfaces:interfaces/interface/statistics` | periodic, 60 s | 0 s | IETF 125 |
+  | 11 | `STATEINTERFACE` | `/ietf-interfaces:interfaces/interface` | on-change, `dampening-period` 500 | none | IETF 127 |
+  | 12 | `STATEINTERFACE` | `/ietf-interfaces:interfaces/interface` | periodic, 60 s | 2 s | IETF 127 pcap |
+
+  The periodic subscriptions announce period 6000 and anchor `2025-01-01T00:00:30Z`, as the pcap does.
+  Subscription 12 sends what subscription 6 sends.
+  The two differ in ID and filter reference.
+  The filters are by reference, answered through `get` on `filters`, which lists each filter once.
+  The filter references come from `nc-get-reply/get-sp-subscription.xml`.
+- The start burst is the four `subscription-started`, then the sync `push-update` of 11: five messages.
+- `subscription-started` of 6, 11 and 12 names one module in `module-version`: `ietf-interfaces@2018-02-20`.
+- A periodic `ietf-interfaces` push-update (6 and 12) holds at most 50 interface entries (`ypPublisher.InterfacePageSize`).
+  Further entries go out as further push-updates of the same period, with consecutive message IDs and the same observation `timestamp` and `point-in-time`.
+  In the pcap, subscription 6 sends its 86 interfaces as 50 and 36 in each of 82 periods, and 12 does the same.
+  The shipped profile has 96 interfaces, so 6 and 12 each send 50 and 46.
+  The sync `push-update` of 11 is one message with every entry, as captured.
+  Subscription 8 is not paged, because no capture shows statistics paging.
+  Each page passes the scenario gate on its own (`emitAll`) and is one message for the ledger and `messages_sent`.
+  A page refused after the first was encoded but is not sent, takes no message ID and is not counted as sent.
+  The rest of that period is dropped, and the next period starts with page one.
+- Every interface list is in ascending `if-index` order (`IfCounterCycler.SortedIfIndices`), as in the router's periodic updates.
+  The pages cut that list after entry 50.
+  The order used to come from `IfIndices`, which is built from a map and differs per device.
+  Do not read the interfaces from `IfIndices` again: page two would no longer continue where page one ended.
 - A link-down interface reports `oper-status` `down`.
   The capture has 49 interfaces admin up and oper down, and none `lower-layer-down`.
-- Subscription 10 is the captured on-change subscription (the router's subscription 11).
-  Its filter is `/ietf-interfaces:interfaces/interface` and its `on-change` container carries `dampening-period` 500 and no `sync-on-start` leaf.
+- Subscription 11's `on-change` container carries `dampening-period` 500 and no `sync-on-start` leaf.
   The sync `push-update` carries every interface entry with `point-in-time` `initial-state`.
 - A `push-change-update` carries one YANG Patch edit per interface.
   The target is `/ietf-interfaces:interfaces/interface[name=<name>]` with the name as it is.
   The value is the whole entry under `interface`, without a module prefix.
   `point-in-time` is `state-changed`.
-- An interface entry has the leaves `name`, `description`, `type`, `enabled`, `link-up-down-trap-enable`, `admin-status`, `oper-status`, `last-change`, `if-index`, `phys-address` and `speed`, in that order, for subscriptions 9 and 10.
+- An interface entry has the leaves `name`, `description`, `type`, `enabled`, `link-up-down-trap-enable`, `admin-status`, `oper-status`, `last-change`, `if-index`, `phys-address` and `speed`, in that order, for subscriptions 6, 11 and 12.
   `description` is the whole topology link label, else the `ifAlias` in the device profile.
   SNMP serves the same label cut to the 64 octets IF-MIB allows; the leaf here is a YANG `string` with no limit.
-  Subscription 10 writes it on every entry, empty or not, as the IETF 127 capture does.
-  Subscription 9 leaves an empty `description` out, as the IETF 125 capture does.
-  `phys-address` is upper case in a periodic `push-update` and in a `push-change-update`, and lower case in the sync `push-update` of the on-change subscription, as captured.
-- The YANG library carries `augmented-by` entries (draft-ietf-netmod-yang-library-augmentedby).
-  They let NetCalyx load the envelope, observation, distributed-notification, push-revision and UDP-notif transport modules.
-- `ietf-netconf-monitoring` is served because the NE lists it.
-- The library lists the features of each implemented module, copied from the NE capture.
-- `content-id` is the FNV-32a hash of the module list and the features, as a decimal string.
+  Subscription 11 writes it on every entry, empty or not, as the IETF 127 capture does.
+  Subscriptions 6 and 12 leave an empty `description` out, as the IETF 125 capture and the IETF 127 samples of 6 do.
+  `phys-address` is upper case in a periodic `push-update` and in a `push-change-update`, and lower case in the sync `push-update` of 11, as captured.
+- `higher-layer-if` lists the subinterfaces of a port, and `lower-layer-if` names the port of a subinterface.
+  Both come from the interface state engine (`InterfaceState.Parent` and `Children`), so the leaves and the subinterface state cannot disagree.
+  In the sync and the change-updates of 11 the leaf sits between `phys-address` and `speed`.
+  In a periodic push-update of 6 and 12 it is the last leaf, after `speed`.
+  Both positions are as captured, on `100GE0/1/2` and `100GE0/1/2.23`.
+  Statistics carry neither.
+  The shipped profile has no subinterface, so a default device sends neither leaf; the `-layers` fixtures cover them.
+- The YANG library is the router's own.
+  `resources/huawei_ne8000/netconf/get-yang-library.xml` holds the `<data>` content of the captured `get-yang-library` reply, and nl6 serves it unchanged, as `6wind_vrouter` serves its own.
+  It has two module sets, `config-module` and `state-module`, and `modules-state`.
+  The content-id `2338653103` is read from that file.
+  The hello capability and `yang-library-content-id` in every `subscription-started` carry it, in decimal as the router writes it.
+- nl6 used to build its own library from 34 modules of the IETF 123 capture, with an FNV-32a hash as content-id.
+  That library could not carry the router's content-id, and it needed features and `augmented-by` rows added by hand.
+  The router's library lists all of them itself.
+- `get-schema` answers only from an embedded source at the exact revision the library lists.
+  35 modules are embedded, listed with their origin in `go/nl6/resources/huawei_ne8000/README.md`.
+  Every other module the library lists answers `invalid-value`, and so does a listed name at a revision the library does not list.
+  `TestVrpEmbeddedModulesAreListed` fails when an embedded file is not listed at its revision.
+  Never rename a source to a revision the library lists to make a module available: the text would claim a revision it does not have.
+- `ietf-yang-push-revision` is served at `2025-08-29`, the revision the library lists.
+  Its payload keys `module-version` by `name`, which only 2025-08-29 defines (2024-12-17 used `module-name`).
+  NetCalyx v0.4.0 bundles `2025-12-07` under `assets/yang/`. Whether that revision keeps the `name` key is not yet checked.
+- The library lists `ietf-interfaces` with the deviation `huawei-ietf-interfaces-deviations-NE8000-F1A`, and nl6 embeds it at `2026-02-24`, from the NetCalyx receiver cache of the IETF 127 ALIVE test.
+  It replaces the type of `interface/description` with `string { length "1..242"; }`.
+  The router's own sync update of 11 writes `"description":""` on 82 of 86 entries, so the captured message breaks the router's deviation.
+  nl6 writes an empty `description` the same way.
+  yanglint accepts the message as a notification (`-t notif`) and rejects its `datastore-contents` as data (`-t data`) with `Unsatisfied length`.
+  `TestVrpDeviationRejectsEmptyDescription` pins that error and fails on any other.
+  nl6 reproduces the router, flaw included: do not drop the module or fill in a `description` to make the error go away.
+- `TestYangPushPayloadsValidateWithYanglint` validates every fixture with `-t notif` against a test-only reduction of the library (`ypLibraryForSources`).
+  The reduction is one module set with the embedded modules.
+  libyang reads only the first module set of a library, and the router splits its schema over two.
+  It also leaves out `ietf-yang-library-augmentedby`, because libyang 6.5 holds that module built in at `2026-08-26` and refuses a library that lists it at another revision.
+  The reduction exists in the test only, never in what nl6 serves.
+- `ietf-netconf-monitoring` is served because the library lists it.
 
 ## Where nl6 goes beyond the captures
 
-- Subscription 10 keeps the ID 10 and the filter reference `ONCHANGEINTERFACE`.
-  The captured router uses ID 11, and its filter reference is not in the capture.
-- `higher-layer-if` and `lower-layer-if` are not sent.
-  The captured router lists each on one interface, between `phys-address` and `speed`.
-- The sync `push-update` goes out right after `subscription-started`.
+- Subscription 8 is an IETF 125 shape that the IETF 127 router does not send.
+  Neither the pcap nor the `get` reply uses ID 8.
+  It is kept so collectors still get an interface counter stream.
+- The offsets are fixed at 1 s for 6 and 2 s for 12.
+  The router fires 6 about 1.2 s after the anchor and 12 between 0.5 and 8 s after 6, and its period on 12 varies between 52 and 66 s.
+- `subscription-started` goes out in one burst.
+  The router sends two: subscriptions 1 to 7, then 11 to 19 about 4.5 s later.
+- The sync `push-update` of 11 goes out right after `subscription-started`.
   The captured router sends it 5 seconds later.
+- The sync `push-update` of 11 is in ascending `if-index` order.
+  The router sorts it by name as text.
+  A YANG list keyed by name carries no meaning in its order.
 - `patch-id` counts the change-updates of a device from 0.
   The capture has one change-update, with `patch-id` 2.
 - Dampening follows RFC 8641.
@@ -77,7 +157,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   Changes in the next 5 seconds are collected and sent as one update when the period ends, one edit per interface in ifIndex order, each with the entry as it is then.
   The capture has one change-update and cannot confirm this.
 - An admin change that also moves oper-status broadcasts two events, one per leaf.
-  Subscription 10 sends the whole entry on the first and drops the second through `operTwins`.
+  Subscription 11 sends the whole entry on the first and drops the second through `operTwins`.
   The check is kept per interface and holds every pending instant, at most 4.
   That dates from the time producers broadcast after the mutator returned and two admin changes could interleave their events.
   A twin now follows its admin event directly, so the list matters only when drop-oldest ate an event.
@@ -85,16 +165,11 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   Whole pairs can no longer arrive in swapped order, because events leave the engine in mutation order.
 - Both captured message shapes fail strict validation in the NMOP chain, on the real router as on nl6.
   The Interop record section names the two causes.
-- The NE lacks the features `encode-json` (`ietf-subscribed-notifications`) and `yang-push-revision-supported` (`ietf-yang-push-revision`).
-  nl6 adds them, because its payloads sit behind them.
-- The NE lists only `ietf-notification-capabilities` as augmenting `ietf-system-capabilities`.
-  nl6 also lists `ietf-yang-push-revision`, `ietf-yp-notification` and `ietf-yp-observation`, taken from their augment targets.
 - Every interface appears in subscription 8.
   The device sent statistics for a subset.
-- `ietf-udp-client` revision `2025-05-14` is a guess.
-- `ietf-yang-push-revision` is served at revision `2025-08-29`, the revision NetGauze v0.13.0 bundled when the fixtures were written. The NE library does not list the module. Its payload keys `module-version` by `name`, which only 2025-08-29 defines (2024-12-17 used `module-name`).
-  NetCalyx v0.4.0 bundles `2025-12-07` under `assets/yang/`. Whether that revision keeps the `name` key is not yet checked.
-- The `augmented-by` rows for `ietf-yang-push-revision` and `ietf-udp-notif-transport` under `ietf-subscribed-notifications` come from the MA5800T capture, not the NE.
+- The captured messages name library `2300156437`, and nl6 announces `2338653103`, the library it serves.
+- The shipped profile has no subinterface, so a default device sends no `higher-layer-if` or `lower-layer-if`.
+  The captured router sends one of each.
 - A `get` on a subscription by ID also returns `receiver-instances`.
   Strict subtree filtering would not.
   An unknown ID returns an empty `<data/>`, and NetCalyx reports that as a parse error.
@@ -118,7 +193,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
 - The socket is a connected UDP socket bound to the device IP.
   Connecting is what lets the device see ICMP port-unreachable.
   A failed bind fails the opt-in for that device, with no fallback.
-- `-fidelity` mutes all three subscriptions through `fidelityMutesBackground(sourceBackground)`.
+- `-fidelity` mutes all four subscriptions through `fidelityMutesBackground(sourceBackground)`.
   `subscription-started` is deferred until the first unmuted activity.
 - Receiver reset: `POST /api/v1/yangpush/reset` makes every device that streams to a collector send its start burst again.
   The device announces once and UDP-notif has no delivery signal, so a collector that starts later never gets `subscription-started` or the sync `push-update`.
@@ -160,6 +235,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   One record is one message.
   The drain admit is held across all segments and the bucket is chosen after the last write, as syslog does.
   A refused message is not built, so it consumes no message ID.
+  The exception is a page after the first of a paged push: the push is encoded whole, but a refused page is not sent and takes no message ID.
   The two dampening collection sites use `gateEvent`: a state change outside the window is dropped and counts `backgroundSuppressed`.
   `ensureStarted` sets `started` only when the first announcement passes the gate.
   `ypInWindow` closes the gate at the millisecond of T1, because the report and the envelope `event-time` both have millisecond precision.
@@ -168,18 +244,19 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   The same drops also count in the shared gNMI `state_events_dropped`.
   There is no second queue: an earlier one hid every drop that happened while the exporter was busy sending.
 - Load profile.
-  Every device fires subscription 8 at the same wall-clock anchor and subscription 9 three seconds later.
+  Every device fires subscription 8 at the same wall-clock anchor, 6 one second later and 12 two seconds later.
+  6 and 12 send two messages each on the shipped profile, so a device sends five messages in those two seconds.
   A large fleet produces a synchronized burst each minute on the host and the collector.
   nl6 gives every device the captured anchor, so the fleet bursts together.
   A real fleet does only if every device is configured with one anchor.
   nl6 does not jitter it.
-- Known limitation, not fixed: when the host clock is set back, the devices send no `push-update` for the two periodic subscriptions (IDs 8 and 9) for about as long as the clock went back.
+- Known limitation, not fixed: when the host clock is set back, the devices send no `push-update` for the three periodic subscriptions (IDs 6, 8 and 12) for about as long as the clock went back.
   Example: the clock goes back 5 minutes, and the collector receives no periodic update for about 5 minutes.
   The subscriptions stay active. nl6 sends no `subscription-terminated` or `subscription-suspended`, and the updates start again on their own.
   - What happens.
     The update that was already scheduled still goes out on time.
     After that, nl6 waits until the clock is past the time of the last update it sent.
-    The on-change subscription (ID 10) is not affected. It has no schedule and sends a `push-change-update` when an interface changes state, so those updates keep arriving the whole time.
+    The on-change subscription (ID 11) is not affected. It has no schedule and sends a `push-change-update` when an interface changes state, so those updates keep arriving the whole time.
   - Why.
     `periodic` in `yangpush_exporter.go` picks the next send time with `later(obs, e.clock())`.
     After the clock goes back, the old send time is the later of the two, so the next send is planned one period after it.
@@ -198,9 +275,10 @@ Fixtures: `go/nl6/testdata/yangpush/6wind/`, whose README says which messages ar
 ### Publisher description
 
 Every per-type decision of the exporter lives in one `ypPublisher` value, picked by device type in `yangpush_publisher.go`.
-It holds the subscriptions, the publisher id, the timestamp format, the first-segment shortfall and the three encoders of `contents`: `subscription-started`, `push-update` and `push-change-update`.
+It holds the subscriptions, the publisher id, the timestamp format, the first-segment shortfall, the interface page size and the three encoders of `contents`: `subscription-started`, `push-update` and `push-change-update`.
 The 6WIND publisher has no `push-change-update` encoder.
-`huawei_ne8000` keeps its constants there, and its output is byte-identical to before.
+`huawei_ne8000` keeps its constants there.
+The 6WIND publisher has no page size and no shortfall.
 The NETCONF dialect side is shared in `netconf_yangpush.go`: the RPC table, the filter parser, `get-schema` and the receiver-instances view.
 A dialect supplies its hello, its `get` data and its module lookup.
 
@@ -288,12 +366,12 @@ The unit gate is `TestSixwindGolden`, which matches each message to its fixture 
 4. Waits 150 s, then asserts the following.
    - NetCalyx logged `YANG Library fetched from device` for each device.
    - NetCalyx's own counters, read through an OpenTelemetry Collector (OTLP gRPC in on 4317, Prometheus text out on 8889), show 0 for `netcalyx_yang_push_validation_dropped` (summed over its `reason` label), `netcalyx_yang_push_validation_yang_context_failed`, `netcalyx_yang_push_validation_yang_context_empty`, `netcalyx_collector_yang_push_caching_device_fetch_response_failed`, `netcalyx_udp_notif_decoder_malformed` and `netcalyx_udp_notif_reassembly_max_segments_exceeded`, and more than 0 for `netcalyx_collector_yang_push_caching_device_fetch_response_succeeded`, `netcalyx_yang_push_validation_yang_context_loaded` and `netcalyx_yang_push_validation_validated`.
-   - The Kafka JSON topic holds messages for subscriptions 8, 9 and 10 from each NE8000 device, and for 100, 101, 102, 103, 104 and 106 from each 6WIND device.
+   - The Kafka JSON topic holds messages for subscriptions 6, 8, 11 and 12 from each NE8000 device, and for 100, 101, 102, 103, 104 and 106 from each 6WIND device.
      The largest 6WIND subscription 102 record holds all 134 components.
      `validated` above 0 passes on the NE8000 devices alone, so it says nothing about 6WIND validation.
    - A subscription 8 Kafka record has a payload above 1436 bytes, which only reassembly can deliver.
      nl6's `segments_sent` above `messages_sent` and `send_failures` 0 (summed over collectors) are a secondary check.
-   - An interface taken down through the REST API produces a subscription 10 message with `oper-status` `down` within 10 s.
+   - An interface taken down through the REST API produces a subscription 11 message with `oper-status` `down` within 10 s.
 
 The collector config is NetCalyx's `config_udpnotif_telemetry.yaml` with the Kafka JSON endpoint, `netconf.username: simadmin` and the generated key.
 NetCalyx v0.4.0 renamed `telemetry.id` to `telemetry.service_name`, the log targets to `netcalyx_collector` and `netcalyx_yang_push`, and the metric prefix to `netcalyx.`.
@@ -302,6 +380,8 @@ Unlike NetGauze v0.13.0, NetCalyx increments a real `validation.validated` count
 Redpanda has a healthcheck and NetCalyx waits for it.
 
 ## Interop record
+
+Every run below used the earlier NE8000 subscription set: 8 statistics, 9 periodic interface and 10 on-change, with nl6's own YANG library.
 
 `make test-interop-yangpush` passed on 2026-12-21 on a Debian 13 guest (Proxmox, 8 vCPU, 16 GB; Docker 26.1.5, Compose 2.26.1, Go 1.27.5) against NetCalyx v0.4.0 and Redpanda v26.3.2, `main` at `d1155e41`.
 It was the first run with three `huawei_ne8000` and three `6wind_vrouter` devices.
@@ -335,7 +415,7 @@ nl6 reported `messages_sent=27 segments_sent=372 send_failures=0`.
 The same day, three runs with `anydata_strict_validation: true` failed and produced two findings. Both apply to the captured NE8000 as much as to nl6:
 
 - NetCalyx seeds the library load from subscription-started's `module-version` (only `ietf-interfaces`, as the NE sends it) plus transitive imports.
-  `iana-if-type` is imported by nothing, so libyang never sees it and rejects `iana-if-type:ethernetCsmacd` in every subscription 9 and subscription 10 update. nl6 now serves `iana-if-type@2017-01-19` as import-only, which the NE library lists and nl6 had missed; serving it, and even listing it as implemented, does not make NetCalyx load it.
+  `iana-if-type` is imported by nothing, so libyang never sees it and rejects `iana-if-type:ethernetCsmacd` in every subscription 9 and subscription 10 update. nl6 then served `iana-if-type@2017-01-19` as import-only, which the NE library listed and nl6 had missed; serving it, and even listing it as implemented, does not make NetCalyx load it.
 - NetCalyx parses the whole payload with libyang `ANYDATA_STRICT`.
   Before the IETF 127 capture landed, subscription 10's RFC 8072 patch value `{"ietf-interfaces:interface":[...]}` failed with `Node "interface" not found in the "ietf-interfaces" module`.
   With the captured unprefixed value `{"interface":[...]}`, it fails with `Node "interface" not found in the "ietf-yang-push" module`.

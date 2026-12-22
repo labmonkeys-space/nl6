@@ -2,6 +2,7 @@
 
 `subscription-started-8`, `subscription-started-6`, `push-update-8` and `push-update-6` derive from the NMOP hackathon capture of a Huawei VRP device.
 Source: `network-analytics/ietf-network-analytics-document-status`, `125/Hackathon/yangpush-publisher/huawei-vrp-ip/yp-notifications/`.
+`subscription-started-6` and `push-update-6` keep that shape and carry the ID 6 of the periodic interface subscription in the IETF 127 packet capture.
 
 The capture repository has no licence.
 The fixtures derived from it may be redistributed under the Apache License 2.0.
@@ -30,11 +31,13 @@ The second entry of `push-update-11` has an empty `description`, as 82 of the 86
 `push-update-6-layers`, `push-update-11-layers` and `push-change-update-11-layers` are encoder output for a port `100GE0/1/2` with one subinterface `100GE0/1/2.23`.
 The port carries `higher-layer-if` and the subinterface `lower-layer-if`.
 The leaf-lists sit where the captures put them: after `speed` in a periodic push-update, and between `phys-address` and `speed` in the on-change sync and change updates.
+`push-change-update-11-layers` holds two edits, one for the port and one for the subinterface.
 
 `segments-8.hex` holds the segment headers and lengths of `8-yp-subscripton.pcap`.
 The captured publisher id is replaced with the documentation address 192.0.2.13 (0xC000020D).
 Segment numbers, flags and lengths are unchanged.
 The message ID is 1, one digit long, so the first segment is 1427 bytes.
-That size belongs to a one-digit ID, the shortfall grows less as the ID gets longer.
+That size belongs to a one-digit ID.
+The shortfall is 10 minus the number of digits of the ID, so a longer ID gets a longer first segment.
 
 The JSON fixtures use publisher id 3221225997 (192.0.2.13, 0xC000020D) instead of the captured value.
