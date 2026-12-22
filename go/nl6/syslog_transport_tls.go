@@ -89,7 +89,7 @@ func buildSyslogTLSConfig(cfg *SyslogTLSConfig, serverName string) (*tls.Config,
 		return out, nil
 	}
 	if cfg.InsecureSkipVerify {
-		out.InsecureSkipVerify = true
+		out.InsecureSkipVerify = true // #nosec G402 -- operator opt-in per device (insecure_skip_verify) for a lab collector with no trusted certificate; off by default
 	}
 	if cfg.CAPEM != "" {
 		pool := x509.NewCertPool()

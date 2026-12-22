@@ -239,7 +239,7 @@ func buildDialoutCreds(cfg *DialoutTLSConfig, sharedCert *tls.Certificate) (cred
 func buildDialoutTLSConfig(cfg *DialoutTLSConfig, sharedCert *tls.Certificate) (*tls.Config, error) {
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if cfg.InsecureSkipVerify {
-		tlsCfg.InsecureSkipVerify = true
+		tlsCfg.InsecureSkipVerify = true // #nosec G402 -- operator opt-in (-gnmi-dialout-tls-insecure, insecure_skip_verify) for a lab collector with no trusted certificate; off by default
 	}
 	if cfg.CAPEM != "" {
 		pool := x509.NewCertPool()
