@@ -51,7 +51,8 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   The value is the whole entry under `interface`, without a module prefix.
   `point-in-time` is `state-changed`.
 - An interface entry has the leaves `name`, `description`, `type`, `enabled`, `link-up-down-trap-enable`, `admin-status`, `oper-status`, `last-change`, `if-index`, `phys-address` and `speed`, in that order, for subscriptions 9 and 10.
-  `description` is the `ifAlias` that SNMP serves: the topology link label, else the value in the device profile.
+  `description` is the whole topology link label, else the `ifAlias` in the device profile.
+  SNMP serves the same label cut to the 64 octets IF-MIB allows; the leaf here is a YANG `string` with no limit.
   Subscription 10 writes it on every entry, empty or not, as the IETF 127 capture does.
   Subscription 9 leaves an empty `description` out, as the IETF 125 capture does.
   `phys-address` is upper case in a periodic `push-update` and in a `push-change-update`, and lower case in the sync `push-update` of the on-change subscription, as captured.

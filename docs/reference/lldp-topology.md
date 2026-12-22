@@ -120,7 +120,9 @@ snmpwalk -v2c -c public 10.0.2.1 1.0.8802.1.1.2.1.4      # leaf:  3 lldpRem rows
 curl -s http://localhost:8080/api/v1/topology/status | jq # configured_links:18, active_links:18
 ```
 
-Each device's `sysName` is randomly generated at creation (e.g. `SPINE-AB12`), so the `ifAlias` labels (`to_<peer-sysName>_<peer-port>`) and `lldpRemSysName` values uniquely identify the far end of every fabric link.
+Each device's `sysName` is drawn at creation, unless the create request gives one.
+A drawn name is lower case and ends with the type slug, such as `spine-router-07-cisco-catalyst-9500`.
+The `ifAlias` labels (`to_<peer-sysName>_<peer-port>`) and the `lldpRemSysName` values therefore name the far end of every fabric link.
 Read a device's own name with `snmpget … 1.3.6.1.2.1.1.5.0`.
 
 ### Watch a link go down
@@ -225,7 +227,7 @@ Per device with at least one configured link:
 | `lldpLocSysDesc.0` (`…1.3.4.0`) | device `sysDescr` |
 | `lldpLocPortTable` (`…1.3.7.1.{2,3,4}.<ifIndex>`) | port id subtype `5`, `lldpLocPortId`/`Desc` = `ifDescr` |
 | `lldpRemTable` (`…1.4.1.1.{4..10}.0.<localPort>.1`) | the peer's chassis id, port id, sysName, sysDesc |
-| `ifAlias` (`1.3.6.1.2.1.31.1.1.1.18.<ifIndex>`) | `to_<peerSysName>_<peerIfDescr>` |
+| `ifAlias` (`1.3.6.1.2.1.31.1.1.1.18.<ifIndex>`) | `to_<peerSysName>_<peerIfDescr>`, at most 64 octets |
 
 The neighbor row index is `{lldpRemTimeMark=0, lldpRemLocalPortNum=ifIndex, lldpRemIndex=1}`.
 
@@ -238,6 +240,13 @@ These are identical to what the peer advertises in its local data, so Enlinkd ma
 - **`ifAlias` reflects configured intent** and is present regardless of oper-status. So `ifXTable` shows what *should* be connected and the LLDP table shows what is *actually up*. Diff the two to find down links.
 
 An `ifAlias` is emitted only for a link whose peer is resolvable; an unresolvable peer yields no label (never a malformed `to__`), leaving any static `ifAlias` in place.
+
+**The label is at most 64 octets**, the `DisplayString (SIZE(0..64))` limit IF-MIB sets for `ifAlias`.
+A longer label keeps the peer port whole and loses the end of the peer name.
+A peer named `secondary-nyc-firewall-cisco-catalyst-9500` on port `TwentyFiveGigE1/0/10` is served as `to_secondary-nyc-firewall-cisco-catalyst-95_TwentyFiveGigE1/0/10`.
+The whole name is in `lldpRemSysName`, which allows 255 octets.
+A peer port name of 60 octets or more leaves no room for the peer name, so that port gets no label and any static `ifAlias` stays in place.
+No shipped profile has a port name that long.
 
 ## Link propagation
 
