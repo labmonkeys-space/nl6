@@ -8,6 +8,7 @@ package main
 import (
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -146,6 +147,7 @@ func TestYangPushScenarioFreshDeviceInWindow(t *testing.T) {
 		{"ietf-subscribed-notifications:subscription-started", 12},
 		{"ietf-yang-push:push-update", 11},
 		{"ietf-yang-push:push-update", 6},
+		{"ietf-yang-push:push-update", 6},
 	}
 	for i, w := range want {
 		m := s.c.mustNext(t)
@@ -153,8 +155,8 @@ func TestYangPushScenarioFreshDeviceInWindow(t *testing.T) {
 			t.Fatalf("message %d = %s id %d msg %d seq %d, want %s id %d msg %d", i, m.Kind, m.SubID, m.MsgID, m.Seq, w.kind, w.sub, i+1)
 		}
 	}
-	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 6 || in != 6 {
-		t.Errorf("emitted %d in_window %d, want 6 and 6", em, in)
+	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 7 || in != 7 {
+		t.Errorf("emitted %d in_window %d, want 7 and 7", em, in)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -349,8 +351,9 @@ func TestYangPushScenarioLedgerIdentity(t *testing.T) {
 	}
 	s.fail.Store(true)
 	s.tick(t, time.Second)
-	if em, in, sf := s.led.emitted.Load(), s.led.inWindow.Load(), s.led.sendFailures.Load(); em != 7 || in != 6 || sf != 1 {
-		t.Errorf("emitted %d in_window %d send_failures %d, want 7, 6 and 1", em, in, sf)
+	// Both pages of subscription 6 fail: a send failure does not stop a push.
+	if em, in, sf := s.led.emitted.Load(), s.led.inWindow.Load(), s.led.sendFailures.Load(); em != 8 || in != 6 || sf != 2 {
+		t.Errorf("emitted %d in_window %d send_failures %d, want 8, 6 and 2", em, in, sf)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -442,5 +445,39 @@ func TestYangPushScenarioBeforeT0MillisecondIsOutside(t *testing.T) {
 	}
 	if em, bg := s.led.emitted.Load(), s.led.backgroundSuppressed.Load(); em != 1 || bg != 1 {
 		t.Errorf("emitted %d background_suppressed %d, want 1 and 1", em, bg)
+	}
+}
+
+// A window that closes between the pages of one push lets out the first page
+// only. The refused page consumes no message ID, and the next period starts
+// again with page one.
+func TestYangPushScenarioWindowClosesBetweenPages(t *testing.T) {
+	s := newYPScen(t, false, phaseRunning)
+	s.tick(t, ypFirstTick)
+	if m := s.c.mustNext(t); m.SubID != vrpSubs[vrpSubStats].ID || m.MsgID != 6 {
+		t.Fatalf("got %s id %d msg %d, want push-update 8 msg 6", m.Kind, m.SubID, m.MsgID)
+	}
+	s.e.scenPart.Store(s.part)
+	var once sync.Once
+	end := func() { once.Do(func() { s.setPhase(phaseStopped) }) }
+	s.onWrite.Store(&end)
+	s.tick(t, time.Second) // subscription 6
+	if got := ypRecvSizes(t, ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic].ID, 6, 1)); got[0] != 50 {
+		t.Fatalf("page one carries %d entries, want 50", got[0])
+	}
+	s.quiet(t)
+	if em, bg := s.led.emitted.Load(), s.led.backgroundSuppressed.Load(); em != 1 || bg != 1 {
+		t.Errorf("emitted %d background_suppressed %d, want 1 and 1", em, bg)
+	}
+	ypLedgerIdentity(t, s.led)
+
+	s.e.scenPart.Store(nil)
+	s.tick(t, time.Second) // subscription 12
+	ypReadPush(t, s.c, vrpSubs[vrpSubResync].ID, 7, 2)
+	s.tick(t, ypFirstTick+8*time.Second) // subscription 8 of the next period
+	ypReadPush(t, s.c, vrpSubs[vrpSubStats].ID, 9, 1)
+	s.tick(t, time.Second) // subscription 6 of the next period
+	if got := ypRecvSizes(t, ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic].ID, 10, 2)); !slices.Equal(got, []int{50, 46}) {
+		t.Errorf("next period pages %v, want [50 46]", got)
 	}
 }

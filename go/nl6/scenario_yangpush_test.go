@@ -214,8 +214,9 @@ func TestScenarioYangPush_EndToEnd(t *testing.T) {
 	if row.Protocol != "yang-push" || row.SourceIP != dev.IP.String() || row.Collector != col.addr() {
 		t.Errorf("row key = (%s, %s, %s), want (yang-push, %s, %s)", row.Protocol, row.SourceIP, row.Collector, dev.IP, col.addr())
 	}
-	if received != 3 || row.Emitted != 3 || row.Sent != 3 {
-		t.Errorf("received %d, emitted %d, sent %d, want 3 each", received, row.Emitted, row.Sent)
+	// One message of subscription 8 and two pages each of 6 and 12.
+	if received != 5 || row.Emitted != 5 || row.Sent != 5 {
+		t.Errorf("received %d, emitted %d, sent %d, want 5 each", received, row.Emitted, row.Sent)
 	}
 	if rep := buildScenarioReport(sm, c); rep.Summary.Metadata.Rate.Paced {
 		t.Error("rate.paced = true for yang-push")
@@ -225,8 +226,8 @@ func TestScenarioYangPush_EndToEnd(t *testing.T) {
 		t.Fatal("claim not released at stop")
 	}
 	fc.Advance(time.Minute)
-	if m := col.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.MsgID != 9 {
-		t.Errorf("after the scenario got %s msg %d, want push-update msg 9", m.Kind, m.MsgID)
+	if m := col.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.MsgID != 11 {
+		t.Errorf("after the scenario got %s msg %d, want push-update msg 11", m.Kind, m.MsgID)
 	}
 }
 

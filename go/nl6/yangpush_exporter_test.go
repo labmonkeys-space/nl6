@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -107,10 +109,38 @@ func ypTestStart() time.Time {
 
 func newYangPushTestDevice(t *testing.T) (*DeviceSimulator, *InterfaceState) {
 	t.Helper()
+	return newYangPushTestDeviceN(t, 0)
+}
+
+// newYangPushTestDeviceN is a huawei_ne8000 test device with n interfaces, or
+// the shipped set when n is 0. The interface set is the ifIndices with an
+// ifHCInOctets row, so n below the shipped count drops the rows of the
+// highest ifIndices, and n above it adds rows after the highest. An added
+// interface has no profile data and a synthesised name.
+func newYangPushTestDeviceN(t *testing.T, n int) (*DeviceSimulator, *InterfaceState) {
+	t.Helper()
 	sm := &SimulatorManager{resourcesCache: make(map[string]*DeviceResources)}
 	res, err := sm.LoadSpecificResources("huawei_ne8000.json")
 	if err != nil {
 		t.Fatalf("load profile: %v", err)
+	}
+	if n > 0 {
+		var idxs []int
+		var value any
+		res.oidIndex.Range(func(k, v any) bool {
+			if oid := k.(string); strings.HasPrefix(oid, hcInOIDPrefix) {
+				idx, _ := strconv.Atoi(oid[len(hcInOIDPrefix):])
+				idxs, value = append(idxs, idx), v
+			}
+			return true
+		})
+		slices.Sort(idxs)
+		for _, idx := range idxs[min(n, len(idxs)):] {
+			res.oidIndex.Delete(hcInOIDPrefix + strconv.Itoa(idx))
+		}
+		for k := range max(n-len(idxs), 0) {
+			res.oidIndex.Store(hcInOIDPrefix+strconv.Itoa(idxs[len(idxs)-1]+1+k), value)
+		}
 	}
 	mc := &MetricsCycler{}
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
@@ -278,14 +308,18 @@ func TestYangPushPeriodicAlignment(t *testing.T) {
 	readStart(t, c)
 	waitArmed(t, fc)
 	boundary := fc.Now().Add(50 * time.Second) // ypTestStart is 10 s past a boundary
+	// The interface subscriptions send two pages for the 96 interfaces.
 	order := []struct {
 		id     uint32
 		offset time.Duration
-	}{{8, 0}, {6, time.Second}, {12, 2 * time.Second}}
+		pages  int
+	}{{8, 0, 1}, {6, time.Second, 2}, {12, 2 * time.Second, 2}}
 	for k := range 3 {
 		at8 := boundary.Add(time.Duration(k) * time.Minute)
 		fc.Advance(at8.Sub(fc.Now()))
-		// Messages 1 to 5 are the four subscription-started and the sync.
+		// Messages 1 to 5 are the four subscription-started and the sync, and
+		// each period sends five messages.
+		want := 6 + 5*k
 		for i, step := range order {
 			if i > 0 {
 				if _, ok := c.next(t, 50*time.Millisecond); ok {
@@ -293,15 +327,18 @@ func TestYangPushPeriodicAlignment(t *testing.T) {
 				}
 				fc.Advance(time.Second)
 			}
-			m := c.mustNext(t)
-			if m.Kind != "ietf-yang-push:push-update" || m.SubID != step.id {
-				t.Fatalf("tick %d: got %s id %d, want push-update %d", k, m.Kind, m.SubID, step.id)
-			}
-			if want := 6 + 3*k + i; m.MsgID != uint32(want) || m.Seq != uint64(want) {
-				t.Errorf("sub %d tick %d: message id %d seq %d, want %d", step.id, k, m.MsgID, m.Seq, want)
-			}
-			if want := ypMillis(at8.Add(step.offset)); m.Obs != want {
-				t.Errorf("sub %d observation %s, want %s", step.id, m.Obs, want)
+			for range step.pages {
+				m := c.mustNext(t)
+				if m.Kind != "ietf-yang-push:push-update" || m.SubID != step.id {
+					t.Fatalf("tick %d: got %s id %d, want push-update %d", k, m.Kind, m.SubID, step.id)
+				}
+				if m.MsgID != uint32(want) || m.Seq != uint64(want) {
+					t.Errorf("sub %d tick %d: message id %d seq %d, want %d", step.id, k, m.MsgID, m.Seq, want)
+				}
+				if obs := ypMillis(at8.Add(step.offset)); m.Obs != obs {
+					t.Errorf("sub %d observation %s, want %s", step.id, m.Obs, obs)
+				}
+				want++
 			}
 		}
 		waitArmed(t, fc)
@@ -926,5 +963,170 @@ func TestYangPushBindFailureFailsOptIn(t *testing.T) {
 	if err == nil {
 		_ = e.Close()
 		t.Fatal("bind to a non-local device IP succeeded; want an error")
+	}
+}
+
+// ypEntryNames returns the interface names of a push-update contents object.
+func ypEntryNames(t *testing.T, contents []byte) []string {
+	t.Helper()
+	var v struct {
+		Update struct {
+			Contents struct {
+				Interfaces struct {
+					Interface []struct {
+						Name string `json:"name"`
+					} `json:"interface"`
+				} `json:"ietf-interfaces:interfaces"`
+			} `json:"datastore-contents"`
+		} `json:"ietf-yang-push:push-update"`
+	}
+	if err := json.Unmarshal(contents, &v); err != nil {
+		t.Fatalf("contents is not a push-update: %v\n%s", err, contents)
+	}
+	var names []string
+	for _, i := range v.Update.Contents.Interfaces.Interface {
+		names = append(names, i.Name)
+	}
+	return names
+}
+
+// ypPagingExporter is an exporter, not started, of a huawei_ne8000 with n
+// interfaces.
+func ypPagingExporter(t *testing.T, n int) *YangPushExporter {
+	t.Helper()
+	dev, _ := newYangPushTestDeviceN(t, n)
+	if got := len(dev.metricsCycler.ifCounters.Load().IfIndices()); got != n {
+		t.Fatalf("test device has %d interfaces, want %d", got, n)
+	}
+	return &YangPushExporter{dev: dev, pub: &vrpPublisher}
+}
+
+// ypPushPages reads one push of subscription s and returns the interface
+// names of each message.
+func ypPushPages(t *testing.T, e *YangPushExporter, s ypSub) [][]string {
+	t.Helper()
+	var pages [][]string
+	for _, contents := range e.pub.PushUpdate(e, s, time.Now()) {
+		pages = append(pages, ypEntryNames(t, contents))
+	}
+	return pages
+}
+
+func ypPageSizes(pages [][]string) []int {
+	sizes := make([]int, len(pages))
+	for i, p := range pages {
+		sizes[i] = len(p)
+	}
+	return sizes
+}
+
+// ypRecvEntries returns the interface entries of a received push-update.
+func ypRecvEntries(t *testing.T, m ypRecv) []any {
+	t.Helper()
+	ds, _ := m.Contents["datastore-contents"].(map[string]any)
+	ifs, _ := ds["ietf-interfaces:interfaces"].(map[string]any)
+	list, ok := ifs["interface"].([]any)
+	if m.Kind != "ietf-yang-push:push-update" || !ok {
+		t.Fatalf("message %d is %s without an interface list: %s", m.MsgID, m.Kind, m.Raw)
+	}
+	return list
+}
+
+// ypReadPush reads the n messages of one push of subscription sub, which must
+// follow message id after with the same observation timestamp.
+func ypReadPush(t *testing.T, c *ypCollector, sub uint32, after uint32, n int) []ypRecv {
+	t.Helper()
+	var out []ypRecv
+	for i := range n {
+		m := c.mustNext(t)
+		if m.Kind != "ietf-yang-push:push-update" || m.SubID != sub {
+			t.Fatalf("message %d = %s id %d, want push-update %d", i, m.Kind, m.SubID, sub)
+		}
+		if want := after + 1 + uint32(i); m.MsgID != want || m.Seq != uint64(want) {
+			t.Errorf("sub %d page %d: message id %d seq %d, want %d", sub, i, m.MsgID, m.Seq, want)
+		}
+		if i > 0 && m.Obs != out[0].Obs {
+			t.Errorf("sub %d page %d: observation %s, want %s as page 0", sub, i, m.Obs, out[0].Obs)
+		}
+		if pit := m.Contents["ietf-yp-observation:point-in-time"]; pit != "current-accounting" {
+			t.Errorf("sub %d page %d: point-in-time %v, want current-accounting", sub, i, pit)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func ypRecvSizes(t *testing.T, msgs []ypRecv) []int {
+	t.Helper()
+	sizes := make([]int, len(msgs))
+	for i, m := range msgs {
+		sizes[i] = len(ypRecvEntries(t, m))
+	}
+	return sizes
+}
+
+// A periodic interface push holds at most 50 entries per message. The pages
+// follow one another with the same observation timestamp. The statistics
+// subscription and the on-change sync are not paged.
+func TestYangPushPeriodicPaging(t *testing.T) {
+	dev, _ := newYangPushTestDeviceN(t, 96)
+	c := newYPCollector(t)
+	_, fc := startYangPushTest(t, dev, c.addr())
+	if n := len(ypRecvEntries(t, readStart(t, c)[4])); n != 96 {
+		t.Fatalf("sync of 11 carries %d entries, want 96", n)
+	}
+	waitArmed(t, fc)
+	fc.Advance(ypFirstTick)
+	stats := ypReadPush(t, c, vrpSubs[vrpSubStats].ID, 5, 1)
+	if got := ypRecvSizes(t, stats); got[0] != 96 {
+		t.Errorf("sub 8 carries %d entries, want 96", got[0])
+	}
+	fc.Advance(time.Second)
+	if got := ypRecvSizes(t, ypReadPush(t, c, vrpSubs[vrpSubPeriodic].ID, 6, 2)); !slices.Equal(got, []int{50, 46}) {
+		t.Errorf("sub 6 pages %v, want [50 46]", got)
+	}
+	if m, ok := c.next(t, 50*time.Millisecond); ok {
+		t.Fatalf("sub 6 sent a third message: %s id %d", m.Kind, m.SubID)
+	}
+	fc.Advance(time.Second)
+	if got := ypRecvSizes(t, ypReadPush(t, c, vrpSubs[vrpSubResync].ID, 8, 2)); !slices.Equal(got, []int{50, 46}) {
+		t.Errorf("sub 12 pages %v, want [50 46]", got)
+	}
+}
+
+// messages_sent counts each page.
+func TestYangPushPagingCountsEachPage(t *testing.T) {
+	dev, _ := newYangPushTestDeviceN(t, 96)
+	c := newYPCollector(t)
+	e, fc := startYangPushTest(t, dev, c.addr())
+	readStart(t, c)
+	waitArmed(t, fc)
+	fc.Advance(ypFirstTick)
+	waitArmed(t, fc)
+	before := e.messagesSent.Load()
+	fc.Advance(time.Second) // subscription 6
+	waitArmed(t, fc)
+	if d := e.messagesSent.Load() - before; d != 2 {
+		t.Errorf("messages_sent rose by %d for one period of sub 6, want 2", d)
+	}
+}
+
+// A list of exactly one page goes out as one message.
+func TestYangPushPagingExactPage(t *testing.T) {
+	if got := ypPageSizes(ypPushPages(t, ypPagingExporter(t, 50), vrpSubs[vrpSubPeriodic])); !slices.Equal(got, []int{50}) {
+		t.Errorf("pages %v, want [50]", got)
+	}
+}
+
+// Every interface is in exactly one page, in order.
+func TestYangPushPagingThreePages(t *testing.T) {
+	e := ypPagingExporter(t, 101)
+	pages := ypPushPages(t, e, vrpSubs[vrpSubPeriodic])
+	if got := ypPageSizes(pages); !slices.Equal(got, []int{50, 50, 1}) {
+		t.Fatalf("pages %v, want [50 50 1]", got)
+	}
+	whole := ypPushPages(t, e, vrpSubs[vrpSubStats])
+	if len(whole) != 1 || !slices.Equal(slices.Concat(pages...), whole[0]) {
+		t.Errorf("the pages do not hold the interfaces of the unpaged push, in its order")
 	}
 }

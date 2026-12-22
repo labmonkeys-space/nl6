@@ -49,6 +49,10 @@ type ypPublisher struct {
 	// each message of the push, in sending order. Most pushes are one
 	// message, and there is always at least one.
 	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte
+	// InterfacePageSize is the most interface entries one periodic
+	// ietf-interfaces push-update carries; a longer list goes out as further
+	// messages with the same observation timestamp. 0 means no limit.
+	InterfacePageSize int
 	// ChangeUpdate renders one edit per event: the interface as read at now,
 	// with the status leaves and last-change taken from its event. It drives
 	// only the first on-change subscription, and only interface state changes
@@ -67,8 +71,19 @@ var vrpPublisher = ypPublisher{
 		return encodeSubscriptionStarted(s, e.pubID)
 	},
 	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
-		return [][]byte{encodePushUpdate(s, obs, e.pubID, e.interfaces(obs))}
+		size := 0
+		if s.Periodic && s.Source == ypSourceInterfaces {
+			size = e.pub.InterfacePageSize
+		}
+		var msgs [][]byte
+		for _, page := range ypPages(e.interfaces(obs), size) {
+			msgs = append(msgs, encodePushUpdate(s, obs, e.pubID, page))
+		}
+		return msgs
 	},
+	// The IETF 127 router cuts a periodic interface push-update after 50
+	// entries: its 86 interfaces go out as 50 and 36.
+	InterfacePageSize: 50,
 	ChangeUpdate: func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte {
 		ifcs := make([]ypIface, 0, len(evts))
 		for _, evt := range evts {
@@ -80,6 +95,16 @@ var vrpPublisher = ypPublisher{
 		}
 		return encodePushChangeUpdate(s, now, e.pubID, e.nextPatchID(), ifcs)
 	},
+}
+
+// ypPages splits ifs into pages of at most size entries, in order. There is
+// always at least one page: an empty list is one empty page, and size 0 means
+// one page for the whole list.
+func ypPages(ifs []ypIface, size int) [][]ypIface {
+	if size <= 0 || len(ifs) <= size {
+		return [][]ypIface{ifs}
+	}
+	return slices.Collect(slices.Chunk(ifs, size))
 }
 
 // The captured VRP device sizes its first segment 9 bytes below the later
