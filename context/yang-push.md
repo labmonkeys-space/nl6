@@ -150,9 +150,10 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   It buffers a `push-update` for a subscription it does not know and reads that subscription over NETCONF by its id, so it recovers on the first periodic push.
   That comes from its source at the `v0.4.0` tag, not from a run.
   Without a reset it misses only the sync `push-update` of the on-change subscriptions.
-- Not run yet: devices first, then NetCalyx, then the reset, on the Linux interop host.
-  It has to show that NetCalyx validates the sync `push-update` that follows `subscription-started` at once.
+- Verified against NetCalyx v0.4.0 with devices first, then NetCalyx, then the reset: NetCalyx validates the sync `push-update` that follows `subscription-started` at once.
   NetGauze v0.13.0 skipped validation of exactly that message at boot.
+  So nl6 sends the sync `push-update` with no delay after `subscription-started`.
+  The Interop record section has the run.
 - A `yang-push` scenario installs `scenPart` on the exporter.
   `gate` then decides per message: `backgroundSuppressed` outside the window, else `emitted` and one of `inWindow`, `drain`, `sendFailures` or `dropped`.
   One record is one message.
@@ -269,7 +270,9 @@ A dialect supplies its hello, its `get` data and its module lookup.
 
 ### Interop
 
-`make test-interop-yangpush` has not been run with `6wind_vrouter` yet.
+`make test-interop-yangpush` runs three `6wind_vrouter` devices next to the three NE8000 ones and passed with them on 2026-12-21.
+NetCalyx recorded subscriptions 100, 101, 102, 103, 104 and 106 from every device, and each 102 record held all 134 components.
+The Interop record section has the run.
 The unit gate is `TestSixwindGolden`, which matches each message to its fixture by subscription id after normalising the instants and engine values.
 
 ## Interop gate
@@ -298,6 +301,29 @@ Unlike NetGauze v0.13.0, NetCalyx increments a real `validation.validated` count
 Redpanda has a healthcheck and NetCalyx waits for it.
 
 ## Interop record
+
+`make test-interop-yangpush` passed on 2026-12-21 on a Debian 13 guest (Proxmox, 8 vCPU, 16 GB; Docker 26.1.5, Compose 2.26.1, Go 1.27.5) against NetCalyx v0.4.0 and Redpanda v26.3.2, `main` at `d1155e41`.
+It was the first run with three `huawei_ne8000` and three `6wind_vrouter` devices.
+Result: `--- PASS: TestYangPushInterop (162.52s)`.
+NetCalyx validated 81 of 81 messages and skipped none.
+nl6 reported `messages_sent=84 segments_sent=675 send_failures=0`.
+
+The late-collector run followed on the same host, by hand, with the same six devices:
+
+- Devices first, with nothing listening on UDP 10000, for 150 s.
+  nl6 counted 55 `send_failures`.
+- NetCalyx started, for 150 s.
+  It received only the periodic subscriptions: 8 and 9 from each NE8000, and 101, 103 and 106 from each 6WIND device.
+  It found each subscription over NETCONF after a cache miss and validated all 30 records.
+  It received no `subscription-started` and nothing for subscriptions 10, 100, 102 or 104.
+- `POST /api/v1/yangpush/reset` with no body answered `devices_reset` 6 and `devices_deferred` 0.
+  Within 20 s NetCalyx recorded 27 `subscription-started`, 3 per NE8000 and 6 per 6WIND device, and the sync push-updates.
+  Subscription 10 arrived from all three NE8000 devices with `initial-state`.
+  Subscriptions 100, 102 and 104 arrived from all three 6WIND devices, each 102 record with 134 components.
+- `validation.validated` equalled `validation.received` at every reading: 30 before the reset, 84 after 20 s and 114 after 150 s.
+  NetCalyx exported no `skipped` and no `dropped` series.
+- NetCalyx held the records of a subscription it did not know yet for about 6 s, while it fetched the YANG library for it.
+  It lost none.
 
 `make test-interop-yangpush` passed on 2026-11-10 on an Ubuntu 26.04 guest (Proxmox, 8 vCPU, 16 GB; Docker 29.1.3, Compose 2.40.3, Go 1.27.3) against NetCalyx v0.4.0 and Redpanda v26.2.6, branch `netcalyx-referee` at `764acf1e`.
 Result: `--- PASS: TestYangPushInterop (157.46s)`.
