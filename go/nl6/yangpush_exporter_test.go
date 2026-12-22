@@ -367,9 +367,9 @@ func TestYangPushOnChangeSyncThenChange(t *testing.T) {
 	}
 }
 
-// description is the ifAlias SNMP serves: the topology link label, else the
-// value the device profile holds.
-func TestYangPushDescriptionIsServedIfAlias(t *testing.T) {
+// description is the topology link label, else the ifAlias the device profile
+// holds. A label within 64 octets is also what SNMP serves as ifAlias.
+func TestYangPushDescriptionIsLinkLabelElseProfileIfAlias(t *testing.T) {
 	dev, _ := newYangPushTestDevice(t)
 	e := &YangPushExporter{dev: dev}
 	static := lookupIfColumn(dev, ifAliasPrefix, 1)
@@ -394,6 +394,31 @@ func TestYangPushDescriptionIsServedIfAlias(t *testing.T) {
 	want := "to_spine1_" + devIfDescr(peer, 2)
 	if got := e.entry(e.row(1, time.Now())).Description; got != want {
 		t.Errorf("description with topology link = %q, want %q", got, want)
+	}
+}
+
+// description is a YANG string with no length limit, so it carries the whole
+// link label where SNMP serves it cut to 64 octets.
+func TestYangPushDescriptionKeepsWholeLinkLabel(t *testing.T) {
+	dev, _ := newYangPushTestDevice(t)
+	e := &YangPushExporter{dev: dev}
+	f := newLLDPFixture(t)
+	name := strings.Repeat("a", 255)
+	peer := f.addDevice(t, 2, 2, name)
+	f.mgr.mu.Lock()
+	f.mgr.devices[dev.ID] = dev
+	f.mgr.deviceIPs[dev.IP.String()] = struct{}{}
+	f.mgr.indexDeviceByIP(dev)
+	f.mgr.mu.Unlock()
+	if err := f.mgr.topology.AddLink(ep(dev.IP.String(), 1), ep(peer.IP.String(), 2)); err != nil {
+		t.Fatal(err)
+	}
+	want := "to_" + name + "_" + devIfDescr(peer, 2)
+	if len(want) <= 64 {
+		t.Fatalf("fixture: the label is %d octets, the test needs more than 64", len(want))
+	}
+	if got := e.entry(e.row(1, time.Now())).Description; got != want {
+		t.Errorf("description = %q, want the whole label %q", got, want)
 	}
 }
 

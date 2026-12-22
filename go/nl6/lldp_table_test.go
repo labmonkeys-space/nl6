@@ -17,6 +17,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // lldpFixture builds a manager with a set of devices (each with a state
@@ -726,5 +727,126 @@ func TestLLDP_ServedCacheReusedAndInvalidated(t *testing.T) {
 	afterDown := a.snmpServer.lldpServedOIDs()
 	if len(afterDown) >= beforeDown {
 		t.Errorf("expected fewer served OIDs after downing a port: was %d, now %d", beforeDown, len(afterDown))
+	}
+}
+
+// The label is whole while it fits in 64 octets. A longer one keeps the peer
+// port whole and loses the end of the peer name. A port that leaves no room
+// for any of the name gets no label.
+func TestIfAliasLabel(t *testing.T) {
+	a := func(n int) string { return strings.Repeat("a", n) }
+	underscored := "a_b_" + strings.Repeat("c", 60)
+	cases := []struct {
+		name, peerName, peerPort, want string
+	}{
+		{"short", "bravo", "GigabitEthernet0/2", "to_bravo_GigabitEthernet0/2"},
+		{"exactly 64", a(40), "TwentyFiveGigE1/0/10", "to_" + a(40) + "_TwentyFiveGigE1/0/10"},
+		{"65", a(41), "TwentyFiveGigE1/0/10", "to_" + a(40) + "_TwentyFiveGigE1/0/10"},
+		{"drawn c9500", "secondary-nyc-firewall-cisco-catalyst-9500", "TwentyFiveGigE1/0/10",
+			"to_secondary-nyc-firewall-cisco-catalyst-95_TwentyFiveGigE1/0/10"},
+		{"255-octet name", a(255), "GigabitEthernet0/2", "to_" + a(42) + "_GigabitEthernet0/2"},
+		{"underscore in name", underscored, "Gi0/1", "to_" + underscored[:55] + "_Gi0/1"},
+		{"budget of 1", "zebra", strings.Repeat("p", 59), "to_z_" + strings.Repeat("p", 59)},
+		{"port leaves no name budget", "zebra", strings.Repeat("p", 60), ""},
+		{"port alone over 64", "zebra", strings.Repeat("p", 80), ""},
+		{"multi-byte port", a(40), strings.Repeat("é", 20), "to_" + a(20) + "_" + strings.Repeat("é", 20)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ifAliasLabel(c.peerName, c.peerPort)
+			if got != c.want {
+				t.Errorf("ifAliasLabel = %q (%d octets), want %q", got, len(got), c.want)
+			}
+			if len(got) > 64 {
+				t.Errorf("%d octets, IF-MIB allows 64", len(got))
+			}
+			if !utf8.ValidString(got) {
+				t.Errorf("%q is not valid UTF-8", got)
+			}
+		})
+	}
+}
+
+// GET, GETNEXT and GETBULK reach the label by different paths and must serve
+// the same bounded value. lldpRemSysName keeps the whole name.
+func TestLLDP_IfAliasBoundedOnGetWalkAndBulk(t *testing.T) {
+	f := newLLDPFixture(t)
+	a := f.addDevice(t, 1, 4, "alpha")
+	longName := strings.Repeat("a", 255)
+	b := f.addDevice(t, 2, 4, longName)
+	must(t, f.mgr.topology.AddLink(ep(a.IP.String(), 1), ep(b.IP.String(), 2)))
+
+	want := "to_" + strings.Repeat("a", 42) + "_GigabitEthernet0/2"
+	oid := ifAliasPrefix + "1"
+	if got := a.snmpServer.findResponse(oid); got != want {
+		t.Errorf("GET ifAlias = %q, want %q", got, want)
+	}
+	gotOID, gotVal := a.snmpServer.findNextOID(ifAliasPrefix + "0")
+	if gotOID != oid || gotVal != want {
+		t.Errorf("GETNEXT = %s %q, want %s %q", gotOID, gotVal, oid, want)
+	}
+	col := strings.TrimSuffix(ifAliasPrefix, ".")
+	resp := a.snmpServer.handleGetBulk(col, buildGetBulkPDUForFuzz(0, 1, col))
+	if !bytes.Contains(resp, []byte(want)) {
+		t.Fatalf("GETBULK response does not carry %q", want)
+	}
+	if bytes.Contains(resp, []byte(strings.Repeat("a", 43))) {
+		t.Errorf("GETBULK response carries more of the peer name than the bound allows")
+	}
+	if got := a.snmpServer.findResponse(remOID(colLldpRemSysName, 1)); got != longName {
+		t.Errorf("lldpRemSysName = %d octets, want the whole %d-octet name", len(got), len(longName))
+	}
+}
+
+// A peer port name that leaves no room for the peer name gets no topology
+// label, so the profile's own ifAlias is served.
+func TestLLDP_IfAliasTooLongPortFallsThroughToStatic(t *testing.T) {
+	f := newLLDPFixture(t)
+	a := f.addDevice(t, 1, 4, "alpha")
+	b := f.addDevice(t, 2, 4, "bravo")
+	b.resources.oidIndex.Store(".1.3.6.1.2.1.2.2.1.2.2", strings.Repeat("p", 60))
+	indexResources(b.resources)
+	a.resources.oidIndex.Store(ifAliasPrefix+"1", "STATIC-ALIAS")
+	indexResources(a.resources)
+	must(t, f.mgr.topology.AddLink(ep(a.IP.String(), 1), ep(b.IP.String(), 2)))
+
+	if got := devIfDescr(b, 2); len(got) != 60 {
+		t.Fatalf("fixture: peer port name is %d octets, want 60", len(got))
+	}
+	if got := a.snmpServer.findResponse(ifAliasPrefix + "1"); got != "STATIC-ALIAS" {
+		t.Errorf("GET ifAlias = %q, want the static value", got)
+	}
+	gotOID, gotVal := a.snmpServer.findNextOID(ifAliasPrefix + "0")
+	if gotOID != ifAliasPrefix+"1" || gotVal != "STATIC-ALIAS" {
+		t.Errorf("GETNEXT = %s %q, want %s1 with the static value", gotOID, gotVal, ifAliasPrefix)
+	}
+}
+
+// Without a static row, a port whose peer port name leaves no room for the
+// peer name has no ifAlias at all: absent on GET, skipped by the walk, and
+// not in a GETBULK answer. The walk reads a cached served set, a different
+// path from GET.
+func TestLLDP_IfAliasTooLongPortWithoutStaticIsAbsent(t *testing.T) {
+	f := newLLDPFixture(t)
+	a := f.addDevice(t, 1, 4, "alpha")
+	b := f.addDevice(t, 2, 4, "bravo")
+	b.resources.oidIndex.Store(".1.3.6.1.2.1.2.2.1.2.2", strings.Repeat("p", 60))
+	indexResources(b.resources)
+	must(t, f.mgr.topology.AddLink(ep(a.IP.String(), 1), ep(b.IP.String(), 2)))
+
+	oid := ifAliasPrefix + "1"
+	if got := a.snmpServer.findResponse(oid); got != valueNoSuchObject {
+		t.Errorf("GET ifAlias = %q, want noSuchObject", got)
+	}
+	if gotOID, gotVal := a.snmpServer.findNextOID(ifAliasPrefix + "0"); gotOID == oid {
+		t.Errorf("GETNEXT landed on %s with %q, want the walk to skip it", gotOID, gotVal)
+	}
+	col := strings.TrimSuffix(ifAliasPrefix, ".")
+	resp := a.snmpServer.handleGetBulk(col, buildGetBulkPDUForFuzz(0, 1, col))
+	if len(resp) == 0 {
+		t.Fatal("GETBULK gave no response")
+	}
+	if bytes.Contains(resp, encodeOID(oid)) {
+		t.Errorf("GETBULK answer carries %s, want the port skipped", oid)
 	}
 }

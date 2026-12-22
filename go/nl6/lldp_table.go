@@ -159,31 +159,66 @@ func (s *SNMPServer) localSysName() string {
 	return s.device.sysName
 }
 
+// linkLabel is the label of a topology link as its near end shows it: the far
+// end's sysName and port name, whole and unbounded.
+func linkLabel(peerName, peerPort string) string {
+	return "to_" + peerName + "_" + peerPort
+}
+
+// maxIfAliasOctets is the size IF-MIB gives ifAlias: DisplayString (SIZE(0..64)).
+const maxIfAliasOctets = 64
+
+// ifAliasLabel is the link label as ifAlias serves it: linkLabel when that
+// fits in maxIfAliasOctets, else the same form with the end of the peer name
+// cut off and the port name whole. It is "" when the port name leaves no room
+// for any of the peer name, so that port has no topology label.
+func ifAliasLabel(peerName, peerPort string) string {
+	whole := linkLabel(peerName, peerPort)
+	if len(whole) <= maxIfAliasOctets {
+		return whole
+	}
+	// The port stays whole: a cut port can read as a different real port. The
+	// name loses its end, where a drawn name carries only the type slug. A
+	// device name is printable ASCII, so a byte cut is a character cut.
+	budget := maxIfAliasOctets - (len(whole) - len(peerName))
+	if budget < 1 {
+		return ""
+	}
+	return linkLabel(peerName[:budget], peerPort)
+}
+
+// linkPeer returns the sysName and port name of the far end of the topology
+// link on dev's interface. ok is false when the port has no link, or the peer
+// is not created yet or has no sysName. The caller supplies the peer lookup,
+// for a caller that must not block on the manager lock.
+func linkPeer(mgr *SimulatorManager, dev *DeviceSimulator, ifIndex int, find func(ip string) *DeviceSimulator) (name, port string, ok bool) {
+	if dev == nil {
+		return "", "", false
+	}
+	ll, found := findLink(mgr.topology.LinksFor(dev.IP.String()), ifIndex)
+	if !found {
+		return "", "", false
+	}
+	peer := find(ll.PeerIP)
+	if peer == nil || peer.sysName == "" {
+		return "", "", false
+	}
+	return peer.sysName, devIfDescr(peer, ll.PeerIfIndex), true
+}
+
 // devIfAlias is the ifAlias of dev's interface: the label of the topology link
-// on that port, or "" when the port has no resolvable link.
+// on that port within maxIfAliasOctets, or "" when the port has no label and
+// the profile's own value applies.
 func devIfAlias(dev *DeviceSimulator, ifIndex int) string {
 	mgr := lldpManager()
 	if mgr == nil {
 		return ""
 	}
-	return devIfAliasVia(mgr, dev, ifIndex, mgr.FindDeviceByIP)
-}
-
-// devIfAliasVia is devIfAlias with the peer lookup supplied by the caller, for
-// a caller that must not block on the manager lock.
-func devIfAliasVia(mgr *SimulatorManager, dev *DeviceSimulator, ifIndex int, find func(ip string) *DeviceSimulator) string {
-	if dev == nil {
+	name, port, ok := linkPeer(mgr, dev, ifIndex, mgr.FindDeviceByIP)
+	if !ok {
 		return ""
 	}
-	ll, found := findLink(mgr.topology.LinksFor(dev.IP.String()), ifIndex)
-	if !found {
-		return ""
-	}
-	peer := find(ll.PeerIP)
-	if peer == nil || peer.sysName == "" {
-		return "" // unresolvable peer / no sysName → no label (never "to__")
-	}
-	return "to_" + peer.sysName + "_" + devIfDescr(peer, ll.PeerIfIndex)
+	return ifAliasLabel(name, port)
 }
 
 // lldpGet resolves a single LLDP-MIB or ifAlias OID to its dynamic value,
@@ -365,10 +400,12 @@ func (s *SNMPServer) buildLLDPServedOIDs(mgr *SimulatorManager) []kvOID {
 		}
 		peerDesc := devIfDescr(peer, ll.PeerIfIndex)
 
-		// ifAlias label (intent — present regardless of liveness). Skipped
+		// ifAlias label (intent, present regardless of liveness). Skipped
 		// when the peer has no sysName so we never emit a malformed "to__".
+		// ifAliasLabel is "" when the peer port leaves no room for the name,
+		// and add drops an empty value, so the profile's ifAlias is served.
 		if peer.sysName != "" {
-			add(ifAliasPrefix+strconv.Itoa(port), "to_"+peer.sysName+"_"+peerDesc)
+			add(ifAliasPrefix+strconv.Itoa(port), ifAliasLabel(peer.sysName, peerDesc))
 		}
 
 		// Remote table — live links only.
