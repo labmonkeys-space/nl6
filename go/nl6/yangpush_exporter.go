@@ -260,7 +260,7 @@ func (e *YangPushExporter) run() {
 	fire := func(p *periodicTimer) {
 		obs := p.next
 		e.ensureStarted()
-		e.emit(e.clock(), func() []byte { return e.pub.PushUpdate(e, p.sub, obs) })
+		e.emitAll(e.clock(), func() [][]byte { return e.pub.PushUpdate(e, p.sub, obs) })
 		p.next = ypNextFire(p.sub, later(obs, e.clock()))
 		p.timer.ResetAt(p.next)
 	}
@@ -477,7 +477,7 @@ func (e *YangPushExporter) ensureStarted() {
 		if !s.SyncAtStart {
 			continue
 		}
-		if !e.emit(now, func() []byte { return e.pub.PushUpdate(e, s, now) }) {
+		if !e.emitAll(now, func() [][]byte { return e.pub.PushUpdate(e, s, now) }) {
 			return
 		}
 	}
@@ -492,6 +492,26 @@ func (e *YangPushExporter) emit(eventTime time.Time, contents func() []byte) boo
 		return false
 	}
 	done(e.send(eventTime, contents()))
+	return true
+}
+
+// emitAll sends the messages of one push, each gated and counted on its own,
+// and reports whether every one was let out. It stops at the first refusal:
+// the rest of the push is not sent. messages runs only after the first message
+// passes the gate, and must return at least one message.
+func (e *YangPushExporter) emitAll(eventTime time.Time, messages func() [][]byte) bool {
+	ok, done := e.gate(eventTime)
+	if !ok {
+		return false
+	}
+	for i, contents := range messages() {
+		if i > 0 {
+			if ok, done = e.gate(eventTime); !ok {
+				return false
+			}
+		}
+		done(e.send(eventTime, contents))
+	}
 	return true
 }
 

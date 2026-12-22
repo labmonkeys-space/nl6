@@ -27,7 +27,9 @@ var sixwindPublisher = ypPublisher{
 	Timestamp:           func(t time.Time) string { return t.UTC().Format(sixwindTimestampLayout) },
 	FirstSegShortfall:   0,
 	SubscriptionStarted: sixwindSubscriptionStarted,
-	PushUpdate:          sixwindPushUpdate,
+	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
+		return [][]byte{sixwindPushUpdate(e, s, obs)}
+	},
 }
 
 // sixwindTimestampLayout is the captured date-and-time form of event-time and

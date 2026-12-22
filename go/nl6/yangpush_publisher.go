@@ -45,8 +45,10 @@ type ypPublisher struct {
 
 	// Each encoder returns the whole contents object of one notification.
 	SubscriptionStarted func(e *YangPushExporter, s ypSub) []byte
-	// PushUpdate reads the device at obs.
-	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) []byte
+	// PushUpdate reads the device at obs and returns the contents object of
+	// each message of the push, in sending order. Most pushes are one
+	// message, and there is always at least one.
+	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte
 	// ChangeUpdate renders one edit per event: the interface as read at now,
 	// with the status leaves and last-change taken from its event. It drives
 	// only the first on-change subscription, and only interface state changes
@@ -64,8 +66,8 @@ var vrpPublisher = ypPublisher{
 	SubscriptionStarted: func(e *YangPushExporter, s ypSub) []byte {
 		return encodeSubscriptionStarted(s, e.pubID)
 	},
-	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) []byte {
-		return encodePushUpdate(s, obs, e.pubID, e.interfaces(obs))
+	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
+		return [][]byte{encodePushUpdate(s, obs, e.pubID, e.interfaces(obs))}
 	},
 	ChangeUpdate: func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte {
 		ifcs := make([]ypIface, 0, len(evts))
