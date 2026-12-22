@@ -77,7 +77,7 @@ nl6.local:53 {
 ## Verify name resolution
 
 ```bash
-# List the running fleet to pick a real name/IP (names are random per run):
+# List the running fleet to pick a real name/IP (names are drawn from the device IP):
 curl -s localhost:8080/api/v1/devices | jq -r '.data[].ip'
 dig @localhost -p 5353 nl6.local AXFR | grep ' A '   # the forward names + IPs
 
@@ -92,7 +92,7 @@ dig @localhost "$NAME" +short                        # <name>.nl6.local. -> 10.4
 curl -s localhost:8080/api/v1/dns/status | jq
 ```
 
-**Names are synthesised.** nl6 generates each device's `sysName` randomly, so the exact forward names change per run.
+**Names are synthesised.** nl6 draws each device's `sysName` from its IP, so the same flags give the same forward names at every start.
 Read them from the AXFR (`dig @localhost -p 5353 nl6.local AXFR`) or from `/api/v1/devices`.
 Duplicate names are disambiguated deterministically (lowest IP keeps the bare label).
 

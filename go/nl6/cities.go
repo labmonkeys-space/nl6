@@ -19,11 +19,13 @@ import (
 	"encoding/csv"
 	"fmt"
 	"log"
-	mathrand "math/rand"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // WorldCity is a loaded location: the display string served as sysLocation
@@ -64,6 +66,14 @@ var fallbackCities = []WorldCity{
 	{Name: "São Paulo, Brazil", Latitude: -23.5500, Longitude: -46.6333},
 }
 
+// sortWorldCities orders the loaded list by name. A device draws its location
+// as a seeded index into the list, and the CSV branch fills the list by
+// ranging over a map, whose order differs per process. Unsorted, the same
+// device would draw another city at every start.
+func sortWorldCities() {
+	slices.SortFunc(worldCities, func(a, b WorldCity) int { return strings.Compare(a.Name, b.Name) })
+}
+
 // loadWorldCities loads cities from worldcities directory (split CSV files)
 func loadWorldCities() error {
 	dirPath := "worldcities"
@@ -76,6 +86,7 @@ func loadWorldCities() error {
 		// rest of the process (and so a test that swaps fallbackCities sees its
 		// own slice untouched).
 		worldCities = append([]WorldCity(nil), fallbackCities...)
+		sortWorldCities()
 		// The shipped fallback is compiled-in constants, so this cannot fire for
 		// it. Running the filter on BOTH branches is what makes the invariant
 		// hold of the published slice rather than of one source.
@@ -111,6 +122,7 @@ func loadWorldCities() error {
 	for _, city := range uniqueLocations {
 		worldCities = append(worldCities, city)
 	}
+	sortWorldCities()
 	dropped := dropSentinelLocations()
 
 	log.Printf("Loaded %d cities from worldcities directory (%d files)", len(worldCities), len(files))
@@ -231,10 +243,12 @@ func processCSVFile(filePath string, uniqueLocations map[string]WorldCity) error
 	return nil
 }
 
-// getRandomLocation returns a random world city (name + coordinates) from the
-// loaded list. When the dataset is empty it returns a coordinate-less
-// "Unknown Location" sentinel so callers always get a usable display string.
-func getRandomLocation() WorldCity {
+// getRandomLocation draws a world city (name + coordinates) from the loaded
+// list with rng. The list is sorted at load, so one generator state picks the
+// same city in every process that loaded the same dataset. When the dataset
+// is empty it returns a coordinate-less "Unknown Location" sentinel so callers
+// always get a usable display string.
+func getRandomLocation(rng *rand.Rand) WorldCity {
 	// Ensure cities are loaded
 	if len(worldCities) == 0 {
 		log.Printf("Warning: worldCities not loaded, loading fallback cities")
@@ -261,7 +275,7 @@ func getRandomLocation() WorldCity {
 	// retry then falls back, since a slice of nothing but sentinels has no
 	// answer to give.
 	for attempt := 0; attempt < 8; attempt++ {
-		city := worldCities[mathrand.Intn(len(worldCities))]
+		city := worldCities[rng.IntN(len(worldCities))]
 		if !isSNMPExceptionValue(city.Name) {
 			return city
 		}

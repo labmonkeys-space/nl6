@@ -75,7 +75,7 @@ func TestGetRandomLocationNeverServesASentinel(t *testing.T) {
 		{Name: valueEndOfMibView, Latitude: 3, Longitude: 4},
 	}
 	for i := 0; i < 50; i++ {
-		got := getRandomLocation()
+		got := getRandomLocation(newSeededRand(int64(i)))
 		if isSNMPExceptionValue(got.Name) {
 			t.Fatalf("getRandomLocation returned %q, which encodes as an RFC 3416 exception "+
 				"rather than a sysLocation string", got.Name)
@@ -98,7 +98,7 @@ func TestGetRandomLocationNeverServesASentinel(t *testing.T) {
 	}
 	redrawn, fellBack := 0, 0
 	for i := 0; i < 200; i++ {
-		switch got := getRandomLocation(); {
+		switch got := getRandomLocation(newSeededRand(int64(i))); {
 		case got == want:
 			redrawn++
 		case got.Name == unknownLocationName:
@@ -118,7 +118,7 @@ func TestGetRandomLocationNeverServesASentinel(t *testing.T) {
 
 	// Positive control: an ordinary name is served untouched.
 	worldCities = []WorldCity{want}
-	if got := getRandomLocation(); got != want {
+	if got := getRandomLocation(newSeededRand(1)); got != want {
 		t.Errorf("getRandomLocation() = %+v, want %+v", got, want)
 	}
 }
@@ -290,7 +290,7 @@ func TestSysNameCannotComposeToASentinel(t *testing.T) {
 	sawHyphen, sawLower := 0, 0
 	for _, slug := range slugs {
 		for i := 0; i < 400; i++ {
-			name := getRandomDeviceName(slug)
+			name := getRandomDeviceName(newSeededRand(int64(i)), slug)
 			if isSNMPExceptionValue(name) {
 				t.Fatalf("getRandomDeviceName(%q) = %q, which would be served as an RFC 3416 "+
 					"exception instead of a sysName string", slug, name)

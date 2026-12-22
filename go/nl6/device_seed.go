@@ -17,7 +17,7 @@ import (
 // of the device's IP, so a device serves the same values whichever request
 // created it and in whatever position. It used to be the device's index within
 // its creation request, which restarts at 0 on every request, so the first
-// device of every request served identical curves (nl6#989). Each subsystem
+// device of every request served identical curves. Each subsystem
 // still salts it, so the streams of one device differ from one another.
 func deviceSeed(ip net.IP) int64 {
 	h := fnv.New64a()
@@ -36,6 +36,14 @@ func gpuSeed(base int64, k int) int64 {
 	h.Write(b[:])
 	return int64(h.Sum64())
 }
+
+// sysNameSeedSalt and sysLocationSeedSalt separate the two identity streams of
+// a device from its curves and from each other. The location has its own
+// stream so the number of name redraws never moves it.
+const (
+	sysNameSeedSalt     int64 = 0x4e41_0000
+	sysLocationSeedSalt int64 = 0x4c4f_0000
+)
 
 // seedPCGStream is the fixed second word of every seeded generator. The seed is
 // the first, so the stream depends on all 64 bits of it.

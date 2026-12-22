@@ -17,7 +17,7 @@ package main
 
 import (
 	"fmt"
-	mathrand "math/rand"
+	"math/rand/v2"
 	"net"
 	"path/filepath"
 	"strings"
@@ -116,7 +116,7 @@ var mythNames = []string{
 // randomDeviceName is the sysName generator reserveSysName draws from. A
 // package-level var so a test can substitute a tiny or constant pool and
 // force the redraw and fallback branches, which the real generator reaches
-// only at fleet scale.
+// only at fleet scale. A substitute may ignore the generator.
 var randomDeviceName = getRandomDeviceName
 
 // maxSysNameDraws bounds the redraws in reserveSysName. At 30,000 devices of
@@ -125,8 +125,13 @@ var randomDeviceName = getRandomDeviceName
 // if the word lists ever shrink.
 const maxSysNameDraws = 64
 
-// reserveSysName draws a sysName that no live device holds and reserves it. A
-// held draw is redrawn; if every draw within maxSysNameDraws is held, the first
+// reserveSysName draws a sysName that no live device holds and reserves it.
+// The draws are a function of ip: the same address draws the same sequence of
+// names in every process, so the name returned depends only on ip, typeSlug
+// and the names held when it is called. A batch that reserves in ascending IP
+// order therefore reproduces its names at every start.
+//
+// A held draw is redrawn; if every draw within maxSysNameDraws is held, the first
 // draw gets the device IPv4 appended as "-a-b-c-d", which is unique because
 // live device IPs are. Both creation paths MUST reserve through
 // reserveDeviceIdentity, which calls it, and release on every exit that drops
@@ -135,9 +140,12 @@ func (sm *SimulatorManager) reserveSysName(typeSlug string, ip net.IP) string {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	inUse := sm.sysNamesLocked()
+	// One generator for the first draw and every redraw, so a redraw is the
+	// next name of this device's stream and not a draw another device moved.
+	rng := newSeededRand(deviceSeed(ip) ^ sysNameSeedSalt)
 	var first string
 	for i := 0; i < maxSysNameDraws; i++ {
-		name := randomDeviceName(typeSlug)
+		name := randomDeviceName(rng, typeSlug)
 		if i == 0 {
 			first = name
 		}
@@ -172,57 +180,57 @@ func (sm *SimulatorManager) releaseSysNameLocked(name string) {
 	delete(sm.sysNamesInUse, name)
 }
 
-// getRandomDeviceName generates a random device name using various patterns.
+// getRandomDeviceName draws a device name from rng, using various patterns.
 // When typeSlug is non-empty it is appended as a suffix (e.g. "-cisco-catalyst-9500").
 // The result is always lowercase.
-func getRandomDeviceName(typeSlug string) string {
+func getRandomDeviceName(rng *rand.Rand, typeSlug string) string {
 
 	// Choose a random pattern for the device name
 	patterns := []func() string{
 		// Pattern 1: PREFIX-TYPE-NUMBER (e.g., CORE-RTR-01)
 		func() string {
-			prefix := devicePrefixes[mathrand.Intn(len(devicePrefixes))]
-			devType := deviceTypes[mathrand.Intn(len(deviceTypes))]
-			number := mathrand.Intn(99) + 1
+			prefix := devicePrefixes[rng.IntN(len(devicePrefixes))]
+			devType := deviceTypes[rng.IntN(len(deviceTypes))]
+			number := rng.IntN(99) + 1
 			return fmt.Sprintf("%s-%s-%02d", prefix, devType, number)
 		},
 		// Pattern 2: LOCATION-PREFIX-NUMBER (e.g., NYC-CORE-03)
 		func() string {
-			location := deviceLocations[mathrand.Intn(len(deviceLocations))]
-			prefix := devicePrefixes[mathrand.Intn(len(devicePrefixes))]
-			number := mathrand.Intn(99) + 1
+			location := deviceLocations[rng.IntN(len(deviceLocations))]
+			prefix := devicePrefixes[rng.IntN(len(devicePrefixes))]
+			number := rng.IntN(99) + 1
 			return fmt.Sprintf("%s-%s-%02d", location, prefix, number)
 		},
 		// Pattern 3: ANIMAL-NUMBER (e.g., WOLF-07)
 		func() string {
-			animal := animalNames[mathrand.Intn(len(animalNames))]
-			number := mathrand.Intn(99) + 1
+			animal := animalNames[rng.IntN(len(animalNames))]
+			number := rng.IntN(99) + 1
 			return fmt.Sprintf("%s-%02d", animal, number)
 		},
 		// Pattern 4: MYTH-LOCATION (e.g., ATLAS-NYC)
 		func() string {
-			myth := mythNames[mathrand.Intn(len(mythNames))]
-			location := deviceLocations[mathrand.Intn(len(deviceLocations))]
+			myth := mythNames[rng.IntN(len(mythNames))]
+			location := deviceLocations[rng.IntN(len(deviceLocations))]
 			return fmt.Sprintf("%s-%s", myth, location)
 		},
 		// Pattern 5: PREFIX-LOCATION-TYPE (e.g., CORE-NYC-SWH)
 		func() string {
-			prefix := devicePrefixes[mathrand.Intn(len(devicePrefixes))]
-			location := deviceLocations[mathrand.Intn(len(deviceLocations))]
-			devType := deviceTypes[mathrand.Intn(len(deviceTypes))]
+			prefix := devicePrefixes[rng.IntN(len(devicePrefixes))]
+			location := deviceLocations[rng.IntN(len(deviceLocations))]
+			devType := deviceTypes[rng.IntN(len(deviceTypes))]
 			return fmt.Sprintf("%s-%s-%s", prefix, location, devType)
 		},
 		// Pattern 6: TYPE-ANIMAL-NUMBER (e.g., RTR-HAWK-12)
 		func() string {
-			devType := deviceTypes[mathrand.Intn(len(deviceTypes))]
-			animal := animalNames[mathrand.Intn(len(animalNames))]
-			number := mathrand.Intn(99) + 1
+			devType := deviceTypes[rng.IntN(len(deviceTypes))]
+			animal := animalNames[rng.IntN(len(animalNames))]
+			number := rng.IntN(99) + 1
 			return fmt.Sprintf("%s-%s-%02d", devType, animal, number)
 		},
 	}
 
 	// Select a random pattern and generate the name
-	pattern := patterns[mathrand.Intn(len(patterns))]
+	pattern := patterns[rng.IntN(len(patterns))]
 	name := pattern()
 	if typeSlug != "" {
 		name = name + "-" + typeSlug
