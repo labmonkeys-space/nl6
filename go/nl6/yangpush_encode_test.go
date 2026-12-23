@@ -260,12 +260,13 @@ func TestYpIfaceFromStatus(t *testing.T) {
 // captured sets repeat some, identically), modules-state holds the same
 // entries, and a deviation or augmented-by naming a module
 // outside mods is dropped, because both are leafrefs to a listed module.
-// Everything else is copied as captured. This is a test fixture: nl6 serves
-// lib whole.
+// Everything else is copied from lib. This is a test fixture: nl6 serves
+// both module sets.
 //
 // libyang 6.5 holds its own ietf-yang-library-augmentedby (2026-08-26) and
 // refuses a library that lists the module at another revision. The yanglint
-// test therefore leaves that module out of mods; libyang still parses the
+// test therefore leaves that module out of mods, which drops the one
+// reference the served library keeps to it; libyang still parses the
 // augmented-by rows with its own copy.
 func ypLibraryForSources(lib []byte, mods []yangModule) []byte {
 	// nameRev returns the name@revision of an entry, or "" when mods lacks it.
@@ -330,7 +331,8 @@ func ypYanglintDir(t *testing.T) (dir, libFile string) {
 		}
 	}
 	libFile = filepath.Join(dir, "yang-library.xml")
-	if err := os.WriteFile(libFile, ypLibraryForSources(vrpYangLibrary, mods), 0o644); err != nil {
+	served, _ := vrpServedLibrary()
+	if err := os.WriteFile(libFile, ypLibraryForSources(served, mods), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir, libFile

@@ -158,20 +158,17 @@ func TestVrpHello(t *testing.T) {
 }
 
 func TestVrpGetYangLibrary(t *testing.T) {
-	want, err := os.ReadFile("resources/huawei_ne8000/netconf/get-yang-library.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	want, id := vrpServedLibrary()
 	c := startVrpTestClient(t, newVrpTestDevice(false))
-	if !strings.Contains(c.hello, "content-id=2338653103<") {
-		t.Fatalf("hello does not carry content-id 2338653103:\n%s", c.hello)
+	if !strings.Contains(c.hello, "content-id="+id+"<") {
+		t.Fatalf("hello does not carry content-id %s:\n%s", id, c.hello)
 	}
 	r := c.rpc(vrpNGYangLibraryReq)
 	if !strings.HasPrefix(r, `<rpc-reply xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="m1"`) {
 		t.Fatalf("reply envelope:\n%.300s", r)
 	}
 	if got := vrpDataInner(t, r); got != string(want) {
-		t.Fatalf("data differs from the captured file\n got: %.400s\nwant: %.400s", got, want)
+		t.Fatalf("data differs from the served library\n got: %.400s\nwant: %.400s", got, want)
 	}
 
 	// Each subtree alone returns only itself, as captured. NetGauze takes the
@@ -179,11 +176,11 @@ func TestVrpGetYangLibrary(t *testing.T) {
 	wantLib, wantMS := ypSplitLibrary(want)
 	lib := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
 	if lib != string(wantLib) || !strings.HasPrefix(strings.TrimSpace(lib), "<yang-library ") {
-		t.Fatalf("yang-library alone differs from the captured subtree:\n%.300s", lib)
+		t.Fatalf("yang-library alone differs from the served subtree:\n%.300s", lib)
 	}
 	ms := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
 	if ms != string(wantMS) {
-		t.Fatalf("modules-state alone differs from the captured subtree:\n%.300s", ms)
+		t.Fatalf("modules-state alone differs from the served subtree:\n%.300s", ms)
 	}
 }
 

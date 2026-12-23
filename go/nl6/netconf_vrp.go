@@ -10,12 +10,13 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 )
 
 // The VRP dialect serves what a YANG-Push collector (NetGauze) reads over
-// NETCONF from a huawei_ne8000: the captured YANG library, the embedded
-// modules through get-schema, and the configured subscriptions and their
-// filters.
+// NETCONF from a huawei_ne8000: the YANG library derived from the router's,
+// the embedded modules through get-schema, and the configured subscriptions
+// and their filters.
 
 const (
 	vrpInterfacesNS  = "urn:ietf:params:xml:ns:yang:ietf-interfaces"
@@ -42,15 +43,17 @@ func vrpHelloCaps() []string {
 	}
 }
 
-// vrpLibraryPart and vrpModulesStatePart are the two subtrees of the
-// captured library.
-var vrpLibraryPart, vrpModulesStatePart = ypSplitLibrary(vrpYangLibrary)
+// vrpLibraryParts returns the two subtrees of the served library.
+var vrpLibraryParts = sync.OnceValues(func() (yangLibrary, modulesState []byte) {
+	lib, _ := vrpServedLibrary()
+	return ypSplitLibrary(lib)
+})
 
 // vrpSubtrees is what a VRP get serves: the library, the filters and the
 // subscriptions.
 var vrpSubtrees = []ypSubtree{
-	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { return vrpLibraryPart }),
-	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { return vrpModulesStatePart }),
+	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { yl, _ := vrpLibraryParts(); return yl }),
+	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { _, ms := vrpLibraryParts(); return ms }),
 	{xml.Name{Space: netconfRFC8639, Local: "filters"}, func(s *netconfSession, _ [][]byte) []byte { return vrpFiltersXML(s.ypExporter()) }},
 	ypSubscriptionsSubtree(vrpSubscriptionsXML),
 }
