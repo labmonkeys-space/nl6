@@ -43,9 +43,15 @@ A real NE8000 sends statistics for a subset.
 
 ## The YANG library
 
-The device serves the captured library of the IETF 127 router, content-id `2338653103`.
-The messages of that capture name an older library, `2300156437`.
-nl6 announces `2338653103`, the library it serves.
+The device serves a library derived from the IETF 127 router's library (content-id `2338653103`).
+Every module entry of the router's library is served.
+A `deviation` or `augmented-by` reference to a module nl6 holds no source for is cut.
+A collector that walks these references, such as NetCalyx v0.4.0, aborts the whole fetch on the first module it cannot get.
+In `yang-library` 20 of 834 references stay, and in `modules-state` 20 of 835.
+NetCalyx v0.4.0 fetched this library from all three devices of the interop run of 23 December 2026.
+The content-id is nl6's own, `157030466`, a hash of the served library.
+Collectors cache a library by content-id, and the served library is not the router's, so it cannot carry the router's `2338653103`.
+The messages of the capture name an older library, `2300156437`.
 
 The library lists far more modules than nl6 holds.
 `get-schema` answers for the 38 modules nl6 embeds, at the revision the library lists.

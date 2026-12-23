@@ -1,6 +1,7 @@
 # huawei_ne8000 NETCONF data and YANG sources
 
 The `huawei_ne8000` VRP NETCONF dialect (`netconf_vrp.go`, `yangpush_modules.go`) embeds the files in `netconf/` and `yang/` unchanged.
+It derives the library it serves from `netconf/get-yang-library.xml` in code.
 The captures come from the public repository `network-analytics/ietf-network-analytics-document-status`.
 Those may be redistributed under the Apache License 2.0.
 The capture owner's permission covers the Huawei YANG modules as well as the captures.
@@ -11,7 +12,13 @@ The capture owner's permission covers the Huawei YANG modules as well as the cap
 The captured reply has SHA-256 `268903ebf72d5a531e27738c1279b99df1d82001574f6ce73d5879034f347d33`.
 It holds the `yang-library` with two module sets, `config-module` and `state-module`, and the `modules-state`, with content-id `2338653103`.
 The file holds the bytes between `<data>` and `</data>` of the captured reply, whitespace included.
-nl6 serves it verbatim, so the `<data>` content of its reply equals the capture.
+nl6 does not serve it unchanged.
+Every module entry of the router's library is served.
+A `deviation` or `augmented-by` reference to a module nl6 holds no source for is cut.
+A collector that walks these references, such as NetCalyx v0.4.0, aborts the whole fetch on the first module it cannot get.
+In `yang-library` 20 of 834 references stay, and in `modules-state` 20 of 835.
+The content-id is nl6's own, `157030466`, a hash of the served library.
+Collectors cache a library by content-id, and the served library is not the router's, so it cannot carry the router's `2338653103`.
 It carries no hostname, address or user name.
 
 ## yang/

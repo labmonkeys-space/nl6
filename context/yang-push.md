@@ -108,13 +108,35 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   Both positions are as captured, on `100GE0/1/2` and `100GE0/1/2.23`.
   Statistics carry neither.
   The shipped profile has no subinterface, so a default device sends neither leaf; the `-layers` fixtures cover them.
-- The YANG library is the router's own.
-  `resources/huawei_ne8000/netconf/get-yang-library.xml` holds the `<data>` content of the captured `get-yang-library` reply, and nl6 serves it unchanged, as `6wind_vrouter` serves its own.
+- The YANG library is derived from the router's own.
+  `resources/huawei_ne8000/netconf/get-yang-library.xml` holds the `<data>` content of the captured `get-yang-library` reply, byte for byte.
   It has two module sets, `config-module` and `state-module`, and `modules-state`.
-  The content-id `2338653103` is read from that file.
-  The hello capability and `yang-library-content-id` in every `subscription-started` carry it, in decimal as the router writes it.
-- nl6 used to build its own library from 34 modules of the IETF 123 capture, with an FNV-32a hash as content-id.
-  That library could not carry the router's content-id, and it needed features and `augmented-by` rows added by hand.
+  `servedYangLibrary` derives the served library from it once, at first use.
+  Every `module` and `import-only-module` entry of the router's library is served as captured.
+  A `deviation` or `augmented-by` reference stays only when nl6 embeds the module it names at the revision the library lists.
+  The line of every other reference is cut, in both parts.
+  In `yang-library`, 20 of 834 references stay and 814 are cut.
+  In `modules-state`, 20 of 835 stay and 815 are cut.
+  `TestVrpServedLibraryReferencesAreServed` logs these counts.
+- A collector that walks references aborts on the first module it cannot fetch.
+  NetCalyx v0.4.0 fetches the library, then walks the imports, `deviation` and `augmented-by` references from the subscribed module, recursively, with one `get-schema` per module.
+  On the first `invalid-value` it drops the whole fetch for the device.
+  Against the library served unchanged, a one-device run fetched `ietf-interfaces`, `ietf-subscribed-notifications`, `ietf-yang-types`, `huawei-ietf-interfaces-deviations-NE8000-F1A`, `ietf-network-instance` and `ietf-ip`.
+  It then stopped at `ieee802-dot1ax-linkagg@2025-09-30`, which has no source.
+  With that module present it went on to `ietf-inet-types`, `ietf-netconf-acm` and `ietf-restconf`, and stopped at `huawei-ietf-subscribed-notifications-deviations-NE8000-F1A@2025-02-24`.
+  The full closure of the captured library is 544 modules, most of them Huawei native.
+  So never serve the captured library unchanged, and never keep a reference to a module without a source.
+  No IEEE module is embedded: the `augmented-by` reference to `ieee802-dot1ax-linkagg` is cut like any other.
+  `TestVrpReferenceWalkStaysInsideSources` repeats the walk over the served library and fails on the first module `get-schema` cannot answer.
+  Against the captured library the same walk trips on `ieee802-dot1ax-linkagg`, which `TestVrpReferenceWalkTripsOnCapturedLibrary` pins.
+- The content-id is nl6's own, `157030466`.
+  It is the FNV-32a hash of the served library with the `content-id` and `module-set-id` values empty, in decimal as the router writes its own.
+  Collectors cache a library by content-id.
+  The served library is not the router's, so the router's `2338653103` would name another library.
+  `content-id`, `module-set-id`, the hello capability and `yang-library-content-id` in every `subscription-started` carry it.
+  It changes when the captured library or the set of kept references changes.
+- nl6 used to build its own library from 34 modules of the IETF 123 capture.
+  That library needed features and `augmented-by` rows added by hand.
   The router's library lists all of them itself.
 - `get-schema` answers only from an embedded source at the exact revision the library lists.
   38 modules are embedded, listed with their origin in `go/nl6/resources/huawei_ne8000/README.md`.
@@ -139,7 +161,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   `TestVrpDeviationRejectsEmptyDescription` pins that error on `push-update-11` and `push-update-11-layers`.
   It fails on any error line that does not name the path of a `description` leaf, because a `name` longer than 63 characters prints the same `Unsatisfied length`.
   nl6 reproduces the router, flaw included: do not drop the module or fill in a `description` to make the error go away.
-- `TestYangPushPayloadsValidateWithYanglint` validates every fixture with `-t notif` against a test-only reduction of the library (`ypLibraryForSources`).
+- `TestYangPushPayloadsValidateWithYanglint` validates every fixture with `-t notif` against a test-only reduction of the served library (`ypLibraryForSources`).
   The reduction is one module set with the embedded modules.
   libyang reads only the first module set of a library, and the router splits its schema over two.
   It also leaves out `ietf-yang-library-augmentedby`, because libyang 6.5 holds that module built in at `2026-08-26` and refuses a library that lists it at another revision.
@@ -180,7 +202,7 @@ Interop gate: `make test-interop-yangpush`, `examples/netcalyx/`, `go/nl6/yangpu
   The Interop record section names the two causes.
 - Every interface appears in subscription 8.
   The device sent statistics for a subset.
-- The captured messages name library `2300156437`, and nl6 announces `2338653103`, the library it serves.
+- The captured messages name library `2300156437`, and nl6 announces `157030466`, its own content-id for the library it serves.
 - The shipped profile has no subinterface, so a default device sends no `higher-layer-if` or `lower-layer-if`.
   The captured router sends one of each.
 - A `get` on a subscription by ID also returns `receiver-instances`.
@@ -394,7 +416,30 @@ Redpanda has a healthcheck and NetCalyx waits for it.
 
 ## Interop record
 
-Every run below used the earlier NE8000 subscription set: 8 statistics, 9 periodic interface and 10 on-change, with nl6's own YANG library.
+The two runs of 22 and 23 December used the current NE8000 subscription set (6, 8, 11 and 12) and the derived YANG library.
+Every older run below used the earlier set: 8 statistics, 9 periodic interface and 10 on-change, with nl6's own YANG library.
+
+Both runs below were on a throwaway Debian 13 guest (kernel 6.12.115, amd64, 8 cores, 16 GB; Docker 26.1.5, Go 1.27.5) against NetCalyx 0.4.0 from its release `.deb`.
+
+`make test-interop-yangpush` failed for the NE8000 on 2026-12-22, with the captured library served unchanged, a state that was never released.
+NetCalyx validated 45 of 45 messages and skipped none, all of them from the three 6WIND devices.
+nl6 reported `messages_sent=90 segments_sent=636 send_failures=0`.
+NetCalyx never logged `YANG Library fetched from device` for an NE8000, and inside the gate's 150 s it logged no error either.
+A one-device run watched for ten minutes showed why.
+Each fetch attempt took 3 to 4.5 minutes and ended with `network fetcher failed to fetch yang library from device` and an `invalid-value` RpcReply.
+The cause is the reference walk in "Where nl6 goes beyond the captures": one module without a source aborts the whole fetch, and the full closure is 544 modules.
+`TestVrpReferenceWalkStaysInsideSources` now catches this without a collector.
+
+`make test-interop-yangpush` passed on 2026-12-23 with the derived library.
+Result: `--- PASS: TestYangPushInterop (162.60s)`.
+NetCalyx validated 96 of 96 messages and skipped none.
+nl6 reported `messages_sent=96 segments_sent=642 send_failures=0` and 6 reassembled subscription 8 records.
+NetCalyx logged `YANG Library fetched from device` 30 times, 12 of them for the three NE8000 devices, one per subscription and device.
+The on-change check passed: a subscription 11 message with `oper-status` `down` arrived within 10 s.
+The subscription 11 sync update, with its empty `description`, was not dropped.
+It passed NetCalyx's validation as the gate configures it, although the embedded deviation module limits `description` to 1..242.
+The only warnings were the known 6WIND ones: the canonical form of the subscription 106 target xpath, and the SSH close.
+Not measured: the `get-schema` calls per device and the fetch time.
 
 `make test-interop-yangpush` passed on 2026-12-21 on a Debian 13 guest (Proxmox, 8 vCPU, 16 GB; Docker 26.1.5, Compose 2.26.1, Go 1.27.5) against NetCalyx v0.4.0 and Redpanda v26.3.2, `main` at `d1155e41`.
 It was the first run with three `huawei_ne8000` and three `6wind_vrouter` devices.

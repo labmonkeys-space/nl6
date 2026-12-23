@@ -13,10 +13,10 @@ import (
 	"sync"
 )
 
-// The VRP dialect serves what a YANG-Push collector (NetGauze) reads over
-// NETCONF from a huawei_ne8000: the YANG library derived from the router's,
-// the embedded modules through get-schema, and the configured subscriptions
-// and their filters.
+// The VRP dialect serves what a YANG-Push collector (NetGauze, NetCalyx)
+// reads over NETCONF from a huawei_ne8000: the YANG library derived from the
+// router's, the embedded modules through get-schema, and the configured
+// subscriptions and their filters.
 
 const (
 	vrpInterfacesNS  = "urn:ietf:params:xml:ns:yang:ietf-interfaces"

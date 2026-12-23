@@ -72,7 +72,7 @@ The behaviour on the wire follows captures in [network-analytics/ietf-network-an
 
 | Behaviour | Capture |
 | --- | --- |
-| YANG library `2338653103`, served unchanged | IETF 127, `yangpush-publisher/huawei-vrp-ip/nc-get-reply` |
+| The router's YANG library (`2338653103`): every module entry, without references to modules nl6 has no source for | IETF 127, `yangpush-publisher/huawei-vrp-ip/nc-get-reply` |
 | Subscriptions 6 and 12: IDs, filter references, periods, anchor, paging at 50 entries | IETF 127 packet capture, `yangpush-publisher/huawei-vrp-ip` |
 | Subscription 8: `subscription-started` and push-update leaves | IETF 125, `yangpush-publisher/huawei-vrp-ip` |
 | Subscription 11: `subscription-started`, the sync push-update, the YANG Patch target and value of a `push-change-update` | IETF 127, `mb-alive-test-result` |
@@ -95,7 +95,11 @@ nl6 differs from the captures in these points:
 - Changes inside a dampening period are collected into one update, as RFC 8641 describes.
   The capture cannot confirm that either.
 - The captured messages name library `2300156437`.
-  nl6 announces `2338653103`, the library it serves.
+  nl6 announces `157030466`, its own content-id for the library it serves.
+- The library keeps every module entry of the router's, but cuts each `deviation` and `augmented-by` reference to a module nl6 has no source for.
+  A collector that walks those references aborts on the first module it cannot fetch.
+  In `yang-library` 20 of 834 references stay, and in `modules-state` 20 of 835.
+  NetCalyx v0.4.0 fetched this library from all three devices of the interop run of 23 December 2026.
 - `get-schema` serves only the 38 modules nl6 embeds and answers `invalid-value` for the rest of the library.
 - Every interface appears in subscription 8.
   The router sent statistics for a subset.

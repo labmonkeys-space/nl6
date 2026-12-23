@@ -142,8 +142,15 @@ The device IPv4 address as a big-endian unsigned integer is both the header obse
 
 NETCONF over SSH on `-netconf-port` serves the VRP dialect.
 A collector can read the YANG library, the module list, and the modules with `get-schema`.
-The library is the one the IETF 127 router serves, unchanged, with content-id `2338653103`.
-The NETCONF hello and `yang-library-content-id` in every `subscription-started` carry that content-id as a decimal string.
+The library is derived from the one the IETF 127 router serves, content-id `2338653103`.
+Every module entry of the router's library is served.
+A `deviation` or `augmented-by` reference to a module nl6 holds no source for is cut.
+A collector that walks these references, such as NetCalyx v0.4.0, aborts the whole fetch on the first module it cannot get.
+In `yang-library` 20 of 834 references stay, and in `modules-state` 20 of 835.
+NetCalyx v0.4.0 fetched this library from all three devices of the interop run of 23 December 2026.
+The content-id is nl6's own, `157030466`, a hash of the served library.
+Collectors cache a library by content-id, and the served library is not the router's.
+`content-id`, `module-set-id`, the NETCONF hello and `yang-library-content-id` in every `subscription-started` carry it as a decimal string.
 The library lists about 1100 modules and submodules, most of them `huawei-*`.
 `get-schema` serves the 38 modules nl6 embeds, each at the revision the library lists.
 Every other listed module, and a listed module at another revision, answers `invalid-value`.
@@ -331,7 +338,7 @@ These differences are deliberate.
   The capture holds one change-update and cannot confirm the last two.
 - Subscription 11 sends an empty `description` on interfaces without one, as the router does.
   The deviation module the library lists allows 1 to 242 characters, so the update fails validation as data, on the router as on nl6.
-- The captured messages name library `2300156437`. nl6 announces `2338653103`, the library it serves.
+- The captured messages name library `2300156437`. nl6 announces `157030466`, its own content-id for the library it serves.
 - The shipped profile has no subinterface, so a default device sends no `higher-layer-if` or `lower-layer-if`.
 - Every interface appears in subscription 8. The real device sent statistics for a subset.
 - A `get` on a subscription by ID returns `receiver-instances`, which strict subtree filtering would not.

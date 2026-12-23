@@ -6,7 +6,10 @@
 # /keys/id_ed25519, and the output is the Kafka JSON endpoint instead of the
 # YANG endpoint, so the test reads plain JSON and needs no schema registry.
 # Enrichment and custom YANG schemas are left out on purpose: the gate checks
-# that NetCalyx fetches the YANG library from the device itself.
+# that NetCalyx fetches the YANG library from the device itself. NetCalyx walks
+# every deviation and augmented-by reference of that library and aborts on the
+# first module get-schema cannot answer, so huawei_ne8000 serves no reference
+# to a module it has no source for.
 runtime:
   threads: 4
 
@@ -41,7 +44,9 @@ udp_notif:
   # module-version plus their imports, and nothing imports iana-if-type), and
   # the subscription 11 change-update, because the RFC 8072 patch value
   # {"interface":[...]} is not a top-level tree. Both are collector-side; see
-  # context/yang-push.md.
+  # context/yang-push.md. Measured on the earlier subscription set. The gate
+  # does not run with this option on, and the run of 23 December 2026 says
+  # nothing about it.
   anydata_strict_validation: false
 
   netconf:

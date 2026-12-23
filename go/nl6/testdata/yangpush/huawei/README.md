@@ -14,7 +14,7 @@ Anonymisation:
 - Subscription 6 uses synthetic `description`, `last-change`, `phys-address`, if-index and speed values.
   The addresses come from the documentation range 00:00:5E:00:53:00/24.
 - The event time and observation time are fixed test values.
-- `yang-library-content-id` holds the id of the module set nl6 serves.
+- `yang-library-content-id` holds `157030466`, nl6's own content-id for the library it serves, not the router's.
 - The `sequence-number` values are fixed test inputs of the encoder.
   A running device counts all its messages with one counter from 1, as the IETF 127 capture does.
 

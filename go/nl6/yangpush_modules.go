@@ -164,6 +164,8 @@ func servedYangLibrary(captured []byte, sources []yangModule) (lib []byte, conte
 		}
 		lib = append(lib, yangLibRefLineRe.ReplaceAllFunc(part, func(line []byte) []byte {
 			g := yangLibRefLineRe.FindSubmatch(line)
+			// The three alternatives of the regexp are exclusive, so exactly
+			// one of the name groups is non-empty.
 			name := string(g[1]) + string(g[2]) + string(g[3])
 			rev, ok := listed[name]
 			if g[4] != nil {
