@@ -119,7 +119,7 @@ func (sm *SimulatorManager) publishOpticalAlarm(evt OpticalAlarmEvent) {
 				// an event, not steady-state chatter, and dropping it to a
 				// rate limiter would lose the very transition a collector is
 				// waiting for.
-				tx.fireWithSource(entry, opticalOverrides(evt), sourceStateDriven, noIfIndex)
+				tx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven}, noIfIndex)
 			}
 		}
 	}

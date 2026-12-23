@@ -181,6 +181,17 @@ func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader
 	return out, h
 }
 
+// fireOrigin says why a fire happens and, for an interface event, which
+// interface it names and the state the event reported. It exists for the
+// send journal; the wire path never reads it. It holds plain values, so
+// building one allocates nothing and looks nothing up.
+type fireOrigin struct {
+	src     fireSource
+	ifIndex int   // interface the fire names; 0 when it names none
+	admin   uint8 // admin status the event reported; 0 when the fire carries no event
+	oper    uint8 // oper status the event reported; 0 when the fire carries no event
+}
+
 // journalCauseFor maps a fire source to a cause. ok is false for
 // sourceScenario, whose sends are never journaled.
 func journalCauseFor(src fireSource) (cause string, ok bool) {
