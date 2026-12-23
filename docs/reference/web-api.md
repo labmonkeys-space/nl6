@@ -62,6 +62,7 @@ The same port also serves the management web UI at `/`.
 | `/api/v1/journal` | GET | The send journal: the header and the rows with `seq` greater than `since` (default 0), at most `limit` of them (default and cap 10000). See [Send journal](send-journal.md). |
 | `/api/v1/journal` | POST | Start or stop recording with `{"enabled": true|false}`. Starting clears the rows. Answers the header. See [Send journal](send-journal.md). |
 | `/api/v1/snapshot` | GET | The running devices in ascending IP order, each with its interfaces (`if_index`, `if_name`, `admin_status`, `oper_status`), and the topology links. The `if_name` is the name the send journal rows use. See [Send journal](send-journal.md). |
+| `/api/v1/flags` | GET | The value in force of every startup flag, set or defaulted, as `{"flags": {"<name>": "<value>"}}` with names without the leading dash. Flags that carry a credential are left out. See [Send journal](send-journal.md). |
 | `/api/v1/profiling` | GET | Continuous-profiling gate: the value **in force**, the startup flag, whether the SDK is pushing, and any pending auto-revert. |
 | `/api/v1/profiling` | POST | Open or close the gate at runtime, optionally with a push `server_address` and a `duration` auto-revert (24h cap). |
 | `/debug/pprof/` | GET | The Go `net/http/pprof` surface plus `godeltaprof`'s `delta_heap` / `delta_block` / `delta_mutex`, for a Grafana Alloy scrape. `503` while the gate is closed. |
