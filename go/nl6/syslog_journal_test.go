@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -190,5 +191,75 @@ func TestSyslogJournalScenarioSourceWritesNothing(t *testing.T) {
 	}
 	if rows, _ := j.Rows(0, 100); len(rows) != 0 {
 		t.Fatalf("scenario fire wrote %d rows, want 0", len(rows))
+	}
+}
+
+// syslogWireIdentity returns APP-NAME and MSGID (5424) or TAG and "" (3164)
+// as they appear in the datagram pdu.
+func syslogWireIdentity(t *testing.T, pdu []byte, format SyslogFormat) (appName, msgID string) {
+	t.Helper()
+	f := strings.Fields(string(pdu))
+	if format == SyslogFormat3164 {
+		// <PRI>Mmm DD HH:MM:SS HOSTNAME TAG: MSG
+		if len(f) < 5 {
+			t.Fatalf("3164 datagram %q has too few fields", pdu)
+		}
+		return strings.TrimSuffix(f[4], ":"), ""
+	}
+	// <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID ...
+	if len(f) < 6 {
+		t.Fatalf("5424 datagram %q has too few fields", pdu)
+	}
+	return f[3], f[5]
+}
+
+// uncleanSyslogEntry is an embedded entry with an appName the encoders
+// rewrite: a space, a framing delimiter and more than 32 characters.
+func uncleanSyslogEntry(t *testing.T) *SyslogCatalogEntry {
+	t.Helper()
+	entry := *embeddedSyslogEntry(t, "auth-failure")
+	entry.AppName = "auth daemon<x>with-a-name-longer-than-the-tag-allows"
+	entry.MsgID = "LOGIN FAIL"
+	return &entry
+}
+
+func TestSyslogJournal3164RowHasNoMsgID(t *testing.T) {
+	e, _ := newJournalSyslogExporter(t)
+	e.encoder = &RFC3164Encoder{}
+	j := startedJournal(t)
+
+	if err := e.Fire(embeddedSyslogEntry(t, "interface-down"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if row := onlyRow(t, j); row.ID.MsgID != "" || row.ID.AppName != "IFMGR" {
+		t.Fatalf("app_name, msgid = %q, %q, want IFMGR and none (3164 has no MSGID)", row.ID.AppName, row.ID.MsgID)
+	}
+}
+
+func TestSyslogJournalRowCarriesWireIdentity(t *testing.T) {
+	for _, format := range []SyslogFormat{SyslogFormat5424, SyslogFormat3164} {
+		t.Run(string(format), func(t *testing.T) {
+			var pdu []byte
+			e := newSinkExporter(t, net.IPv4(127, 0, 0, 1), func(b []byte) error {
+				pdu = append([]byte(nil), b...)
+				return nil
+			})
+			enc, err := NewSyslogEncoder(format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.encoder = enc
+			j := startedJournal(t)
+
+			if err := e.Fire(uncleanSyslogEntry(t), nil); err != nil {
+				t.Fatal(err)
+			}
+			wantApp, wantMsgID := syslogWireIdentity(t, pdu, format)
+			row := onlyRow(t, j)
+			if row.ID.AppName != wantApp || row.ID.MsgID != wantMsgID {
+				t.Fatalf("app_name, msgid = %q, %q, want the wire's %q, %q",
+					row.ID.AppName, row.ID.MsgID, wantApp, wantMsgID)
+			}
+		})
 	}
 }

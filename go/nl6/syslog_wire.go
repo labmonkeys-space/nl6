@@ -62,6 +62,11 @@ type SyslogEncoder interface {
 	// MaxMessageSize returns the recommended upper bound on encoded
 	// datagram bytes. Exporter write-buffers are sized against this.
 	MaxMessageSize() int
+
+	// Identity returns the APP-NAME (TAG under RFC 3164) and MSGID of msg as
+	// Encode writes them, sanitised and truncated. msgID is "" when the
+	// format has no MSGID field or the value is empty.
+	Identity(msg SyslogResolved) (appName, msgID string)
 }
 
 // NewSyslogEncoder returns the encoder for the given format.
@@ -190,7 +195,13 @@ const syslogSDID = "meta@32473"
 // validated at load time against this bound (design.md §D12).
 func (*RFC5424Encoder) MaxMessageSize() int { return maxSyslogMessageBytes }
 
-func (*RFC5424Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Time) error {
+// Identity returns APP-NAME and MSGID sanitised; an empty value goes on the
+// wire as NILVALUE and is returned as "".
+func (*RFC5424Encoder) Identity(msg SyslogResolved) (appName, msgID string) {
+	return sanitiseHeaderField(msg.AppName), sanitiseHeaderField(msg.MsgID)
+}
+
+func (enc *RFC5424Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Time) error {
 	if buf == nil {
 		return fmt.Errorf("syslog 5424: buf is nil")
 	}
@@ -212,14 +223,15 @@ func (*RFC5424Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Ti
 	buf.WriteByte(' ')
 
 	// HOSTNAME / APP-NAME / PROCID / MSGID (NILVALUE `-` when empty).
+	appName, msgID := enc.Identity(msg)
 	writeSyslog5424Field(buf, sanitiseHostname(msg.Hostname))
 	buf.WriteByte(' ')
-	writeSyslog5424Field(buf, sanitiseHeaderField(msg.AppName))
+	writeSyslog5424Field(buf, appName)
 	buf.WriteByte(' ')
 	// PROCID not yet in scope (design §D4); always NILVALUE.
 	buf.WriteByte('-')
 	buf.WriteByte(' ')
-	writeSyslog5424Field(buf, sanitiseHeaderField(msg.MsgID))
+	writeSyslog5424Field(buf, msgID)
 	buf.WriteByte(' ')
 
 	// STRUCTURED-DATA.
@@ -301,7 +313,24 @@ const syslogTagMaxLen = 32
 // smaller than 5424 for the same inputs, so the shared ceiling applies.
 func (*RFC3164Encoder) MaxMessageSize() int { return maxSyslogMessageBytes }
 
-func (*RFC3164Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Time) error {
+// Identity returns the TAG, sanitised to ASCII-token form and truncated to
+// 32 characters, and no MSGID: RFC 3164 has none, so msgId and
+// structuredData never reach the wire (design.md Requirement "RFC 3164 wire
+// format").
+func (*RFC3164Encoder) Identity(msg SyslogResolved) (appName, msgID string) {
+	tag := sanitiseHeaderField(msg.AppName)
+	if tag == "" {
+		// 3164 has no NILVALUE; the catalog loader rejects empty AppName
+		// so this path is defensive only.
+		tag = "unknown"
+	}
+	if len(tag) > syslogTagMaxLen {
+		tag = tag[:syslogTagMaxLen]
+	}
+	return tag, ""
+}
+
+func (enc *RFC3164Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Time) error {
 	if buf == nil {
 		return fmt.Errorf("syslog 3164: buf is nil")
 	}
@@ -331,18 +360,8 @@ func (*RFC3164Encoder) Encode(buf *bytes.Buffer, msg SyslogResolved, now time.Ti
 	buf.WriteString(sanitiseHostname(msg.Hostname))
 	buf.WriteByte(' ')
 
-	// TAG — sanitised to ASCII-token form and truncated to 32 characters.
-	// RFC 5424-only fields (msgId, structuredData) are silently ignored
-	// (design.md Requirement "RFC 3164 wire format").
-	tag := sanitiseHeaderField(msg.AppName)
-	if tag == "" {
-		// 3164 has no NILVALUE; the catalog loader rejects empty AppName
-		// so this path is defensive only.
-		tag = "unknown"
-	}
-	if len(tag) > syslogTagMaxLen {
-		tag = tag[:syslogTagMaxLen]
-	}
+	// TAG
+	tag, _ := enc.Identity(msg)
 	buf.WriteString(tag)
 	buf.WriteByte(':')
 	if msg.Message != "" {

@@ -447,7 +447,8 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 // journalFire records one fire of entry with its outcome (journalSent or
 // journalSendFailed) in the send journal. resolved is the message as it
 // went to the encoder, or nil when the entry failed to resolve; then the
-// row names the entry only. With the journal off it costs one atomic load
+// row names the entry only. app_name and msgid are written as the encoder
+// writes them on the wire. With the journal off it costs one atomic load
 // and builds nothing; a scenario's own fire is never recorded.
 func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, resolved *SyslogResolved, origin fireOrigin, outcome string) {
 	if !journal.Recording() {
@@ -468,8 +469,9 @@ func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, resolved *Syslog
 	}
 	if resolved != nil {
 		facility, severity := int(resolved.Facility), int(resolved.Severity)
-		row.ID.AppName = resolved.AppName
-		row.ID.MsgID = resolved.MsgID
+		// The values the encoder put on the wire, not the resolved ones: a
+		// test compares the row with what its collector received.
+		row.ID.AppName, row.ID.MsgID = e.encoder.Identity(*resolved)
 		row.ID.Facility = &facility
 		row.ID.Severity = &severity
 	}
