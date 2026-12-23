@@ -603,15 +603,11 @@ func (e *TrapExporter) journalFire(entry *CatalogEntry, origin fireOrigin, outco
 		Collector: e.collectorStr,
 		Cause:     cause,
 		Outcome:   outcome,
-		ID:        JournalID{Entry: entry.Name, TrapOID: entry.SnmpTrapOID},
-	}
-	if origin.ifIndex > 0 {
-		row.ID.Interfaces = []JournalInterface{{
-			IfIndex:     origin.ifIndex,
-			IfName:      e.ifNameFn(origin.ifIndex),
-			AdminStatus: ifMIBStatusLabel(origin.admin),
-			OperStatus:  ifMIBStatusLabel(origin.oper),
-		}}
+		ID: JournalID{
+			Entry:      entry.Name,
+			TrapOID:    entry.SnmpTrapOID,
+			Interfaces: journalInterfaces(origin, e.ifNameFn),
+		},
 	}
 	journal.Record(row)
 }

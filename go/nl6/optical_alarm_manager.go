@@ -126,7 +126,7 @@ func (sm *SimulatorManager) publishOpticalAlarm(evt OpticalAlarmEvent) {
 	if sx != nil {
 		if cat := sm.SyslogCatalogFor(ip); cat != nil {
 			for _, entry := range cat.EntriesByRole(role) {
-				_ = sx.fireWithSource(entry, opticalOverrides(evt), sourceStateDriven, noIfIndex)
+				_ = sx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven}, noIfIndex)
 			}
 		}
 	}

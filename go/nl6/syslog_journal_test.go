@@ -1,0 +1,194 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package main
+
+import (
+	"errors"
+	"net"
+	"reflect"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// syslog_journal_test.go pins the rows the syslog exporter writes to the
+// send journal: one per fire, at the point the write outcome is known.
+// These tests swap the package-level journal, so none of them is parallel.
+
+const syslogJournalCollector = "10.0.0.9:514"
+
+// newJournalSyslogExporter is newSinkExporter with the collector string set,
+// as the manager sets it, and a sink that counts the writes it accepts.
+func newJournalSyslogExporter(t *testing.T) (*SyslogExporter, *atomic.Int64) {
+	t.Helper()
+	var writes atomic.Int64
+	e := newSinkExporter(t, net.IPv4(127, 0, 0, 1), func([]byte) error {
+		writes.Add(1)
+		return nil
+	})
+	e.collectorStr = syslogJournalCollector
+	return e, &writes
+}
+
+func embeddedSyslogEntry(t *testing.T, name string) *SyslogCatalogEntry {
+	t.Helper()
+	cat, err := LoadEmbeddedSyslogCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := cat.ByName[name]
+	if entry == nil {
+		t.Fatalf("embedded syslog catalog has no %q", name)
+	}
+	return entry
+}
+
+func TestSyslogJournalStateChangeRow(t *testing.T) {
+	e, _ := newJournalSyslogExporter(t)
+	j := startedJournal(t)
+	entry := embeddedSyslogEntry(t, "interface-down")
+
+	if err := e.FireForStateChange(entry, StateChange{IfIndex: 3, Admin: AdminUp, Oper: OperDown}); err != nil {
+		t.Fatal(err)
+	}
+	row := onlyRow(t, j)
+	want := JournalRow{
+		Seq: row.Seq, Time: row.Time,
+		Device:    "127.0.0.1",
+		SysName:   "dev",
+		Protocol:  journalProtoSyslog,
+		Collector: syslogJournalCollector,
+		Cause:     journalCauseStateChange,
+		Outcome:   journalSent,
+		ID: JournalID{
+			Entry:      "interface-down",
+			AppName:    entry.AppName,
+			MsgID:      entry.MsgID,
+			Facility:   intPtr(int(entry.Facility)),
+			Severity:   intPtr(int(entry.Severity)),
+			Interfaces: []JournalInterface{{IfIndex: 3, IfName: "GigabitEthernet0/3", AdminStatus: "up", OperStatus: "down"}},
+		},
+	}
+	if !reflect.DeepEqual(row, want) {
+		t.Fatalf("row = %+v\nwant  %+v", row, want)
+	}
+	if row.ID.AppName != "IFMGR" || row.ID.MsgID != "LINKDOWN" {
+		t.Fatalf("app_name, msgid = %q, %q, want IFMGR, LINKDOWN", row.ID.AppName, row.ID.MsgID)
+	}
+}
+
+func TestSyslogJournalBackgroundRow(t *testing.T) {
+	e, _ := newJournalSyslogExporter(t)
+	j := startedJournal(t)
+
+	if err := e.fireBackground(embeddedSyslogEntry(t, "config-change"), nil); err != nil {
+		t.Fatal(err)
+	}
+	row := onlyRow(t, j)
+	if row.Cause != journalCauseBackground || row.Outcome != journalSent {
+		t.Fatalf("cause, outcome = %q, %q, want %q, %q", row.Cause, row.Outcome, journalCauseBackground, journalSent)
+	}
+	if row.ID.Entry != "config-change" || row.ID.Interfaces != nil {
+		t.Fatalf("id = %+v, want entry config-change and no interfaces", row.ID)
+	}
+}
+
+func TestSyslogJournalOnDemandRow(t *testing.T) {
+	e, _ := newJournalSyslogExporter(t)
+	j := startedJournal(t)
+
+	// FireSyslogOnDevice, behind POST /api/v1/devices/{ip}/syslog, calls Fire.
+	if err := e.Fire(embeddedSyslogEntry(t, "auth-failure"), nil); err != nil {
+		t.Fatal(err)
+	}
+	row := onlyRow(t, j)
+	if row.Cause != journalCauseOnDemand || row.Outcome != journalSent {
+		t.Fatalf("cause, outcome = %q, %q, want %q, %q", row.Cause, row.Outcome, journalCauseOnDemand, journalSent)
+	}
+	if row.ID.Entry != "auth-failure" || row.ID.Facility == nil || row.ID.Severity == nil {
+		t.Fatalf("id = %+v, want entry auth-failure with facility and severity", row.ID)
+	}
+}
+
+func TestSyslogJournalSendFailedRow(t *testing.T) {
+	e := newSinkExporter(t, net.IPv4(127, 0, 0, 1), func([]byte) error { return errors.New("refused") })
+	j := startedJournal(t)
+
+	if err := e.Fire(embeddedSyslogEntry(t, "auth-failure"), nil); err == nil {
+		t.Fatal("Fire succeeded with a refusing sink")
+	}
+	if row := onlyRow(t, j); row.Outcome != journalSendFailed || row.Cause != journalCauseOnDemand {
+		t.Fatalf("outcome, cause = %q, %q, want %q, %q", row.Outcome, row.Cause, journalSendFailed, journalCauseOnDemand)
+	}
+}
+
+func TestSyslogJournalResolveFailureRow(t *testing.T) {
+	e, writes := newJournalSyslogExporter(t)
+	j := startedJournal(t)
+
+	// An IfIndex override that does not parse fails the resolve.
+	if err := e.Fire(embeddedSyslogEntry(t, "interface-down"), map[string]string{"IfIndex": "bogus"}); err == nil {
+		t.Fatal("Fire succeeded with an unparsable IfIndex override")
+	}
+	if writes.Load() != 0 {
+		t.Fatalf("sink received %d writes, want 0", writes.Load())
+	}
+	row := onlyRow(t, j)
+	want := JournalID{Entry: "interface-down"}
+	if row.Outcome != journalSendFailed || !reflect.DeepEqual(row.ID, want) {
+		t.Fatalf("outcome, id = %q, %+v, want %q, %+v", row.Outcome, row.ID, journalSendFailed, want)
+	}
+}
+
+func TestSyslogJournalOffWritesNothing(t *testing.T) {
+	e, writes := newJournalSyslogExporter(t)
+	var nameCalls atomic.Int64
+	e.ifNameFn = func(int) string {
+		nameCalls.Add(1)
+		return "GigabitEthernet0/3"
+	}
+	j := startedJournal(t)
+	j.Stop()
+
+	entry := embeddedSyslogEntry(t, "interface-down")
+	if err := e.FireForStateChange(entry, StateChange{IfIndex: 3, Admin: AdminUp, Oper: OperDown}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Fire(entry, nil); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := j.Rows(0, 100); len(rows) != 0 {
+		t.Fatalf("stopped journal holds %d rows, want 0", len(rows))
+	}
+	if writes.Load() != 2 {
+		t.Fatalf("sink received %d writes, want 2", writes.Load())
+	}
+	// The wire template looks the name up once per fire. A second lookup
+	// would be the journal building a row it then throws away.
+	if got := nameCalls.Load(); got != 2 {
+		t.Fatalf("ifNameFn called %d times for 2 fires, want 2", got)
+	}
+}
+
+func TestSyslogJournalScenarioSourceWritesNothing(t *testing.T) {
+	e, writes := newJournalSyslogExporter(t)
+	j := startedJournal(t)
+
+	gate := &atomic.Pointer[gateState]{}
+	now := time.Now()
+	gate.Store(&gateState{phase: phaseRunning, t0: now.Add(-time.Minute), t1: now.Add(time.Hour)})
+	e.scenPart.Store(&scenarioPart{gate: gate, ledger: &ledgerEntry{}, drain: &drainGate{}, now: time.Now})
+
+	if err := e.fireScenario(embeddedSyslogEntry(t, "config-change"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if writes.Load() != 1 {
+		t.Fatalf("sink received %d writes, want the scenario fire on the wire", writes.Load())
+	}
+	if rows, _ := j.Rows(0, 100); len(rows) != 0 {
+		t.Fatalf("scenario fire wrote %d rows, want 0", len(rows))
+	}
+}

@@ -192,6 +192,21 @@ type fireOrigin struct {
 	oper    uint8 // oper status the event reported; 0 when the fire carries no event
 }
 
+// journalInterfaces returns the interfaces element of a row for origin, or
+// nil when the fire names no interface. ifName looks up the interface name
+// of an ifIndex.
+func journalInterfaces(origin fireOrigin, ifName func(ifIndex int) string) []JournalInterface {
+	if origin.ifIndex <= 0 {
+		return nil
+	}
+	return []JournalInterface{{
+		IfIndex:     origin.ifIndex,
+		IfName:      ifName(origin.ifIndex),
+		AdminStatus: ifMIBStatusLabel(origin.admin),
+		OperStatus:  ifMIBStatusLabel(origin.oper),
+	}}
+}
+
 // journalCauseFor maps a fire source to a cause. ok is false for
 // sourceScenario, whose sends are never journaled.
 func journalCauseFor(src fireSource) (cause string, ok bool) {
