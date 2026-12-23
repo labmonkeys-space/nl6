@@ -20,6 +20,7 @@ import (
 // These tests swap the global manager and the journal, so none is parallel.
 
 func snapshotDeviceWithState(t *testing.T, ip string, nIf int) *DeviceSimulator {
+	t.Helper()
 	speeds := make([]uint64, nIf)
 	for i := range speeds {
 		speeds[i] = 1_000_000_000

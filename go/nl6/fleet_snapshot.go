@@ -6,11 +6,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"net"
 	"net/http"
-	"sort"
 	"time"
 )
 
@@ -39,7 +36,7 @@ type snapshotDevice struct {
 type fleetSnapshot struct {
 	TakenAt string           `json:"taken_at"` // RFC 3339, milliseconds, UTC
 	Devices []snapshotDevice `json:"devices"`  // running devices, ascending IP
-	Links   []LinkJSON       `json:"links"`    // Topology.ListLinks()
+	Links   []LinkJSON       `json:"links"`    // Topology.ListLinks(), in insertion order
 }
 
 // fleetSnapshot returns the running devices in ascending numeric IP order,
@@ -47,55 +44,23 @@ type fleetSnapshot struct {
 // A device without a state engine lists no interfaces. Stopped devices are
 // left out.
 func (sm *SimulatorManager) fleetSnapshot(now time.Time) fleetSnapshot {
-	// Identity is copied under the read lock because DeleteDevice writes
-	// running under it. The device pointer is kept for the interface reads
-	// after the unlock: the resources and the metrics cycler are set once at
-	// creation, and the interface state is atomic.
-	type entry struct {
-		dev  *DeviceSimulator
-		info snapshotDevice
+	// The identity is a copy; the interface reads below touch only state that
+	// is atomic or set once at creation (see runningDevices).
+	running := sm.runningDevices()
+	devices := make([]snapshotDevice, 0, len(running))
+	for _, r := range running {
+		devices = append(devices, snapshotDevice{
+			IP:          r.ip.String(),
+			SysName:     r.sysName,
+			SysLocation: r.sysLocation,
+			DeviceType:  r.deviceType,
+			Resource:    resourceDirName(r.resourceFile),
+			Interfaces:  snapshotInterfaces(r.dev),
+		})
 	}
 	sm.mu.RLock()
-	defaultRF := sm.defaultResourceKey
-	if defaultRF == "" {
-		defaultRF = defaultResourceFile
-	}
-	entries := make([]entry, 0, len(sm.devices))
-	for _, d := range sm.devices {
-		if !d.running {
-			continue
-		}
-		name := d.sysName
-		if v, ok := d.cachedSysName.Load().(string); ok && v != "" {
-			name = v
-		}
-		loc := d.sysLocation
-		if v, ok := d.cachedSysLocation.Load().(string); ok && v != "" {
-			loc = v
-		}
-		rf := d.resourceFile
-		if rf == "" {
-			rf = defaultRF
-		}
-		entries = append(entries, entry{dev: d, info: snapshotDevice{
-			IP:          d.IP.String(),
-			SysName:     name,
-			SysLocation: loc,
-			DeviceType:  getDeviceTypeFromResourceFile(rf),
-			Resource:    resourceDirName(rf),
-		}})
-	}
 	topo := sm.topology
 	sm.mu.RUnlock()
-
-	sort.Slice(entries, func(i, j int) bool {
-		return bytes.Compare(net.ParseIP(entries[i].info.IP).To16(), net.ParseIP(entries[j].info.IP).To16()) < 0
-	})
-	devices := make([]snapshotDevice, 0, len(entries))
-	for _, e := range entries {
-		e.info.Interfaces = snapshotInterfaces(e.dev)
-		devices = append(devices, e.info)
-	}
 	links := []LinkJSON{}
 	if topo != nil {
 		links = topo.ListLinks()
@@ -118,9 +83,10 @@ func snapshotInterfaces(d *DeviceSimulator) []snapshotInterface {
 	if ic == nil || ic.State() == nil {
 		return out
 	}
+	state := ic.State()
 	nameOf := deviceIfNameFn(d)
 	for _, idx := range ic.SortedIfIndices() {
-		snap := ic.State().Snapshot(idx)
+		snap := state.Snapshot(idx)
 		out = append(out, snapshotInterface{
 			IfIndex:     idx,
 			IfName:      nameOf(idx),
