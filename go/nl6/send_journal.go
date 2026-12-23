@@ -149,7 +149,8 @@ func (j *sendJournal) Record(row JournalRow) {
 }
 
 // Rows returns the rows with Seq greater than since, oldest first, at most
-// limit of them, with the journal header. The slice is never nil.
+// limit of them, with the journal header. A limit of zero or less returns no
+// rows. The slice is never nil.
 func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -166,6 +167,10 @@ func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader
 		return out, h
 	}
 	h.FirstSeq = j.nextSeq - uint64(n)
+	// Compare in uint64 so a huge since cannot overflow the int conversion.
+	if since >= j.nextSeq-1 {
+		return out, h
+	}
 	skip := 0
 	if since >= h.FirstSeq {
 		skip = int(since - h.FirstSeq + 1)

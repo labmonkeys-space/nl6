@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -102,6 +103,18 @@ func TestJournalSinceOlderThanRing(t *testing.T) {
 	requireSeqs(t, rows, 3, 4, 5, 6)
 }
 
+func TestJournalSinceBeyondNewest(t *testing.T) {
+	j := testJournal()
+	j.Start()
+	recordN(j, 3)
+	for _, since := range []uint64{3, 4, math.MaxUint64} {
+		rows, _ := j.Rows(since, 10)
+		if rows == nil || len(rows) != 0 {
+			t.Fatalf("since %d: rows = %v", since, rows)
+		}
+	}
+}
+
 func TestJournalRestartClearsButSeqRises(t *testing.T) {
 	j := testJournal()
 	j.Start()
@@ -163,6 +176,18 @@ func TestIfMIBStatusLabel(t *testing.T) {
 	}
 }
 
+func checkUniqueSeqs(t *testing.T, j *sendJournal) {
+	t.Helper()
+	rows, _ := j.Rows(0, 100)
+	seen := map[uint64]bool{}
+	for _, r := range rows {
+		if seen[r.Seq] {
+			t.Errorf("duplicate seq %d", r.Seq)
+		}
+		seen[r.Seq] = true
+	}
+}
+
 func TestJournalConcurrentRecordAndStart(t *testing.T) {
 	j := newSendJournal(64, fixedJournalClock)
 	j.Start()
@@ -181,9 +206,9 @@ func TestJournalConcurrentRecordAndStart(t *testing.T) {
 		defer close(done)
 		for i := 0; i < 200; i++ {
 			j.Start()
-			j.Rows(0, 10)
+			checkUniqueSeqs(t, j)
 			j.Stop()
-			j.Rows(0, 10)
+			checkUniqueSeqs(t, j)
 			j.Start()
 		}
 	}()
