@@ -467,3 +467,44 @@ func TestVrpYangModuleRevisions(t *testing.T) {
 		t.Error("modules not sorted by name")
 	}
 }
+
+// A reference stays only when the source is at the revision the library
+// lists for the module it names, in both forms of the library.
+func TestServedYangLibraryCutsReferenceAtOtherRevision(t *testing.T) {
+	const captured = `<yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library">
+  <module>
+    <name>base</name>
+    <revision>2018-02-20</revision>
+    <deviation>dev</deviation>
+  </module>
+  <module>
+    <name>dev</name>
+    <revision>2026-02-24</revision>
+  </module>
+  <content-id>1</content-id>
+</yang-library>
+<modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library">
+  <module-set-id>1</module-set-id>
+  <module>
+    <name>base</name>
+    <revision>2018-02-20</revision>
+    <deviation>
+      <name>dev</name>
+      <revision>2026-02-24</revision>
+    </deviation>
+  </module>
+</modules-state>
+`
+	for _, tc := range []struct {
+		revision string
+		want     int
+	}{
+		{"2026-02-24", 2},
+		{"2025-02-24", 0},
+	} {
+		lib, _ := servedYangLibrary([]byte(captured), []yangModule{{Name: "dev", Revision: tc.revision}})
+		if got := bytes.Count(lib, []byte("<deviation>")); got != tc.want {
+			t.Errorf("source at %s: %d deviation references served, want %d\n%s", tc.revision, got, tc.want, lib)
+		}
+	}
+}

@@ -371,6 +371,12 @@ func TestInterfaceStateChildren(t *testing.T) {
 	if again := s.Children(1); again[0] != 2 {
 		t.Errorf("Children returned its own slice, a caller changed it to %v", again)
 	}
+	// The highest ifIndex is in range, and one past it is not.
+	top := NewInterfaceState(5, nil, nil)
+	top.setParents(map[int]int{4: 5})
+	if got := top.Children(5); !slices.Equal(got, []int{4}) {
+		t.Errorf("Children(5) of 5 interfaces = %v, want [4]", got)
+	}
 	for _, idx := range []int{3, 2, 0, 6} {
 		if got := s.Children(idx); got != nil {
 			t.Errorf("Children(%d) = %v, want nil", idx, got)
