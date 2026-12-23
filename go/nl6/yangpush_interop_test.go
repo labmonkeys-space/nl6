@@ -39,13 +39,12 @@ import (
 //	NL6_YANGPUSH_COLLECTOR  host:port the devices send to (10.254.0.1:10000)
 //	NL6_YANGPUSH_WAIT       how long to let the subscriptions run (default 150s)
 const (
-	yangPushInteropEnvGate    = "NL6_YANGPUSH_INTEROP"
-	yangPushInteropTopic      = "telemetry-message-json"
-	yangPushInteropNetCalyx   = "nl6-yangpush-netcalyx"
-	yangPushInteropRedpanda   = "nl6-yangpush-redpanda"
-	yangPushInteropDeviceIP   = "10.42.0.1"
-	yangPushInteropDeviceN    = 3
-	yangPushInteropOnChangeID = 10
+	yangPushInteropEnvGate  = "NL6_YANGPUSH_INTEROP"
+	yangPushInteropTopic    = "telemetry-message-json"
+	yangPushInteropNetCalyx = "nl6-yangpush-netcalyx"
+	yangPushInteropRedpanda = "nl6-yangpush-redpanda"
+	yangPushInteropDeviceIP = "10.42.0.1"
+	yangPushInteropDeviceN  = 3
 )
 
 var yangPushInteropDevices = []string{"10.42.0.1", "10.42.0.2", "10.42.0.3"}
@@ -249,14 +248,14 @@ func TestYangPushInterop(t *testing.T) {
 		metrics["netcalyx_yang_push_validation_validated"],
 		metrics["netcalyx_yang_push_validation_sent"], metrics["netcalyx_yang_push_validation_skipped"])
 
-	// 2. Kafka holds messages for subscriptions 8, 9 and 10 from every device.
+	// 2. Kafka holds messages for subscriptions 6, 8, 11 and 12 from every device.
 	msgs := yangPushInteropMessages(t)
 	seen := map[string]bool{}
 	for _, m := range msgs {
 		seen[fmt.Sprintf("%s/%d", m.Message.Meta.Export, m.Message.Meta.Sub.ID)] = true
 	}
 	for _, ip := range yangPushInteropDevices {
-		for _, id := range []int{8, 9, 10} {
+		for _, id := range []int{6, 8, 11, 12} {
 			if !seen[fmt.Sprintf("%s/%d", ip, id)] {
 				t.Errorf("no Kafka message for device %s subscription %d (%d messages total)", ip, id, len(msgs))
 			}
@@ -344,7 +343,7 @@ func TestYangPushInterop(t *testing.T) {
 		t.Errorf("send_failures=%d", fails)
 	}
 
-	// 4. An interface going down arrives on subscription 10 within 10 s. The
+	// 4. An interface going down arrives on subscription 11 within 10 s. The
 	// subscription dampens for 5 s, so a change that follows another one
 	// waits for the period to end.
 	// Bring ifIndex 3 up first so the DOWN is a real transition.
@@ -356,7 +355,7 @@ func TestYangPushInterop(t *testing.T) {
 	time.Sleep(10 * time.Second)
 	hit := false
 	for _, m := range yangPushInteropMessages(t) {
-		if m.Message.Meta.Sub.ID != yangPushInteropOnChangeID || m.Message.Meta.Export != yangPushInteropDevices[0] {
+		if m.Message.Meta.Sub.ID != int(vrpSubs[vrpSubOnChange].ID) || m.Message.Meta.Export != yangPushInteropDevices[0] {
 			continue
 		}
 		ts, err := time.Parse(time.RFC3339Nano, m.Message.Meta.Collected)
@@ -375,6 +374,6 @@ func TestYangPushInterop(t *testing.T) {
 		}
 	}
 	if !hit {
-		t.Errorf("no subscription 10 message with oper-status down for ifIndex 3 within 10 s of the POST for %s", yangPushInteropDevices[0])
+		t.Errorf("no subscription 11 message with oper-status down for ifIndex 3 within 10 s of the POST for %s", yangPushInteropDevices[0])
 	}
 }

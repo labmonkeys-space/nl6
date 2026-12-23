@@ -8,6 +8,7 @@ package main
 import (
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,16 +109,18 @@ func ypLedgerIdentity(t *testing.T, led *ledgerEntry) {
 	}
 }
 
-// The first sub-8 tick is 50 s after ypTestStart, the sub-9 tick 3 s later.
+// The first sub-8 tick is 50 s after ypTestStart, the sub-6 tick 1 s later and
+// the sub-12 tick 1 s after that.
 const ypFirstTick = 50 * time.Second
 
 func TestYangPushScenarioSilentOutsideWindow(t *testing.T) {
 	s := newYPScen(t, true, phaseArmed)
 	s.tick(t, ypFirstTick)
-	s.tick(t, 3*time.Second)
+	s.tick(t, time.Second)
+	s.tick(t, time.Second)
 	s.quiet(t)
-	if bg, em := s.led.backgroundSuppressed.Load(), s.led.emitted.Load(); bg != 2 || em != 0 {
-		t.Errorf("background_suppressed %d emitted %d, want 2 and 0", bg, em)
+	if bg, em := s.led.backgroundSuppressed.Load(), s.led.emitted.Load(); bg != 3 || em != 0 {
+		t.Errorf("background_suppressed %d emitted %d, want 3 and 0", bg, em)
 	}
 	if n := s.e.messagesSent.Load(); n != 0 {
 		t.Errorf("messages_sent = %d, want 0", n)
@@ -133,16 +136,18 @@ func TestYangPushScenarioFreshDeviceInWindow(t *testing.T) {
 	s := newYPScen(t, true, phaseArmed)
 	s.tick(t, ypFirstTick) // suppressed
 	s.setPhase(phaseRunning)
-	s.tick(t, 3*time.Second)
+	s.tick(t, time.Second)
 	want := []struct {
 		kind string
 		sub  uint32
 	}{
+		{"ietf-subscribed-notifications:subscription-started", 6},
 		{"ietf-subscribed-notifications:subscription-started", 8},
-		{"ietf-subscribed-notifications:subscription-started", 9},
-		{"ietf-subscribed-notifications:subscription-started", 10},
-		{"ietf-yang-push:push-update", 10},
-		{"ietf-yang-push:push-update", 9},
+		{"ietf-subscribed-notifications:subscription-started", 11},
+		{"ietf-subscribed-notifications:subscription-started", 12},
+		{"ietf-yang-push:push-update", 11},
+		{"ietf-yang-push:push-update", 6},
+		{"ietf-yang-push:push-update", 6},
 	}
 	for i, w := range want {
 		m := s.c.mustNext(t)
@@ -150,8 +155,8 @@ func TestYangPushScenarioFreshDeviceInWindow(t *testing.T) {
 			t.Fatalf("message %d = %s id %d msg %d seq %d, want %s id %d msg %d", i, m.Kind, m.SubID, m.MsgID, m.Seq, w.kind, w.sub, i+1)
 		}
 	}
-	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 5 || in != 5 {
-		t.Errorf("emitted %d in_window %d, want 5 and 5", em, in)
+	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 7 || in != 7 {
+		t.Errorf("emitted %d in_window %d, want 7 and 7", em, in)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -162,13 +167,13 @@ func TestYangPushScenarioClaimedAfterAnnounce(t *testing.T) {
 	s := newYPScen(t, false, phaseRunning)
 	s.e.scenPart.Store(s.part)
 	s.tick(t, ypFirstTick)
-	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.SubID != 8 || m.MsgID != 5 {
-		t.Fatalf("got %s id %d msg %d, want push-update 8 msg 5", m.Kind, m.SubID, m.MsgID)
+	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.SubID != 8 || m.MsgID != 6 {
+		t.Fatalf("got %s id %d msg %d, want push-update 8 msg 6", m.Kind, m.SubID, m.MsgID)
 	}
 	s.e.scenPart.Store(nil)
-	s.tick(t, 3*time.Second)
-	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.SubID != 9 || m.MsgID != 6 {
-		t.Fatalf("after release got %s id %d msg %d, want push-update 9 msg 6", m.Kind, m.SubID, m.MsgID)
+	s.tick(t, time.Second)
+	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-update" || m.SubID != 6 || m.MsgID != 7 {
+		t.Fatalf("after release got %s id %d msg %d, want push-update 6 msg 7", m.Kind, m.SubID, m.MsgID)
 	}
 	if em := s.led.emitted.Load(); em != 1 {
 		t.Errorf("emitted = %d after release, want 1", em)
@@ -214,9 +219,9 @@ func TestYangPushScenarioSendFailure(t *testing.T) {
 	}
 	// The failed message consumed its ID, as outside a scenario.
 	s.fail.Store(false)
-	s.tick(t, 3*time.Second)
-	if m := s.c.mustNext(t); m.MsgID != 6 {
-		t.Errorf("message id after a failure = %d, want 6", m.MsgID)
+	s.tick(t, time.Second)
+	if m := s.c.mustNext(t); m.MsgID != 7 {
+		t.Errorf("message id after a failure = %d, want 7", m.MsgID)
 	}
 }
 
@@ -229,8 +234,8 @@ func TestYangPushScenarioDrainClosed(t *testing.T) {
 	if em, dr := s.led.emitted.Load(), s.led.dropped.Load(); em != 1 || dr != 1 {
 		t.Errorf("emitted %d dropped %d, want 1 and 1", em, dr)
 	}
-	if n := s.e.messagesSent.Load(); n != 4 {
-		t.Errorf("messages_sent = %d, want the 4 start messages only", n)
+	if n := s.e.messagesSent.Load(); n != 5 {
+		t.Errorf("messages_sent = %d, want the 5 start messages only", n)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -247,7 +252,7 @@ func TestYangPushScenarioAnnounceRefusedIsRetried(t *testing.T) {
 		t.Errorf("emitted %d dropped %d, want 2 and 2: one refused announcement, one refused push-update", em, dr)
 	}
 	s.e.scenPart.Store(nil)
-	s.tick(t, 3*time.Second)
+	s.tick(t, time.Second)
 	if m := s.c.mustNext(t); m.Kind != "ietf-subscribed-notifications:subscription-started" || m.MsgID != 1 {
 		t.Fatalf("after release got %s msg %d, want subscription-started msg 1", m.Kind, m.MsgID)
 	}
@@ -256,7 +261,7 @@ func TestYangPushScenarioAnnounceRefusedIsRetried(t *testing.T) {
 
 // A device whose announcement is cut short announces all of it again at its
 // next chance. Here the scenario ends while the first subscription-started is
-// on the wire, so the other three messages are refused.
+// on the wire, so the other four messages are refused.
 func TestYangPushScenarioPartialAnnounceIsRepeated(t *testing.T) {
 	s := newYPScen(t, true, phaseArmed)
 	s.setPhase(phaseRunning)
@@ -264,8 +269,8 @@ func TestYangPushScenarioPartialAnnounceIsRepeated(t *testing.T) {
 	end := func() { once.Do(func() { s.setPhase(phaseStopped) }) }
 	s.onWrite.Store(&end)
 	s.tick(t, ypFirstTick)
-	if m := s.c.mustNext(t); m.Kind != "ietf-subscribed-notifications:subscription-started" || m.SubID != 8 || m.MsgID != 1 {
-		t.Fatalf("got %s id %d msg %d, want subscription-started 8 msg 1", m.Kind, m.SubID, m.MsgID)
+	if m := s.c.mustNext(t); m.Kind != "ietf-subscribed-notifications:subscription-started" || m.SubID != 6 || m.MsgID != 1 {
+		t.Fatalf("got %s id %d msg %d, want subscription-started 6 msg 1", m.Kind, m.SubID, m.MsgID)
 	}
 	s.quiet(t)
 	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 1 || in != 1 {
@@ -274,16 +279,17 @@ func TestYangPushScenarioPartialAnnounceIsRepeated(t *testing.T) {
 	ypLedgerIdentity(t, s.led)
 
 	s.e.scenPart.Store(nil)
-	s.tick(t, 3*time.Second)
+	s.tick(t, time.Second)
 	want := []struct {
 		kind string
 		sub  uint32
 	}{
+		{"ietf-subscribed-notifications:subscription-started", 6},
 		{"ietf-subscribed-notifications:subscription-started", 8},
-		{"ietf-subscribed-notifications:subscription-started", 9},
-		{"ietf-subscribed-notifications:subscription-started", 10},
-		{"ietf-yang-push:push-update", 10},
-		{"ietf-yang-push:push-update", 9},
+		{"ietf-subscribed-notifications:subscription-started", 11},
+		{"ietf-subscribed-notifications:subscription-started", 12},
+		{"ietf-yang-push:push-update", 11},
+		{"ietf-yang-push:push-update", 6},
 	}
 	for i, w := range want {
 		m := s.c.mustNext(t)
@@ -328,10 +334,10 @@ func TestYangPushScenarioChangeInWindow(t *testing.T) {
 		t.Fatal("no interface is up")
 	}
 	ypSetLink(s.st, up, OperDown)
-	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-change-update" || m.SubID != 10 || m.MsgID != 5 {
-		t.Fatalf("got %s id %d msg %d, want push-change-update 10 msg 5", m.Kind, m.SubID, m.MsgID)
+	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-change-update" || m.SubID != 11 || m.MsgID != 6 {
+		t.Fatalf("got %s id %d msg %d, want push-change-update 11 msg 6", m.Kind, m.SubID, m.MsgID)
 	}
-	waitArmedN(t, s.fc, 3)
+	waitArmedN(t, s.fc, 4)
 	if em, in := s.led.emitted.Load(), s.led.inWindow.Load(); em != 1 || in != 1 {
 		t.Errorf("emitted %d in_window %d, want 1 and 1", em, in)
 	}
@@ -340,13 +346,14 @@ func TestYangPushScenarioChangeInWindow(t *testing.T) {
 func TestYangPushScenarioLedgerIdentity(t *testing.T) {
 	s := newYPScen(t, true, phaseRunning)
 	s.tick(t, ypFirstTick)
-	for range 5 {
+	for range 6 {
 		s.c.mustNext(t)
 	}
 	s.fail.Store(true)
-	s.tick(t, 3*time.Second)
-	if em, in, sf := s.led.emitted.Load(), s.led.inWindow.Load(), s.led.sendFailures.Load(); em != 6 || in != 5 || sf != 1 {
-		t.Errorf("emitted %d in_window %d send_failures %d, want 6, 5 and 1", em, in, sf)
+	s.tick(t, time.Second)
+	// Both pages of subscription 6 fail: a send failure does not stop a push.
+	if em, in, sf := s.led.emitted.Load(), s.led.inWindow.Load(), s.led.sendFailures.Load(); em != 8 || in != 6 || sf != 2 {
+		t.Errorf("emitted %d in_window %d send_failures %d, want 8, 6 and 2", em, in, sf)
 	}
 	ypLedgerIdentity(t, s.led)
 }
@@ -366,10 +373,10 @@ func TestYangPushScenarioChangeBeforeT0DroppedWhileDampening(t *testing.T) {
 		t.Fatal("fewer than two interfaces are up")
 	}
 	ypSetLink(s.st, up[0], OperDown)
-	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-change-update" || m.MsgID != 5 {
-		t.Fatalf("got %s msg %d, want push-change-update msg 5", m.Kind, m.MsgID)
+	if m := s.c.mustNext(t); m.Kind != "ietf-yang-push:push-change-update" || m.MsgID != 6 {
+		t.Fatalf("got %s msg %d, want push-change-update msg 6", m.Kind, m.MsgID)
 	}
-	waitArmedN(t, s.fc, 3) // the dampening period is open
+	waitArmedN(t, s.fc, 4) // the dampening period is open
 
 	s.e.scenPart.Store(s.part)
 	ypSetLink(s.st, up[1], OperDown)
@@ -438,5 +445,39 @@ func TestYangPushScenarioBeforeT0MillisecondIsOutside(t *testing.T) {
 	}
 	if em, bg := s.led.emitted.Load(), s.led.backgroundSuppressed.Load(); em != 1 || bg != 1 {
 		t.Errorf("emitted %d background_suppressed %d, want 1 and 1", em, bg)
+	}
+}
+
+// A window that closes between the pages of one push lets out the first page
+// only. The refused page consumes no message ID, and the next period starts
+// again with page one.
+func TestYangPushScenarioWindowClosesBetweenPages(t *testing.T) {
+	s := newYPScen(t, false, phaseRunning)
+	s.tick(t, ypFirstTick)
+	if m := s.c.mustNext(t); m.SubID != vrpSubs[vrpSubStats].ID || m.MsgID != 6 {
+		t.Fatalf("got %s id %d msg %d, want push-update 8 msg 6", m.Kind, m.SubID, m.MsgID)
+	}
+	s.e.scenPart.Store(s.part)
+	var once sync.Once
+	end := func() { once.Do(func() { s.setPhase(phaseStopped) }) }
+	s.onWrite.Store(&end)
+	s.tick(t, time.Second) // subscription 6
+	if got := ypRecvSizes(t, ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic].ID, 6, 1)); got[0] != 50 {
+		t.Fatalf("page one carries %d entries, want 50", got[0])
+	}
+	s.quiet(t)
+	if em, bg := s.led.emitted.Load(), s.led.backgroundSuppressed.Load(); em != 1 || bg != 1 {
+		t.Errorf("emitted %d background_suppressed %d, want 1 and 1", em, bg)
+	}
+	ypLedgerIdentity(t, s.led)
+
+	s.e.scenPart.Store(nil)
+	s.tick(t, time.Second) // subscription 12
+	ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic2].ID, 7, 2)
+	s.tick(t, ypFirstTick+8*time.Second) // subscription 8 of the next period
+	ypReadPush(t, s.c, vrpSubs[vrpSubStats].ID, 9, 1)
+	s.tick(t, time.Second) // subscription 6 of the next period
+	if got := ypRecvSizes(t, ypReadPush(t, s.c, vrpSubs[vrpSubPeriodic].ID, 10, 2)); !slices.Equal(got, []int{50, 46}) {
+		t.Errorf("next period pages %v, want [50 46]", got)
 	}
 }

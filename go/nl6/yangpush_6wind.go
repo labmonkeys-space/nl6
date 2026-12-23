@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -25,9 +24,11 @@ var sixwindPublisher = ypPublisher{
 	Subs:                sixwindSubs,
 	PublisherID:         func(net.IP) uint32 { return 0 },
 	Timestamp:           func(t time.Time) string { return t.UTC().Format(sixwindTimestampLayout) },
-	FirstSegShortfall:   0,
+	FirstSegShortfall:   func(uint32) int { return 0 },
 	SubscriptionStarted: sixwindSubscriptionStarted,
-	PushUpdate:          sixwindPushUpdate,
+	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
+		return [][]byte{sixwindPushUpdate(e, s, obs)}
+	},
 }
 
 // sixwindTimestampLayout is the captured date-and-time form of event-time and
@@ -128,12 +129,11 @@ func sixwindDatastoreContents(e *YangPushExporter, s ypSub, obs time.Time) []byt
 	panic(fmt.Sprintf("6wind_vrouter subscription %d: no encoder for source %d", s.ID, s.Source))
 }
 
-// sixwindInterfaces encodes every interface in ifIndex order: the leaves of the
-// captured entry (name, type, enabled, oper-status, if-index, phys-address) or,
-// for stats, the name and the statistics container.
+// sixwindInterfaces encodes ifs in the order given, which the captured device
+// sends in ifIndex order: the leaves of the captured entry (name, type,
+// enabled, oper-status, if-index, phys-address) or, for stats, the name and
+// the statistics container.
 func sixwindInterfaces(ifs []ypIface, stats bool) []byte {
-	ifs = slices.Clone(ifs)
-	slices.SortFunc(ifs, func(a, b ypIface) int { return cmp.Compare(a.IfIndex, b.IfIndex) })
 	var b bytes.Buffer
 	b.WriteString(`{"ietf-interfaces:interfaces":{"interface":[`)
 	for n, i := range ifs {

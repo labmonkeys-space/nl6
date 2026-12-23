@@ -260,7 +260,7 @@ func (e *YangPushExporter) run() {
 	fire := func(p *periodicTimer) {
 		obs := p.next
 		e.ensureStarted()
-		e.emit(e.clock(), func() []byte { return e.pub.PushUpdate(e, p.sub, obs) })
+		e.emitAll(e.clock(), func() [][]byte { return e.pub.PushUpdate(e, p.sub, obs) })
 		p.next = ypNextFire(p.sub, later(obs, e.clock()))
 		p.timer.ResetAt(p.next)
 	}
@@ -404,7 +404,10 @@ func (e *YangPushExporter) speaks(now time.Time) bool {
 
 // gate decides whether one message goes out at now, and counts it. When ok,
 // the caller sends the message and reports the result through done. A refused
-// message must not be built or sent, so it consumes no message id.
+// message is not sent and takes no message id. It counts as suppressed or
+// dropped, never as emitted or sent. emit builds a message only after its
+// gate lets it out. emitAll builds all pages of a push once the first is let
+// out, so a later page the gate refuses was built but is not sent.
 //
 // For a claimed device it follows the gNMI dial-out gate for the decision and
 // syslog for the write: the drain admit is held across all segments, and the
@@ -477,7 +480,7 @@ func (e *YangPushExporter) ensureStarted() {
 		if !s.SyncAtStart {
 			continue
 		}
-		if !e.emit(now, func() []byte { return e.pub.PushUpdate(e, s, now) }) {
+		if !e.emitAll(now, func() [][]byte { return e.pub.PushUpdate(e, s, now) }) {
 			return
 		}
 	}
@@ -495,6 +498,26 @@ func (e *YangPushExporter) emit(eventTime time.Time, contents func() []byte) boo
 	return true
 }
 
+// emitAll sends the messages of one push, each gated and counted on its own,
+// and reports whether every one was let out. It stops at the first refusal:
+// the rest of the push is not sent. messages runs only after the first message
+// passes the gate, and must return at least one message.
+func (e *YangPushExporter) emitAll(eventTime time.Time, messages func() [][]byte) bool {
+	ok, done := e.gate(eventTime)
+	if !ok {
+		return false
+	}
+	for i, contents := range messages() {
+		if i > 0 {
+			if ok, done = e.gate(eventTime); !ok {
+				return false
+			}
+		}
+		done(e.send(eventTime, contents))
+	}
+	return true
+}
+
 // send frames one message and reports whether every
 // segment was written. Message id and envelope sequence-number are the same
 // counter. It is one counter per device over all its subscriptions and starts
@@ -505,7 +528,7 @@ func (e *YangPushExporter) send(eventTime time.Time, contents []byte) bool {
 	e.msgID++
 	id := e.msgID
 	payload := encodeEnvelope(e.pub.Timestamp(eventTime), gnmiDeviceSysName(e.dev), uint64(id), contents)
-	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall) {
+	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall(id)) {
 		if _, err := e.conn.Write(seg); err != nil {
 			e.sendFailures.Add(1)
 			return false
@@ -530,7 +553,15 @@ func (e *YangPushExporter) entry(row iosxeRow) ypIface {
 	if alias == "" {
 		alias = lookupIfColumn(e.dev, ifAliasPrefix, row.IfIndex)
 	}
-	return ypIfaceFrom(row, lookupIfType(e.dev, row.IfIndex), uint32(unknown), alias)
+	ifc := ypIfaceFrom(row, lookupIfType(e.dev, row.IfIndex), uint32(unknown), alias)
+	st := e.cycler().State()
+	if parent := st.Parent(row.IfIndex); parent != 0 {
+		ifc.LowerLayerIf = []string{devIfDescr(e.dev, parent)}
+	}
+	for _, child := range st.Children(row.IfIndex) {
+		ifc.HigherLayerIf = append(ifc.HigherLayerIf, devIfDescr(e.dev, child))
+	}
+	return ifc
 }
 
 // linkAlias is the whole topology link label of the port, or "" without a
@@ -561,9 +592,9 @@ func (e *YangPushExporter) linkAlias(ifIndex int) string {
 	return linkLabel(name, port)
 }
 
-// interfaces reads every interface at obs.
+// interfaces reads every interface at obs, in ascending ifIndex order.
 func (e *YangPushExporter) interfaces(obs time.Time) []ypIface {
-	idxs := e.cycler().IfIndices()
+	idxs := e.cycler().SortedIfIndices()
 	out := make([]ypIface, 0, len(idxs))
 	for _, idx := range idxs {
 		out = append(out, e.entry(e.row(idx, obs)))

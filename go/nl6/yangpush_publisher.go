@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,13 +41,20 @@ type ypPublisher struct {
 	// Timestamp formats the envelope event-time.
 	Timestamp func(time.Time) string
 	// FirstSegShortfall is how many bytes the first segment of a segmented
-	// message stays below the segment size.
-	FirstSegShortfall int
+	// message with this ID stays below the segment size.
+	FirstSegShortfall func(messageID uint32) int
 
 	// Each encoder returns the whole contents object of one notification.
 	SubscriptionStarted func(e *YangPushExporter, s ypSub) []byte
-	// PushUpdate reads the device at obs.
-	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) []byte
+	// PushUpdate reads the device at obs and returns the contents object of
+	// each message of the push, in sending order. Most pushes are one
+	// message, and there is always at least one.
+	PushUpdate func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte
+	// InterfacePageSize is the most interface entries one periodic
+	// ietf-interfaces push-update carries; a longer list goes out as further
+	// messages with the same observation timestamp. 0 means no limit. Only a
+	// publisher whose PushUpdate pages reads it; today that is the NE 8000.
+	InterfacePageSize int
 	// ChangeUpdate renders one edit per event: the interface as read at now,
 	// with the status leaves and last-change taken from its event. It drives
 	// only the first on-change subscription, and only interface state changes
@@ -64,9 +72,20 @@ var vrpPublisher = ypPublisher{
 	SubscriptionStarted: func(e *YangPushExporter, s ypSub) []byte {
 		return encodeSubscriptionStarted(s, e.pubID)
 	},
-	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) []byte {
-		return encodePushUpdate(s, obs, e.pubID, e.interfaces(obs))
+	PushUpdate: func(e *YangPushExporter, s ypSub, obs time.Time) [][]byte {
+		size := 0
+		if s.Periodic && s.Source == ypSourceInterfaces {
+			size = e.pub.InterfacePageSize
+		}
+		var msgs [][]byte
+		for _, page := range ypPages(e.interfaces(obs), size) {
+			msgs = append(msgs, encodePushUpdate(s, obs, e.pubID, page))
+		}
+		return msgs
 	},
+	// The IETF 127 router cuts a periodic interface push-update after 50
+	// entries: its 86 interfaces go out as 50 and 36.
+	InterfacePageSize: 50,
 	ChangeUpdate: func(e *YangPushExporter, s ypSub, evts []StateChange, now time.Time) []byte {
 		ifcs := make([]ypIface, 0, len(evts))
 		for _, evt := range evts {
@@ -80,10 +99,24 @@ var vrpPublisher = ypPublisher{
 	},
 }
 
-// The captured VRP device sizes its first segment 9 bytes below the later
-// ones (1427 vs 1436 on the wire, max-segment-size 1436 is the whole UDP
-// payload including the header). The cause is unknown, the fixture pins it.
-const vrpFirstSegShortfall = 9
+// ypPages splits ifs into pages of at most size entries, in order. There is
+// always at least one page: an empty list is one empty page, and size 0 means
+// one page for the whole list.
+func ypPages(ifs []ypIface, size int) [][]ypIface {
+	if size <= 0 || len(ifs) <= size {
+		return [][]ypIface{ifs}
+	}
+	return slices.Collect(slices.Chunk(ifs, size))
+}
+
+// vrpFirstSegShortfall is 10 minus the decimal digits of the message ID. The
+// captured VRP device sizes its first segment that far below the later ones
+// (1427 for ID 5, 1430 for ID 2446, 1436 for a ten-digit ID; max-segment-size
+// 1436 is the whole UDP payload including the header). The cause is unknown,
+// the captures pin it.
+func vrpFirstSegShortfall(messageID uint32) int {
+	return 10 - len(strconv.FormatUint(uint64(messageID), 10))
+}
 
 // ypPublishers is the CAPABLE set, keyed by resource directory name.
 var ypPublishers = map[string]*ypPublisher{

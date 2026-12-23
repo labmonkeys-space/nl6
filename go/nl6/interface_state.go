@@ -7,6 +7,7 @@ package main
 
 import (
 	"log"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -305,6 +306,16 @@ func (s *InterfaceState) Parent(ifIndex int) int {
 		return 0
 	}
 	return s.parent[ifIndex-1]
+}
+
+// Children returns the subinterface ifIndexes of ifIndex in ascending order,
+// or nil when it has none, is out of range or the engine is nil. The caller
+// owns the returned slice.
+func (s *InterfaceState) Children(ifIndex int) []int {
+	if s == nil || s.children == nil || ifIndex < 1 || ifIndex > s.maxIfIndex {
+		return nil
+	}
+	return slices.Clone(s.children[ifIndex-1])
 }
 
 // lockFamily takes familyMu when slot belongs to a parent/child family and

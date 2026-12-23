@@ -346,6 +346,16 @@ func (ic *IfCounterCycler) IfIndices() []int {
 	return ic.ifIndexList
 }
 
+// SortedIfIndices returns the known ifIndex values in ascending order, as a
+// shared read-only view: callers must NOT mutate it. Nil when the device has
+// no indexed interfaces.
+func (ic *IfCounterCycler) SortedIfIndices() []int {
+	if ic == nil {
+		return nil
+	}
+	return ic.sortedIfIndexes
+}
+
 // GetDynamic returns the current dynamic counter value for any
 // ifTable / ifXTable OID this cycler handles, or "" if the OID is not
 // in the dynamic-counter set for a known interface index.

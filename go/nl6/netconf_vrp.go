@@ -13,9 +13,10 @@ import (
 	"sync"
 )
 
-// The VRP dialect serves what a YANG-Push collector (NetGauze) reads over
-// NETCONF from a huawei_ne8000: the YANG library, every module through
-// get-schema, and the configured subscriptions and their filters.
+// The VRP dialect serves what a YANG-Push collector (NetGauze, NetCalyx)
+// reads over NETCONF from a huawei_ne8000: the YANG library derived from the
+// router's, the embedded modules through get-schema, and the configured
+// subscriptions and their filters.
 
 const (
 	vrpInterfacesNS  = "urn:ietf:params:xml:ns:yang:ietf-interfaces"
@@ -42,15 +43,17 @@ func vrpHelloCaps() []string {
 	}
 }
 
-// vrpLibraryParts are the two subtrees of the VRP library, which is built
-// from the embedded modules and so never changes.
-var vrpLibraryParts = sync.OnceValues(func() ([]byte, []byte) { return ypSplitLibrary(vrpYangLibraryXML()) })
+// vrpLibraryParts returns the two subtrees of the served library.
+var vrpLibraryParts = sync.OnceValues(func() (yangLibrary, modulesState []byte) {
+	lib, _ := vrpServedLibrary()
+	return ypSplitLibrary(lib)
+})
 
 // vrpSubtrees is what a VRP get serves: the library, the filters and the
 // subscriptions.
 var vrpSubtrees = []ypSubtree{
-	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { l, _ := vrpLibraryParts(); return l }),
-	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { _, m := vrpLibraryParts(); return m }),
+	ypStaticSubtree(yangLibNS, "yang-library", func() []byte { yl, _ := vrpLibraryParts(); return yl }),
+	ypStaticSubtree(yangLibNS, "modules-state", func() []byte { _, ms := vrpLibraryParts(); return ms }),
 	{xml.Name{Space: netconfRFC8639, Local: "filters"}, func(s *netconfSession, _ [][]byte) []byte { return vrpFiltersXML(s.ypExporter()) }},
 	ypSubscriptionsSubtree(vrpSubscriptionsXML),
 }
@@ -66,7 +69,8 @@ func vrpXPathXML(p string) string {
 	return "/" + strings.Join(steps, "/")
 }
 
-// vrpFiltersXML renders the selection filters of e's subscriptions. The if:
+// vrpFiltersXML renders the selection filters of e's subscriptions, each
+// FilterRef once, in the order the subscriptions first name it. The if:
 // prefix is declared on the element that uses it, because NetGauze parses
 // the copied <filters> subtree on its own.
 func vrpFiltersXML(e *YangPushExporter) []byte {
@@ -75,7 +79,12 @@ func vrpFiltersXML(e *YangPushExporter) []byte {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<filters xmlns="%s">`, netconfRFC8639)
+	seen := map[string]bool{}
 	for _, sub := range e.Subscriptions() {
+		if seen[sub.FilterRef] {
+			continue
+		}
+		seen[sub.FilterRef] = true
 		fmt.Fprintf(&b, `<selection-filter xmlns="%s"><filter-id>%s</filter-id><datastore-xpath-filter xmlns:if="%s">%s</datastore-xpath-filter></selection-filter>`,
 			ypYangPushNS, netconfEscape(sub.FilterRef), vrpInterfacesNS, netconfEscape(vrpXPathXML(sub.XPath)))
 	}

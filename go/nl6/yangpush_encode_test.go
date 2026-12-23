@@ -8,9 +8,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -70,12 +74,13 @@ func ypStarted(t *testing.T, s ypSub) []byte {
 }
 
 func TestEncodeSubscriptionStartedPeriodic(t *testing.T) {
-	ypCompare(t, ypStarted(t, vrpSubs[0]), "subscription-started-8.json")
-	ypCompare(t, ypStarted(t, vrpSubs[1]), "subscription-started-9.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubStats]), "subscription-started-8.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubPeriodic]), "subscription-started-6.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubPeriodic2]), "subscription-started-12.json")
 }
 
 func TestEncodeSubscriptionStartedOnChange(t *testing.T) {
-	ypCompare(t, ypStarted(t, vrpSubs[2]), "subscription-started-10.json")
+	ypCompare(t, ypStarted(t, vrpSubs[vrpSubOnChange]), "subscription-started-11.json")
 }
 
 func ypUpdate(t *testing.T, s ypSub, ifs []ypIface) []byte {
@@ -84,19 +89,20 @@ func ypUpdate(t *testing.T, s ypSub, ifs []ypIface) []byte {
 }
 
 func TestEncodePushUpdateStatistics(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[0], ypTestIfaces(true)), "push-update-8.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubStats], ypTestIfaces(true)), "push-update-8.json")
 }
 
 func TestEncodePushUpdateInterface(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[1], ypTestIfaces(false)), "push-update-9.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic], ypTestIfaces(false)), "push-update-6.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic2], ypTestIfaces(false)), "push-update-12.json")
 }
 
 func TestEncodePushUpdateOnChangeSync(t *testing.T) {
-	ypCompare(t, ypUpdate(t, vrpSubs[2], ypTestIfaces(false)), "push-update-10.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubOnChange], ypTestIfaces(false)), "push-update-11.json")
 }
 
 func ypChange(t *testing.T, patchID uint64, ifcs []ypIface) []byte {
-	c := encodePushChangeUpdate(vrpSubs[2], ypMustTime(t, "2026-01-20T08:17:12.240Z"), ypTestPublisher, patchID, ifcs)
+	c := encodePushChangeUpdate(vrpSubs[vrpSubOnChange], ypMustTime(t, "2026-01-20T08:17:12.240Z"), ypTestPublisher, patchID, ifcs)
 	return encodeEnvelope(ypMillis(ypMustTime(t, "2026-01-20T08:17:12.250Z")), ypTestHost, 1, c)
 }
 
@@ -134,7 +140,7 @@ func ypEdits(t *testing.T, raw []byte) (patchID string, edits []struct {
 func TestEncodePushChangeUpdateOneEdit(t *testing.T) {
 	ifc := ypTestIfaces(false)[0]
 	ifc.Oper, ifc.LastChange = "down", "2026-01-20T08:17:12Z"
-	ypCompare(t, ypChange(t, 0, []ypIface{ifc}), "push-change-update-10.json")
+	ypCompare(t, ypChange(t, 0, []ypIface{ifc}), "push-change-update-11.json")
 }
 
 func TestEncodePushChangeUpdateTwoEdits(t *testing.T) {
@@ -246,37 +252,115 @@ func TestYpIfaceFromStatus(t *testing.T) {
 	}
 }
 
+// ypLibraryForSources reduces the served library lib to one yanglint can
+// load from the sources mods. libyang must find a source for every module a
+// library names, and it reads only the first module set, while the router
+// splits its schema over two. The result holds one module set with exactly
+// the entries of lib whose name and revision are in mods, each once (the two
+// captured sets repeat some, identically), modules-state holds the same
+// entries, and a deviation or augmented-by naming a module
+// outside mods is dropped, because both are leafrefs to a listed module.
+// Everything else is copied from lib. This is a test fixture: nl6 serves
+// both module sets.
+//
+// libyang 6.5 holds its own ietf-yang-library-augmentedby (2026-08-26) and
+// refuses a library that lists the module at another revision. The yanglint
+// test therefore leaves that module out of mods, which drops the one
+// reference the served library keeps to it; libyang still parses the
+// augmented-by rows with its own copy.
+func ypLibraryForSources(lib []byte, mods []yangModule) []byte {
+	// nameRev returns the name@revision of an entry, or "" when mods lacks it.
+	nameRev := func(entry []byte) string {
+		n := regexp.MustCompile(`<name>([^<]+)</name>`).FindSubmatch(entry)
+		r := regexp.MustCompile(`<revision>([^<]*)</revision>`).FindSubmatch(entry)
+		if n == nil || r == nil {
+			return ""
+		}
+		if _, ok := findYangModule(mods, string(n[1]), string(r[1])); !ok {
+			return ""
+		}
+		return string(n[1]) + "@" + string(r[1])
+	}
+	ref := regexp.MustCompile(`(?s)<deviation>\s*(?:<name>)?([\w.-]+)(?:</name>.*?)?</deviation>|<augmented-by[^>]*>([\w.-]+)</augmented-by>`)
+	dropRefs := func(entry []byte) []byte {
+		return ref.ReplaceAllFunc(entry, func(m []byte) []byte {
+			g := ref.FindSubmatch(m)
+			if _, ok := findYangModule(mods, string(g[1])+string(g[2]), ""); ok {
+				return m
+			}
+			return nil
+		})
+	}
+	entries := func(part []byte, re *regexp.Regexp) []byte {
+		var b bytes.Buffer
+		seen := map[string]bool{}
+		for _, e := range re.FindAll(part, -1) {
+			if k := nameRev(e); k != "" && !seen[k] {
+				seen[k] = true
+				b.Write(dropRefs(e))
+			}
+		}
+		return b.Bytes()
+	}
+	yl, ms := ypSplitLibrary(lib)
+	id := regexp.MustCompile(`<content-id>[^<]*</content-id>`).Find(yl)
+	setID := regexp.MustCompile(`<module-set-id>[^<]*</module-set-id>`).Find(ms)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, `<yang-library xmlns="%s">%s<module-set><name>sources</name>`, yangLibNS, id)
+	b.Write(entries(yl, regexp.MustCompile(`(?s)<(?:module|import-only-module)>.*?</(?:module|import-only-module)>`)))
+	b.WriteString(`</module-set></yang-library>`)
+	fmt.Fprintf(&b, `<modules-state xmlns="%s">%s`, yangLibNS, setID)
+	b.Write(entries(ms, regexp.MustCompile(`(?s)<module>.*?</module>`)))
+	b.WriteString(`</modules-state>`)
+	return b.Bytes()
+}
+
+// ypYanglintDir writes every embedded module and the library reduced to the
+// sources yanglint can load into a fresh directory, and returns the
+// directory and the library file.
+func ypYanglintDir(t *testing.T) (dir, libFile string) {
+	t.Helper()
+	dir = t.TempDir()
+	var mods []yangModule
+	for _, m := range vrpYangModules() {
+		if err := os.WriteFile(filepath.Join(dir, m.Name+"@"+m.Revision+".yang"), m.Source, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if m.Name != "ietf-yang-library-augmentedby" { // libyang holds its own, see ypLibraryForSources
+			mods = append(mods, m)
+		}
+	}
+	libFile = filepath.Join(dir, "yang-library.xml")
+	served, _ := vrpServedLibrary()
+	if err := os.WriteFile(libFile, ypLibraryForSources(served, mods), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, libFile
+}
+
+// ypYanglintErrors returns the error lines of yanglint output. yanglint 6.5
+// exits 0 on some errors, so the lines decide.
+func ypYanglintErrors(out []byte) []string {
+	var errs []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(l, "libyang err") || strings.HasPrefix(l, "YANGLINT[E]") {
+			errs = append(errs, l)
+		}
+	}
+	return errs
+}
+
 func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 	yl, err := exec.LookPath("yanglint")
 	if err != nil {
 		t.Skip("yanglint not on PATH")
 	}
-	dir := t.TempDir()
-	for _, m := range vrpYangModules() {
-		if err := os.WriteFile(filepath.Join(dir, m.Name+"@"+m.Revision+".yang"), m.Source, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Validate against the library nl6 serves: the whole get reply. libyang
-	// rejects it without <modules-state>, whose module-set-id is mandatory.
-	lib := vrpYangLibraryXML()
-	libFile := filepath.Join(dir, "yang-library.xml")
-	if err := os.WriteFile(libFile, lib, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// A module the library names must exist in the search path. Never drop one.
-	for _, m := range vrpYangModules() {
-		if !bytes.Contains(lib, []byte("<name>"+m.Name+"</name>")) {
-			t.Fatalf("served library does not name module %s", m.Name)
-		}
-		if _, err := os.Stat(filepath.Join(dir, m.Name+"@"+m.Revision+".yang")); err != nil {
-			t.Fatalf("module %s@%s missing from the search path: %v", m.Name, m.Revision, err)
-		}
-	}
+	dir, libFile := ypYanglintDir(t)
 	// The envelope is an sx:structure, which yanglint cannot take as data.
 	// Validate the notification inside "contents" as a top-level notification.
-	for _, name := range []string{"subscription-started-8", "subscription-started-9", "subscription-started-10",
-		"push-update-8", "push-update-9", "push-update-10", "push-change-update-10"} {
+	for _, name := range []string{"subscription-started-8", "subscription-started-6", "subscription-started-11", "subscription-started-12",
+		"push-update-8", "push-update-6", "push-update-11", "push-update-12", "push-change-update-11",
+		"push-update-6-layers", "push-update-11-layers", "push-change-update-11-layers"} {
 		var env struct {
 			E struct {
 				Contents json.RawMessage `json:"contents"`
@@ -289,10 +373,117 @@ func TestYangPushPayloadsValidateWithYanglint(t *testing.T) {
 		if err := os.WriteFile(file, env.E.Contents, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		args := []string{"-p", dir, "-Y", libFile, "-f", "json", "-t", "notif"}
-		args = append(args, file)
-		if out, err := exec.Command(yl, args...).CombinedOutput(); err != nil {
+		out, err := exec.Command(yl, "-p", dir, "-Y", libFile, "-f", "json", "-t", "notif", file).CombinedOutput()
+		if errs := ypYanglintErrors(out); err != nil || len(errs) > 0 {
 			t.Errorf("%s: yanglint: %v\n%s", name, err, out)
 		}
 	}
+}
+
+// ypYanglintDataErrors validates the datastore-contents of the push-update
+// fixture name as data against the embedded modules and the reduced library
+// in dir, and returns the yanglint error lines.
+func ypYanglintDataErrors(t *testing.T, yl, dir, libFile, name string) []string {
+	t.Helper()
+	var env struct {
+		E struct {
+			Contents struct {
+				Update struct {
+					Data json.RawMessage `json:"datastore-contents"`
+				} `json:"ietf-yang-push:push-update"`
+			} `json:"contents"`
+		} `json:"ietf-yp-notification:envelope"`
+	}
+	if err := json.Unmarshal(ypFixture(t, name+".json"), &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.E.Contents.Update.Data) == 0 {
+		t.Fatalf("%s has no push-update datastore-contents", name)
+	}
+	file := filepath.Join(dir, "datastore-contents-"+name+".json")
+	if err := os.WriteFile(file, env.E.Contents.Update.Data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := exec.Command(yl, "-p", dir, "-Y", libFile, "-f", "json", "-t", "data", file).CombinedOutput()
+	return ypYanglintErrors(out)
+}
+
+// -t notif takes datastore-contents as anydata, so the interface entries of
+// the periodic updates are checked against ietf-interfaces as data here.
+func TestYangPushDatastoreContentsValidateAsData(t *testing.T) {
+	yl, err := exec.LookPath("yanglint")
+	if err != nil {
+		t.Skip("yanglint not on PATH")
+	}
+	dir, libFile := ypYanglintDir(t)
+	for _, name := range []string{"push-update-6", "push-update-12", "push-update-8", "push-update-6-layers"} {
+		if errs := ypYanglintDataErrors(t, yl, dir, libFile, name); len(errs) > 0 {
+			t.Errorf("%s: datastore-contents fail as data:\n%s", name, strings.Join(errs, "\n"))
+		}
+	}
+}
+
+// The router's deviation limits description to 1..242 characters, and its
+// subscription 11 sync update writes an empty description, as nl6 does. As
+// data the update must fail on that length rule of description and on
+// nothing else. The deviation limits name to 1..63 with the same message,
+// so every error line must carry the path of a description leaf.
+func TestVrpDeviationRejectsEmptyDescription(t *testing.T) {
+	yl, err := exec.LookPath("yanglint")
+	if err != nil {
+		t.Skip("yanglint not on PATH")
+	}
+	dir, libFile := ypYanglintDir(t)
+	descPath := regexp.MustCompile(`\(/ietf-interfaces:interfaces/interface\[name='[^']*'\]/description\)`)
+	for _, name := range []string{"push-update-11", "push-update-11-layers"} {
+		errs := ypYanglintDataErrors(t, yl, dir, libFile, name)
+		if len(errs) == 0 {
+			t.Errorf("yanglint accepted the datastore-contents of %s", name)
+		}
+		for _, l := range errs {
+			if !strings.Contains(l, "Unsatisfied length") || !descPath.MatchString(l) {
+				t.Errorf("%s: unexpected yanglint error: %s", name, l)
+			}
+		}
+	}
+}
+
+func TestVrpSubscriptionSet(t *testing.T) {
+	var ids []uint32
+	for _, s := range vrpSubs {
+		ids = append(ids, s.ID)
+	}
+	if !reflect.DeepEqual(ids, []uint32{6, 8, 11, 12}) {
+		t.Fatalf("subscription ids = %v, want [6 8 11 12]", ids)
+	}
+	for _, c := range []struct {
+		idx    int
+		offset time.Duration
+	}{{vrpSubPeriodic, time.Second}, {vrpSubStats, 0}, {vrpSubPeriodic2, 2 * time.Second}} {
+		s := vrpSubs[c.idx]
+		if !s.Periodic || s.PeriodCs != 6000 || !s.Anchor.Equal(ypMustTime(t, "2025-01-01T00:00:30Z")) || s.Offset != c.offset {
+			t.Errorf("subscription %d = %+v, want periodic 6000 cs, anchor 2025-01-01T00:00:30Z, offset %s", s.ID, s, c.offset)
+		}
+	}
+	if s := vrpSubs[vrpSubOnChange]; s.Periodic || s.DampeningCs != 500 {
+		t.Errorf("subscription 11 = %+v, want on-change with dampening 500", s)
+	}
+}
+
+// ypLayerIfaces is a parent and its subinterface, the shape of a VRP port with
+// one VLAN subinterface.
+func ypLayerIfaces() []ypIface {
+	ifs := ypTestIfaces(false)
+	ifs[0].Name, ifs[0].HigherLayerIf = "100GE0/1/2", []string{"100GE0/1/2.23"}
+	ifs[1].Name, ifs[1].LowerLayerIf = "100GE0/1/2.23", []string{"100GE0/1/2"}
+	return ifs
+}
+
+// higher-layer-if and lower-layer-if sit after speed in a periodic push-update
+// and between phys-address and speed in the on-change subscription, whose
+// sync and change updates agree. An empty list writes nothing.
+func TestEncodeEntryLayerLeaves(t *testing.T) {
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubPeriodic], ypLayerIfaces()), "push-update-6-layers.json")
+	ypCompare(t, ypUpdate(t, vrpSubs[vrpSubOnChange], ypLayerIfaces()), "push-update-11-layers.json")
+	ypCompare(t, ypChange(t, 0, ypLayerIfaces()), "push-change-update-11-layers.json")
 }

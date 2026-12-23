@@ -42,13 +42,22 @@ const ypDampeningCs = 500
 
 var ypAnchor = time.Date(2025, 1, 1, 0, 0, 30, 0, time.UTC)
 
-// vrpSubs lists the subscriptions a NE8000 model exposes: ids 8, 9 and 10.
-// Subscription 9 fires 3 s after 8, and 10 sends its sync push-update in the
-// start burst.
+// Indexes into vrpSubs, which lists the subscriptions in announcement order.
+const (
+	vrpSubPeriodic  = iota // 6
+	vrpSubStats            // 8
+	vrpSubOnChange         // 11
+	vrpSubPeriodic2        // 12
+)
+
+// vrpSubs lists the subscriptions a NE8000 model exposes: ids 6, 8, 11 and 12.
+// Within a period 8 fires at the anchor, 6 one second later and 12 two
+// seconds later. 11 sends its sync push-update in the start burst.
 var vrpSubs = []ypSub{
+	{ID: 6, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 1 * time.Second, Source: ypSourceInterfaces},
 	{ID: 8, XPath: ypXPathStatistics, FilterRef: "STATEINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Source: ypSourceInterfaceStats},
-	{ID: 9, XPath: ypXPathInterface, FilterRef: "STATSINTERFACE2", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 3 * time.Second, Source: ypSourceInterfaces},
-	{ID: 10, XPath: ypXPathInterface, FilterRef: "ONCHANGEINTERFACE", DampeningCs: ypDampeningCs, SyncAtStart: true, Source: ypSourceInterfaces},
+	{ID: 11, XPath: ypXPathInterface, FilterRef: "STATEINTERFACE", DampeningCs: ypDampeningCs, SyncAtStart: true, Source: ypSourceInterfaces},
+	{ID: 12, XPath: ypXPathInterface, FilterRef: "STATEINTERFACE", Periodic: true, PeriodCs: 6000, Anchor: ypAnchor, Offset: 2 * time.Second, Source: ypSourceInterfaces},
 }
 
 // ypIface holds the ietf-interfaces leaves nl6 serves for one interface.
@@ -62,6 +71,9 @@ type ypIface struct {
 	Speed                                uint64
 	Stats                                iosxeStats
 	InUnknownProtos                      uint32
+	// HigherLayerIf and LowerLayerIf name the subinterfaces of a port and the
+	// port of a subinterface. Each is empty when there is none.
+	HigherLayerIf, LowerLayerIf []string
 }
 
 // ypPhysAddress returns v as six lower-case hex bytes joined by colons, or ""
@@ -271,6 +283,10 @@ func ypStatistics(b *bytes.Buffer, i ypIface) {
 // push-change-update. Only the on-change sync push-update has it in lower
 // case.
 func ypEntryLeaves(b *bytes.Buffer, i ypIface, onChange, upperPhys bool) {
+	layers := func() {
+		ypNameList(b, "higher-layer-if", i.HigherLayerIf)
+		ypNameList(b, "lower-layer-if", i.LowerLayerIf)
+	}
 	if i.Description != "" || onChange {
 		b.WriteString(`,"description":`)
 		ypStr(b, i.Description)
@@ -295,10 +311,33 @@ func ypEntryLeaves(b *bytes.Buffer, i ypIface, onChange, upperPhys bool) {
 		b.WriteString(`,"phys-address":`)
 		ypStr(b, phys)
 	}
+	// The on-change subscription writes the layer leaves before speed, the
+	// periodic ones after it.
+	if onChange {
+		layers()
+	}
 	if i.Speed > 0 {
 		b.WriteString(`,"speed":`)
 		ypU64Str(b, i.Speed)
 	}
+	if !onChange {
+		layers()
+	}
+}
+
+// ypNameList writes a leaf-list of interface names, or nothing for none.
+func ypNameList(b *bytes.Buffer, leaf string, names []string) {
+	if len(names) == 0 {
+		return
+	}
+	b.WriteString(`,"` + leaf + `":[`)
+	for n, name := range names {
+		if n > 0 {
+			b.WriteByte(',')
+		}
+		ypStr(b, name)
+	}
+	b.WriteByte(']')
 }
 
 // encodePushUpdate renders a push-update for subscription s. A periodic

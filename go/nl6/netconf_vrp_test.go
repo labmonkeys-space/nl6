@@ -108,10 +108,10 @@ func TestVrpGetRepeatedSubscriptionsFilter(t *testing.T) {
 	node := func(id int) string {
 		return fmt.Sprintf(`<subscriptions xmlns="%s"><subscription><id>%d</id></subscription></subscriptions>`, netconfRFC8639, id)
 	}
-	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(9)+node(8)+node(77)+`</filter></get>`))
+	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree">`+node(8)+node(12)+node(8)+node(77)+`</filter></get>`))
 	if strings.Count(in, "<subscriptions ") != 1 || strings.Count(in, "<subscription>") != 2 ||
-		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>9</id>") {
-		t.Fatalf("ids 8 and 9 selected:\n%s", in)
+		!strings.Contains(in, "<id>8</id>") || !strings.Contains(in, "<id>12</id>") {
+		t.Fatalf("ids 8 and 12 selected:\n%s", in)
 	}
 }
 
@@ -145,8 +145,8 @@ func TestVrpHello(t *testing.T) {
 		t.Fatalf("session-id = %d, want 5", h.SessionID)
 	}
 	// Every module the hello names is in the library and served.
-	if !strings.Contains(string(vrpYangLibraryXML()), "<module><name>ietf-netconf-monitoring</name><revision>2010-10-04</revision>") {
-		t.Fatal("ietf-netconf-monitoring@2010-10-04 is not an implemented module in the YANG library")
+	if !regexp.MustCompile(`<module>\s*<name>ietf-netconf-monitoring</name>\s*<revision>2010-10-04</revision>`).Match(vrpYangLibrary) {
+		t.Fatal("ietf-netconf-monitoring@2010-10-04 is not a module in the YANG library")
 	}
 	if r := c.rpc(vrpGetSchemaReq("ietf-netconf-monitoring", "2010-10-04")); !strings.Contains(r, "module ietf-netconf-monitoring") {
 		t.Fatalf("get-schema ietf-netconf-monitoring:\n%.300s", r)
@@ -158,30 +158,47 @@ func TestVrpHello(t *testing.T) {
 }
 
 func TestVrpGetYangLibrary(t *testing.T) {
+	want, id := vrpServedLibrary()
 	c := startVrpTestClient(t, newVrpTestDevice(false))
+	if !strings.Contains(c.hello, "content-id="+id+"<") {
+		t.Fatalf("hello does not carry content-id %s:\n%s", id, c.hello)
+	}
 	r := c.rpc(vrpNGYangLibraryReq)
 	if !strings.HasPrefix(r, `<rpc-reply xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="m1"`) {
 		t.Fatalf("reply envelope:\n%.300s", r)
 	}
-	// NetGauze takes the YangLibrary branch only when <yang-library> is the
-	// first child of <data>.
-	if got := vrpDataInner(t, r); got != string(vrpYangLibraryXML()) {
-		t.Fatalf("data\n got: %.400s\nwant: %.400s", got, vrpYangLibraryXML())
+	if got := vrpDataInner(t, r); got != string(want) {
+		t.Fatalf("data differs from the served library\n got: %.400s\nwant: %.400s", got, want)
 	}
 
-	// Each subtree alone returns only itself.
-	lib := c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`)
-	if in := vrpDataInner(t, lib); !strings.HasPrefix(in, "<yang-library ") || strings.Contains(in, "modules-state") {
-		t.Fatalf("yang-library alone:\n%.300s", in)
+	// Each subtree alone returns only itself, as captured. NetGauze takes the
+	// YangLibrary branch only when <yang-library> is the first child of <data>.
+	wantLib, wantMS := ypSplitLibrary(want)
+	lib := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
+	if lib != string(wantLib) || !strings.HasPrefix(strings.TrimSpace(lib), "<yang-library ") {
+		t.Fatalf("yang-library alone differs from the served subtree:\n%.300s", lib)
 	}
-	// RFC 8525: ds:operational, the subscriptions' datastore, resolves to a schema.
-	if in := vrpDataInner(t, lib); !strings.Contains(in, `ds:operational</name><schema>state-schema</schema></datastore>`) ||
-		!strings.Contains(in, `<schema><name>state-schema</name><module-set>yang-push</module-set></schema>`) {
-		t.Fatalf("yang-library has no operational datastore:\n%.300s", in)
+	ms := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`))
+	if ms != string(wantMS) {
+		t.Fatalf("modules-state alone differs from the served subtree:\n%.300s", ms)
 	}
-	ms := c.rpc(`<get><filter type="subtree"><modules-state xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`)
-	if in := vrpDataInner(t, ms); !strings.HasPrefix(in, "<modules-state ") || strings.Contains(in, "<yang-library") {
-		t.Fatalf("modules-state alone:\n%.300s", in)
+}
+
+// A module the library lists but nl6 holds no source for, and a listed module
+// at a revision the library does not list, answer invalid-value.
+func TestVrpGetSchemaNoSource(t *testing.T) {
+	c := startVrpTestClient(t, newVrpTestDevice(false))
+	if !vrpLibraryLists("ieee802-dot1ax-linkagg", "2025-09-30") {
+		t.Fatal("ieee802-dot1ax-linkagg@2025-09-30 is not in the library")
+	}
+	if vrpLibraryLists("ietf-interfaces", "2014-05-08") {
+		t.Fatal("ietf-interfaces@2014-05-08 is in the library")
+	}
+	for _, m := range [][2]string{{"ieee802-dot1ax-linkagg", "2025-09-30"}, {"ietf-interfaces", "2014-05-08"}} {
+		r := c.rpc(vrpGetSchemaReq(m[0], m[1]))
+		if !strings.Contains(r, "<error-tag>invalid-value</error-tag>") || strings.Contains(r, "<data") {
+			t.Errorf("get-schema %s@%s:\n%.300s", m[0], m[1], r)
+		}
 	}
 }
 
@@ -289,12 +306,12 @@ func TestVrpGetSubscriptionByID(t *testing.T) {
 		t.Fatal("receiver-instances precede the subscription")
 	}
 
-	on := vrpDataInner(t, c.rpc(vrpNGSubscriptionReq(10)))
+	on := vrpDataInner(t, c.rpc(vrpNGSubscriptionReq(11)))
 	want := `<on-change xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><dampening-period>500</dampening-period></on-change>`
-	if !strings.Contains(on, "<id>10</id>") || !strings.Contains(on, want) || strings.Contains(on, "periodic") ||
+	if !strings.Contains(on, "<id>11</id>") || !strings.Contains(on, want) || strings.Contains(on, "periodic") ||
 		strings.Contains(on, "sync-on-start") ||
-		!strings.Contains(on, ">ONCHANGEINTERFACE</selection-filter-ref>") {
-		t.Fatalf("subscription 10:\n%s", on)
+		!strings.Contains(on, ">STATEINTERFACE</selection-filter-ref>") {
+		t.Fatalf("subscription 11:\n%s", on)
 	}
 
 	if r := c.rpc(vrpNGSubscriptionReq(77)); !strings.Contains(r, "<data/>") {
@@ -311,9 +328,9 @@ func TestVrpGetFilters(t *testing.T) {
 	c := startVrpTestClient(t, newVrpTestDevice(true))
 	in := vrpDataInner(t, c.rpc(vrpNGFiltersReq))
 	want := `<filters xmlns="urn:ietf:params:xml:ns:yang:ietf-subscribed-notifications">` +
+		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATSINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
 		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATEINTERFACE2</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface/if:statistics</datastore-xpath-filter></selection-filter>` +
-		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATSINTERFACE2</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
-		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>ONCHANGEINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
+		`<selection-filter xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-push"><filter-id>STATEINTERFACE</filter-id><datastore-xpath-filter xmlns:if="urn:ietf:params:xml:ns:yang:ietf-interfaces">/if:interfaces/if:interface</datastore-xpath-filter></selection-filter>` +
 		`</filters>`
 	if in != want {
 		t.Fatalf("filters\n got: %s\nwant: %s", in, want)
@@ -374,7 +391,7 @@ func TestVrpReconnectStable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("session %d get-schema: %v", i, err)
 		}
-		sub, err := netconfRPCWithin(f, "2", vrpNGSubscriptionReq(9), 5*time.Second)
+		sub, err := netconfRPCWithin(f, "2", vrpNGSubscriptionReq(12), 5*time.Second)
 		if err != nil {
 			t.Fatalf("session %d get subscription: %v", i, err)
 		}
@@ -522,7 +539,7 @@ func TestNetconfDialectTableVrp(t *testing.T) {
 func TestVrpGetSubscriptionsEmptyIDSelectsAll(t *testing.T) {
 	c := startVrpTestClient(t, newVrpTestDevice(true))
 	in := vrpDataInner(t, c.rpc(`<get><filter type="subtree"><subscriptions xmlns="urn:ietf:params:xml:ns:yang:ietf-subscribed-notifications"><subscription><id/></subscription></subscriptions></filter></get>`))
-	for _, id := range []string{"<id>8</id>", "<id>9</id>", "<id>10</id>"} {
+	for _, id := range []string{"<id>6</id>", "<id>8</id>", "<id>11</id>", "<id>12</id>"} {
 		if !strings.Contains(in, id) {
 			t.Fatalf("missing %s in\n%.500s", id, in)
 		}

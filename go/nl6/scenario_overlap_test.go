@@ -937,17 +937,18 @@ func TestScenarioOverlap_YangPushKeepsItsCadenceUnderASyslogScenario(t *testing.
 	}
 
 	fidelitySilent.Store(false)
-	fc.Advance(3 * time.Second) // the subscription 9 push, after the announcement
+	fc.Advance(time.Second) // the subscription 6 push, after the announcement
 	waitArmed(t, fc)
 	want := []struct {
 		kind string
 		sub  uint32
 	}{
+		{"ietf-subscribed-notifications:subscription-started", 6},
 		{"ietf-subscribed-notifications:subscription-started", 8},
-		{"ietf-subscribed-notifications:subscription-started", 9},
-		{"ietf-subscribed-notifications:subscription-started", 10},
-		{"ietf-yang-push:push-update", 10},
-		{"ietf-yang-push:push-update", 9},
+		{"ietf-subscribed-notifications:subscription-started", 11},
+		{"ietf-subscribed-notifications:subscription-started", 12},
+		{"ietf-yang-push:push-update", 11},
+		{"ietf-yang-push:push-update", 6},
 	}
 	for i, w := range want {
 		m := c.mustNext(t)

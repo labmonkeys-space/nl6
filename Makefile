@@ -520,7 +520,7 @@ test-interop-ipfix: check-go check-docker
 ## huawei_ne8000 and three 6wind_vrouter devices with a yang_push block,
 ## waits 150 s, and checks
 ## NetCalyx's log, the Kafka JSON output, the segment counters and a
-## subscription 10 message for an interface taken down. Everything is torn down
+## subscription 11 message for an interface taken down. Everything is torn down
 ## in a trap. FAILS rather than skips when docker is missing. Needs a Linux host:
 ## nl6 devices need TUN and a network namespace, and the host-side veth address
 ## 10.254.0.1 is the collector address the devices send to.
