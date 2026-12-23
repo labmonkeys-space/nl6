@@ -133,7 +133,7 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Discovery',
-          items: ['reference/dns-service-discovery', 'reference/prometheus-sd'],
+          items: ['reference/dns-service-discovery', 'reference/prometheus-sd', 'reference/send-journal'],
         },
         {
           type: 'category',
