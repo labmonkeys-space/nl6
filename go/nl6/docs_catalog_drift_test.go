@@ -38,7 +38,7 @@ var flagNameArg = map[string]int{
 	"String": 0, "Bool": 0, "Int": 0, "Int64": 0, "Uint": 0, "Uint64": 0,
 	"Float64": 0, "Duration": 0, "Func": 0, "BoolFunc": 0,
 	"StringVar": 1, "BoolVar": 1, "IntVar": 1, "Int64Var": 1, "UintVar": 1,
-	"Uint64Var": 1, "Float64Var": 1, "DurationVar": 1, "Var": 1,
+	"Uint64Var": 1, "Float64Var": 1, "DurationVar": 1, "TextVar": 1, "Var": 1,
 }
 
 // flagReceiver reports whether expr is a flag set the simulator registers

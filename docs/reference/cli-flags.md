@@ -7,7 +7,8 @@ description: "Every command-line flag the simulator accepts, grouped by subsyste
 
 The `simulator` binary is driven entirely by command-line flags.
 This page is the authoritative catalog.
-`GET /api/v1/flags` reports the value in force of every flag a running simulator was started with, except the flags that carry a credential.
+`GET /api/v1/flags` reports the value in force of every flag, set or defaulted.
+It leaves out the flags that carry a credential.
 
 Run the simulator with:
 

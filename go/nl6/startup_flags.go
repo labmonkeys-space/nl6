@@ -20,6 +20,7 @@ var secretFlags = map[string]bool{
 	"trap-community":                 true,
 	"trap-snmpv3-password":           true,
 	"trap-snmpv3-priv-password":      true,
+	"trap-snmpv3-user":               true,
 }
 
 // reportedFlags names every flag the endpoint reports. A path to a key, a
@@ -110,7 +111,6 @@ var reportedFlags = map[string]bool{
 	"trap-snmp-version":            true,
 	"trap-snmpv3-auth":             true,
 	"trap-snmpv3-priv":             true,
-	"trap-snmpv3-user":             true,
 	"trap-source-per-device":       true,
 	"version":                      true,
 	"yang-push-collector":          true,

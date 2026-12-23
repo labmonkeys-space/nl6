@@ -9,9 +9,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -86,6 +90,7 @@ func TestStartupFlagsOmitsSecrets(t *testing.T) {
 		"snmp-write-community",
 		"trap-community",
 		"trap-snmpv3-password",
+		"trap-snmpv3-user",
 		"trap-snmpv3-priv-password",
 	}
 	fs := newTestFlagSet()
@@ -147,4 +152,43 @@ func TestStartupFlagsReportsRepeatedFlag(t *testing.T) {
 	if want := "aa:bb=alice,cc:dd=bob"; got != want {
 		t.Fatalf("reported %q, want %q", got, want)
 	}
+	// The check above holds only for a flag.Value whose String() reports the
+	// entries; a flag.Func registration in main would report "".
+	if fn := flagRegistrationFunc(t, "simulator.go", "netconf-tls-client-identity"); fn != "Var" {
+		t.Fatalf("simulator.go registers netconf-tls-client-identity with flag.%s, want flag.Var on a repeatedStringFlag, so the report holds its entries", fn)
+	}
+}
+
+// flagRegistrationFunc returns the name of the flag function that registers
+// the flag name in the Go source file path, for example "Var" or "Func".
+// It fails the test unless exactly one call registers it.
+func flagRegistrationFunc(t *testing.T, path, name string) string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || !flagReceiver(sel.X) {
+			return true
+		}
+		idx, ok := flagNameArg[sel.Sel.Name]
+		if !ok || idx >= len(call.Args) {
+			return true
+		}
+		if lit, ok := call.Args[idx].(*ast.BasicLit); ok && lit.Value == strconv.Quote(name) {
+			found = append(found, sel.Sel.Name)
+		}
+		return true
+	})
+	if len(found) != 1 {
+		t.Fatalf("%s registers flag %q %d times, want once", path, name, len(found))
+	}
+	return found[0]
 }
