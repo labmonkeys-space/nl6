@@ -734,6 +734,8 @@ func setupRoutes() *mux.Router {
 	api := router.PathPrefix("/api/v1").Subrouter()
 	api.HandleFunc("/fidelity", fidelityStatusHandler).Methods("GET")
 	api.HandleFunc("/fidelity", fidelityToggleHandler).Methods("POST")
+	api.HandleFunc("/journal", journalGetHandler).Methods("GET")
+	api.HandleFunc("/journal", journalToggleHandler).Methods("POST")
 	// Continuous profiling gate (nl6#635): same shape as /fidelity.
 	api.HandleFunc("/profiling", profilingStatusHandler).Methods("GET")
 	api.HandleFunc("/profiling", profilingToggleHandler).Methods("POST")

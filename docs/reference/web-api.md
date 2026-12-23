@@ -59,6 +59,8 @@ The same port also serves the management web UI at `/`.
 | `/api/v1/prometheus/sd` | GET | Prometheus HTTP service discovery: one target group per running device, for snmp_exporter. See [Prometheus service discovery](prometheus-sd.md). |
 | `/api/v1/fidelity` | GET | Fidelity mode: the value **in force**, the startup flag it began from, and any pending auto-revert. |
 | `/api/v1/fidelity` | POST | Toggle fleet silence at runtime, with optional `duration` auto-revert (24h cap). |
+| `/api/v1/journal` | GET | The send journal: the header and the rows with `seq` greater than `since` (default 0), at most `limit` of them (default and cap 10000). See [Send journal](send-journal.md). |
+| `/api/v1/journal` | POST | Start or stop recording with `{"enabled": true|false}`. Starting clears the rows. Answers the header. See [Send journal](send-journal.md). |
 | `/api/v1/profiling` | GET | Continuous-profiling gate: the value **in force**, the startup flag, whether the SDK is pushing, and any pending auto-revert. |
 | `/api/v1/profiling` | POST | Open or close the gate at runtime, optionally with a push `server_address` and a `duration` auto-revert (24h cap). |
 | `/debug/pprof/` | GET | The Go `net/http/pprof` surface plus `godeltaprof`'s `delta_heap` / `delta_block` / `delta_mutex`, for a Grafana Alloy scrape. `503` while the gate is closed. |
