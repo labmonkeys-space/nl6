@@ -1,0 +1,214 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package main
+
+import (
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// sendJournalCapacity is the number of rows the journal keeps. Older rows
+// are dropped first.
+const sendJournalCapacity = 100_000
+
+// JournalInterface is one interface named by a send.
+type JournalInterface struct {
+	IfIndex     int    `json:"if_index"`
+	IfName      string `json:"if_name"`
+	AdminStatus string `json:"admin_status,omitempty"` // IF-MIB name: up, down, testing
+	OperStatus  string `json:"oper_status,omitempty"`  // IF-MIB name: up, down, ..., lowerLayerDown
+}
+
+// JournalID carries the identity fields of one send. Fields that do not
+// apply to the row's protocol are omitted.
+type JournalID struct {
+	Entry          string             `json:"entry,omitempty"`           // trap, syslog: catalog entry name
+	TrapOID        string             `json:"trap_oid,omitempty"`        // trap
+	AppName        string             `json:"app_name,omitempty"`        // syslog
+	MsgID          string             `json:"msgid,omitempty"`           // syslog
+	Facility       *int               `json:"facility,omitempty"`        // syslog
+	Severity       *int               `json:"severity,omitempty"`        // syslog
+	SubscriptionID *uint32            `json:"subscription_id,omitempty"` // yang-push
+	Kind           string             `json:"kind,omitempty"`            // yang-push
+	MessageID      *uint32            `json:"message_id,omitempty"`      // yang-push
+	Interfaces     []JournalInterface `json:"interfaces,omitempty"`
+}
+
+// JournalRow is the record of one send.
+type JournalRow struct {
+	Seq       uint64    `json:"seq"`    // set by Record
+	Time      string    `json:"time"`   // RFC 3339, milliseconds, UTC; set by Record
+	Device    string    `json:"device"` // device IPv4
+	SysName   string    `json:"sys_name"`
+	Protocol  string    `json:"protocol"`  // journalProtoTrap | journalProtoSyslog | journalProtoYangPush
+	Collector string    `json:"collector"` // host:port
+	Cause     string    `json:"cause"`     // journalCause* constants
+	Outcome   string    `json:"outcome"`   // journalSent | journalSendFailed
+	ID        JournalID `json:"id"`
+}
+
+// JournalHeader describes the journal state alongside a read of its rows.
+type JournalHeader struct {
+	Recording   bool   `json:"recording"`
+	StartedAt   string `json:"started_at,omitempty"` // RFC 3339 of the last Start
+	Capacity    int    `json:"capacity"`
+	FirstSeq    uint64 `json:"first_seq"`    // seq of the oldest kept row, 0 when empty
+	NextSeq     uint64 `json:"next_seq"`     // seq the next row gets
+	DroppedRows uint64 `json:"dropped_rows"` // rows lost to overflow since the last Start
+}
+
+const (
+	journalProtoTrap     = "trap"
+	journalProtoSyslog   = "syslog"
+	journalProtoYangPush = "yang-push"
+
+	journalCauseStateChange = "state-change"
+	journalCauseOnDemand    = "on-demand"
+	journalCauseBackground  = "background"
+	journalCausePeriodic    = "periodic"
+
+	journalSent       = "sent"
+	journalSendFailed = "send-failed"
+)
+
+const journalTimeLayout = "2006-01-02T15:04:05.000Z07:00"
+
+// journal is the one send journal of the simulator. It is lost on restart.
+var journal = newSendJournal(sendJournalCapacity, time.Now)
+
+// sendJournal is a bounded in-memory record of what the exporters sent.
+// One row means one write that reached the kernel or was refused; no payload
+// bytes are kept. It records only between Start and Stop, and Stop leaves
+// the rows readable. At capacity the oldest row goes and DroppedRows counts
+// it. Seq rises for the life of the process, across restarts of recording.
+// Safe for concurrent use. A send site checks Recording first, so a journal
+// that is off costs one atomic load.
+type sendJournal struct {
+	capacity  int
+	now       func() time.Time
+	recording atomic.Bool
+
+	mu        sync.Mutex
+	ring      []JournalRow // grows by append up to capacity, then wraps
+	head      int          // index of the oldest row once the ring is full
+	nextSeq   uint64
+	dropped   uint64
+	startedAt string
+}
+
+func newSendJournal(capacity int, now func() time.Time) *sendJournal {
+	return &sendJournal{capacity: capacity, now: now, nextSeq: 1}
+}
+
+// Recording reports whether Record keeps rows.
+func (j *sendJournal) Recording() bool { return j.recording.Load() }
+
+// Start clears the rows and dropped_rows and begins recording. Seq keeps
+// rising.
+func (j *sendJournal) Start() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.ring = nil
+	j.head = 0
+	j.dropped = 0
+	j.startedAt = j.now().UTC().Format(time.RFC3339)
+	j.recording.Store(true)
+}
+
+// Stop ends recording. The rows stay readable.
+func (j *sendJournal) Stop() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.recording.Store(false)
+}
+
+// Record appends row, stamping Seq and Time. It does nothing when the
+// journal is not recording.
+func (j *sendJournal) Record(row JournalRow) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	// Checked under the lock so a row racing Stop is dropped and one
+	// racing Start lands in the new run.
+	if !j.recording.Load() {
+		return
+	}
+	row.Seq = j.nextSeq
+	j.nextSeq++
+	row.Time = j.now().UTC().Format(journalTimeLayout)
+	if len(j.ring) < j.capacity {
+		j.ring = append(j.ring, row)
+		return
+	}
+	j.ring[j.head] = row
+	j.head = (j.head + 1) % j.capacity
+	j.dropped++
+}
+
+// Rows returns the rows with Seq greater than since, oldest first, at most
+// limit of them, with the journal header. The slice is never nil.
+func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	n := len(j.ring)
+	h := JournalHeader{
+		Recording:   j.recording.Load(),
+		StartedAt:   j.startedAt,
+		Capacity:    j.capacity,
+		NextSeq:     j.nextSeq,
+		DroppedRows: j.dropped,
+	}
+	out := []JournalRow{}
+	if n == 0 {
+		return out, h
+	}
+	h.FirstSeq = j.nextSeq - uint64(n)
+	skip := 0
+	if since >= h.FirstSeq {
+		skip = int(since - h.FirstSeq + 1)
+	}
+	for i := skip; i < n && len(out) < limit; i++ {
+		out = append(out, j.ring[(j.head+i)%n])
+	}
+	return out, h
+}
+
+// journalCauseFor maps a fire source to a cause. ok is false for
+// sourceScenario, whose sends are never journaled.
+func journalCauseFor(src fireSource) (cause string, ok bool) {
+	switch src {
+	case sourceBackground:
+		return journalCauseBackground, true
+	case sourceStateDriven:
+		return journalCauseStateChange, true
+	case sourceOnDemand:
+		return journalCauseOnDemand, true
+	}
+	return "", false
+}
+
+// ifMIBStatusLabel returns the label IF-MIB gives an admin or oper status
+// value (1 up, 2 down, 3 testing, 4 unknown, 5 dormant, 6 notPresent,
+// 7 lowerLayerDown) and "" for any other value.
+func ifMIBStatusLabel(v uint8) string {
+	switch v {
+	case 1:
+		return "up"
+	case 2:
+		return "down"
+	case 3:
+		return "testing"
+	case 4:
+		return "unknown"
+	case 5:
+		return "dormant"
+	case 6:
+		return "notPresent"
+	case 7:
+		return "lowerLayerDown"
+	}
+	return ""
+}
