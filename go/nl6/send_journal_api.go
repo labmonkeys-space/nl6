@@ -6,7 +6,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 )
@@ -24,16 +23,7 @@ func journalToggleHandler(w http.ResponseWriter, r *http.Request) {
 		// A pointer so a missing key is told from false.
 		Enabled *bool `json:"enabled"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		sendErrorResponse(w, "Invalid JSON: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if dec.More() {
-		sendErrorResponse(w, "Invalid JSON: unexpected content after the request object",
-			http.StatusBadRequest)
+	if !decodeSwitchRequest(w, r, &req) {
 		return
 	}
 	if req.Enabled == nil {

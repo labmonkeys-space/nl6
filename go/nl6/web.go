@@ -714,6 +714,29 @@ func sendErrorResponseWithData(w http.ResponseWriter, message string, statusCode
 	})
 }
 
+// decodeSwitchRequest decodes the body of a small switch request (at most
+// 4 KiB) into v and reports whether it succeeded. An unknown key, a second
+// object after the first, malformed JSON or an over-long body is answered
+// with a 400 here, and the caller returns.
+func decodeSwitchRequest(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	dec := json.NewDecoder(r.Body)
+	// A typo'd key is a 400, not a silently dropped field.
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		sendErrorResponse(w, "Invalid JSON: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	// A strict decoder must not then silently drop a whole second object:
+	// `{"silent":true}{"silent":false}` applied only the first and returned 200.
+	if dec.More() {
+		sendErrorResponse(w, "Invalid JSON: unexpected content after the request object",
+			http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 // Web UI handler - serves the index.html from web directory
 func webUIHandler(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, "web/index.html")
