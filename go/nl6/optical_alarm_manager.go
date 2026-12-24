@@ -105,11 +105,9 @@ func (sm *SimulatorManager) publishOpticalAlarm(evt OpticalAlarmEvent) {
 	sx := dev.syslogExporter
 	dev.mu.RUnlock()
 
-	// ifIndex -1 means "resolve from the exporter's own ifIndexFn". Optical
-	// channels are keyed by component name, not ifIndex, so there is no
-	// meaningful index to pin here; the component travels in the varbinds and
+	// Optical channels are keyed by component name, not ifIndex, so the
+	// origin pins no interface; the component travels in the varbinds and
 	// the message body instead.
-	const noIfIndex = -1
 
 	if tx != nil {
 		if cat := sm.CatalogFor(ip); cat != nil {
@@ -119,14 +117,14 @@ func (sm *SimulatorManager) publishOpticalAlarm(evt OpticalAlarmEvent) {
 				// an event, not steady-state chatter, and dropping it to a
 				// rate limiter would lose the very transition a collector is
 				// waiting for.
-				tx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven}, noIfIndex)
+				tx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven})
 			}
 		}
 	}
 	if sx != nil {
 		if cat := sm.SyslogCatalogFor(ip); cat != nil {
 			for _, entry := range cat.EntriesByRole(role) {
-				_ = sx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven}, noIfIndex)
+				_ = sx.fireWithSource(entry, opticalOverrides(evt), fireOrigin{src: sourceStateDriven})
 			}
 		}
 	}

@@ -344,7 +344,7 @@ func TestTrapJournalNoInterfaceRows(t *testing.T) {
 	j := startedJournal(t)
 
 	e.Fire(cat.ByName["coldStart"], nil)
-	e.fireWithSource(cat.ByName["linkDown"], map[string]string{"IfIndex": "0"}, fireOrigin{src: sourceStateDriven}, -1)
+	e.fireWithSource(cat.ByName["linkDown"], map[string]string{"IfIndex": "0"}, fireOrigin{src: sourceStateDriven})
 	rows, _ := j.Rows(0, 10)
 	if len(rows) != 2 {
 		t.Fatalf("journal holds %d rows, want 2", len(rows))

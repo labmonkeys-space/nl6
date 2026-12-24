@@ -348,46 +348,40 @@ func (e *TrapExporter) PendingInformsLen() int {
 // that need the request-id (e.g. the HTTP handler) can record it; the
 // scheduler ignores it.
 func (e *TrapExporter) Fire(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand})
 }
 
 // fireBackground / fireScenario are the scheduler entry points: the fleet trap
 // scheduler fires background (suppressed for the scenario's lifetime), the
 // scenario-owned trap ticker fires scenario (allowed + counted in [T0,T1)).
 func (e *TrapExporter) fireBackground(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground})
 }
 
 func (e *TrapExporter) fireScenario(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario})
 }
 
 // fireWithSource is the single fire funnel carrying the scenario gate-check
 // idiom (verbatim shape from syslog): one atomic scenPart load (nil =
 // non-participant, byte-for-byte legacy), decide() per the source-flag matrix,
 // drain admit, emitted at produce, and outcome bucketing inside fireWithCtx.
-// ifIndex is the interface the wire template names; < 0 means "use
-// ifIndexFn()". origin feeds the send journal only.
-func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, origin fireOrigin, ifIndex int) (reqID uint32) {
+// origin.ifIndex pins the interface the templates name; without one the
+// funnel draws an interface from ifIndexFn().
+func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) (reqID uint32) {
 	// pprof label at the funnel: this runs on the shared scheduler
 	// goroutine and on HTTP goroutines, so the label is scoped to the fire.
 	withSubsystem(context.Background(), subsystemTrap, func(context.Context) {
-		reqID = e.fireWithSourceLabelled(entry, overrides, origin, ifIndex)
+		reqID = e.fireWithSourceLabelled(entry, overrides, origin)
 	})
 	return reqID
 }
 
 // fireWithSourceLabelled is fireWithSource's body; see the wrap above.
-func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map[string]string, origin fireOrigin, ifIndex int) uint32 {
+func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) uint32 {
 	src := origin.src
 	if e == nil || entry == nil || e.closing.Load() {
 		return 0
-	}
-	resolveIf := func() int {
-		if ifIndex < 0 {
-			return e.ifIndexFn()
-		}
-		return ifIndex
 	}
 	p := e.scenPart.Load()
 	if p == nil {
@@ -401,7 +395,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 		if fidelityMutesBackground(src) {
 			return 0
 		}
-		return e.fireWithCtx(entry, e.buildCtx(resolveIf(), entry.pre), overrides, nil, origin)
+		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, nil, origin)
 	}
 	switch p.decide(src, p.now()) {
 	case gateSuppressSilent:
@@ -416,7 +410,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	return e.fireWithCtx(entry, e.buildCtx(resolveIf(), entry.pre), overrides, p, origin)
+	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, p, origin)
 }
 
 // FireForInterface emits a trap for `entry` pinned to a SPECIFIC ifIndex (and
@@ -425,7 +419,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 // Like Fire it is safe on a closing exporter and does not consume a global-cap
 // token (state-driven link traps bypass the Poisson cap on initial transmit).
 func (e *TrapExporter) FireForInterface(entry *CatalogEntry, ifIndex int) uint32 {
-	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex}, ifIndex)
+	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex})
 }
 
 // FireForStateChange is FireForInterface for the state-change hook: the
@@ -433,7 +427,7 @@ func (e *TrapExporter) FireForInterface(entry *CatalogEntry, ifIndex int) uint32
 // engine read (see SyslogExporter.FireForStateChange).
 func (e *TrapExporter) FireForStateChange(entry *CatalogEntry, evt StateChange) uint32 {
 	origin := fireOrigin{src: sourceStateDriven, ifIndex: evt.IfIndex, admin: evt.Admin, oper: evt.Oper}
-	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusValue(evt.Admin)}, origin, evt.IfIndex)
+	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusValue(evt.Admin)}, origin)
 }
 
 // buildCtx assembles the per-fire template context for a given ifIndex.

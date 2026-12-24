@@ -252,7 +252,7 @@ func (e *SyslogExporter) Stats() *SyslogStats { return e.stats }
 // write failure; nil return implies a datagram reached the socket's
 // send path (UDP transmission beyond that point is fire-and-forget).
 func (e *SyslogExporter) Fire(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand})
 }
 
 // FireForInterface emits a syslog message for `entry` pinned to a SPECIFIC
@@ -260,7 +260,7 @@ func (e *SyslogExporter) Fire(entry *SyslogCatalogEntry, overrides map[string]st
 // names the interface that transitioned. Safe on a closing exporter; bypasses
 // the global cap (state-driven link syslog).
 func (e *SyslogExporter) FireForInterface(entry *SyslogCatalogEntry, ifIndex int) error {
-	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex}, ifIndex)
+	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex})
 }
 
 // FireForStateChange is FireForInterface for the state-change hook: the
@@ -269,19 +269,19 @@ func (e *SyslogExporter) FireForInterface(entry *SyslogCatalogEntry, ifIndex int
 // mutation and the fire cannot make the message contradict its event.
 func (e *SyslogExporter) FireForStateChange(entry *SyslogCatalogEntry, evt StateChange) error {
 	origin := fireOrigin{src: sourceStateDriven, ifIndex: evt.IfIndex, admin: evt.Admin, oper: evt.Oper}
-	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusDisplay(evt.Admin)}, origin, evt.IfIndex)
+	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusDisplay(evt.Admin)}, origin)
 }
 
 // fireBackground is the background-scheduler entry point (wrapped at
 // registration in syslog_manager.go) so scheduler-driven fires carry the
 // background source flag for the scenario gate.
 func (e *SyslogExporter) fireBackground(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground})
 }
 
 // fireScenario is the scenario-scheduler entry point (scenario_scheduler.go).
 func (e *SyslogExporter) fireScenario(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario}, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario})
 }
 
 // fireWithSource is the single fire funnel carrying the scenario gate-check
@@ -290,19 +290,19 @@ func (e *SyslogExporter) fireScenario(entry *SyslogCatalogEntry, overrides map[s
 // pre-generation decide() per the source-flag counting matrix; wg.Add-then-
 // recheck to close the straggler race against the stop drain barrier;
 // bucket classification later uses a FRESH write-return clock read.
-// ifIndex is the interface the wire template names; < 0 means "use
-// ifIndexFn()". origin feeds the send journal only.
-func (e *SyslogExporter) fireWithSource(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin, ifIndex int) (err error) {
+// origin.ifIndex pins the interface the templates name; without one the
+// funnel draws an interface from ifIndexFn().
+func (e *SyslogExporter) fireWithSource(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin) (err error) {
 	// pprof label at the funnel: shared scheduler and HTTP goroutines, so
 	// the label is scoped to the fire.
 	withSubsystem(context.Background(), subsystemSyslog, func(context.Context) {
-		err = e.fireWithSourceLabelled(entry, overrides, origin, ifIndex)
+		err = e.fireWithSourceLabelled(entry, overrides, origin)
 	})
 	return err
 }
 
 // fireWithSourceLabelled is fireWithSource's body; see the wrap above.
-func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin, ifIndex int) error {
+func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin) error {
 	src := origin.src
 	if e == nil || entry == nil || e.closing.Load() {
 		return nil
@@ -324,10 +324,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 		if fidelityMutesBackground(src) {
 			return nil
 		}
-		if ifIndex < 0 {
-			ifIndex = e.ifIndexFn()
-		}
-		return e.fireWithCtx(entry, e.buildCtx(ifIndex), overrides, nil, origin)
+		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, nil, origin)
 	}
 	fireTime := p.now()
 	switch p.decide(src, fireTime) {
@@ -349,10 +346,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	if ifIndex < 0 {
-		ifIndex = e.ifIndexFn()
-	}
-	return e.fireWithCtx(entry, e.buildCtx(ifIndex), overrides, p, origin)
+	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, p, origin)
 }
 
 // buildCtx assembles the per-fire template context for a given ifIndex.

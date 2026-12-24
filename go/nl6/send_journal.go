@@ -205,14 +205,24 @@ func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader
 }
 
 // fireOrigin says why a fire happens and, for an interface event, which
-// interface the event names and the state it reported. It exists for the
-// send journal; the wire path never reads it. It holds plain values, so
-// building one allocates nothing and looks nothing up.
+// interface the event names and the state it reported. The fire funnels
+// read src for the gate and ifIndex to pin the interface the templates name;
+// the send journal reads all of it. It holds plain values, so building one
+// allocates nothing and looks nothing up.
 type fireOrigin struct {
 	src     fireSource
 	ifIndex int   // interface the event names; 0 when the fire carries no interface event
 	admin   uint8 // admin status the event reported; 0 when the fire carries no event
 	oper    uint8 // oper status the event reported; 0 when the fire carries no event
+}
+
+// pinnedOr returns the interface the event names, or the one draw picks when
+// the fire carries no interface event.
+func (o fireOrigin) pinnedOr(draw func() int) int {
+	if o.ifIndex > 0 {
+		return o.ifIndex
+	}
+	return draw()
 }
 
 // newJournalInterface returns the row element for interface ifIndex named
