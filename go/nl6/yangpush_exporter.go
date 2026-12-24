@@ -260,7 +260,8 @@ func (e *YangPushExporter) run() {
 	fire := func(p *periodicTimer) {
 		obs := p.next
 		e.ensureStarted()
-		e.emitAll(e.clock(), func() [][]byte { return e.pub.PushUpdate(e, p.sub, obs) })
+		e.emitAll(e.clock(), ypSend{sub: p.sub.ID, kind: ypKindPushUpdate, cause: journalCausePeriodic},
+			func() [][]byte { return e.pub.PushUpdate(e, p.sub, obs) })
 		p.next = ypNextFire(p.sub, later(obs, e.clock()))
 		p.timer.ResetAt(p.next)
 	}
@@ -321,7 +322,9 @@ func (e *YangPushExporter) run() {
 				pending[evt.IfIndex] = struct{}{}
 				continue
 			}
-			if e.emit(e.clock(), func() []byte { return e.pub.ChangeUpdate(e, onChange, []StateChange{evt}, evt.At) }) {
+			evts := []StateChange{evt}
+			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange, states: evts}
+			if e.emit(e.clock(), s, func() []byte { return e.pub.ChangeUpdate(e, onChange, evts, evt.At) }) {
 				openWindow()
 			}
 		case caseDamp:
@@ -351,7 +354,10 @@ func (e *YangPushExporter) run() {
 			sort.Ints(idxs)
 			clear(pending)
 			obs := e.clock()
-			if e.emit(obs, func() []byte { return e.pub.ChangeUpdate(e, onChange, e.currentStates(idxs, obs), obs) }) {
+			// Read once, so the row names the states the message carries.
+			evts := e.currentStates(idxs, obs)
+			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange, states: evts}
+			if e.emit(obs, s, func() []byte { return e.pub.ChangeUpdate(e, onChange, evts, obs) }) {
 				openWindow()
 			}
 		case caseReset:
@@ -472,7 +478,8 @@ func (e *YangPushExporter) ensureStarted() {
 		return
 	}
 	for _, s := range e.subs {
-		if !e.emit(now, func() []byte { return e.pub.SubscriptionStarted(e, s) }) {
+		if !e.emit(now, ypSend{sub: s.ID, kind: ypKindSubscriptionStarted, cause: journalCausePeriodic},
+			func() []byte { return e.pub.SubscriptionStarted(e, s) }) {
 			return
 		}
 	}
@@ -480,21 +487,37 @@ func (e *YangPushExporter) ensureStarted() {
 		if !s.SyncAtStart {
 			continue
 		}
-		if !e.emitAll(now, func() [][]byte { return e.pub.PushUpdate(e, s, now) }) {
+		if !e.emitAll(now, ypSend{sub: s.ID, kind: ypKindPushUpdate, cause: journalCausePeriodic},
+			func() [][]byte { return e.pub.PushUpdate(e, s, now) }) {
 			return
 		}
 	}
 	e.started = true
 }
 
+// ypSend describes one push for the send journal.
+type ypSend struct {
+	sub    uint32        // subscription id
+	kind   string        // ypKindSubscriptionStarted | ypKindPushUpdate | ypKindChangeUpdate
+	cause  string        // journalCausePeriodic | journalCauseStateChange
+	states []StateChange // the states a change update carries; nil for any other push. Read only while recording
+}
+
+// The notification kinds a journal row names.
+const (
+	ypKindSubscriptionStarted = "subscription-started"
+	ypKindPushUpdate          = "push-update"
+	ypKindChangeUpdate        = "push-change-update"
+)
+
 // emit sends one push if the gate lets it out, and reports whether it was
 // let out. The contents are built only then.
-func (e *YangPushExporter) emit(eventTime time.Time, contents func() []byte) bool {
+func (e *YangPushExporter) emit(eventTime time.Time, s ypSend, contents func() []byte) bool {
 	ok, done := e.gate(eventTime)
 	if !ok {
 		return false
 	}
-	done(e.send(eventTime, contents()))
+	done(e.send(eventTime, s, contents()))
 	return true
 }
 
@@ -502,7 +525,7 @@ func (e *YangPushExporter) emit(eventTime time.Time, contents func() []byte) boo
 // and reports whether every one was let out. It stops at the first refusal:
 // the rest of the push is not sent. messages runs only after the first message
 // passes the gate, and must return at least one message.
-func (e *YangPushExporter) emitAll(eventTime time.Time, messages func() [][]byte) bool {
+func (e *YangPushExporter) emitAll(eventTime time.Time, s ypSend, messages func() [][]byte) bool {
 	ok, done := e.gate(eventTime)
 	if !ok {
 		return false
@@ -513,7 +536,7 @@ func (e *YangPushExporter) emitAll(eventTime time.Time, messages func() [][]byte
 				return false
 			}
 		}
-		done(e.send(eventTime, contents))
+		done(e.send(eventTime, s, contents))
 	}
 	return true
 }
@@ -523,20 +546,57 @@ func (e *YangPushExporter) emitAll(eventTime time.Time, messages func() [][]byte
 // counter. It is one counter per device over all its subscriptions and starts
 // at 1, as in the IETF 127 capture. The IETF 125 capture counted per
 // subscription from 0. A failed segment aborts the rest of the message; the id
-// stays consumed.
-func (e *YangPushExporter) send(eventTime time.Time, contents []byte) bool {
+// stays consumed. While the journal records, the message is one row, sent or
+// send-failed, named by s.
+func (e *YangPushExporter) send(eventTime time.Time, s ypSend, contents []byte) bool {
 	e.msgID++
 	id := e.msgID
-	payload := encodeEnvelope(e.pub.Timestamp(eventTime), gnmiDeviceSysName(e.dev), uint64(id), contents)
+	sysName := gnmiDeviceSysName(e.dev)
+	payload := encodeEnvelope(e.pub.Timestamp(eventTime), sysName, uint64(id), contents)
+	sent := true
 	for _, seg := range udpNotifFrame(e.pubID, id, payload, e.segSize, e.pub.FirstSegShortfall(id)) {
 		if _, err := e.conn.Write(seg); err != nil {
 			e.sendFailures.Add(1)
-			return false
+			sent = false
+			break
 		}
 		e.segmentsSent.Add(1)
 	}
-	e.messagesSent.Add(1)
-	return true
+	if sent {
+		e.messagesSent.Add(1)
+	}
+	if journal.Recording() {
+		outcome := journalSendFailed
+		if sent {
+			outcome = journalSent
+		}
+		// Copies, so only a recorded send moves them to the heap.
+		sub, msgID := s.sub, id
+		row := JournalRow{
+			Device:    e.dev.IP.String(),
+			SysName:   sysName,
+			Protocol:  journalProtoYangPush,
+			Collector: e.collector,
+			Cause:     s.cause,
+			Outcome:   outcome,
+			ID:        JournalID{SubscriptionID: &sub, Kind: s.kind, MessageID: &msgID},
+		}
+		if s.states != nil {
+			row.ID.Interfaces = e.stateInterfaces(s.states)
+		}
+		journal.Record(row)
+	}
+	return sent
+}
+
+// stateInterfaces names the interfaces of a change update for its journal
+// row: each with the name the message carries and the state it carries.
+func (e *YangPushExporter) stateInterfaces(states []StateChange) []JournalInterface {
+	out := make([]JournalInterface, 0, len(states))
+	for _, st := range states {
+		out = append(out, newJournalInterface(st.IfIndex, devIfDescr(e.dev, st.IfIndex), st.Admin, st.Oper))
+	}
+	return out
 }
 
 // row reads the ietf-interfaces source values of one interface at obs.

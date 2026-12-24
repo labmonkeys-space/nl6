@@ -6,7 +6,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -104,16 +103,7 @@ func profilingStatusHandler(w http.ResponseWriter, r *http.Request) {
 // profilingToggleHandler implements POST /api/v1/profiling.
 func profilingToggleHandler(w http.ResponseWriter, r *http.Request) {
 	var req ProfilingRequest
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		sendErrorResponse(w, "Invalid JSON: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if dec.More() {
-		sendErrorResponse(w, "Invalid JSON: unexpected content after the request object",
-			http.StatusBadRequest)
+	if !decodeSwitchRequest(w, r, &req) {
 		return
 	}
 

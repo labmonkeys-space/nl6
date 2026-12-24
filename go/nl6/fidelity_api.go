@@ -6,7 +6,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -280,21 +279,7 @@ func fidelityStatusHandler(w http.ResponseWriter, r *http.Request) {
 // fidelityToggleHandler implements POST /api/v1/fidelity.
 func fidelityToggleHandler(w http.ResponseWriter, r *http.Request) {
 	var req FidelityRequest
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	dec := json.NewDecoder(r.Body)
-	// Matches every other POST on this surface: a typo'd key is a 400, not a
-	// silently dropped field.
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		sendErrorResponse(w, "Invalid JSON: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	// A handler that sets DisallowUnknownFields so a typo'd key is a 400 should
-	// not then silently drop a whole second object: `{"silent":true}{"silent":false}`
-	// applied only the first and returned 200.
-	if dec.More() {
-		sendErrorResponse(w, "Invalid JSON: unexpected content after the request object",
-			http.StatusBadRequest)
+	if !decodeSwitchRequest(w, r, &req) {
 		return
 	}
 

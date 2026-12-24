@@ -258,6 +258,11 @@ type SyslogCatalogEntry struct {
 	// fromOverlay marks an entry sourced from a per-type overlay (set in
 	// MergeOverlay); EntriesByRole uses it for vendor-wins-per-role selection.
 	fromOverlay bool
+
+	// usesInterface reports whether the template, hostname or a
+	// structured-data value references IfIndex, IfName or IfAdminStatus, so
+	// the message names an interface. Read by the send journal only.
+	usesInterface bool
 }
 
 // SyslogCatalog is the whole parsed catalog plus cached weight metadata for
@@ -601,6 +606,7 @@ func compileSyslogEntry(raw syslogCatalogEntryJSON, source string, idx int) (*Sy
 		if err := validateSyslogTemplateFields(pair.value, raw.Name, pair.which); err != nil {
 			return nil, err
 		}
+		entry.usesInterface = entry.usesInterface || referencesInterface(pair.value)
 	}
 
 	if raw.Template != "" {
@@ -637,6 +643,7 @@ func compileSyslogEntry(raw syslogCatalogEntryJSON, source string, idx int) (*Sy
 			if err := validateSyslogTemplateFields(v, raw.Name, "structuredData."+k); err != nil {
 				return nil, err
 			}
+			entry.usesInterface = entry.usesInterface || referencesInterface(v)
 			sd := syslogSDEntry{Key: k, Raw: v}
 			if strings.Contains(v, "{{") {
 				tmpl, err := template.New(raw.Name + ".sd." + k).Parse(v)
@@ -799,6 +806,12 @@ func (c *SyslogCatalog) Pick(rnd *rand.Rand) *SyslogCatalogEntry {
 // replace the corresponding fields in ctx — used by the on-demand HTTP
 // endpoint to pin specific template values for CI/test-harness fires.
 func (e *SyslogCatalogEntry) Resolve(ctx SyslogTemplateCtx, overrides map[string]string) (SyslogResolved, error) {
+	return e.resolveWith(&ctx, overrides)
+}
+
+// resolveWith is Resolve that applies overrides to *ctx, so the caller sees
+// the values the templates were resolved with.
+func (e *SyslogCatalogEntry) resolveWith(ctx *SyslogTemplateCtx, overrides map[string]string) (SyslogResolved, error) {
 	if len(overrides) > 0 {
 		if v, ok := overrides["DeviceIP"]; ok {
 			ctx.DeviceIP = v
@@ -859,7 +872,7 @@ func (e *SyslogCatalogEntry) Resolve(ctx SyslogTemplateCtx, overrides map[string
 			}
 		}
 	}
-	return e.resolveAgainst(ctx, nil)
+	return e.resolveAgainst(*ctx, nil)
 }
 
 // resolveAgainst does the template-execute pass. It is separate from Resolve

@@ -252,7 +252,7 @@ func (e *SyslogExporter) Stats() *SyslogStats { return e.stats }
 // write failure; nil return implies a datagram reached the socket's
 // send path (UDP transmission beyond that point is fire-and-forget).
 func (e *SyslogExporter) Fire(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, sourceOnDemand, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand})
 }
 
 // FireForInterface emits a syslog message for `entry` pinned to a SPECIFIC
@@ -260,7 +260,7 @@ func (e *SyslogExporter) Fire(entry *SyslogCatalogEntry, overrides map[string]st
 // names the interface that transitioned. Safe on a closing exporter; bypasses
 // the global cap (state-driven link syslog).
 func (e *SyslogExporter) FireForInterface(entry *SyslogCatalogEntry, ifIndex int) error {
-	return e.fireWithSource(entry, nil, sourceStateDriven, ifIndex)
+	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex})
 }
 
 // FireForStateChange is FireForInterface for the state-change hook: the
@@ -268,19 +268,20 @@ func (e *SyslogExporter) FireForInterface(entry *SyslogCatalogEntry, ifIndex int
 // engine read, so an auto-revert or a concurrent SET landing between the
 // mutation and the fire cannot make the message contradict its event.
 func (e *SyslogExporter) FireForStateChange(entry *SyslogCatalogEntry, evt StateChange) error {
-	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusDisplay(evt.Admin)}, sourceStateDriven, evt.IfIndex)
+	origin := fireOrigin{src: sourceStateDriven, ifIndex: evt.IfIndex, admin: evt.Admin, oper: evt.Oper}
+	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusDisplay(evt.Admin)}, origin)
 }
 
 // fireBackground is the background-scheduler entry point (wrapped at
 // registration in syslog_manager.go) so scheduler-driven fires carry the
 // background source flag for the scenario gate.
 func (e *SyslogExporter) fireBackground(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, sourceBackground, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground})
 }
 
 // fireScenario is the scenario-scheduler entry point (scenario_scheduler.go).
 func (e *SyslogExporter) fireScenario(entry *SyslogCatalogEntry, overrides map[string]string) error {
-	return e.fireWithSource(entry, overrides, sourceScenario, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario})
 }
 
 // fireWithSource is the single fire funnel carrying the scenario gate-check
@@ -289,18 +290,20 @@ func (e *SyslogExporter) fireScenario(entry *SyslogCatalogEntry, overrides map[s
 // pre-generation decide() per the source-flag counting matrix; wg.Add-then-
 // recheck to close the straggler race against the stop drain barrier;
 // bucket classification later uses a FRESH write-return clock read.
-// ifIndex < 0 means "use ifIndexFn()".
-func (e *SyslogExporter) fireWithSource(entry *SyslogCatalogEntry, overrides map[string]string, src fireSource, ifIndex int) (err error) {
-	// pprof label at the funnel (nl6#635): shared scheduler and HTTP
-	// goroutines, so the label is scoped to the fire.
+// origin.ifIndex pins the interface the templates name; without one the
+// funnel draws an interface from ifIndexFn().
+func (e *SyslogExporter) fireWithSource(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin) (err error) {
+	// pprof label at the funnel: shared scheduler and HTTP goroutines, so
+	// the label is scoped to the fire.
 	withSubsystem(context.Background(), subsystemSyslog, func(context.Context) {
-		err = e.fireWithSourceLabelled(entry, overrides, src, ifIndex)
+		err = e.fireWithSourceLabelled(entry, overrides, origin)
 	})
 	return err
 }
 
 // fireWithSourceLabelled is fireWithSource's body; see the wrap above.
-func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overrides map[string]string, src fireSource, ifIndex int) error {
+func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin) error {
+	src := origin.src
 	if e == nil || entry == nil || e.closing.Load() {
 		return nil
 	}
@@ -321,10 +324,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 		if fidelityMutesBackground(src) {
 			return nil
 		}
-		if ifIndex < 0 {
-			ifIndex = e.ifIndexFn()
-		}
-		return e.fireWithCtx(entry, e.buildCtx(ifIndex), overrides, nil)
+		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, nil, origin)
 	}
 	fireTime := p.now()
 	switch p.decide(src, fireTime) {
@@ -346,10 +346,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	if ifIndex < 0 {
-		ifIndex = e.ifIndexFn()
-	}
-	return e.fireWithCtx(entry, e.buildCtx(ifIndex), overrides, p)
+	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, p, origin)
 }
 
 // buildCtx assembles the per-fire template context for a given ifIndex.
@@ -375,10 +372,15 @@ func (e *SyslogExporter) buildCtx(ifIndex int) SyslogTemplateCtx {
 // record outcome, incremented adjacent to the outcome (loss-accounting
 // table): write success → in_window/drain by a FRESH write-return clock
 // read; resolve/encode/write error → send_failures; closing-drop → dropped.
-func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTemplateCtx, overrides map[string]string, p *scenarioPart) error {
-	resolved, err := entry.Resolve(ctx, overrides)
+// Each outcome is journaled once, the closing-drop as send-failed.
+func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) error {
+	// Overrides fill the entry's templates only, so they resolve into a copy:
+	// the HOSTNAME fallback below stays the device's. The journal reads the copy.
+	rctx := ctx
+	resolved, err := entry.resolveWith(&rctx, overrides)
 	if err != nil {
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, nil, nil, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -400,6 +402,7 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 	buf.Grow(e.encoder.MaxMessageSize())
 	if err := e.encoder.Encode(&buf, resolved, time.Now()); err != nil {
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -412,26 +415,66 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 		// actual send failure — attributing it to SendFailures confuses
 		// operator dashboards. Silently drop (ledger: `dropped` — the
 		// record was generated but never confirmed on the wire, and the
-		// scenario ledger must stay exact).
+		// scenario ledger must stay exact). The journal still records it as
+		// send-failed: the record was not sent.
 		if e.closing.Load() {
+			e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 			if p != nil {
 				p.ledger.countAbandonedWrite(1)
 			}
 			return nil
 		}
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return err
 	}
 	e.stats.Sent.Add(1)
+	e.journalFire(entry, &rctx, &resolved, origin, journalSent)
 	if p != nil {
 		// FRESH write-return read — never the fire-decision timestamp
 		// (scenario_boundary.go decision 2).
 		p.bucketFor(p.now()).Add(1)
 	}
 	return nil
+}
+
+// journalFire records one fire of entry with its outcome (journalSent or
+// journalSendFailed) in the send journal. ctx is the context the templates
+// were resolved with and resolved the message as it went to the encoder;
+// both are nil when the entry failed to resolve, and then the row names the
+// entry only. app_name and msgid are written as the encoder writes them on
+// the wire. With the journal off it costs one atomic load and builds
+// nothing; a scenario's own fire is never recorded.
+func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, ctx *SyslogTemplateCtx, resolved *SyslogResolved, origin fireOrigin, outcome string) {
+	if !journal.Recording() {
+		return
+	}
+	cause, ok := journalCauseFor(origin.src)
+	if !ok {
+		return
+	}
+	row := JournalRow{
+		Device:    e.deviceIP.String(),
+		SysName:   e.sysName,
+		Protocol:  journalProtoSyslog,
+		Collector: e.collectorStr,
+		Cause:     cause,
+		Outcome:   outcome,
+		ID:        JournalID{Entry: entry.Name},
+	}
+	if resolved != nil {
+		row.ID.Interfaces = firedInterfaces(entry.usesInterface, ctx.IfIndex, ctx.IfName, origin)
+		facility, severity := int(resolved.Facility), int(resolved.Severity)
+		// The values the encoder put on the wire, not the resolved ones: a
+		// test compares the row with what its collector received.
+		row.ID.AppName, row.ID.MsgID = e.encoder.Identity(*resolved)
+		row.ID.Facility = &facility
+		row.ID.Severity = &severity
+	}
+	journal.Record(row)
 }
 
 // logFirstEncodeErr logs the first resolve or encode failure of the exporter

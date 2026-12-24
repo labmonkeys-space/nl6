@@ -195,7 +195,7 @@ func main() {
 		netconfTLSPort            = flag.Int("netconf-tls-port", netconfTLSDefaultPort, "[global] TCP port for the per-device NETCONF over TLS listener (default: 6513)")
 		netconfTLSClientCA        = flag.String("netconf-tls-client-ca", "", "[global] PEM file with the CA that must have signed NETCONF TLS client certificates; requires -netconf-enable. Also settable via PUT /api/v1/netconf/tls")
 		netconfTLSDefUser         = flag.String("netconf-tls-default-username", "", "[global] NETCONF user for a client certificate missing from the identity table (empty = refuse it); requires -netconf-enable")
-		netconfTLSIdents          []string
+		netconfTLSIdents          repeatedStringFlag
 		netconfAuthorizedKeysFile = flag.String("netconf-authorized-keys", "", "[global] OpenSSH authorized_keys file whose keys log in as simadmin on every NETCONF SSH listener, next to the password (empty = password only)")
 
 		// NETCONF call home. [seed]: applies only to the auto-start batch;
@@ -261,10 +261,7 @@ func main() {
 		profilingTenant      = flag.String("profiling-pyroscope-tenant", "", "Pyroscope tenant ID (X-Scope-OrgID) for the push (flag-only)")
 	)
 
-	flag.Func("netconf-tls-client-identity", "[global] Repeatable fingerprint=username entry of the NETCONF TLS client identity table (SHA-256, with or without the 04: prefix); requires -netconf-enable", func(v string) error {
-		netconfTLSIdents = append(netconfTLSIdents, v)
-		return nil
-	})
+	flag.Var(&netconfTLSIdents, "netconf-tls-client-identity", "[global] Repeatable fingerprint=username entry of the NETCONF TLS client identity table (SHA-256, with or without the 04: prefix); requires -netconf-enable")
 	flag.Parse()
 
 	// `-version` prints the baked-in Version and exits before any

@@ -49,6 +49,10 @@ type preEncodedEntry struct {
 	// {{.NowLocal}}. When false the fire path skips a time.Time.Format call
 	// that showed up as ~1 % of allocation for a field almost no entry uses.
 	usesNowLocal bool
+	// usesInterface reports whether any template in the entry references
+	// IfIndex, IfName or IfAdminStatus, so the message names an interface.
+	// Read by the send journal only.
+	usesInterface bool
 }
 
 // precomputeEntry builds the entry's immutable BER fragments. Called from
@@ -97,6 +101,9 @@ func precomputeEntry(e *CatalogEntry) *preEncodedEntry {
 		if referencesNowLocal(vt.rawOID) || referencesNowLocal(vt.rawValue) {
 			pre.usesNowLocal = true
 		}
+		if referencesInterface(vt.rawOID) || referencesInterface(vt.rawValue) {
+			pre.usesInterface = true
+		}
 	}
 	return pre
 }
@@ -114,4 +121,12 @@ func isTemplated(raw string) bool {
 // only costs the formatting work the legacy path did unconditionally.
 func referencesNowLocal(raw string) bool {
 	return strings.Contains(raw, "NowLocal")
+}
+
+// referencesInterface reports whether a raw template string mentions a field
+// that names an interface: IfIndex, IfName or IfAdminStatus. The trap and
+// syslog catalogs share it. Same conservative direction as isTemplated.
+func referencesInterface(raw string) bool {
+	return strings.Contains(raw, ".IfIndex") || strings.Contains(raw, ".IfName") ||
+		strings.Contains(raw, ".IfAdminStatus")
 }

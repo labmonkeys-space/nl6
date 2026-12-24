@@ -1093,6 +1093,12 @@ func (c *Catalog) Pick(rnd *rand.Rand) *CatalogEntry {
 // corresponding fields in ctx (e.g. "IfIndex": "7" pins that field for the
 // POST /api/v1/devices/{ip}/trap use-case).
 func (e *CatalogEntry) Resolve(ctx TemplateCtx, overrides map[string]string) ([]Varbind, error) {
+	return e.resolveWith(&ctx, overrides)
+}
+
+// resolveWith is Resolve that applies overrides to *ctx, so the caller sees
+// the values the templates were resolved with.
+func (e *CatalogEntry) resolveWith(ctx *TemplateCtx, overrides map[string]string) ([]Varbind, error) {
 	if len(overrides) > 0 {
 		if v, ok := overrides["IfIndex"]; ok {
 			n, err := parseIntField(v, "IfIndex")
@@ -1156,12 +1162,12 @@ func (e *CatalogEntry) Resolve(ctx TemplateCtx, overrides map[string]string) ([]
 	var buf bytes.Buffer
 	for i, vt := range e.Varbinds {
 		buf.Reset()
-		if err := vt.OIDTmpl.Execute(&buf, ctx); err != nil {
+		if err := vt.OIDTmpl.Execute(&buf, *ctx); err != nil {
 			return nil, fmt.Errorf("trap %q varbind %d oid resolve: %w", e.Name, i, err)
 		}
 		oid := buf.String()
 		buf.Reset()
-		if err := vt.ValTmpl.Execute(&buf, ctx); err != nil {
+		if err := vt.ValTmpl.Execute(&buf, *ctx); err != nil {
 			return nil, fmt.Errorf("trap %q varbind %d value resolve: %w", e.Name, i, err)
 		}
 		out = append(out, Varbind{

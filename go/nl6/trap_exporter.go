@@ -348,44 +348,40 @@ func (e *TrapExporter) PendingInformsLen() int {
 // that need the request-id (e.g. the HTTP handler) can record it; the
 // scheduler ignores it.
 func (e *TrapExporter) Fire(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, sourceOnDemand, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceOnDemand})
 }
 
 // fireBackground / fireScenario are the scheduler entry points: the fleet trap
 // scheduler fires background (suppressed for the scenario's lifetime), the
 // scenario-owned trap ticker fires scenario (allowed + counted in [T0,T1)).
 func (e *TrapExporter) fireBackground(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, sourceBackground, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceBackground})
 }
 
 func (e *TrapExporter) fireScenario(entry *CatalogEntry, overrides map[string]string) uint32 {
-	return e.fireWithSource(entry, overrides, sourceScenario, -1)
+	return e.fireWithSource(entry, overrides, fireOrigin{src: sourceScenario})
 }
 
 // fireWithSource is the single fire funnel carrying the scenario gate-check
 // idiom (verbatim shape from syslog): one atomic scenPart load (nil =
 // non-participant, byte-for-byte legacy), decide() per the source-flag matrix,
 // drain admit, emitted at produce, and outcome bucketing inside fireWithCtx.
-// ifIndex < 0 means "use ifIndexFn()".
-func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, src fireSource, ifIndex int) (reqID uint32) {
-	// pprof label at the funnel (nl6#635): this runs on the shared scheduler
+// origin.ifIndex pins the interface the templates name; without one the
+// funnel draws an interface from ifIndexFn().
+func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) (reqID uint32) {
+	// pprof label at the funnel: this runs on the shared scheduler
 	// goroutine and on HTTP goroutines, so the label is scoped to the fire.
 	withSubsystem(context.Background(), subsystemTrap, func(context.Context) {
-		reqID = e.fireWithSourceLabelled(entry, overrides, src, ifIndex)
+		reqID = e.fireWithSourceLabelled(entry, overrides, origin)
 	})
 	return reqID
 }
 
 // fireWithSourceLabelled is fireWithSource's body; see the wrap above.
-func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map[string]string, src fireSource, ifIndex int) uint32 {
+func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) uint32 {
+	src := origin.src
 	if e == nil || entry == nil || e.closing.Load() {
 		return 0
-	}
-	resolveIf := func() int {
-		if ifIndex < 0 {
-			return e.ifIndexFn()
-		}
-		return ifIndex
 	}
 	p := e.scenPart.Load()
 	if p == nil {
@@ -399,7 +395,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 		if fidelityMutesBackground(src) {
 			return 0
 		}
-		return e.fireWithCtx(entry, e.buildCtx(resolveIf(), entry.pre), overrides, nil)
+		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, nil, origin)
 	}
 	switch p.decide(src, p.now()) {
 	case gateSuppressSilent:
@@ -414,7 +410,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	return e.fireWithCtx(entry, e.buildCtx(resolveIf(), entry.pre), overrides, p)
+	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, p, origin)
 }
 
 // FireForInterface emits a trap for `entry` pinned to a SPECIFIC ifIndex (and
@@ -423,14 +419,15 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 // Like Fire it is safe on a closing exporter and does not consume a global-cap
 // token (state-driven link traps bypass the Poisson cap on initial transmit).
 func (e *TrapExporter) FireForInterface(entry *CatalogEntry, ifIndex int) uint32 {
-	return e.fireWithSource(entry, nil, sourceStateDriven, ifIndex)
+	return e.fireWithSource(entry, nil, fireOrigin{src: sourceStateDriven, ifIndex: ifIndex})
 }
 
 // FireForStateChange is FireForInterface for the state-change hook: the
 // varbinds carry the admin status the event itself reported, not a fresh
 // engine read (see SyslogExporter.FireForStateChange).
 func (e *TrapExporter) FireForStateChange(entry *CatalogEntry, evt StateChange) uint32 {
-	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusValue(evt.Admin)}, sourceStateDriven, evt.IfIndex)
+	origin := fireOrigin{src: sourceStateDriven, ifIndex: evt.IfIndex, admin: evt.Admin, oper: evt.Oper}
+	return e.fireWithSource(entry, map[string]string{"IfAdminStatus": adminStatusValue(evt.Admin)}, origin)
 }
 
 // buildCtx assembles the per-fire template context for a given ifIndex.
@@ -479,12 +476,17 @@ var trapBufPool = sync.Pool{
 
 // fireWithCtx is the shared encode/transmit body of Fire and FireForInterface,
 // including the INFORM register-pending-before-write ordering and write-failure
-// undo. Returns the request-id (0 on early return).
-func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrides map[string]string, p *scenarioPart) uint32 {
-	varbinds, err := entry.Resolve(ctx, overrides)
+// undo. Each outcome is journaled as the origination; a retransmission never
+// re-enters here. Returns the request-id (0 on early return).
+func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) uint32 {
+	// Overrides fill the entry's templates only, so they resolve into a copy:
+	// the header uptime below stays the device's. The journal reads the copy.
+	rctx := ctx
+	varbinds, err := entry.resolveWith(&rctx, overrides)
 	if err != nil {
 		e.logFirstEncodeErr("resolve", entry.Name, err)
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, nil, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -529,6 +531,7 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 	if err != nil {
 		e.logFirstEncodeErr("encode", entry.Name, err)
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, &rctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -558,12 +561,14 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 			e.pendingMu.Unlock()
 		}
 		e.stats.SendFailures.Add(1)
+		e.journalFire(entry, &rctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return 0
 	}
 	e.stats.Sent.Add(1)
+	e.journalFire(entry, &rctx, origin, journalSent)
 	// Scenario accounting: count `sent` at write-return. For INFORM this is the
 	// first-transmit origination (retries happen in the reader goroutine and
 	// never re-enter fireWithCtx), so originations count exactly once.
@@ -574,6 +579,35 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 		}
 	}
 	return reqID
+}
+
+// journalFire records one origination of entry with its outcome
+// (journalSent or journalSendFailed) in the send journal. ctx is the context
+// the templates were resolved with, or nil when the entry failed to resolve;
+// then the row names no interface. With the journal off it costs one atomic
+// load and builds nothing; a scenario's own fire is never recorded.
+func (e *TrapExporter) journalFire(entry *CatalogEntry, ctx *TemplateCtx, origin fireOrigin, outcome string) {
+	if !journal.Recording() {
+		return
+	}
+	cause, ok := journalCauseFor(origin.src)
+	if !ok {
+		return
+	}
+	row := JournalRow{
+		Device:    e.deviceIPStr,
+		SysName:   e.sysName,
+		Protocol:  journalProtoTrap,
+		Collector: e.collectorStr,
+		Cause:     cause,
+		Outcome:   outcome,
+		ID:        JournalID{Entry: entry.Name, TrapOID: entry.SnmpTrapOID},
+	}
+	if ctx != nil {
+		usesInterface := entry.pre != nil && entry.pre.usesInterface
+		row.ID.Interfaces = firedInterfaces(usesInterface, ctx.IfIndex, ctx.IfName, origin)
+	}
+	journal.Record(row)
 }
 
 // writePDU sends pdu to the collector using the per-device socket (preferred)
