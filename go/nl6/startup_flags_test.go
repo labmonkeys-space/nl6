@@ -119,7 +119,7 @@ func TestStartupFlagsOmitsSecrets(t *testing.T) {
 	}
 }
 
-func TestStartupFlagsReportsValueInForce(t *testing.T) {
+func TestStartupFlagsReportsStartupValue(t *testing.T) {
 	fs := newTestFlagSet()
 	fs.Bool("netconf-enable", false, "")
 	fs.Int("netconf-port", netconfDefaultPort, "")

@@ -115,9 +115,10 @@ var reportedFlags = map[string]bool{
 	"yang-push-collector":          true,
 }
 
-// startupFlags returns the value in force of every flag of fs that is in
-// reportedFlags, set or defaulted, keyed by name without the leading dash.
-// A flag in neither set is left out, like a secret one.
+// startupFlags returns the value each flag of fs in reportedFlags was
+// started with, set or defaulted, keyed by name without the leading dash.
+// A runtime switch such as POST /api/v1/fidelity does not change it. A flag
+// in neither set is left out, like a secret one.
 func startupFlags(fs *flag.FlagSet) map[string]string {
 	flags := map[string]string{}
 	fs.VisitAll(func(f *flag.Flag) {

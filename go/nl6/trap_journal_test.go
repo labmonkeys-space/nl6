@@ -187,10 +187,14 @@ func TestTrapJournalScenarioWindow(t *testing.T) {
 	evt := StateChange{IfIndex: 3, Admin: AdminUp, Oper: OperDown}
 
 	gate := &atomic.Pointer[gateState]{}
-	e.scenPart.Store(&scenarioPart{gate: gate, ledger: &ledgerEntry{}, drain: &drainGate{}, now: time.Now})
+	led := &ledgerEntry{}
+	e.scenPart.Store(&scenarioPart{gate: gate, ledger: led, drain: &drainGate{}, now: time.Now})
 
 	gate.Store(&gateState{phase: phaseArmed})
 	e.FireForStateChange(entry, evt)
+	if got := led.suppressedPreWindow.Load(); got != 1 {
+		t.Fatalf("suppressed_pre_window = %d, want the pre-window state change counted", got)
+	}
 	if rows, _ := j.Rows(0, 100); len(rows) != 0 {
 		t.Fatalf("pre-window state change wrote %d rows, want 0", len(rows))
 	}
@@ -199,6 +203,9 @@ func TestTrapJournalScenarioWindow(t *testing.T) {
 	gate.Store(&gateState{phase: phaseRunning, t0: now.Add(-time.Minute), t1: now.Add(time.Hour)})
 	e.FireForStateChange(entry, evt)
 	e.fireScenario(entry, nil)
+	if got := e.Stats().Sent.Load(); got != 2 {
+		t.Fatalf("sent = %d, want the in-window state change and the scenario fire on the wire", got)
+	}
 	if row := onlyRow(t, j); row.Cause != journalCauseStateChange {
 		t.Fatalf("in-window row cause = %q, want %q", row.Cause, journalCauseStateChange)
 	}

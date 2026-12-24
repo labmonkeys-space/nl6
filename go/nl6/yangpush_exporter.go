@@ -323,8 +323,7 @@ func (e *YangPushExporter) run() {
 				continue
 			}
 			evts := []StateChange{evt}
-			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange,
-				ifaces: func() []JournalInterface { return e.journalInterfaces(evts) }}
+			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange, states: evts}
 			if e.emit(e.clock(), s, func() []byte { return e.pub.ChangeUpdate(e, onChange, evts, evt.At) }) {
 				openWindow()
 			}
@@ -357,8 +356,7 @@ func (e *YangPushExporter) run() {
 			obs := e.clock()
 			// Read once, so the row names the states the message carries.
 			evts := e.currentStates(idxs, obs)
-			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange,
-				ifaces: func() []JournalInterface { return e.journalInterfaces(evts) }}
+			s := ypSend{sub: onChange.ID, kind: ypKindChangeUpdate, cause: journalCauseStateChange, states: evts}
 			if e.emit(obs, s, func() []byte { return e.pub.ChangeUpdate(e, onChange, evts, obs) }) {
 				openWindow()
 			}
@@ -499,10 +497,10 @@ func (e *YangPushExporter) ensureStarted() {
 
 // ypSend describes one push for the send journal.
 type ypSend struct {
-	sub    uint32                    // subscription id
-	kind   string                    // ypKindSubscriptionStarted | ypKindPushUpdate | ypKindChangeUpdate
-	cause  string                    // journalCausePeriodic | journalCauseStateChange
-	ifaces func() []JournalInterface // nil unless kind is ypKindChangeUpdate; called only while recording
+	sub    uint32        // subscription id
+	kind   string        // ypKindSubscriptionStarted | ypKindPushUpdate | ypKindChangeUpdate
+	cause  string        // journalCausePeriodic | journalCauseStateChange
+	states []StateChange // the states a change update carries; nil for any other push. Read only while recording
 }
 
 // The notification kinds a journal row names.
@@ -583,26 +581,20 @@ func (e *YangPushExporter) send(eventTime time.Time, s ypSend, contents []byte) 
 			Outcome:   outcome,
 			ID:        JournalID{SubscriptionID: &sub, Kind: s.kind, MessageID: &msgID},
 		}
-		if s.ifaces != nil {
-			row.ID.Interfaces = s.ifaces()
+		if s.states != nil {
+			row.ID.Interfaces = e.stateInterfaces(s.states)
 		}
 		journal.Record(row)
 	}
 	return sent
 }
 
-// journalInterfaces names the interfaces of a change-update for its journal
-// row: each with the name the message carries and the IF-MIB labels of the
-// state it carries.
-func (e *YangPushExporter) journalInterfaces(evts []StateChange) []JournalInterface {
-	out := make([]JournalInterface, 0, len(evts))
-	for _, evt := range evts {
-		out = append(out, JournalInterface{
-			IfIndex:     evt.IfIndex,
-			IfName:      devIfDescr(e.dev, evt.IfIndex),
-			AdminStatus: ifMIBStatusLabel(evt.Admin),
-			OperStatus:  ifMIBStatusLabel(evt.Oper),
-		})
+// stateInterfaces names the interfaces of a change update for its journal
+// row: each with the name the message carries and the state it carries.
+func (e *YangPushExporter) stateInterfaces(states []StateChange) []JournalInterface {
+	out := make([]JournalInterface, 0, len(states))
+	for _, st := range states {
+		out = append(out, newJournalInterface(st.IfIndex, devIfDescr(e.dev, st.IfIndex), st.Admin, st.Oper))
 	}
 	return out
 }

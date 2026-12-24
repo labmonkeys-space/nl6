@@ -193,4 +193,10 @@ func TestFleetSnapshotFieldSetIsExact(t *testing.T) {
 	if got, want := keys(fleetSnapshot{}), []string{"devices", "links", "taken_at"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("fleetSnapshot keys = %v, want %v", got, want)
 	}
+	if got, want := keys(LinkJSON{}), []string{"a", "b"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("LinkJSON keys = %v, want %v", got, want)
+	}
+	if got, want := keys(LinkEndpointJSON{}), []string{"ifindex", "ip"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("LinkEndpointJSON keys = %v, want %v", got, want)
+	}
 }

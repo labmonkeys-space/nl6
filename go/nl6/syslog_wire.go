@@ -315,8 +315,7 @@ func (*RFC3164Encoder) MaxMessageSize() int { return maxSyslogMessageBytes }
 
 // Identity returns the TAG, sanitised to ASCII-token form and truncated to
 // 32 characters, and no MSGID: RFC 3164 has none, so msgId and
-// structuredData never reach the wire (design.md Requirement "RFC 3164 wire
-// format").
+// structuredData never reach the wire.
 func (*RFC3164Encoder) Identity(msg SyslogResolved) (appName, msgID string) {
 	tag := sanitiseHeaderField(msg.AppName)
 	if tag == "" {

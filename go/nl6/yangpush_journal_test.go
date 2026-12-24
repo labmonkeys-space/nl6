@@ -16,16 +16,24 @@ import (
 // send journal: one per message, once the segment writes returned. These
 // tests swap the package-level journal, so none of them is parallel.
 
-// ypStartedJournal installs a fresh recording journal large enough for a
-// start burst and several pushes, and restores the package journal after the
-// test.
-func ypStartedJournal(t *testing.T) *sendJournal {
+// ypInstalledJournal installs a fresh journal, not recording, large enough
+// for a start burst and several pushes, and restores the package journal
+// after the test. Install it before an exporter goroutine starts: the
+// goroutine reads the package variable.
+func ypInstalledJournal(t *testing.T) *sendJournal {
 	t.Helper()
 	prev := journal
 	journal = newSendJournal(1000, time.Now)
 	t.Cleanup(func() { journal = prev })
-	journal.Start()
 	return journal
+}
+
+// ypStartedJournal is ypInstalledJournal, recording.
+func ypStartedJournal(t *testing.T) *sendJournal {
+	t.Helper()
+	j := ypInstalledJournal(t)
+	j.Start()
+	return j
 }
 
 // waitJournalRows polls the journal until it holds at least n rows and
@@ -114,12 +122,13 @@ func TestYangPushJournalPagedUpdate(t *testing.T) {
 }
 
 func TestYangPushJournalChangeUpdate(t *testing.T) {
+	j := ypInstalledJournal(t)
 	e, _, c, st, dev, _ := ypOnChangeSetup(t)
 	const idx = 3
 	if st.OperStatus(idx) != OperUp || st.AdminStatus(idx) != AdminUp {
 		t.Fatalf("interface %d is not admin and oper up", idx)
 	}
-	ypStartedJournal(t)
+	j.Start() // after the start burst, so only the change is recorded
 	ypSetLink(st, idx, OperDown)
 	m := c.mustNext(t)
 	rows := waitJournalRows(t, 1)
@@ -146,8 +155,9 @@ func TestYangPushJournalChangeUpdate(t *testing.T) {
 // The update that ends a dampening period lists every interface it carries,
 // with the state the message carries.
 func TestYangPushJournalDampenedUpdate(t *testing.T) {
+	j := ypInstalledJournal(t)
 	_, fc, c, st, dev, up := ypOnChangeSetup(t)
-	ypStartedJournal(t)
+	j.Start() // after the start burst, so only the changes are recorded
 	ypSetLink(st, up[0], OperDown)
 	c.mustNext(t)
 	waitArmedN(t, fc, 4)
@@ -262,11 +272,10 @@ func TestYangPushJournal6WindNoChangeRow(t *testing.T) {
 	}
 }
 
-// With the journal off a send builds no row, so it never calls ifaces.
+// With the journal off a send builds no row, so the states of a change
+// update cost it nothing; with the journal on they become the interfaces.
 func TestYangPushJournalOffSkipsInterfaces(t *testing.T) {
-	prev := journal
-	journal = newSendJournal(8, time.Now)
-	t.Cleanup(func() { journal = prev })
+	j := ypInstalledJournal(t)
 	dev, _ := newYangPushTestDevice(t)
 	c := newYPCollector(t)
 	e, err := NewYangPushExporter(dev, &DeviceYangPushConfig{Collector: c.addr(), SegmentSize: defaultYangPushSegmentSize}, time.Now)
@@ -274,21 +283,25 @@ func TestYangPushJournalOffSkipsInterfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.Close() })
-	calls := 0
-	s := ypSend{sub: 11, kind: "push-change-update", cause: journalCauseStateChange,
-		ifaces: func() []JournalInterface { calls++; return nil }}
-	if !e.send(time.Now(), s, []byte(`{}`)) {
+	plain := ypSend{sub: 11, kind: "push-change-update", cause: journalCauseStateChange}
+	change := plain
+	change.states = []StateChange{{IfIndex: 3, Admin: AdminUp, Oper: OperDown}}
+	allocs := func(s ypSend) float64 {
+		return testing.AllocsPerRun(50, func() {
+			if !e.send(time.Now(), s, []byte(`{}`)) {
+				t.Fatal("send failed")
+			}
+		})
+	}
+	if off, base := allocs(change), allocs(plain); off != base {
+		t.Fatalf("journal off: a send with states allocates %v times, one without %v; the states must cost nothing", off, base)
+	}
+	j.Start()
+	if !e.send(time.Now(), change, []byte(`{}`)) {
 		t.Fatal("send failed")
 	}
-	c.mustNext(t)
-	if calls != 0 {
-		t.Fatalf("ifaces called %d times with the journal off", calls)
-	}
-	journal.Start()
-	if !e.send(time.Now(), s, []byte(`{}`)) {
-		t.Fatal("send failed")
-	}
-	if rows, _ := journal.Rows(0, 8); calls != 1 || len(rows) != 1 {
-		t.Fatalf("journal on: ifaces called %d times, %d rows; want 1 and 1", calls, len(rows))
+	want := []JournalInterface{{IfIndex: 3, IfName: devIfDescr(dev, 3), AdminStatus: "up", OperStatus: "down"}}
+	if rows, _ := j.Rows(0, 8); len(rows) != 1 || !reflect.DeepEqual(rows[0].ID.Interfaces, want) {
+		t.Fatalf("journal on: rows = %+v, want one row naming %+v", rows, want)
 	}
 }
