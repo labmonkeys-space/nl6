@@ -485,7 +485,10 @@ var trapBufPool = sync.Pool{
 // undo. Each outcome is journaled as the origination; a retransmission never
 // re-enters here. Returns the request-id (0 on early return).
 func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) uint32 {
-	varbinds, err := entry.resolveWith(&ctx, overrides)
+	// Overrides fill the entry's templates only, so they resolve into a copy:
+	// the header uptime below stays the device's. The journal reads the copy.
+	rctx := ctx
+	varbinds, err := entry.resolveWith(&rctx, overrides)
 	if err != nil {
 		e.logFirstEncodeErr("resolve", entry.Name, err)
 		e.stats.SendFailures.Add(1)
@@ -534,7 +537,7 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 	if err != nil {
 		e.logFirstEncodeErr("encode", entry.Name, err)
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &ctx, origin, journalSendFailed)
+		e.journalFire(entry, &rctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -564,14 +567,14 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 			e.pendingMu.Unlock()
 		}
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &ctx, origin, journalSendFailed)
+		e.journalFire(entry, &rctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return 0
 	}
 	e.stats.Sent.Add(1)
-	e.journalFire(entry, &ctx, origin, journalSent)
+	e.journalFire(entry, &rctx, origin, journalSent)
 	// Scenario accounting: count `sent` at write-return. For INFORM this is the
 	// first-transmit origination (retries happen in the reader goroutine and
 	// never re-enter fireWithCtx), so originations count exactly once.

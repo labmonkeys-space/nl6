@@ -416,3 +416,30 @@ func TestSyslogJournalEncodeFailureRow(t *testing.T) {
 		t.Fatalf("outcome, id = %q, %+v\nwant %q, %+v", row.Outcome, row.ID, journalSendFailed, want)
 	}
 }
+
+// A SysName override fills the entry's templates only. An entry without a
+// hostname template keeps the device's real sysName as HOSTNAME.
+func TestSyslogSysNameOverrideStaysOffTheHostname(t *testing.T) {
+	cat, err := parseSyslogCatalog([]byte(`{"entries":[{"name":"probe","facility":"local7","severity":"notice",
+		"appName":"PROBE","template":"from {{.SysName}}"}]}`), "<test>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pdu string
+	e := newSinkExporter(t, net.IPv4(127, 0, 0, 1), func(b []byte) error {
+		pdu = string(b)
+		return nil
+	})
+	startedJournal(t)
+	if err := e.Fire(cat.ByName["probe"], map[string]string{"SysName": "override-name"}); err != nil {
+		t.Fatal(err)
+	}
+	// <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID SD MSG
+	f := strings.Fields(pdu)
+	if len(f) < 3 || f[2] != "dev" {
+		t.Errorf("datagram %q: HOSTNAME is not the real sysName dev", pdu)
+	}
+	if !strings.HasSuffix(pdu, "from override-name") {
+		t.Errorf("datagram %q: body does not carry the override", pdu)
+	}
+}

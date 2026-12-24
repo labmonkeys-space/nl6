@@ -380,7 +380,10 @@ func (e *SyslogExporter) buildCtx(ifIndex int) SyslogTemplateCtx {
 // read; resolve/encode/write error → send_failures; closing-drop → dropped.
 // Each outcome is journaled once, the closing-drop as send-failed.
 func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) error {
-	resolved, err := entry.resolveWith(&ctx, overrides)
+	// Overrides fill the entry's templates only, so they resolve into a copy:
+	// the HOSTNAME fallback below stays the device's. The journal reads the copy.
+	rctx := ctx
+	resolved, err := entry.resolveWith(&rctx, overrides)
 	if err != nil {
 		e.stats.SendFailures.Add(1)
 		e.journalFire(entry, nil, nil, origin, journalSendFailed)
@@ -405,7 +408,7 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 	buf.Grow(e.encoder.MaxMessageSize())
 	if err := e.encoder.Encode(&buf, resolved, time.Now()); err != nil {
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
+		e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -421,21 +424,21 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 		// scenario ledger must stay exact). The journal still records it as
 		// send-failed: the record was not sent.
 		if e.closing.Load() {
-			e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
+			e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 			if p != nil {
 				p.ledger.countAbandonedWrite(1)
 			}
 			return nil
 		}
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
+		e.journalFire(entry, &rctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return err
 	}
 	e.stats.Sent.Add(1)
-	e.journalFire(entry, &ctx, &resolved, origin, journalSent)
+	e.journalFire(entry, &rctx, &resolved, origin, journalSent)
 	if p != nil {
 		// FRESH write-return read — never the fire-decision timestamp
 		// (scenario_boundary.go decision 2).

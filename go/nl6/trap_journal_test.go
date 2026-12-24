@@ -397,3 +397,41 @@ func TestTrapJournalEncodeFailureRow(t *testing.T) {
 		t.Fatalf("send_failures = %d, collector received %d, want 1 and 0", e.Stats().SendFailures.Load(), mc.received.Load())
 	}
 }
+
+// An Uptime override fills the entry's templates only. The sysUpTime.0
+// header the encoder prepends carries the device's real uptime, on the fast
+// path and on the reference encoder path.
+func TestTrapUptimeOverrideStaysOffTheHeader(t *testing.T) {
+	cat, err := parseCatalog([]byte(`{"traps":[{"name":"uptimeProbe","snmpTrapOID":"1.3.6.1.4.1.99999.0.1",
+		"varbinds":[{"oid":"1.3.6.1.4.1.99999.1","type":"integer","value":"{{.Uptime}}"}]}]}`), "<test>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const override = 987654
+	for _, path := range []string{"fast", "reference"} {
+		t.Run(path, func(t *testing.T) {
+			e, sink := wireTrapExporter(t)
+			if path == "reference" {
+				e.fastEnc = nil
+			}
+			startedJournal(t)
+			if e.Fire(cat.ByName["uptimeProbe"], map[string]string{"Uptime": strconv.Itoa(override)}) == 0 {
+				t.Fatal("Fire returned 0")
+			}
+			buf := make([]byte, 2048)
+			_ = sink.SetReadDeadline(time.Now().Add(2 * time.Second))
+			n, err := sink.Read(buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			real := e.uptimeHundredths()
+			dec := decodeV2cNotification(t, buf[:n])
+			if hdr := parseUintBE(dec.Varbinds[0].RawValue); hdr == override || hdr > uint64(real) {
+				t.Errorf("sysUpTime.0 = %d, want the real uptime (at most %d), not the override", hdr, real)
+			}
+			if body := parseUintBE(dec.Varbinds[2].RawValue); body != override {
+				t.Errorf("body varbind = %d, want the override %d", body, override)
+			}
+		})
+	}
+}
