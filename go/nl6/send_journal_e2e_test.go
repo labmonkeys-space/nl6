@@ -50,8 +50,9 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 	mgr.trapCatalog, mgr.syslogCatalog = trapCat, syslogCat
 	t.Cleanup(swapGlobalManager(mgr))
 
-	// Trap and syslog exporters to local UDP sinks, with the name lookups
-	// production wires (startDeviceTrapExporter, the syslog attach).
+	// Trap and syslog exporters to local UDP sinks, built by hand with the
+	// production name functions (as startDeviceTrapExporter and the syslog
+	// attach pass them).
 	trapSink := newMockCollector(t, false)
 	t.Cleanup(trapSink.Close)
 	tx := NewTrapExporter(TrapExporterOptions{
@@ -154,6 +155,25 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 		}
 	}
 
+	// Prove nothing else is coming before counting. Advancing the fake clock
+	// past the dampening period and to the subscription 8 tick makes the
+	// YANG-Push run loop send one periodic push-update. The loop handles its
+	// work in order, so once that row exists any late change update or second
+	// state-change send would be in the journal too.
+	fc.Advance(ypFirstTick)
+	all := pollJournal(t, "", 4)
+	if len(all) != 4 {
+		t.Fatalf("journal holds %d rows after the periodic push, want 4: %+v", len(all), all)
+	}
+	if p := all[3]; p.Protocol != journalProtoYangPush || p.Cause != journalCausePeriodic || p.ID.Kind != "push-update" {
+		t.Fatalf("fourth row = %+v, want the periodic yang-push push-update", p)
+	}
+	for i := range rows {
+		if all[i].Seq != rows[i].Seq {
+			t.Fatalf("row %d changed between reads: %+v, then %+v", i, rows[i], all[i])
+		}
+	}
+
 	// The snapshot shows the same interface down under the same name.
 	rr := httptest.NewRecorder()
 	fleetSnapshotHandler(rr, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
@@ -183,7 +203,7 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 	}
 
 	// Nothing follows the last row.
-	last := strconv.FormatUint(rows[len(rows)-1].Seq, 10)
+	last := strconv.FormatUint(all[len(all)-1].Seq, 10)
 	if after := pollJournal(t, "?since="+last, 0); len(after) != 0 {
 		t.Errorf("GET /api/v1/journal?since=%s returned %d rows, want 0: %+v", last, len(after), after)
 	}
