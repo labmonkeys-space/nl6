@@ -15,8 +15,11 @@ A fire that a scenario gate or `-fidelity` refuses never reaches the write, so i
 A row at the decision would claim a send the collector can never receive.
 `sent` means the write reached the kernel, the meaning the status counters and the scenario ledger already have.
 Every failure branch of the funnel writes `send-failed` exactly once, including the syslog closing-drop, which the ledger counts as `dropped` and not as a send failure.
-An INFORM retransmission never re-enters `fireWithCtx`, so the row is the origination.
+An INFORM retransmission never re-enters `fireWithCtx`, so the row is the origination, written at the first transmit; it says nothing about the acknowledgement.
 YANG-Push writes one row per message, not per push, so a paged push-update gives several rows with one `subscription_id`.
+`time` is stamped by `Record`, just after the write returned.
+`seq` is record order: exact within one YANG-Push device, whose run loop sends in order, and approximate across devices and protocols, whose sends race to the lock.
+`collector` is the resolved `ip:port` for trap and syslog and the configured `host:port` string for YANG-Push, because that is what each exporter holds.
 
 ## -fidelity silences state-change rows
 
@@ -33,6 +36,7 @@ A load-test scenario fires thousands of sends per second.
 Recording them would evict the event rows a test reads from the 100,000-row ring within seconds.
 The scenario report already counts them exactly.
 A state-change or on-demand send inside a scenario window is not `sourceScenario` and does write a row.
+A `yang-push` scenario has no scheduler of its own: it gates the device's own schedule, so its in-window pushes are journaled as `periodic`.
 
 ## The journal is not a ledger
 
@@ -43,20 +47,42 @@ Never derive a ledger bucket, a status counter or a scenario result from journal
 
 ## The off path is one atomic load
 
-Every site checks `journal.Recording()` first and builds nothing when it is false: no row, no `ifNameFn` call, no `ifaces` closure call.
+Every site checks `journal.Recording()` first and builds nothing when it is false: no row, no interfaces element.
 A fleet that did not ask for the journal pays one atomic load per send.
-`TestSyslogJournalOffWritesNothing` counts the name lookups to pin it.
+`TestTrapJournalOffWritesNothing` and `TestSyslogJournalOffWritesNothing` pin that the record step allocates nothing with the journal off.
+`TestYangPushJournalOffSkipsInterfaces` pins that a change update's states cost `send` nothing then.
+The YANG-Push run loop builds the one-element states slice of an undampened change before the gate, because the message needs it too; only a refused change pays for it unused.
 `Record` checks the flag again under the lock, so a row racing `Stop` is dropped and one racing `Start` lands in the new run.
 
-## Seq never resets
+The ring is allocated as rows arrive, up to roughly 30 to 45 MB when full.
+`Stop` keeps it, so the rows stay readable, and the next `Start` releases it.
+On a large fleet with YANG-Push it can wrap in under a minute.
+
+## Seq never resets, and start_seq marks a run
 
 `Start` clears the rows and `dropped_rows` but keeps `nextSeq`.
 A cursor from an earlier run then never matches a row of a later one, so a poller cannot read a new row as one it already saw.
 `Rows` compares `since` in `uint64` before converting to `int`, so a huge cursor cannot overflow.
 
+`Start` sets `start_seq` to `nextSeq`, so it changes on every start, and a client sees that another client restarted the journal.
+`Start` and `Stop` return the header from their own critical section, and the POST handler answers it.
+The handler used to read the header under a second lock hold, so a row recorded in between raised `next_seq` and a client that took its baseline from the response skipped that row.
+Never build the start response from a second read.
+
+## A trap or syslog row names the interface the message resolved with
+
+`resolveWith` applies the overrides to the caller's template context, so the row takes `if_index` and `if_name` from the values the templates used.
+An on-demand or background fire draws a random interface, and only the message and the row know which one.
+A row lists the interface when the entry's templates reference `IfIndex`, `IfName` or `IfAdminStatus`, decided once at catalog load (`preEncodedEntry.usesInterface`, `SyslogCatalogEntry.usesInterface`), or when the fire carries an interface event.
+Statuses come only from the event.
+An `ifIndex` below 1 names no interface, so an optical alarm, which pins `IfIndex` to 0 and puts the channel in `IfName`, lists none: a `state-change` row may list no interface.
+A row whose entry failed to resolve names no interface.
+Reading the values back from the context adds no work to the fire: the wire bytes and the allocations per fire are unchanged.
+An `IfIndex` override without an `IfName` override leaves the drawn interface's name in the message, and the row shows the same pair on purpose.
+
 ## One source for if_name
 
-Trap and syslog rows and the snapshot take the interface name from `deviceIfNameFn`.
+Trap and syslog rows and the snapshot take the interface name from `deviceIfNameFn`, the trap and syslog rows through the template context, unless an `IfName` override replaced it.
 The YANG-Push row takes it from `devIfDescr`, which gives the same name for every `ifIndex > 0`.
 A test matches a row against the snapshot by `if_name`, so a second name source would break the match without failing any single-view test.
 `TestJournalEndToEndInterfaceDown` checks the three rows and the snapshot agree, with the exporters built on the production name functions.
@@ -76,9 +102,17 @@ The older interface-state endpoints spell them `UP`, `DOWN`, `LOWER_LAYER_DOWN`.
 Do not align the new views with the old spelling.
 A test compares them with SNMP and YANG data, which use the IF-MIB names.
 
+## The three views share the API envelope
+
+The journal, the snapshot and the flags report answer through `sendDataResponse` and their errors through `sendErrorResponse`.
+One consumer reads all three, so a second response shape would cost every client a special case.
+
 ## A new flag must be classified
 
-`GET /api/v1/flags` is default-deny: `startupFlags` reports only names in `reportedFlags`.
+`GET /api/v1/flags` reports the value each flag was started with, from `flag.CommandLine`.
+A runtime switch (`POST /api/v1/fidelity`, `POST /api/v1/profiling`, `PUT /api/v1/netconf/tls`, `POST /api/v1/topology`) does not change it, so never describe it as the value in force.
+`GET /api/v1/fidelity` gives the fidelity value in force.
+The report is default-deny: `startupFlags` reports only names in `reportedFlags`.
 A flag in neither `reportedFlags` nor `secretFlags` is left out at runtime, so a new credential flag cannot leak by default.
 `TestStartupFlagsEveryFlagClassified` fails until each registered flag sits in exactly one set, and `TestStartupFlagsNoStaleNames` fails on a classified name that is no longer registered.
 The tests read flag names from the source with `go/parser` (`registeredFlags` in `docs_catalog_drift_test.go`), because the flags are registered as local pointers inside `main()` and are absent from `flag.CommandLine` under `go test`.

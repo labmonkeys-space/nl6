@@ -85,7 +85,7 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Control surface',
-          items: ['reference/cli-flags', 'reference/web-api'],
+          items: ['reference/cli-flags', 'reference/web-api', 'reference/send-journal'],
         },
         {
           type: 'category',
@@ -133,7 +133,7 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Discovery',
-          items: ['reference/dns-service-discovery', 'reference/prometheus-sd', 'reference/send-journal'],
+          items: ['reference/dns-service-discovery', 'reference/prometheus-sd'],
         },
         {
           type: 'category',
