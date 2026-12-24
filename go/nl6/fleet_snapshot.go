@@ -6,7 +6,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 )
@@ -97,12 +96,12 @@ func snapshotInterfaces(d *DeviceSimulator) []snapshotInterface {
 	return out
 }
 
-// fleetSnapshotHandler serves GET /api/v1/snapshot.
+// fleetSnapshotHandler serves GET /api/v1/snapshot: the snapshot in the
+// data field of the API envelope.
 func fleetSnapshotHandler(w http.ResponseWriter, _ *http.Request) {
 	if manager == nil {
-		http.Error(w, "simulator not initialised", http.StatusServiceUnavailable)
+		sendErrorResponse(w, "simulator not initialised", http.StatusServiceUnavailable)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(manager.fleetSnapshot(time.Now()))
+	sendDataResponse(w, manager.fleetSnapshot(time.Now()))
 }

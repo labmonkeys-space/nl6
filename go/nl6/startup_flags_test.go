@@ -126,15 +126,22 @@ func TestStartupFlagsReportsValueInForce(t *testing.T) {
 	if err := fs.Parse([]string{"-netconf-enable"}); err != nil {
 		t.Fatal(err)
 	}
+	body := serveStartupFlags(t, fs)
 	var resp struct {
-		Flags map[string]string `json:"flags"`
+		Success bool `json:"success"`
+		Data    struct {
+			Flags map[string]string `json:"flags"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(serveStartupFlags(t, fs)), &resp); err != nil {
+	if err := json.Unmarshal([]byte(body), &resp); err != nil {
 		t.Fatal(err)
 	}
+	if !resp.Success || !strings.HasPrefix(body, `{"success":true,"message":"Success","data":{"flags":`) {
+		t.Fatalf("body %s is not the success envelope", body)
+	}
 	want := map[string]string{"netconf-enable": "true", "netconf-port": "830"}
-	if !maps.Equal(resp.Flags, want) {
-		t.Fatalf("flags = %v, want %v", resp.Flags, want)
+	if !maps.Equal(resp.Data.Flags, want) {
+		t.Fatalf("flags = %v, want %v", resp.Data.Flags, want)
 	}
 }
 

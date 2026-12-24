@@ -180,10 +180,13 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/snapshot = %d: %s", rr.Code, rr.Body.String())
 	}
-	var snap fleetSnapshot
-	if err := json.Unmarshal(rr.Body.Bytes(), &snap); err != nil {
+	var resp struct {
+		Data fleetSnapshot `json:"data"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode snapshot: %v", err)
 	}
+	snap := resp.Data
 	var found *snapshotInterface
 	for _, d := range snap.Devices {
 		if d.IP != ip {

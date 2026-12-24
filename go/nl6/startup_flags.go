@@ -6,7 +6,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"net/http"
 )
@@ -130,10 +129,10 @@ func startupFlags(fs *flag.FlagSet) map[string]string {
 }
 
 // startupFlagsHandler serves GET /api/v1/flags: {"flags": {"<name>": "<value>"}}
-// for the flags the simulator was started with.
+// in the data field of the API envelope, for the flags the simulator was
+// started with.
 func startupFlagsHandler(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(struct {
+	sendDataResponse(w, struct {
 		Flags map[string]string `json:"flags"`
 	}{startupFlags(flag.CommandLine)})
 }

@@ -42,11 +42,34 @@ func getSnapshot(t *testing.T, mgr *SimulatorManager) (fleetSnapshot, string) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rr.Code, rr.Body.String())
 	}
-	var s fleetSnapshot
-	if err := json.Unmarshal(rr.Body.Bytes(), &s); err != nil {
+	var resp struct {
+		Success bool          `json:"success"`
+		Data    fleetSnapshot `json:"data"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode %q: %v", rr.Body.String(), err)
 	}
-	return s, rr.Body.String()
+	if !resp.Success || !strings.HasPrefix(rr.Body.String(), `{"success":true,"message":"Success","data":{`) {
+		t.Fatalf("body %s is not the success envelope", rr.Body.String())
+	}
+	return resp.Data, rr.Body.String()
+}
+
+// Without a manager the snapshot answers 503 in the JSON error envelope.
+func TestFleetSnapshotNoManagerIsJSONError(t *testing.T) {
+	t.Cleanup(swapGlobalManager(nil))
+	rr := httptest.NewRecorder()
+	setupRoutes().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rr.Code)
+	}
+	var resp APIResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil || resp.Success || resp.Message == "" {
+		t.Fatalf("body %q is not a JSON error envelope (err %v)", rr.Body.String(), err)
+	}
+	if ct := rr.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
 }
 
 func TestFleetSnapshotEmptyFleet(t *testing.T) {
