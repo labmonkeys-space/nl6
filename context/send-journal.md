@@ -15,7 +15,8 @@ A fire that a scenario gate or `-fidelity` refuses never reaches the write, so i
 A row at the decision would claim a send the collector can never receive.
 `sent` means the write reached the kernel, the meaning the status counters and the scenario ledger already have.
 Every failure branch of the funnel writes `send-failed` exactly once, including the syslog closing-drop, which the ledger counts as `dropped` and not as a send failure.
-An INFORM retransmission never re-enters `fireWithCtx`, so the row is the origination, written at the first transmit; it says nothing about the acknowledgement.
+An INFORM retransmission never re-enters `fireWithCtx`, so the row is the origination, written at the first transmit.
+It says nothing about the acknowledgement.
 YANG-Push writes one row per message, not per push, so a paged push-update gives several rows with one `subscription_id`.
 `time` is stamped by `Record`, just after the write returned.
 `seq` is record order: exact within one YANG-Push device, whose run loop sends in order, and approximate across devices and protocols, whose sends race to the lock.
@@ -51,7 +52,8 @@ Every site checks `journal.Recording()` first and builds nothing when it is fals
 A fleet that did not ask for the journal pays one atomic load per send.
 `TestTrapJournalOffWritesNothing` and `TestSyslogJournalOffWritesNothing` pin that the record step allocates nothing with the journal off.
 `TestYangPushJournalOffSkipsInterfaces` pins that a change update's states cost `send` nothing then.
-The YANG-Push run loop builds the one-element states slice of an undampened change before the gate, because the message needs it too; only a refused change pays for it unused.
+The YANG-Push run loop builds the one-element states slice of an undampened change before the gate, because the message needs it too.
+Only a refused change pays for it unused.
 `Record` checks the flag again under the lock, so a row racing `Stop` is dropped and one racing `Start` lands in the new run.
 
 The ring is allocated as rows arrive, up to roughly 30 to 45 MB when full.
@@ -71,13 +73,16 @@ Never build the start response from a second read.
 
 ## A trap or syslog row names the interface the message resolved with
 
-`resolveWith` applies the overrides to the caller's template context, so the row takes `if_index` and `if_name` from the values the templates used.
+`fireWithCtx` resolves into a copy of the template context with `resolveWith`, which applies the overrides to that copy.
+The row takes `if_index` and `if_name` from the copy, the values the templates used.
+The encoders read the original context: an `Uptime` override must not reach the trap `sysUpTime.0` header, and a `SysName` or `DeviceIP` override must not reach the syslog HOSTNAME fallback.
+Resolving into the caller's context once did both, and `TestTrapUptimeOverrideStaysOffTheHeader` and `TestSyslogSysNameOverrideStaysOffTheHostname` pin it.
 An on-demand or background fire draws a random interface, and only the message and the row know which one.
 A row lists the interface when the entry's templates reference `IfIndex`, `IfName` or `IfAdminStatus`, decided once at catalog load (`preEncodedEntry.usesInterface`, `SyslogCatalogEntry.usesInterface`), or when the fire carries an interface event.
 Statuses come only from the event.
 An `ifIndex` below 1 names no interface, so an optical alarm, which pins `IfIndex` to 0 and puts the channel in `IfName`, lists none: a `state-change` row may list no interface.
 A row whose entry failed to resolve names no interface.
-Reading the values back from the context adds no work to the fire: the wire bytes and the allocations per fire are unchanged.
+The copy is a stack value, so the allocations per fire are unchanged.
 An `IfIndex` override without an `IfName` override leaves the drawn interface's name in the message, and the row shows the same pair on purpose.
 
 ## One source for if_name

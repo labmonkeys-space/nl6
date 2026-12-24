@@ -176,7 +176,8 @@ What each protocol puts in `id`:
 - **Trap.** `entry` and `trap_oid`.
   When the entry's varbinds use the interface fields (`IfIndex`, `IfName` or `IfAdminStatus`), the row lists the interface the message was built with, whatever the cause.
   For an on-demand or background send that is the interface nl6 drew at random, which only the message and the row name.
-  A link trap from a state change lists the interface with both statuses; any other send lists it with none.
+  A link trap from a state change lists the interface with both statuses.
+  Any other send lists it with none.
   An entry that uses no interface field, such as `coldStart`, lists none.
   An optical alarm lists none.
 - **Syslog.** `entry`, `app_name`, `msgid`, `facility` and `severity`, plus `interfaces` as for traps, decided from the message template, hostname and structured data.
