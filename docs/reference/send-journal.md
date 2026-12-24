@@ -33,6 +33,7 @@ The journal does not record:
 
 - Sends from a load-test scenario's own scheduler. The scenario report counts them. A state-change or on-demand send inside a scenario window does write a row.
 - Sends that a scenario gate or **`-fidelity`** held back. Nothing was sent.
+- State changes under **`-fidelity`**, on a device that is not in a running scenario. Such a change sends no trap, no syslog message and no YANG-Push change update, so it writes no row. Periodic YANG-Push and background sends are held back too. On-demand trap and syslog fires are still sent and recorded.
 - INFORM retransmissions and acknowledgements. The row is the origination.
 - Flow export, gNMI and NETCONF notifications.
 - Payload bytes.
@@ -66,7 +67,7 @@ curl 'http://localhost:8080/api/v1/journal?since=0&limit=100'
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| **`since`** | uint64 | `0` | Return rows with `seq` greater than this. Pass the last `seq` you read to poll for new rows. |
+| **`since`** | uint64 | `0` | Return rows with `seq` greater than this. Pass the last `seq` you read to poll for new rows. A negative value or a non-number is a `400`. |
 | **`limit`** | int | `10000` | Most rows returned. Values above 10000 are capped. Zero, a negative value or a non-number is a `400`. |
 
 Rows come oldest first.
@@ -146,7 +147,7 @@ The older interface-state endpoints spell them `UP`, `DOWN`, `LOWER_LAYER_DOWN`.
 What each protocol puts in `id`:
 
 - **Trap.** `entry` and `trap_oid`. A link trap from a state change adds one `interfaces` element with both statuses. A send that names an interface without a state event lists it with no statuses. An optical alarm names no interface.
-- **Syslog.** `entry`, `app_name`, `msgid`, `facility` and `severity`, plus `interfaces` as for traps. A row for a message that failed to resolve carries `entry` only. A row for a message that failed to encode keeps the resolved fields.
+- **Syslog.** `entry`, `app_name`, `msgid`, `facility` and `severity`, plus `interfaces` as for traps. A row for a message that failed to resolve carries `entry` only. A row for a message that failed to encode keeps the identity fields as the encoder would have written them.
 - **YANG-Push.** `subscription_id`, `kind` and `message_id`. A `push-change-update` lists every interface it carries, because one dampened update can carry several. A paged `push-update` is one row per message, so several rows share one `subscription_id`. `6wind_vrouter` sends no `push-change-update`.
 
 ### Capacity and dropped rows
@@ -267,7 +268,7 @@ Reporting is default-deny: a flag nl6 does not list as reportable is left out.
      -d '{"status":"DOWN"}'
    ```
 
-4. Read the rows. Background traps and syslog messages may add rows of their own; start nl6 with **`-fidelity`** to keep them out.
+4. Read the rows. Background traps and syslog messages and periodic YANG-Push updates add rows of their own. Pick the three rows out by `cause` `state-change` and the interface. Do not start nl6 with **`-fidelity`** for this: it also silences the state-change sends.
 
    ```bash
    curl 'http://localhost:8080/api/v1/journal?since=0'

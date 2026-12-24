@@ -18,6 +18,14 @@ Every failure branch of the funnel writes `send-failed` exactly once, including 
 An INFORM retransmission never re-enters `fireWithCtx`, so the row is the origination.
 YANG-Push writes one row per message, not per push, so a paged push-update gives several rows with one `subscription_id`.
 
+## -fidelity silences state-change rows
+
+`fidelityMutesBackground` mutes `sourceStateDriven` as well as `sourceBackground`.
+Under `-fidelity`, on a device no running scenario claims, a state change sends no trap, no syslog message and no YANG-Push change update (`gateEvent` drops it), so it writes no row.
+On-demand trap and syslog fires are not muted, so they are sent and recorded.
+A test kit that needs state-change rows must run without `-fidelity` and filter rows by `cause` and interface instead.
+Keep the reference page in step if the fidelity rule changes.
+
 ## Scenario-scheduler sends are excluded
 
 `journalCauseFor(sourceScenario)` returns `ok == false`, and every site returns before it builds a row.
@@ -51,7 +59,7 @@ A cursor from an earlier run then never matches a row of a later one, so a polle
 Trap and syslog rows and the snapshot take the interface name from `deviceIfNameFn`.
 The YANG-Push row takes it from `devIfDescr`, which gives the same name for every `ifIndex > 0`.
 A test matches a row against the snapshot by `if_name`, so a second name source would break the match without failing any single-view test.
-`TestJournalEndToEndInterfaceDown` checks the three rows and the snapshot agree through the production wiring.
+`TestJournalEndToEndInterfaceDown` checks the three rows and the snapshot agree, with the exporters built on the production name functions.
 
 ## The syslog row carries the wire values
 
