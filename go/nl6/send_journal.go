@@ -205,29 +205,38 @@ func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader
 }
 
 // fireOrigin says why a fire happens and, for an interface event, which
-// interface it names and the state the event reported. It exists for the
+// interface the event names and the state it reported. It exists for the
 // send journal; the wire path never reads it. It holds plain values, so
 // building one allocates nothing and looks nothing up.
 type fireOrigin struct {
 	src     fireSource
-	ifIndex int   // interface the fire names; 0 when it names none
+	ifIndex int   // interface the event names; 0 when the fire carries no interface event
 	admin   uint8 // admin status the event reported; 0 when the fire carries no event
 	oper    uint8 // oper status the event reported; 0 when the fire carries no event
 }
 
-// journalInterfaces returns the interfaces element of a row for origin, or
-// nil when the fire names no interface. ifName looks up the interface name
-// of an ifIndex.
-func journalInterfaces(origin fireOrigin, ifName func(ifIndex int) string) []JournalInterface {
-	if origin.ifIndex <= 0 {
+// newJournalInterface returns the row element for interface ifIndex named
+// ifName. admin and oper are IF-MIB status values; 0 leaves the status out.
+func newJournalInterface(ifIndex int, ifName string, admin, oper uint8) JournalInterface {
+	return JournalInterface{
+		IfIndex:     ifIndex,
+		IfName:      ifName,
+		AdminStatus: ifMIBStatusLabel(admin),
+		OperStatus:  ifMIBStatusLabel(oper),
+	}
+}
+
+// firedInterfaces returns the interfaces element of a trap or syslog row:
+// the interface (ifIndex, ifName) the message was resolved with, when the
+// entry's templates use an interface (usesInterface) or the fire carries an
+// interface event. It returns nil otherwise, and for an ifIndex below 1,
+// which names no interface (an optical alarm pins it to 0). The statuses
+// are the ones the event reported, so a fire without an event has none.
+func firedInterfaces(usesInterface bool, ifIndex int, ifName string, origin fireOrigin) []JournalInterface {
+	if ifIndex <= 0 || (!usesInterface && origin.ifIndex <= 0) {
 		return nil
 	}
-	return []JournalInterface{{
-		IfIndex:     origin.ifIndex,
-		IfName:      ifName(origin.ifIndex),
-		AdminStatus: ifMIBStatusLabel(origin.admin),
-		OperStatus:  ifMIBStatusLabel(origin.oper),
-	}}
+	return []JournalInterface{newJournalInterface(ifIndex, ifName, origin.admin, origin.oper)}
 }
 
 // journalCauseFor maps a fire source to a cause. ok is false for

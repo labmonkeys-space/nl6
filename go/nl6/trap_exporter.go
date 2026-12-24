@@ -485,11 +485,11 @@ var trapBufPool = sync.Pool{
 // undo. Each outcome is journaled as the origination; a retransmission never
 // re-enters here. Returns the request-id (0 on early return).
 func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) uint32 {
-	varbinds, err := entry.Resolve(ctx, overrides)
+	varbinds, err := entry.resolveWith(&ctx, overrides)
 	if err != nil {
 		e.logFirstEncodeErr("resolve", entry.Name, err)
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, origin, journalSendFailed)
+		e.journalFire(entry, nil, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -534,7 +534,7 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 	if err != nil {
 		e.logFirstEncodeErr("encode", entry.Name, err)
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, origin, journalSendFailed)
+		e.journalFire(entry, &ctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -564,14 +564,14 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 			e.pendingMu.Unlock()
 		}
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, origin, journalSendFailed)
+		e.journalFire(entry, &ctx, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return 0
 	}
 	e.stats.Sent.Add(1)
-	e.journalFire(entry, origin, journalSent)
+	e.journalFire(entry, &ctx, origin, journalSent)
 	// Scenario accounting: count `sent` at write-return. For INFORM this is the
 	// first-transmit origination (retries happen in the reader goroutine and
 	// never re-enter fireWithCtx), so originations count exactly once.
@@ -585,10 +585,11 @@ func (e *TrapExporter) fireWithCtx(entry *CatalogEntry, ctx TemplateCtx, overrid
 }
 
 // journalFire records one origination of entry with its outcome
-// (journalSent or journalSendFailed) in the send journal. With the journal
-// off it costs one atomic load and builds nothing; a scenario's own fire is
-// never recorded.
-func (e *TrapExporter) journalFire(entry *CatalogEntry, origin fireOrigin, outcome string) {
+// (journalSent or journalSendFailed) in the send journal. ctx is the context
+// the templates were resolved with, or nil when the entry failed to resolve;
+// then the row names no interface. With the journal off it costs one atomic
+// load and builds nothing; a scenario's own fire is never recorded.
+func (e *TrapExporter) journalFire(entry *CatalogEntry, ctx *TemplateCtx, origin fireOrigin, outcome string) {
 	if !journal.Recording() {
 		return
 	}
@@ -603,11 +604,11 @@ func (e *TrapExporter) journalFire(entry *CatalogEntry, origin fireOrigin, outco
 		Collector: e.collectorStr,
 		Cause:     cause,
 		Outcome:   outcome,
-		ID: JournalID{
-			Entry:      entry.Name,
-			TrapOID:    entry.SnmpTrapOID,
-			Interfaces: journalInterfaces(origin, e.ifNameFn),
-		},
+		ID:        JournalID{Entry: entry.Name, TrapOID: entry.SnmpTrapOID},
+	}
+	if ctx != nil {
+		usesInterface := entry.pre != nil && entry.pre.usesInterface
+		row.ID.Interfaces = firedInterfaces(usesInterface, ctx.IfIndex, ctx.IfName, origin)
 	}
 	journal.Record(row)
 }

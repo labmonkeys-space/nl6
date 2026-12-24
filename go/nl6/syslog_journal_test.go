@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -146,11 +147,6 @@ func TestSyslogJournalResolveFailureRow(t *testing.T) {
 
 func TestSyslogJournalOffWritesNothing(t *testing.T) {
 	e, writes := newJournalSyslogExporter(t)
-	var nameCalls atomic.Int64
-	e.ifNameFn = func(int) string {
-		nameCalls.Add(1)
-		return "GigabitEthernet0/3"
-	}
 	j := startedJournal(t)
 	j.Stop()
 
@@ -167,10 +163,16 @@ func TestSyslogJournalOffWritesNothing(t *testing.T) {
 	if writes.Load() != 2 {
 		t.Fatalf("sink received %d writes, want 2", writes.Load())
 	}
-	// The wire template looks the name up once per fire. A second lookup
-	// would be the journal building a row it then throws away.
-	if got := nameCalls.Load(); got != 2 {
-		t.Fatalf("ifNameFn called %d times for 2 fires, want 2", got)
+	// A row that names an interface allocates. With the journal off the
+	// record step must build none, so it allocates nothing.
+	ctx := e.buildCtx(3)
+	resolved, err := entry.Resolve(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := fireOrigin{src: sourceStateDriven, ifIndex: 3, admin: AdminUp, oper: OperDown}
+	if n := testing.AllocsPerRun(100, func() { e.journalFire(entry, &ctx, &resolved, origin, journalSent) }); n != 0 {
+		t.Fatalf("journalFire allocated %v times per call with the journal off, want 0", n)
 	}
 }
 
@@ -261,5 +263,98 @@ func TestSyslogJournalRowCarriesWireIdentity(t *testing.T) {
 					row.ID.AppName, row.ID.MsgID, wantApp, wantMsgID)
 			}
 		})
+	}
+}
+
+// wireSyslogExporter is a syslog exporter whose IfIndexFn draws 5, then 9,
+// then 5 again, with a sink that keeps every datagram.
+func wireSyslogExporter(t *testing.T) (*SyslogExporter, *[]string) {
+	t.Helper()
+	var pdus []string
+	var draws atomic.Int64
+	e := newSinkExporter(t, net.IPv4(127, 0, 0, 1), func(b []byte) error {
+		pdus = append(pdus, string(b))
+		return nil
+	})
+	e.collectorStr = syslogJournalCollector
+	e.ifIndexFn = func() int { return []int{5, 9}[draws.Add(1)%2] }
+	e.ifNameFn = func(i int) string { return "GigabitEthernet0/" + strconv.Itoa(i) }
+	return e, &pdus
+}
+
+// syslogInterfaceOnWire returns the name and ifIndex an interface-down
+// message carries: "Interface <name> (ifIndex=<N>) changed state to down".
+func syslogInterfaceOnWire(t *testing.T, pdu string) JournalInterface {
+	t.Helper()
+	_, msg, ok := strings.Cut(pdu, "] Interface ")
+	if !ok {
+		t.Fatalf("datagram %q carries no interface-down message", pdu)
+	}
+	name, rest, _ := strings.Cut(msg, " (ifIndex=")
+	num, _, _ := strings.Cut(rest, ")")
+	idx, err := strconv.Atoi(num)
+	if err != nil {
+		t.Fatalf("datagram %q: ifIndex %q: %v", pdu, num, err)
+	}
+	return JournalInterface{IfIndex: idx, IfName: name}
+}
+
+// An on-demand fire with no override names the interface the exporter drew,
+// as the message on the wire does.
+func TestSyslogJournalOnDemandNamesTheDrawnInterface(t *testing.T) {
+	e, pdus := wireSyslogExporter(t)
+	j := startedJournal(t)
+	entry := embeddedSyslogEntry(t, "interface-down")
+
+	for range 2 {
+		if err := e.Fire(entry, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, _ := j.Rows(0, 10)
+	if len(rows) != 2 || len(*pdus) != 2 {
+		t.Fatalf("journal holds %d rows and the sink %d datagrams, want 2 and 2", len(rows), len(*pdus))
+	}
+	for i, row := range rows {
+		want := []JournalInterface{syslogInterfaceOnWire(t, (*pdus)[i])}
+		if !reflect.DeepEqual(row.ID.Interfaces, want) {
+			t.Errorf("row %d interfaces = %+v, want the wire's %+v", i, row.ID.Interfaces, want)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	if rows[0].ID.Interfaces[0].IfIndex == rows[1].ID.Interfaces[0].IfIndex {
+		t.Fatal("both fires named one interface; the test does not see the draw")
+	}
+}
+
+// The row names the interface the overrides put in the message.
+func TestSyslogJournalOverrideNamesTheOverriddenInterface(t *testing.T) {
+	e, pdus := wireSyslogExporter(t)
+	j := startedJournal(t)
+
+	if err := e.Fire(embeddedSyslogEntry(t, "interface-down"), map[string]string{"IfIndex": "11", "IfName": "xe-0/0/11"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []JournalInterface{{IfIndex: 11, IfName: "xe-0/0/11"}}
+	if wire := syslogInterfaceOnWire(t, (*pdus)[0]); wire != want[0] {
+		t.Fatalf("wire interface = %+v, want %+v", wire, want[0])
+	}
+	if got := onlyRow(t, j).ID.Interfaces; !reflect.DeepEqual(got, want) {
+		t.Fatalf("interfaces = %+v, want %+v", got, want)
+	}
+}
+
+// An entry whose templates use no interface names none.
+func TestSyslogJournalNoInterfaceRow(t *testing.T) {
+	e, _ := wireSyslogExporter(t)
+	j := startedJournal(t)
+
+	if err := e.Fire(embeddedSyslogEntry(t, "auth-failure"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if row := onlyRow(t, j); row.ID.Interfaces != nil {
+		t.Fatalf("interfaces = %+v, want none", row.ID.Interfaces)
 	}
 }

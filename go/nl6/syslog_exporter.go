@@ -380,10 +380,10 @@ func (e *SyslogExporter) buildCtx(ifIndex int) SyslogTemplateCtx {
 // read; resolve/encode/write error → send_failures; closing-drop → dropped.
 // Each outcome is journaled once, the closing-drop as send-failed.
 func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTemplateCtx, overrides map[string]string, p *scenarioPart, origin fireOrigin) error {
-	resolved, err := entry.Resolve(ctx, overrides)
+	resolved, err := entry.resolveWith(&ctx, overrides)
 	if err != nil {
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, nil, origin, journalSendFailed)
+		e.journalFire(entry, nil, nil, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -405,7 +405,7 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 	buf.Grow(e.encoder.MaxMessageSize())
 	if err := e.encoder.Encode(&buf, resolved, time.Now()); err != nil {
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &resolved, origin, journalSendFailed)
+		e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
@@ -421,21 +421,21 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 		// scenario ledger must stay exact). The journal still records it as
 		// send-failed: the record was not sent.
 		if e.closing.Load() {
-			e.journalFire(entry, &resolved, origin, journalSendFailed)
+			e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
 			if p != nil {
 				p.ledger.countAbandonedWrite(1)
 			}
 			return nil
 		}
 		e.stats.SendFailures.Add(1)
-		e.journalFire(entry, &resolved, origin, journalSendFailed)
+		e.journalFire(entry, &ctx, &resolved, origin, journalSendFailed)
 		if p != nil {
 			p.ledger.sendFailures.Add(1)
 		}
 		return err
 	}
 	e.stats.Sent.Add(1)
-	e.journalFire(entry, &resolved, origin, journalSent)
+	e.journalFire(entry, &ctx, &resolved, origin, journalSent)
 	if p != nil {
 		// FRESH write-return read — never the fire-decision timestamp
 		// (scenario_boundary.go decision 2).
@@ -445,12 +445,13 @@ func (e *SyslogExporter) fireWithCtx(entry *SyslogCatalogEntry, ctx SyslogTempla
 }
 
 // journalFire records one fire of entry with its outcome (journalSent or
-// journalSendFailed) in the send journal. resolved is the message as it
-// went to the encoder, or nil when the entry failed to resolve; then the
-// row names the entry only. app_name and msgid are written as the encoder
-// writes them on the wire. With the journal off it costs one atomic load
-// and builds nothing; a scenario's own fire is never recorded.
-func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, resolved *SyslogResolved, origin fireOrigin, outcome string) {
+// journalSendFailed) in the send journal. ctx is the context the templates
+// were resolved with and resolved the message as it went to the encoder;
+// both are nil when the entry failed to resolve, and then the row names the
+// entry only. app_name and msgid are written as the encoder writes them on
+// the wire. With the journal off it costs one atomic load and builds
+// nothing; a scenario's own fire is never recorded.
+func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, ctx *SyslogTemplateCtx, resolved *SyslogResolved, origin fireOrigin, outcome string) {
 	if !journal.Recording() {
 		return
 	}
@@ -465,9 +466,10 @@ func (e *SyslogExporter) journalFire(entry *SyslogCatalogEntry, resolved *Syslog
 		Collector: e.collectorStr,
 		Cause:     cause,
 		Outcome:   outcome,
-		ID:        JournalID{Entry: entry.Name, Interfaces: journalInterfaces(origin, e.ifNameFn)},
+		ID:        JournalID{Entry: entry.Name},
 	}
 	if resolved != nil {
+		row.ID.Interfaces = firedInterfaces(entry.usesInterface, ctx.IfIndex, ctx.IfName, origin)
 		facility, severity := int(resolved.Facility), int(resolved.Severity)
 		// The values the encoder put on the wire, not the resolved ones: a
 		// test compares the row with what its collector received.

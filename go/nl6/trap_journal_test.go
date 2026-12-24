@@ -6,7 +6,10 @@
 package main
 
 import (
+	"net"
 	"reflect"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -64,7 +67,11 @@ func TestTrapJournalOnDemandRow(t *testing.T) {
 		Collector: mc.addr.String(),
 		Cause:     journalCauseOnDemand,
 		Outcome:   journalSent,
-		ID:        JournalID{Entry: "linkDown", TrapOID: "1.3.6.1.6.3.1.1.5.3"},
+		ID: JournalID{
+			Entry:      "linkDown",
+			TrapOID:    "1.3.6.1.6.3.1.1.5.3",
+			Interfaces: []JournalInterface{{IfIndex: 3, IfName: "Gi0/3"}},
+		},
 	}
 	if !reflect.DeepEqual(row, want) {
 		t.Fatalf("row = %+v\nwant  %+v", row, want)
@@ -139,10 +146,18 @@ func TestTrapJournalOffWritesNothing(t *testing.T) {
 	j := startedJournal(t)
 	j.Stop()
 
-	e.Fire(cat.ByName["linkDown"], nil)
-	e.FireForStateChange(cat.ByName["linkDown"], StateChange{IfIndex: 3, Admin: AdminUp, Oper: OperDown})
+	entry := cat.ByName["linkDown"]
+	e.Fire(entry, nil)
+	e.FireForStateChange(entry, StateChange{IfIndex: 3, Admin: AdminUp, Oper: OperDown})
 	if rows, _ := j.Rows(0, 100); len(rows) != 0 {
 		t.Fatalf("stopped journal holds %d rows, want 0", len(rows))
+	}
+	// A row that names an interface allocates. With the journal off the
+	// record step must build none, so it allocates nothing.
+	ctx := e.buildCtx(3, entry.pre)
+	origin := fireOrigin{src: sourceStateDriven, ifIndex: 3, admin: AdminUp, oper: OperDown}
+	if n := testing.AllocsPerRun(100, func() { e.journalFire(entry, &ctx, origin, journalSent) }); n != 0 {
+		t.Fatalf("journalFire allocated %v times per call with the journal off, want 0", n)
 	}
 }
 
@@ -218,5 +233,118 @@ func TestTrapJournalInformRetransmitOneRow(t *testing.T) {
 	}
 	if row := onlyRow(t, j); row.Outcome != journalSent {
 		t.Fatalf("outcome = %q, want %q", row.Outcome, journalSent)
+	}
+}
+
+// wireTrapExporter is a trap exporter whose IfIndexFn draws 5, then 9, then
+// 5 again, and a raw socket that receives what it sends.
+func wireTrapExporter(t *testing.T) (*TrapExporter, *net.UDPConn) {
+	t.Helper()
+	sink, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sink.Close() })
+	var draws atomic.Int64
+	e := NewTrapExporter(TrapExporterOptions{
+		DeviceIP:  net.IPv4(127, 0, 0, 1),
+		Community: "public",
+		Mode:      TrapModeTrap,
+		Collector: sink.LocalAddr().(*net.UDPAddr),
+		IfIndexFn: func() int { return []int{5, 9}[draws.Add(1)%2] },
+		IfNameFn:  func(i int) string { return "Gi0/" + strconv.Itoa(i) },
+	})
+	e.SetConn(openTestUDPConn(t))
+	t.Cleanup(func() { _ = e.Close() })
+	return e, sink
+}
+
+// trapIfIndexOnWire reads one datagram from sink and returns the ifIndex of
+// its first body varbind, the last arc of ifIndex.<N>.
+func trapIfIndexOnWire(t *testing.T, sink *net.UDPConn) int {
+	t.Helper()
+	buf := make([]byte, 2048)
+	_ = sink.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, err := sink.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := decodeV2cNotification(t, buf[:n])
+	oid := dec.Varbinds[2].OID
+	idx, err := strconv.Atoi(oid[strings.LastIndex(oid, ".")+1:])
+	if err != nil || !strings.HasPrefix(oid, ".1.3.6.1.2.1.2.2.1.1.") {
+		t.Fatalf("first body varbind %s is not ifIndex.<N>", oid)
+	}
+	return idx
+}
+
+// An on-demand fire with no override names the interface the exporter drew,
+// which only the datagram and the row know.
+func TestTrapJournalOnDemandNamesTheDrawnInterface(t *testing.T) {
+	cat, _ := LoadEmbeddedCatalog()
+	e, sink := wireTrapExporter(t)
+	j := startedJournal(t)
+
+	for range 2 {
+		if e.Fire(cat.ByName["linkDown"], nil) == 0 {
+			t.Fatal("Fire returned 0")
+		}
+	}
+	rows, _ := j.Rows(0, 10)
+	if len(rows) != 2 {
+		t.Fatalf("journal holds %d rows, want 2", len(rows))
+	}
+	for i, row := range rows {
+		idx := trapIfIndexOnWire(t, sink)
+		want := []JournalInterface{{IfIndex: idx, IfName: "Gi0/" + strconv.Itoa(idx)}}
+		if !reflect.DeepEqual(row.ID.Interfaces, want) {
+			t.Errorf("row %d interfaces = %+v, want the wire's %+v", i, row.ID.Interfaces, want)
+		}
+	}
+	if t.Failed() {
+		return
+	}
+	if rows[0].ID.Interfaces[0].IfIndex == rows[1].ID.Interfaces[0].IfIndex {
+		t.Fatal("both fires named one interface; the test does not see the draw")
+	}
+}
+
+// An IfIndex override is the interface the message names. An override
+// without IfName leaves the name of the drawn interface in the templates,
+// and the row says what the templates said.
+func TestTrapJournalOverrideNamesTheOverriddenInterface(t *testing.T) {
+	cat, _ := LoadEmbeddedCatalog()
+	e, sink := wireTrapExporter(t)
+	j := startedJournal(t)
+
+	if e.Fire(cat.ByName["linkDown"], map[string]string{"IfIndex": "11"}) == 0 {
+		t.Fatal("Fire returned 0")
+	}
+	if idx := trapIfIndexOnWire(t, sink); idx != 11 {
+		t.Fatalf("wire ifIndex = %d, want the override 11", idx)
+	}
+	want := []JournalInterface{{IfIndex: 11, IfName: "Gi0/9"}}
+	if got := onlyRow(t, j).ID.Interfaces; !reflect.DeepEqual(got, want) {
+		t.Fatalf("interfaces = %+v, want %+v", got, want)
+	}
+}
+
+// An entry whose templates use no interface names none, and neither does a
+// fire that pins IfIndex to 0, as an optical alarm does.
+func TestTrapJournalNoInterfaceRows(t *testing.T) {
+	cat, _ := LoadEmbeddedCatalog()
+	e, _ := wireTrapExporter(t)
+	j := startedJournal(t)
+
+	e.Fire(cat.ByName["coldStart"], nil)
+	e.fireWithSource(cat.ByName["linkDown"], map[string]string{"IfIndex": "0"}, fireOrigin{src: sourceStateDriven}, -1)
+	rows, _ := j.Rows(0, 10)
+	if len(rows) != 2 {
+		t.Fatalf("journal holds %d rows, want 2", len(rows))
+	}
+	for _, row := range rows {
+		if row.Outcome != journalSent || row.ID.Interfaces != nil {
+			t.Errorf("row %s = outcome %s interfaces %+v, want sent and no interfaces", row.ID.Entry, row.Outcome, row.ID.Interfaces)
+		}
 	}
 }
