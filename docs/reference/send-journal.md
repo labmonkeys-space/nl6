@@ -72,7 +72,9 @@ Expected output:
 - `enabled` is required.
   An unknown key, a body over 4 KiB or content after the object is a `400`.
 - The response is the header as the switch left it.
-  After a start, `next_seq` equals `start_seq`, so take your cursor from `start_seq`.
+  After a start, `next_seq` equals `start_seq`, and the first row of your run gets that `seq`.
+  `since` is exclusive, so a first read with `since` set to `start_seq` skips that row.
+  Read the run with `since=0`, or with `start_seq` minus one.
 - `seq` never resets.
   A cursor from an earlier run never matches a row of a later one.
 
