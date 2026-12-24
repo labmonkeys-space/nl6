@@ -258,6 +258,9 @@ Each `devices` element:
 
 The snapshot carries no credentials.
 
+The snapshot is the whole fleet in one response, with no filter and no paging.
+Its size grows with devices times interfaces, so on a fleet of tens of thousands of devices read it once per check and do not poll it.
+
 ## Read the startup flags
 
 ```bash
