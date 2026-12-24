@@ -236,3 +236,34 @@ func BenchmarkJournalOff(b *testing.B) {
 		}
 	}
 }
+
+// start_seq marks a run: it is the seq the run's first row gets, so a reader
+// sees another client's restart as a changed start_seq.
+func TestJournalStartSeqMarksEachRun(t *testing.T) {
+	j := testJournal()
+	if h := j.Header(); h.StartSeq != 0 || h.StartedAt != "" {
+		t.Fatalf("before the first Start: start_seq %d, started_at %q, want 0 and none", h.StartSeq, h.StartedAt)
+	}
+	first := j.Start()
+	if first.StartSeq != 1 || first.NextSeq != first.StartSeq || !first.Recording {
+		t.Fatalf("first Start header = %+v, want start_seq 1 == next_seq, recording", first)
+	}
+	recordN(j, 2)
+	second := j.Start()
+	if second.StartSeq != 3 || second.NextSeq != second.StartSeq {
+		t.Fatalf("second Start header = %+v, want start_seq 3 == next_seq", second)
+	}
+	recordN(j, 1)
+	rows, h := j.Rows(0, 10)
+	requireSeqs(t, rows, 3)
+	if h.StartSeq != 3 || h != j.Header() {
+		t.Fatalf("Rows header = %+v, Header() = %+v, want start_seq 3 in both", h, j.Header())
+	}
+	if want := "2026-12-23T10:00:00.000Z"; h.StartedAt != want {
+		t.Fatalf("started_at = %q, want %q (milliseconds, as a row's time)", h.StartedAt, want)
+	}
+	stopped := j.Stop()
+	if stopped.Recording || stopped.StartSeq != 3 || stopped.NextSeq != 4 {
+		t.Fatalf("Stop header = %+v, want not recording, start_seq 3, next_seq 4", stopped)
+	}
+}

@@ -166,3 +166,28 @@ func TestJournalGetEmptyIsArray(t *testing.T) {
 		t.Errorf("body %s lacks \"rows\":[]", w.Body.String())
 	}
 }
+
+// The start response is the header of the Start itself: a row recorded
+// between the start and a later read cannot shift the baseline it gives.
+func TestJournalToggleAnswersTheStartHeader(t *testing.T) {
+	j := swapJournal(t)
+	j.Start()
+	recordN(j, 2)
+	w := postJournal(`{"enabled":true}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Success bool          `json:"success"`
+		Data    JournalHeader `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Success || resp.Data.StartSeq != 3 || resp.Data.NextSeq != resp.Data.StartSeq {
+		t.Fatalf("response = %s, want success with start_seq 3 == next_seq", w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"start_seq":3`) {
+		t.Fatalf("body %s lacks \"start_seq\":3", w.Body.String())
+	}
+}

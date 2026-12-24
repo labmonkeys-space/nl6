@@ -17,7 +17,8 @@ const journalMaxLimit = 10_000
 
 // journalToggleHandler implements POST /api/v1/journal. The body is
 // {"enabled": true|false}: true clears the rows and starts recording, false
-// stops recording and keeps the rows readable. It answers the journal header.
+// stops recording and keeps the rows readable. It answers the header the
+// switch itself left, so a client takes its baseline from it without a race.
 func journalToggleHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		// A pointer so a missing key is told from false.
@@ -40,12 +41,10 @@ func journalToggleHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *req.Enabled {
-		journal.Start()
+		sendDataResponse(w, journal.Start())
 	} else {
-		journal.Stop()
+		sendDataResponse(w, journal.Stop())
 	}
-	_, header := journal.Rows(0, 0)
-	sendDataResponse(w, header)
 }
 
 // journalGetHandler implements GET /api/v1/journal?since=<seq>&limit=<n>.

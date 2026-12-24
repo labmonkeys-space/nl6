@@ -54,7 +54,8 @@ type JournalRow struct {
 // JournalHeader describes the journal state alongside a read of its rows.
 type JournalHeader struct {
 	Recording   bool   `json:"recording"`
-	StartedAt   string `json:"started_at,omitempty"` // RFC 3339 of the last Start
+	StartedAt   string `json:"started_at,omitempty"` // RFC 3339, milliseconds, UTC, of the last Start
+	StartSeq    uint64 `json:"start_seq"`            // seq the first row of the current run gets; 0 before the first Start
 	Capacity    int    `json:"capacity"`
 	FirstSeq    uint64 `json:"first_seq"`    // seq of the oldest kept row, 0 when empty
 	NextSeq     uint64 `json:"next_seq"`     // seq the next row gets
@@ -96,6 +97,7 @@ type sendJournal struct {
 	ring      []JournalRow // grows by append up to capacity, then wraps
 	head      int          // index of the oldest row once the ring is full
 	nextSeq   uint64
+	startSeq  uint64
 	dropped   uint64
 	startedAt string
 }
@@ -107,23 +109,51 @@ func newSendJournal(capacity int, now func() time.Time) *sendJournal {
 // Recording reports whether Record keeps rows.
 func (j *sendJournal) Recording() bool { return j.recording.Load() }
 
-// Start clears the rows and dropped_rows and begins recording. Seq keeps
-// rising.
-func (j *sendJournal) Start() {
+// Start clears the rows and dropped_rows and begins a new run. Seq keeps
+// rising, and the run's StartSeq is the seq its first row gets. It returns
+// the header as Start left it, so NextSeq equals StartSeq.
+func (j *sendJournal) Start() JournalHeader {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.ring = nil
 	j.head = 0
 	j.dropped = 0
-	j.startedAt = j.now().UTC().Format(time.RFC3339)
+	j.startSeq = j.nextSeq
+	j.startedAt = j.now().UTC().Format(journalTimeLayout)
 	j.recording.Store(true)
+	return j.headerLocked()
 }
 
-// Stop ends recording. The rows stay readable.
-func (j *sendJournal) Stop() {
+// Stop ends recording and returns the header as Stop left it. The rows stay
+// readable.
+func (j *sendJournal) Stop() JournalHeader {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.recording.Store(false)
+	return j.headerLocked()
+}
+
+// Header returns the journal header.
+func (j *sendJournal) Header() JournalHeader {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.headerLocked()
+}
+
+// headerLocked builds the header; j.mu must be held.
+func (j *sendJournal) headerLocked() JournalHeader {
+	h := JournalHeader{
+		Recording:   j.recording.Load(),
+		StartedAt:   j.startedAt,
+		StartSeq:    j.startSeq,
+		Capacity:    j.capacity,
+		NextSeq:     j.nextSeq,
+		DroppedRows: j.dropped,
+	}
+	if n := len(j.ring); n > 0 {
+		h.FirstSeq = j.nextSeq - uint64(n)
+	}
+	return h
 }
 
 // Record appends row, stamping Seq and Time. It does nothing when the
@@ -155,18 +185,11 @@ func (j *sendJournal) Rows(since uint64, limit int) ([]JournalRow, JournalHeader
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	n := len(j.ring)
-	h := JournalHeader{
-		Recording:   j.recording.Load(),
-		StartedAt:   j.startedAt,
-		Capacity:    j.capacity,
-		NextSeq:     j.nextSeq,
-		DroppedRows: j.dropped,
-	}
+	h := j.headerLocked()
 	out := []JournalRow{}
 	if n == 0 {
 		return out, h
 	}
-	h.FirstSeq = j.nextSeq - uint64(n)
 	// Compare in uint64 so a huge since cannot overflow the int conversion.
 	if since >= j.nextSeq-1 {
 		return out, h
