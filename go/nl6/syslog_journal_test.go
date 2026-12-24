@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"net"
 	"reflect"
@@ -356,5 +357,62 @@ func TestSyslogJournalNoInterfaceRow(t *testing.T) {
 	}
 	if row := onlyRow(t, j); row.ID.Interfaces != nil {
 		t.Fatalf("interfaces = %+v, want none", row.ID.Interfaces)
+	}
+}
+
+// A write that fails while the exporter closes is dropped, not counted as a
+// send failure, and Fire reports no error. The journal still writes one
+// send-failed row: the message was not sent.
+func TestSyslogJournalClosingDropRow(t *testing.T) {
+	var e *SyslogExporter
+	e = newSinkExporter(t, net.IPv4(127, 0, 0, 1), func([]byte) error {
+		e.closing.Store(true) // Close began while the write was in flight
+		return errors.New("use of closed network connection")
+	})
+	j := startedJournal(t)
+
+	if err := e.Fire(embeddedSyslogEntry(t, "auth-failure"), nil); err != nil {
+		t.Fatalf("Fire = %v, want nil for a closing-drop", err)
+	}
+	if row := onlyRow(t, j); row.Outcome != journalSendFailed || row.ID.Entry != "auth-failure" {
+		t.Fatalf("outcome, entry = %q, %q, want %q, auth-failure", row.Outcome, row.ID.Entry, journalSendFailed)
+	}
+	if got := e.Stats().SendFailures.Load(); got != 0 {
+		t.Fatalf("send_failures = %d, want 0 for a closing-drop", got)
+	}
+}
+
+// failingSyslogEncoder is the RFC 5424 encoder whose Encode always fails.
+type failingSyslogEncoder struct{ RFC5424Encoder }
+
+func (*failingSyslogEncoder) Encode(*bytes.Buffer, SyslogResolved, time.Time) error {
+	return errors.New("encode refused")
+}
+
+// An encode failure writes one send-failed row that keeps the identity of
+// the resolved message.
+func TestSyslogJournalEncodeFailureRow(t *testing.T) {
+	e, writes := newJournalSyslogExporter(t)
+	e.encoder = &failingSyslogEncoder{}
+	j := startedJournal(t)
+	entry := embeddedSyslogEntry(t, "interface-down")
+
+	if err := e.Fire(entry, nil); err == nil {
+		t.Fatal("Fire succeeded with a failing encoder")
+	}
+	if writes.Load() != 0 {
+		t.Fatalf("sink received %d writes, want 0", writes.Load())
+	}
+	row := onlyRow(t, j)
+	want := JournalID{
+		Entry:      "interface-down",
+		AppName:    "IFMGR",
+		MsgID:      "LINKDOWN",
+		Facility:   intPtr(int(entry.Facility)),
+		Severity:   intPtr(int(entry.Severity)),
+		Interfaces: []JournalInterface{{IfIndex: 3, IfName: "GigabitEthernet0/3"}},
+	}
+	if row.Outcome != journalSendFailed || !reflect.DeepEqual(row.ID, want) {
+		t.Fatalf("outcome, id = %q, %+v\nwant %q, %+v", row.Outcome, row.ID, journalSendFailed, want)
 	}
 }

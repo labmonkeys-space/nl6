@@ -348,3 +348,45 @@ func TestTrapJournalNoInterfaceRows(t *testing.T) {
 		}
 	}
 }
+
+// Each failure branch of fireWithCtx writes exactly one send-failed row.
+func TestTrapJournalResolveFailureRow(t *testing.T) {
+	cat, _ := LoadEmbeddedCatalog()
+	mc := newMockCollector(t, false)
+	defer mc.Close()
+	e := newJournalTrapExporter(t, TrapModeTrap, mc)
+	j := startedJournal(t)
+
+	// An IfIndex override that does not parse fails the resolve.
+	if e.Fire(cat.ByName["linkDown"], map[string]string{"IfIndex": "bogus"}) != 0 {
+		t.Fatal("Fire succeeded with an unparsable IfIndex override")
+	}
+	row := onlyRow(t, j)
+	want := JournalID{Entry: "linkDown", TrapOID: "1.3.6.1.6.3.1.1.5.3"}
+	if row.Outcome != journalSendFailed || !reflect.DeepEqual(row.ID, want) {
+		t.Fatalf("outcome, id = %q, %+v, want %q, %+v", row.Outcome, row.ID, journalSendFailed, want)
+	}
+	if e.Stats().SendFailures.Load() != 1 || e.Stats().Sent.Load() != 0 {
+		t.Fatalf("send_failures, sent = %d, %d, want 1, 0", e.Stats().SendFailures.Load(), e.Stats().Sent.Load())
+	}
+}
+
+func TestTrapJournalEncodeFailureRow(t *testing.T) {
+	cat, _ := LoadEmbeddedCatalog()
+	mc := newMockCollector(t, false)
+	defer mc.Close()
+	e := newJournalTrapExporter(t, TrapModeTrap, mc)
+	j := startedJournal(t)
+
+	// A negative IfIndex resolves, but ifIndex.-1 is no OID the encoder can
+	// write.
+	if e.Fire(cat.ByName["linkDown"], map[string]string{"IfIndex": "-1"}) != 0 {
+		t.Fatal("Fire succeeded with an unencodable varbind OID")
+	}
+	if row := onlyRow(t, j); row.Outcome != journalSendFailed || row.ID.Entry != "linkDown" {
+		t.Fatalf("outcome, entry = %q, %q, want %q, linkDown", row.Outcome, row.ID.Entry, journalSendFailed)
+	}
+	if e.Stats().SendFailures.Load() != 1 || mc.received.Load() != 0 {
+		t.Fatalf("send_failures = %d, collector received %d, want 1 and 0", e.Stats().SendFailures.Load(), mc.received.Load())
+	}
+}
