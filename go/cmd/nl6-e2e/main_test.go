@@ -29,6 +29,46 @@ func TestFlagsSubcommand(t *testing.T) {
 	}
 }
 
+// The line is pasted after the nl6 command, so a value a shell would split or
+// run is quoted, and a plain one is left as written.
+func TestFlagsSubcommandQuotes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.yml")
+	yml := "nl6: {flags: ['-trap-community=a b; echo x', \"-syslog-catalog=it's.json\", '-trap-interval=5s']}\n" + okHead + "steps:\n  - settle: 1s\n"
+	if err := os.WriteFile(file, []byte(yml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"flags", file}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+	want := `'-trap-community=a b; echo x' '-syslog-catalog=it'\''s.json' -trap-interval=5s` + "\n"
+	if out.String() != want {
+		t.Errorf("got  %s\nwant %s", out.String(), want)
+	}
+}
+
+// Every wrong call prints the usage of its command and exits 2.
+func TestUsageErrors(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "usage: nl6-e2e [-version] <command> [args]"},
+		{[]string{"flags"}, "usage: nl6-e2e flags <test.yml>"},
+		{[]string{"flags", "a.yml", "b.yml"}, "usage: nl6-e2e flags <test.yml>"},
+		{[]string{"run", "a.yml", "b.yml"}, "usage: nl6-e2e run <test.yml>"},
+		{[]string{"run", "--bogus"}, "flag provided but not defined"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(tt.args, &out, &errb); code != 2 {
+			t.Errorf("%q: exit %d, want 2", tt.args, code)
+		}
+		if !strings.Contains(errb.String(), tt.want) || out.Len() != 0 {
+			t.Errorf("%q: stdout %q, stderr %q, want %q on stderr", tt.args, out.String(), errb.String(), tt.want)
+		}
+	}
+}
+
 func TestFlagsSubcommandBadFile(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"flags", "testdata/missing.yml"}, &out, &errb); code != 2 {

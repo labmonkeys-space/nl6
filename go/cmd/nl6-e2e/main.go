@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -75,7 +76,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // runFlags prints the start flags of a test file on one line, ready to paste
-// after the nl6 command.
+// after the nl6 command: a flag a shell would not read as one word is quoted.
 func runFlags(args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
 		_, _ = fmt.Fprintln(stderr, "usage: nl6-e2e flags <test.yml>")
@@ -86,8 +87,23 @@ func runFlags(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "nl6-e2e: %v\n", err)
 		return 2
 	}
-	_, _ = fmt.Fprintln(stdout, strings.Join(t.StartArgs(), " "))
+	words := t.StartArgs()
+	for i, w := range words {
+		words[i] = shellQuote(w)
+	}
+	_, _ = fmt.Fprintln(stdout, strings.Join(words, " "))
 	return 0
+}
+
+// shellPlain matches a word a POSIX shell reads as itself.
+var shellPlain = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// shellQuote returns s written as one word of a POSIX shell command line.
+func shellQuote(s string) string {
+	if shellPlain.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // runRun runs a test file against a live nl6 until it ends or SIGINT or
