@@ -350,7 +350,7 @@ nl6-e2e: step 1 (wait): timed out after 1s waiting for protocol=yang-push kind=s
   device 10.42.0.2: saw 0 of 2
   device 10.42.0.3: saw 0 of 2
 last 1 rows of the run:
-  seq=1 2026-12-24T10:15:02.118Z device=10.42.0.1 yang-push entry="" kind="subscription-started" outcome=sent
+  seq=1 2026-12-24T10:15:02.118Z device=10.42.0.1 yang-push entry="" kind="subscription-started" subscription_id=6 outcome=sent
 ```
 
 ## Run a test

@@ -186,7 +186,11 @@ func (j *journalView) timeoutError(ctx context.Context, m Match, short []shortfa
 	rows = rows[max(len(rows)-5, 0):]
 	fmt.Fprintf(&b, "\nlast %d rows of the run:", len(rows))
 	for _, r := range rows {
-		fmt.Fprintf(&b, "\n  seq=%d %s device=%s %s entry=%q kind=%q outcome=%s", r.Seq, r.Time, r.Device, r.Protocol, r.ID.Entry, r.ID.Kind, r.Outcome)
+		fmt.Fprintf(&b, "\n  seq=%d %s device=%s %s entry=%q kind=%q", r.Seq, r.Time, r.Device, r.Protocol, r.ID.Entry, r.ID.Kind)
+		if id := r.ID.SubscriptionID; id != nil {
+			fmt.Fprintf(&b, " subscription_id=%d", *id)
+		}
+		fmt.Fprintf(&b, " outcome=%s", r.Outcome)
 	}
 	return errors.New(b.String())
 }

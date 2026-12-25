@@ -221,6 +221,11 @@ func (m *Match) UnmarshalYAML(n *yaml.Node) error {
 		plain `yaml:",inline"`
 		Count *int `yaml:"count"`
 	}{}
+	// yaml leaves the pointer nil for a key with no value, and nil means any
+	// subscription: the wait would pass on the wrong one.
+	if v := mappingValue(n, "subscription_id"); v != nil && (v.ShortTag() == "!!null" || v.Value == "") {
+		return errors.New("sent.subscription_id: a value is required")
+	}
 	if err := strictDecode(n, &aux); err != nil {
 		return fmt.Errorf("sent: %w", err)
 	}
@@ -311,6 +316,20 @@ func LoadTestFile(path string) (*TestFile, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &t, nil
+}
+
+// mappingValue returns the value of key in the mapping n, or nil when n is no
+// mapping or has no such key.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // stepPath names a step in an error: its index and, when the step mapping
