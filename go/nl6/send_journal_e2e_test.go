@@ -141,7 +141,6 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 // journalE2EFleet is one huawei_ne8000 with trap, syslog and YANG-Push
 // exporters wired to local sinks, ready for the journal to be switched on.
 type journalE2EFleet struct {
-	dev *DeviceSimulator
 	mgr *SimulatorManager
 	fc  *ypFakeClock
 	ip  string
@@ -228,7 +227,7 @@ func newJournalE2EFleet(t *testing.T, idx int) journalE2EFleet {
 	readStart(t, ypSink)
 	waitArmed(t, fc)
 
-	return journalE2EFleet{dev: dev, mgr: mgr, fc: fc, ip: ip}
+	return journalE2EFleet{mgr: mgr, fc: fc, ip: ip}
 }
 
 // pollJournal reads GET /api/v1/journal with query until it holds at least
