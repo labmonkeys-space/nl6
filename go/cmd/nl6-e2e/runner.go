@@ -49,12 +49,13 @@ var (
 
 // execute runs a test file against the nl6 behind c and returns what the
 // journal recorded. It checks that nl6 runs the way the file requires before
-// it changes anything, opens the journal before any device exists, creates
-// the fleet, walks the steps and reads the rows. Whatever happens after the
+// it changes anything, opens the journal before any device exists, runs the
+// before_fleet commands, creates the fleet, walks the steps and reads the rows. Whatever happens after the
 // journal opens, it stops the journal and deletes the devices the run
 // created, unless opts.Keep. It writes progress to log.
 //
-// A failed step's error names it as "step N (kind)", counting from 1. The run
+// A failed step's error names it as "step N (kind)", counting from 1, and a
+// failed before_fleet command as "before_fleet N (run)". The run
 // fails when a step fails, when the journal lost rows and when cleanup fails;
 // it never judges what the fleet sent.
 func execute(ctx context.Context, c *Client, tf *TestFile, opts runOptions, log io.Writer) (res *runResult, err error) {
@@ -71,20 +72,19 @@ func execute(ctx context.Context, c *Client, tf *TestFile, opts runOptions, log 
 			res, err = nil, errors.Join(err, fmt.Errorf("cleanup: %w", cerr))
 		}
 	}()
+	for i, cmd := range tf.BeforeFleet {
+		if err := r.timed(fmt.Sprintf("before_fleet %d (run)", i+1), func() error { return r.step(ctx, Step{Run: &cmd}) }); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.createFleet(ctx); err != nil {
 		return nil, err
 	}
 	for i, s := range tf.Steps {
 		name := fmt.Sprintf("step %d (%s)", i+1, strings.Join(s.setKinds(), ","))
-		_, _ = fmt.Fprintf(log, "%s: start\n", name)
-		start := time.Now()
-		err := r.step(ctx, s)
-		took := time.Since(start).Round(time.Millisecond)
-		if err != nil {
-			_, _ = fmt.Fprintf(log, "%s: failed after %s\n", name, took)
-			return nil, fmt.Errorf("%s: %w", name, err)
+		if err := r.timed(name, func() error { return r.step(ctx, s) }); err != nil {
+			return nil, err
 		}
-		_, _ = fmt.Fprintf(log, "%s: done in %s\n", name, took)
 	}
 	if r.res.Snapshot, err = c.Snapshot(ctx); err != nil {
 		return nil, err
@@ -94,6 +94,21 @@ func execute(ctx context.Context, c *Client, tf *TestFile, opts runOptions, log 
 	}
 	r.res.EndedAt = time.Now()
 	return r.res, nil
+}
+
+// timed runs one named part of the run, logs its start, its end and how long
+// it took, and puts the name in front of its error.
+func (r *runner) timed(name string, part func() error) error {
+	_, _ = fmt.Fprintf(r.log, "%s: start\n", name)
+	start := time.Now()
+	err := part()
+	took := time.Since(start).Round(time.Millisecond)
+	if err != nil {
+		_, _ = fmt.Fprintf(r.log, "%s: failed after %s\n", name, took)
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	_, _ = fmt.Fprintf(r.log, "%s: done in %s\n", name, took)
+	return nil
 }
 
 // runner is the state of one execute call.

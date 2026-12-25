@@ -28,10 +28,13 @@ import (
 type TestFile struct {
 	Version int      `yaml:"version"` // must be 1
 	NL6     NL6Block `yaml:"nl6"`
-	Fleet   Fleet    `yaml:"fleet"`
-	Steps   []Step   `yaml:"steps"`
-	dir     string   // absolute directory of the file, for relative paths
-	sha256  string   // hex SHA-256 of the file bytes
+	// BeforeFleet are commands that run before the first device exists, for
+	// example to start a collector that must not miss the devices' first sends.
+	BeforeFleet []RunStep `yaml:"before_fleet"`
+	Fleet       Fleet     `yaml:"fleet"`
+	Steps       []Step    `yaml:"steps"`
+	dir         string    // absolute directory of the file, for relative paths
+	sha256      string    // hex SHA-256 of the file bytes
 }
 
 // NL6Block states how nl6 must be started for the test to mean anything.
@@ -297,16 +300,31 @@ func LoadTestFile(path string) (*TestFile, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	var doc struct {
-		Version int         `yaml:"version"`
-		NL6     NL6Block    `yaml:"nl6"`
-		Fleet   Fleet       `yaml:"fleet"`
-		Steps   []yaml.Node `yaml:"steps"`
+		Version     int         `yaml:"version"`
+		NL6         NL6Block    `yaml:"nl6"`
+		BeforeFleet []yaml.Node `yaml:"before_fleet"`
+		Fleet       Fleet       `yaml:"fleet"`
+		Steps       []yaml.Node `yaml:"steps"`
 	}
 	if err := root.Decode(&doc); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, cleanDecodeError(err, true))
 	}
 	t := TestFile{Version: doc.Version, NL6: doc.NL6, Fleet: doc.Fleet}
 	var errs []error
+	for i := range doc.BeforeFleet {
+		// Only a run step can come before the fleet: every other kind needs a device.
+		var entry struct {
+			Run *RunStep `yaml:"run"`
+		}
+		at := fmt.Sprintf("before_fleet[%d]", i)
+		if err := strictDecode(&doc.BeforeFleet[i], &entry); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", at, err))
+		} else if entry.Run == nil {
+			errs = append(errs, fmt.Errorf("%s: a run step with a command is required", at))
+		} else {
+			t.BeforeFleet = append(t.BeforeFleet, *entry.Run)
+		}
+	}
 	for i := range doc.Steps {
 		var st Step
 		if err := strictDecode(&doc.Steps[i], &st); err != nil {
@@ -343,7 +361,8 @@ type fileKeys struct {
 		Flags          yaml.Node `yaml:"flags"`
 		AuthorizedKeys yaml.Node `yaml:"authorized_keys"`
 	} `yaml:"nl6"`
-	Fleet struct {
+	BeforeFleet yaml.Node `yaml:"before_fleet"`
+	Fleet       struct {
 		Devices yaml.Node `yaml:"devices"`
 		Links   yaml.Node `yaml:"links"`
 	} `yaml:"fleet"`
@@ -374,7 +393,11 @@ var (
 func expandEnv(root *yaml.Node, lookup func(string) (string, bool)) error {
 	shell := map[*yaml.Node]bool{} // the commands, left to the shell
 	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
-		if steps := mappingValue(root.Content[0], "steps"); steps != nil {
+		for _, list := range []string{"before_fleet", "steps"} {
+			steps := mappingValue(root.Content[0], list)
+			if steps == nil {
+				continue
+			}
 			for _, step := range steps.Content {
 				switch run := mappingValue(step, "run"); {
 				case run == nil:
@@ -484,6 +507,9 @@ func (t *TestFile) validate() error {
 	}
 	if _, err := t.RequiredFlags(); err != nil {
 		errs = append(errs, err)
+	}
+	for i, r := range t.BeforeFleet {
+		errs = append(errs, Step{Run: &r}.validate(fmt.Sprintf("before_fleet[%d]", i))...)
 	}
 	for i, s := range t.Steps {
 		errs = append(errs, s.validate(fmt.Sprintf("steps[%d]", i))...)

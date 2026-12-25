@@ -212,6 +212,12 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   Clearing the tag and letting yaml type the value read `010` as 8 and `true` as a boolean.
   The SHA-256 in `expected.json` is of the bytes as written.
 
+- **`before_fleet` holds run steps only, and device creation is not a step.**
+  A collector that must see a device's first sends has to start before the fleet exists.
+  Making device creation a step would order everything in `steps`, but it changes every test file to serve that one case.
+  `before_fleet` runs after the journal opens and inside the cleanup scope, so a failed command still stops the journal.
+  Its commands go through `runner.step` as a `Step` with only `Run` set, so the timeout, output and exit code rules are the ones of a `run` step.
+
 ### Mistakes that are easy to reintroduce
 
 - Moving the mark after the action, or in `Wait`.
