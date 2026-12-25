@@ -18,19 +18,26 @@
 // missing, so a syft naming change or a scan-input change can never silently
 // turn the curation into a no-op and re-introduce Undeclared rows.
 //
-// Usage: node scripts/curate-product-sbom.mjs <sbom.spdx.json>
+// The release ships one SBOM per product, each scanned from its linux amd64
+// binary: <product>.sbom.spdx.json from <product>-linux-amd64 (nl6 and
+// nl6-e2e). The file-root package is named after that binary, so the script
+// takes the product from the SBOM's file name.
+//
+// Usage: node scripts/curate-product-sbom.mjs <product>.sbom.spdx.json
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const path = process.argv[2];
-if (!path) {
-  console.error("usage: curate-product-sbom.mjs <sbom.spdx.json>");
+const product = path && basename(path).match(/^(.+)\.sbom\.spdx\.json$/)?.[1];
+if (!product) {
+  console.error("usage: curate-product-sbom.mjs <product>.sbom.spdx.json");
   process.exit(2);
 }
 
 const fills = new Map([
   ["github.com/labmonkeys-space/nl6/go", "Apache-2.0"],
-  ["nl6-linux-amd64", "Apache-2.0"],
+  [`${product}-linux-amd64`, "Apache-2.0"],
   ["stdlib", "BSD-3-Clause"],
 ]);
 

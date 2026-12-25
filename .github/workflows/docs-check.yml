@@ -12,8 +12,9 @@ on:
   pull_request:
     # Keep in step with the docs.yml push paths: everything `make docs-build`
     # reads (go/go.mod feeds the landing-page Go version, go/nl6/resources
-    # its resource-file and SSH-command counts, the eight scripts run inside
-    # the build), plus both docs workflow files.
+    # its resource-file and SSH-command counts, the nl6-e2e schema is served
+    # as a static file, the eight scripts run inside the build), plus both
+    # docs workflow files.
     paths:
       - 'docs/**'
       - 'docusaurus.config.ts'
@@ -23,6 +24,7 @@ on:
       - 'static/**'
       - 'go/go.mod'
       - 'go/nl6/resources/**'
+      - 'go/cmd/nl6-e2e/expected.schema.json'
       - 'scripts/check-doc-orphans.mjs'
       - 'scripts/inject-csp.mjs'
       - 'scripts/check-csp.mjs'

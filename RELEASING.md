@@ -2,19 +2,16 @@
 
 There are only two things to know:
 
-- **Stable releases are tag-driven.** Pushing a `vMAJOR.MINOR.PATCH` tag
-  (e.g. `v0.3.2`) to `main` runs `.github/workflows/release.yml`: it runs the
-  quality gates, builds the Linux amd64/arm64 simulator binaries + the
-  cross-platform `nl6-reconcile` CLI + `.deb`/`.rpm` packages, **cosign-signs**
-  the checksums file and the container image (keyless, via GitHub OIDC),
-  generates an **SBOM** (syft — SPDX JSON plus a self-contained HTML report)
-  and **SLSA build provenance**, creates a
-  **draft** GitHub Release with everything attached, and pushes a
-  multi-platform image to `ghcr.io/labmonkeys-space/nl6:<tag>` and the floating
-  `:latest`. A maintainer then curates the notes, verifies the signatures, and
-  **publishes** the draft. The public landing page advertises this version.
-  **Prerelease tags** (`v…-rc1`, `-beta`, …) are excluded from the trigger —
-  they never release and never move `:latest`.
+- **Stable releases are tag-driven.**
+  Pushing a `vMAJOR.MINOR.PATCH` tag (e.g. `v0.3.2`) to `main` runs `.github/workflows/release.yml`.
+  It runs the quality gates and builds the Linux amd64/arm64 simulator binaries, the cross-platform `nl6-reconcile` CLI, the `nl6-e2e` runner (Linux and macOS) and the `.deb`/`.rpm` packages.
+  It **cosign-signs** the checksums file and the container image (keyless, via GitHub OIDC).
+  It generates **SBOMs** for the simulator and for `nl6-e2e` with syft, each as SPDX JSON plus a self-contained HTML report, and **SLSA build provenance**.
+  It creates a **draft** GitHub Release with everything attached, and pushes a multi-platform image to `ghcr.io/labmonkeys-space/nl6:<tag>` and the floating `:latest`.
+  A maintainer then curates the notes, verifies the signatures, and **publishes** the draft.
+  The public landing page advertises this version.
+  **Prerelease tags** (`v…-rc1`, `-beta`, …) are excluded from the trigger.
+  They never release and never move `:latest`.
 - **Release candidates are `main`.** Every push to `main` runs
   `.github/workflows/ci.yml`, which (on success) publishes the floating
   Docker image `ghcr.io/labmonkeys-space/nl6:rc`. There are **no
@@ -174,11 +171,19 @@ Watch the two workflows that run in sequence:
 The Release is created as a **draft** — review it, verify the artifacts, then
 publish:
 
-- [ ] The draft Release has the correct tag and attaches the binaries (`nl6-linux-amd64/arm64`, `nl6-reconcile-<os>-<arch>`), `.deb`/`.rpm`, `LICENSE`, `NOTICE` and `AUTHORS.md`, `checksums.txt` + `checksums.txt.cosign.bundle` (also attached as `checksums.txt.sigstore.json`, the same file under the name Scorecard recognises), `nl6.sbom.spdx.json`, and `nl6.sbom.report.html` (open it: it is the readable view of the SPDX JSON and needs no tooling).
+- [ ] The draft Release has the correct tag and attaches the binaries (`nl6-linux-amd64/arm64`, `nl6-reconcile-<os>-<arch>`, `nl6-e2e-<os>-<arch>` for linux and darwin), `.deb`/`.rpm`, `LICENSE`, `NOTICE` and `AUTHORS.md`, `checksums.txt` + `checksums.txt.cosign.bundle` (also attached as `checksums.txt.sigstore.json`, the same file under the name Scorecard recognises), `nl6.sbom.spdx.json`, and `nl6.sbom.report.html` (open it: it is the readable view of the SPDX JSON and needs no tooling), plus `nl6-e2e.sbom.spdx.json` and `nl6-e2e.sbom.report.html`.
 - [ ] **Verify the signatures + provenance** (see the next section). Do this on
       the draft assets before publishing.
 - [ ] **Product-SBOM sanity** — `nl6.sbom.spdx.json` describes the shipped binary, not the repo.
       Check: the main module `github.com/labmonkeys-space/nl6/go` carries the tag's version, no package has version `UNKNOWN`, there are zero npm packages, and no package has `licenseConcluded: NOASSERTION` (syft concludes cache-resolved modules; the main module, stdlib, and the file-root package are filled by `make sbom-curate`, which fails the release if they go missing).
+      Run the same checks on `nl6-e2e.sbom.spdx.json`.
+      It must list `gopkg.in/yaml.v3`, the one module the runner links and the simulator does not.
+      Its file-root package name is `nl6-e2e-linux-amd64`, the simulator's pattern (`nl6-linux-amd64` from `dist/nl6-linux-amd64`).
+      A local scan with syft 1.58.0 gave that name, and `scripts/curate-product-sbom.mjs` curated the result.
+      The workflow pins an older syft, which has not yet scanned the runner in a release.
+      If syft names it differently, `make sbom-curate` fails in the "Curate nl6-e2e SBOM licenses" step, before the draft release is created.
+      The failure names the missing target.
+      Then change the file-root entry in `scripts/curate-product-sbom.mjs` to the name syft gives, and tag a new patch release.
       Note `licenseDeclared` stays `NOASSERTION` on most Go modules by design — buildinfo carries no declarations — so grep the concluded field, not the whole file.
       The website has its own SBOM, retained as a workflow artifact (`nl6-website-sbom`) on each docs-deploy run — it is not a release asset and deliberately not published on the site.
 - [ ] Curate the release notes.

@@ -20,6 +20,7 @@ on:
       - 'static/**'
       - 'go/go.mod'
       - 'go/nl6/resources/**'
+      - 'go/cmd/nl6-e2e/expected.schema.json'
       - 'scripts/check-doc-orphans.mjs'
       - 'scripts/inject-csp.mjs'
       - 'scripts/check-csp.mjs'
