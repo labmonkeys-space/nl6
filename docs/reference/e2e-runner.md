@@ -65,7 +65,7 @@ The release also carries `nl6-e2e.sbom.spdx.json`, the SBOM of the runner.
 ### In GitHub Actions
 
 The `setup-nl6-e2e` action installs one release of the runner on a Linux or macOS runner.
-It checks the binary against `checksums.txt`, verifies that the release workflow of nl6 built it, and puts `nl6-e2e` on the `PATH` of the later steps.
+It checks the binary against `checksums.txt`, verifies that the release workflow of nl6 built it from that tag, and puts `nl6-e2e` on the `PATH` of the later steps.
 A failed check fails the job.
 
 ```yaml

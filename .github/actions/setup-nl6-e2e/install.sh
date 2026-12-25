@@ -6,7 +6,7 @@
 #
 # It downloads the binary for the runner's OS and architecture, checks it
 # against the release's checksums.txt, verifies that the release workflow of
-# labmonkeys-space/nl6 built it, and adds its directory to the PATH of the
+# labmonkeys-space/nl6 built it from that tag, and adds its directory to the PATH of the
 # job's later steps. Any failed check stops the job before anything is on the
 # PATH.
 #
@@ -48,10 +48,22 @@ else
 fi
 
 # The checksum file comes from the same release as the binary, so it proves a
-# clean download and nothing more. The attestation proves who built it.
+# clean download and nothing more. The attestation proves who built it, and
+# from which tag: without the ref, an attested binary of another release that
+# was uploaded under this tag would pass.
 gh attestation verify "$dir/$asset" --repo "$repo" \
-  --signer-workflow "$repo/.github/workflows/release.yml"
+  --signer-workflow "$repo/.github/workflows/release.yml" \
+  --source-ref "refs/tags/$version"
 
 install -m 0755 "$dir/$asset" "$dir/bin/nl6-e2e"
+
+# The binary runs before its directory reaches the PATH, so a binary that
+# reports another version leaves the job without nl6-e2e.
+built=$("$dir/bin/nl6-e2e" -version)
+if [ "$built" != "$version" ]; then
+  echo "setup-nl6-e2e: $asset of $version reports version $built" >&2
+  exit 1
+fi
+
 echo "$dir/bin" >> "$GITHUB_PATH"
-echo "version=$("$dir/bin/nl6-e2e" -version)" >> "$GITHUB_OUTPUT"
+echo "version=$built" >> "$GITHUB_OUTPUT"
