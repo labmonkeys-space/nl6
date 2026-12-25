@@ -153,8 +153,9 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// The first signal cancels the run, and cleanup then takes up to a minute.
-	// Releasing the handler at once lets a second signal end the process.
+	// The first signal cancels the run, and cleanup then takes as long as the
+	// fleet is large. Releasing the handler at once lets a second signal end
+	// the process.
 	context.AfterFunc(ctx, stop)
 	res, err := execute(ctx, NewClient(*nl6URL), tf, opts, stderr)
 	if err != nil {

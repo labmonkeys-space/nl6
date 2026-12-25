@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -427,20 +426,33 @@ func TestRunCleanupFailure(t *testing.T) {
 	}
 }
 
-// A fleet that takes longer to delete than cleanup has is reported as one
-// count, not as one failed DELETE for every device that is left.
-func TestRunCleanupOutOfTime(t *testing.T) {
+// The cleanup budget does not cover the device deletes, so a fleet that takes
+// longer to delete than the budget is still deleted.
+func TestRunCleanupDeletesPastBudget(t *testing.T) {
 	defer func(d time.Duration) { cleanupBudget = d }(cleanupBudget)
 	cleanupBudget = 150 * time.Millisecond
 	f, c := newFakeNL6(t)
-	f.deleteDelay = 100 * time.Millisecond
+	f.deleteDelay = 100 * time.Millisecond // three devices: twice the budget
+	if _, log, err := runInline(t, c, "  - settle: 10ms\n", runOptions{}); err != nil {
+		t.Fatalf("execute: %v\n%s", err, log)
+	}
+	assertCleanedUp(t, f)
+}
+
+// A delete that nl6 does not answer within the request timeout ends the
+// deletes, and the devices that are left are reported as one count.
+func TestRunCleanupStopsAtStuckDelete(t *testing.T) {
+	defer func(d time.Duration) { requestTimeout = d }(requestTimeout)
+	requestTimeout = 100 * time.Millisecond
+	f, c := newFakeNL6(t)
+	f.deleteDelay = 300 * time.Millisecond
 	_, _, err := runInline(t, c, "  - settle: 10ms\n", runOptions{})
 	msg := fmt.Sprint(err)
-	if !regexp.MustCompile(`out of time after 150ms: \d devices of this run remain`).MatchString(msg) {
+	if !strings.Contains(msg, "cleanup: nl6 did not answer a device delete within 100ms: 3 devices of this run remain") {
 		t.Fatalf("err = %v", err)
 	}
-	if n := strings.Count(msg, "DELETE /api/v1/devices/"); n > 1 {
-		t.Errorf("%d failed DELETEs reported, want at most the one in flight:\n%s", n, msg)
+	if n := strings.Count(msg, "DELETE /api/v1/devices/"); n != 0 {
+		t.Errorf("%d failed DELETEs reported next to the count:\n%s", n, msg)
 	}
 }
 

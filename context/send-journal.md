@@ -212,6 +212,13 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   Clearing the tag and letting yaml type the value read `010` as 8 and `true` as a boolean.
   The SHA-256 in `expected.json` is of the bytes as written.
 
+- **The cleanup budget does not cover the device deletes.**
+  Cleanup deleted the fleet one request per device on the one 60 s context that the journal stop, the scenario stop and the batch wait share.
+  A fleet that took longer left devices behind, the run exited 1 and wrote no `expected.json`, and the next run failed its empty-fleet check.
+  A budget for the whole loop is a limit on the fleet size, and no fixed number fits a fleet of 3 and one of 30,000.
+  So each delete is bounded by the request timeout alone, and the first one that runs into it ends the loop with one count of what is left.
+  A second signal ends the process, which is the way out of a long delete.
+
 - **`before_fleet` holds run steps only, and device creation is not a step.**
   A collector that must see a device's first sends has to start before the fleet exists.
   Making device creation a step would order everything in `steps`, but it changes every test file to serve that one case.

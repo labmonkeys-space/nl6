@@ -502,8 +502,9 @@ Cleanup runs once the journal has started: on success, on a failed step and on `
    A batch goes on after the runner stops waiting for it, for example after an interrupt during creation.
 4. Delete every device that is in the fleet now and was not there before the run, unless **`--keep`**.
 
-Cleanup has 60 seconds.
-A second signal ends the process at once.
+Cleanup has 60 seconds for everything before the device deletes.
+The deletes take as long as the fleet is large, one request per device, and stop at the first one nl6 does not answer within 30 seconds.
+A second `SIGINT` or `SIGTERM` ends the process at once.
 A cleanup failure fails the run.
 
 With **`--reuse`**, the devices already in the fleet keep sending, and the journal records them.
@@ -595,5 +596,5 @@ A failure inside a step also carries the step, as in `nl6-e2e: step 2 (wait): `.
 | `journal row seq N has cause "X", which nl6-e2e does not know` or `has outcome "X"` | nl6 is newer than the runner. | Use the `nl6-e2e` of the same release as nl6. |
 | `step N (wait): timed out after T waiting for ...` | The sends did not happen, or the match does not fit the rows. | Compare the match with the last rows the message prints. |
 | `cleanup: nl6 is still creating a device batch: devices of this run will remain` | A batch was still running when the 60 seconds of cleanup ran out. | Wait for the batch to end, then delete its devices, for example with `DELETE /api/v1/devices/{id}`. |
-| `out of time after 1m0s: N devices of this run remain` | Cleanup deletes the devices one by one, and the 60 seconds ran out before the last one. | Delete the rest, for example with `DELETE /api/v1/devices` when the fleet holds nothing else. |
+| `nl6 did not answer a device delete within 30s: N devices of this run remain` | Cleanup deletes the devices one by one, and nl6 did not answer one of the requests. | Check that nl6 is healthy, then delete the rest, for example with `DELETE /api/v1/devices` when the fleet holds nothing else. |
 | `step N (run): command exited with code C` | Your command failed. | Read its output above the message, prefixed `  | `. |
