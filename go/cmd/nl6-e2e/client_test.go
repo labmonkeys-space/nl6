@@ -266,6 +266,19 @@ func TestClientErrorCarriesMessage(t *testing.T) {
 	}
 }
 
+// nl6 can refuse inside a 200 answer. The envelope says so, and the client
+// must not read the missing data as a zero value.
+func TestClientRefusalInsideA200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"success":false,"message":"fidelity is not available"}`)
+	}))
+	defer srv.Close()
+	_, err := NewClient(srv.URL).Fidelity(context.Background())
+	if err == nil || err.Error() != "GET /api/v1/fidelity: fidelity is not available" {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestClientNonJSONError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)

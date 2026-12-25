@@ -6,7 +6,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +87,8 @@ func TestScenarioAborted(t *testing.T) {
 		f, c := newFakeNL6(t)
 		f.statusScript = []string{"running", phase}
 		res, runLog, err := runInline(t, c, scenarioStep, runOptions{})
-		if err == nil || !strings.Contains(err.Error(), "step 1 (scenario)") || !strings.Contains(err.Error(), phase) {
+		// "ended", not "still canceled 5s after start": the phase is final.
+		if err == nil || !strings.Contains(err.Error(), "step 1 (scenario): scenario "+fakeScenarioID+" ended "+phase) {
 			t.Fatalf("%s: err = %v", phase, err)
 		}
 		if res != nil {
@@ -153,6 +158,39 @@ func TestScenarioArmRefused(t *testing.T) {
 		t.Errorf("started a scenario that did not arm: %q", log)
 	}
 	indexOf(t, log, "DELETE /api/v1/scenarios/"+fakeScenarioID)
+	assertCleanedUp(t, f)
+}
+
+// A scenario that armed and did not start freezes nothing, but it stays
+// registered, so cleanup deletes it. It cannot be stopped: it never ran.
+func TestScenarioStartRefusedDeletesArmed(t *testing.T) {
+	f, c := newFakeNL6(t)
+	f.startConflict = "cannot start: the fleet is frozen"
+	_, _, err := runInline(t, c, scenarioStep, runOptions{})
+	if err == nil || !strings.Contains(err.Error(), "step 1 (scenario)") || !strings.Contains(err.Error(), "cannot start: the fleet is frozen") {
+		t.Fatalf("err = %v", err)
+	}
+	log := f.log()
+	id := "/api/v1/scenarios/" + fakeScenarioID
+	indexOf(t, log, "DELETE "+id)
+	if slices.Contains(log, "POST "+id+"/stop") {
+		t.Errorf("stopped a scenario that never ran: %q", log)
+	}
+	assertCleanedUp(t, f)
+}
+
+// An interrupt while the scenario runs is an interrupt, not a scenario
+// timeout, and cleanup stops the scenario so the fleet can be deleted.
+func TestScenarioInterrupted(t *testing.T) {
+	fastPolling(t)
+	f, c := newFakeNL6(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	_, err := execute(ctx, c, loadInline(t, fleetOf3+scenarioStep), runOptions{}, io.Discard)
+	if !errors.Is(err, context.Canceled) || strings.Contains(fmt.Sprint(err), "after start") {
+		t.Fatalf("err = %v, want the interrupt and no timeout text", err)
+	}
+	indexOf(t, f.log(), "POST /api/v1/scenarios/"+fakeScenarioID+"/stop")
 	assertCleanedUp(t, f)
 }
 

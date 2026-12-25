@@ -379,7 +379,7 @@ func TestRunMarkMovesPerAction(t *testing.T) {
 func TestRunFireSteps(t *testing.T) {
 	f, c := newFakeNL6(t)
 	_, log, err := runInline(t, c, `  - trap: {device: 10.42.0.2, name: linkDown, overrides: {IfIndex: "3"}}
-  - syslog: {device: 10.42.0.3, name: interface-down}
+  - syslog: {device: 10.42.0.3, name: interface-down, overrides: {IfName: "eth9"}}
   - yangpush-reset: {collector: 10.254.0.1:10100}
   - yangpush-reset:
 `, runOptions{})
@@ -388,7 +388,7 @@ func TestRunFireSteps(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"/api/v1/devices/10.42.0.2/trap":   `{"name":"linkDown","varbindOverrides":{"IfIndex":"3"}}`,
-		"/api/v1/devices/10.42.0.3/syslog": `{"name":"interface-down"}`,
+		"/api/v1/devices/10.42.0.3/syslog": `{"name":"interface-down","templateOverrides":{"IfName":"eth9"}}`,
 		"/api/v1/yangpush/reset":           `{"collector":"10.254.0.1:10100"}`,
 	} {
 		if got := f.body(t, path); got != want {
@@ -609,4 +609,79 @@ func TestRunBeforeFleetFailureCreatesNoDevice(t *testing.T) {
 		t.Errorf("a device was created after the failure: %q", requests)
 	}
 	indexOf(t, requests, "journal stop")
+}
+
+// nl6 answers 200 for a batch of which some devices did not start. The run
+// must not go on with a fleet that is smaller than the file says.
+func TestRunShortBatchFails(t *testing.T) {
+	f, c := newFakeNL6(t)
+	f.shortBatch = 1
+	_, _, err := runInline(t, c, "  - settle: 10ms\n", runOptions{})
+	if err == nil || !strings.Contains(err.Error(), "fleet.devices[0]: POST /api/v1/devices: created 2 of 3 devices") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCleanedUp(t, f)
+}
+
+// authorized_keys requires the flag to be set to anything. nl6 reports an
+// unset path flag as the empty string.
+func TestRunAuthorizedKeysMustBeSet(t *testing.T) {
+	f, c := newFakeNL6(t)
+	f.flags["netconf-authorized-keys"] = ""
+	head := strings.Replace(fleetOf3, "[-netconf-enable]}", "[-netconf-enable], authorized_keys: k.pub}", 1)
+	_, err := execute(context.Background(), c, loadInline(t, head+"  - settle: 10ms\n"), runOptions{}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "-netconf-authorized-keys: nl6 has it unset, the test file requires it set") {
+		t.Fatalf("err = %v", err)
+	}
+	f.flags["netconf-authorized-keys"] = "/keys/k.pub"
+	if _, err := execute(context.Background(), c, loadInline(t, head+"  - settle: 10ms\n"), runOptions{}, io.Discard); err != nil {
+		t.Fatalf("with the flag set: %v", err)
+	}
+}
+
+// each_device asks every device that exports the protocol, and no other: a
+// device without a yang_push block never sends, and must not hold the wait.
+func TestRunEachDeviceCountsExportersOnly(t *testing.T) {
+	f, c := newFakeNL6(t)
+	f.onPost["/api/v1/devices"] = []Row{yangRow("10.42.0.1"), yangRow("10.42.0.2"), yangRow("10.42.0.3")}
+	tf := loadInline(t, `version: 1
+nl6: {flags: [-netconf-enable]}
+fleet:
+  devices:
+    - start_ip: 10.42.0.1
+      device_count: 3
+      yang_push: {collector: 10.254.0.1:10100}
+    - start_ip: 10.42.0.9
+      device_count: 1
+steps:
+  - wait:
+      sent: {protocol: yang-push, each_device: true}
+      timeout: 300ms
+`)
+	if _, err := execute(context.Background(), c, tf, runOptions{}, io.Discard); err != nil {
+		t.Fatalf("the device that exports nothing held the wait: %v", err)
+	}
+}
+
+// An interrupt while preflight waits for another batch ends the run as an
+// interrupt, before the journal is opened.
+func TestRunInterruptedWhileWaitingForBatch(t *testing.T) {
+	fastPolling(t)
+	f, c := newFakeNL6(t)
+	f.mu.Lock()
+	f.batchInProgress = true
+	f.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	var log bytes.Buffer
+	_, err := execute(ctx, c, loadInline(t, fleetOf3+"  - settle: 10ms\n"), runOptions{}, &log)
+	if !errors.Is(err, context.Canceled) || strings.Contains(fmt.Sprint(err), "still creating") {
+		t.Fatalf("err = %v, want the interrupt alone", err)
+	}
+	if !strings.Contains(log.String(), "nl6 is creating a device batch, waiting") {
+		t.Errorf("the log does not say what the run waited for:\n%s", log.String())
+	}
+	if slices.Contains(f.log(), "journal start") {
+		t.Errorf("the journal was opened: %q", f.log())
+	}
 }

@@ -42,6 +42,9 @@ type fakeNL6 struct {
 	// conflict, when set, makes every device POST answer 409 without
 	// Retry-After and with this message.
 	conflict string
+	// shortBatch is how many devices of each batch fail to start: the answer
+	// reports fewer created than requested, as nl6 does under pressure.
+	shortBatch int
 	// failDeletes makes every device DELETE answer 500.
 	failDeletes bool
 	// deleteDelay is how long a device DELETE takes.
@@ -65,6 +68,8 @@ type fakeNL6 struct {
 	statusFails bool
 	// armConflict, when set, makes arm answer 409 with this message.
 	armConflict string
+	// startConflict, when set, makes start answer 409 with this message.
+	startConflict string
 	// report is the exact body the report and stop endpoints answer.
 	report string
 }
@@ -250,6 +255,10 @@ func (f *fakeNL6) serveScenario(w http.ResponseWriter, r *http.Request, body []b
 		s.phase = "armed"
 		_, _ = fmt.Fprintf(w, `{"id":%q,"phase":"armed","participants_armed":3,"excluded":[{"ip":"10.42.0.9","reason":"not_found"}],"excluded_total":1}`, s.id)
 	case "POST start":
+		if f.startConflict != "" {
+			refuse(http.StatusConflict, f.startConflict)
+			return
+		}
 		s.phase = "running"
 		_, _ = fmt.Fprintf(w, `{"id":%q,"phase":"running"}`, s.id)
 	case "POST stop":
@@ -317,7 +326,8 @@ func (f *fakeNL6) create(w http.ResponseWriter, body []byte) {
 	f.batchInProgress = false
 	ip := netip.MustParseAddr(req["start_ip"].(string))
 	n := int(req["device_count"].(float64))
-	for range n {
+	started := n - f.shortBatch
+	for range started {
 		d := map[string]any{"id": "dev-" + ip.String(), "ip": ip.String()}
 		for _, k := range []string{"traps", "syslog", "yang_push"} {
 			if v, ok := req[k]; ok {
@@ -328,7 +338,7 @@ func (f *fakeNL6) create(w http.ResponseWriter, body []byte) {
 		ip = ip.Next()
 	}
 	f.journal.add(f.onPost["/api/v1/devices"]...)
-	envelope(w, map[string]any{"created": n, "requested": n, "failed": 0})
+	envelope(w, map[string]any{"created": started, "requested": n, "failed": n - started})
 }
 
 func envelope(w http.ResponseWriter, data any) {

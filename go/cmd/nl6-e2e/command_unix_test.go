@@ -10,6 +10,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -150,5 +152,70 @@ func TestRunCommandGivesUpOnUnkillableGroup(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("runCommand did not return for a group that survives SIGKILL")
+	}
+}
+
+// Output that does not end in a newline is still written, as a line.
+func TestRunCommandWritesOutputWithoutNewline(t *testing.T) {
+	var out bytes.Buffer
+	if err := runCommand(context.Background(), t.TempDir(), "printf abc", 5*time.Second, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "  | abc\n" {
+		t.Errorf("out = %q", out.String())
+	}
+}
+
+// Exit code 1 is reported as a code, like every other.
+func TestRunCommandExitCodeOne(t *testing.T) {
+	err := runCommand(context.Background(), t.TempDir(), "exit 1", 5*time.Second, io.Discard)
+	if err == nil || err.Error() != "command exited with code 1" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A command that ends on SIGTERM is not made to wait for the kill grace.
+func TestRunCommandStopsOnTerm(t *testing.T) {
+	start := time.Now()
+	err := runCommand(context.Background(), t.TempDir(), `trap 'exit 0' TERM; sleep 30 & wait`, 200*time.Millisecond, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "timed out after 200ms") {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > killGrace-time.Second {
+		t.Errorf("returned after %v: the command was not asked to stop before the kill", took)
+	}
+}
+
+// An interrupt of the run stops the command the same way a timeout does.
+func TestRunCommandStopsOnInterrupt(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	var out bytes.Buffer
+	start := time.Now()
+	err := runCommand(ctx, t.TempDir(), "sleep 30 & echo $!; wait", time.Minute, &out)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > killGrace-time.Second {
+		t.Errorf("returned after %v", took)
+	}
+	if pid := printedPIDs(t, out.String(), 1)[0]; survived(pid) {
+		t.Errorf("sleep %d survived the interrupt", pid)
+	}
+}
+
+// A background child that keeps the command's stdout open does not hold the
+// step: the shell exited 0, so the step passes once the output grace is over.
+func TestRunCommandPassesWhenAChildHoldsItsOutput(t *testing.T) {
+	var out bytes.Buffer
+	start := time.Now()
+	err := runCommand(context.Background(), t.TempDir(), "sleep 8 & echo $!", time.Minute, &out)
+	pid := printedPIDs(t, out.String(), 1)[0]
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	if err != nil {
+		t.Fatalf("err = %v, want the step to pass", err)
+	}
+	if took := time.Since(start); took < outputGrace || took > outputGrace+3*time.Second {
+		t.Errorf("returned after %v, want about the output grace of %v", took, outputGrace)
 	}
 }

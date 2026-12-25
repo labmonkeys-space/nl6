@@ -175,3 +175,30 @@ func TestFailureText(t *testing.T) {
 		}
 	}
 }
+
+// A journal row the runner cannot place fails the run after the steps, with
+// exit 1, and leaves no expected file that silently misses the send.
+func TestRunSubcommandUnknownCauseExitsOne(t *testing.T) {
+	f, c := newFakeNL6(t)
+	odd := yangRow("10.42.0.1")
+	odd.Cause = "sideways"
+	f.onPost["/api/v1/devices"] = []Row{odd}
+	steps := filepath.Join(t.TempDir(), "t.yml")
+	if err := os.WriteFile(steps, []byte(fleetOf3+"  - settle: 10ms\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "expected.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"run", steps, "--nl6", c.baseURL, "--out", out}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit %d, want 1; stderr:\n%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), `has cause "sideways", which nl6-e2e does not know`) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("an expected file was written: %v", err)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("a summary was printed: %q", stdout.String())
+	}
+}
