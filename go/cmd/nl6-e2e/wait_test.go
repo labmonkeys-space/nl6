@@ -115,6 +115,13 @@ func yangRow(device string) Row {
 	return Row{Device: device, Protocol: "yang-push", Cause: "periodic", Outcome: "sent", ID: RowID{Kind: "push-update"}}
 }
 
+// subRow is a push-update of one subscription.
+func subRow(id uint32) Row {
+	r := yangRow("10.0.0.1")
+	r.ID.SubscriptionID = &id
+	return r
+}
+
 func newView(t *testing.T, f *fakeJournal, c *Client) *journalView {
 	t.Helper()
 	j, err := openJournal(context.Background(), c)
@@ -140,6 +147,9 @@ func TestMatch(t *testing.T) {
 		{"kind mismatch", Match{Protocol: "yang-push", Kind: "push-change-update"}, yangRow("10.0.0.1"), false},
 		{"entry match", Match{Protocol: "trap", Entry: "linkDown"}, trapRow("10.0.0.1"), true},
 		{"entry mismatch", Match{Protocol: "trap", Entry: "linkUp"}, trapRow("10.0.0.1"), false},
+		{"subscription match", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, subRow(8), true},
+		{"subscription mismatch", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, subRow(6), false},
+		{"subscription wanted, row has none", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, yangRow("10.0.0.1"), false},
 		{"device match", Match{Protocol: "trap", Device: "10.0.0.1"}, trapRow("10.0.0.1"), true},
 		{"device mismatch", Match{Protocol: "trap", Device: "10.0.0.2"}, trapRow("10.0.0.1"), false},
 		{"send-failed without attempted", Match{Protocol: "trap"}, failed, false},

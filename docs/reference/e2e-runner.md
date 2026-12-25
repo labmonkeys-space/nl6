@@ -225,6 +225,7 @@ Keys of `sent`:
 |-----|------|---------|-------------|
 | **`protocol`** | string | required | `trap`, `syslog` or `yang-push`. |
 | **`kind`** | string | any | YANG-Push kind: `subscription-started`, `push-update` or `push-change-update`. Only with `yang-push`. |
+| **`subscription_id`** | int | any | ID of one YANG-Push subscription, as the journal row reports it. Only with `yang-push`. |
 | **`entry`** | string | any | Catalog entry name. Only with `trap` or `syslog`. |
 | **`device`** | string | any | Device IPv4. Mutually exclusive with `each_device`. |
 | **`count`** | int | `1` | At least this many matching sends. Must be 1 or more. |

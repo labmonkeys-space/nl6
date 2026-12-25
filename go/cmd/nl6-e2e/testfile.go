@@ -202,13 +202,15 @@ type WaitStep struct {
 
 // Match selects journal rows.
 type Match struct {
-	Protocol   string `yaml:"protocol"` // trap | syslog | yang-push, required
-	Kind       string `yaml:"kind"`     // yang-push only
-	Entry      string `yaml:"entry"`    // trap and syslog only
-	Device     string `yaml:"device"`
-	Count      int    `yaml:"-"` // at least; default 1; decoded by UnmarshalYAML
-	EachDevice bool   `yaml:"each_device"`
-	Attempted  bool   `yaml:"attempted"` // also match send-failed rows
+	Protocol string `yaml:"protocol"` // trap | syslog | yang-push, required
+	Kind     string `yaml:"kind"`     // yang-push only
+	Entry    string `yaml:"entry"`    // trap and syslog only
+	// SubscriptionID selects one YANG-Push subscription; nil means any.
+	SubscriptionID *uint32 `yaml:"subscription_id"`
+	Device         string  `yaml:"device"`
+	Count          int     `yaml:"-"` // at least; default 1; decoded by UnmarshalYAML
+	EachDevice     bool    `yaml:"each_device"`
+	Attempted      bool    `yaml:"attempted"` // also match send-failed rows
 }
 
 func (m *Match) UnmarshalYAML(n *yaml.Node) error {
@@ -389,6 +391,9 @@ func (s Step) validate(at string) []error {
 		}
 		if m.Kind != "" && m.Protocol != "yang-push" {
 			bad(sent + ".kind: only valid with protocol yang-push")
+		}
+		if m.SubscriptionID != nil && m.Protocol != "yang-push" {
+			bad(sent + ".subscription_id: only valid with protocol yang-push")
 		}
 		if m.Entry != "" && m.Protocol != "trap" && m.Protocol != "syslog" {
 			bad(sent + ".entry: only valid with protocol trap or syslog")

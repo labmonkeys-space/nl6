@@ -198,6 +198,7 @@ func (m Match) matches(r Row) bool {
 	case r.Protocol != m.Protocol,
 		m.Kind != "" && r.ID.Kind != m.Kind,
 		m.Entry != "" && r.ID.Entry != m.Entry,
+		m.SubscriptionID != nil && (r.ID.SubscriptionID == nil || *r.ID.SubscriptionID != *m.SubscriptionID),
 		m.Device != "" && r.Device != m.Device:
 		return false
 	}
@@ -216,6 +217,9 @@ func (m Match) String() string {
 	}
 	if m.Entry != "" {
 		parts = append(parts, "entry="+m.Entry)
+	}
+	if m.SubscriptionID != nil {
+		parts = append(parts, fmt.Sprintf("subscription_id=%d", *m.SubscriptionID))
 	}
 	if m.Device != "" {
 		parts = append(parts, "device="+m.Device)

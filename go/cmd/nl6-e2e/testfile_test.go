@@ -94,6 +94,7 @@ func TestLoadRejects(t *testing.T) {
 		{"two kinds", okHead + "steps:\n  - settle: 1s\n  - settle: 1s\n    run: ls\n", []string{"steps[1]", "exactly one"}},
 		{"no kind", okHead + "steps:\n  - settle: 1s\n  - {}\n", []string{"steps[1]", "exactly one"}},
 		{"wait without timeout", okHead + "steps:\n  - wait:\n      sent: {protocol: trap}\n", []string{"steps[0].wait.timeout"}},
+		{"subscription_id with trap", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, subscription_id: 8}\n" + waitOK, []string{"steps[0].wait.sent.subscription_id", "yang-push"}},
 		{"device and each_device", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, device: 10.42.0.1, each_device: true}\n" + waitOK, []string{"steps[0].wait.sent", "device", "each_device"}},
 		{"protocol flow", okHead + "steps:\n  - wait:\n      sent: {protocol: flow}\n" + waitOK, []string{"steps[0].wait.sent.protocol", "flow"}},
 		{"kind on trap", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, kind: x}\n" + waitOK, []string{"steps[0].wait.sent.kind"}},
@@ -274,5 +275,17 @@ func TestLoadTestFileBoundsAliasExpansion(t *testing.T) {
 	_, err := LoadTestFile(path)
 	if err == nil || !strings.Contains(err.Error(), "steps[0].scenario: its aliases expand to more than 10000 YAML nodes") {
 		t.Fatalf("LoadTestFile = %v, want the alias expansion refused", err)
+	}
+}
+
+// A wait may select one YANG-Push subscription, and its message names it.
+func TestLoadWaitSubscriptionID(t *testing.T) {
+	tf := loadInline(t, okHead+"steps:\n  - wait:\n      sent: {protocol: yang-push, kind: push-update, subscription_id: 8}\n      timeout: 5s\n")
+	m := tf.Steps[0].Wait.Sent
+	if m.SubscriptionID == nil || *m.SubscriptionID != 8 {
+		t.Fatalf("subscription_id = %v, want 8", m.SubscriptionID)
+	}
+	if got, want := m.String(), "protocol=yang-push kind=push-update subscription_id=8 count>=1"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
 	}
 }
