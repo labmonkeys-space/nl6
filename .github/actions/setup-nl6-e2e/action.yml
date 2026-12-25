@@ -1,0 +1,30 @@
+# Copyright The nl6 Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Set up nl6-e2e
+description: >-
+  Install one released version of the nl6-e2e test runner, after checking its
+  checksum and its build provenance, and put it on the PATH.
+
+inputs:
+  version:
+    description: Release tag of nl6 to install nl6-e2e from, for example v0.43.0.
+    required: true
+  token:
+    description: Token that reads the release and its attestation.
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: What the installed "nl6-e2e -version" prints.
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: sh
+      env:
+        NL6_E2E_VERSION: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: sh "$GITHUB_ACTION_PATH/install.sh"

@@ -62,6 +62,30 @@ The macOS binary drives an nl6 that runs in Docker, because nl6 itself needs Lin
 
 The release also carries `nl6-e2e.sbom.spdx.json`, the SBOM of the runner.
 
+### In GitHub Actions
+
+The `setup-nl6-e2e` action installs one release of the runner on a Linux or macOS runner.
+It checks the binary against `checksums.txt`, verifies that the release workflow of nl6 built it, and puts `nl6-e2e` on the `PATH` of the later steps.
+A failed check fails the job.
+
+```yaml
+- uses: labmonkeys-space/nl6/.github/actions/setup-nl6-e2e@<commit SHA>  # v0.43.0
+  with:
+    version: v0.43.0
+- run: nl6-e2e run test.yml --out expected.json
+```
+
+| Input | Default | Description |
+|-------|---------|-------------|
+| **`version`** | required | Release tag of nl6 to install `nl6-e2e` from. There is no `latest`. |
+| **`token`** | the job's token | Token that reads the release and its attestation. |
+
+The output **`version`** is what the installed `nl6-e2e -version` prints.
+
+Pin the action to the commit of the release tag you name in **`version`**.
+Dependabot updates the commit and its comment, but not the **`version`** input, so change both together.
+The action does not start nl6: start it in your own stack, with the flags `nl6-e2e flags` prints.
+
 To build from source, run **`make e2e`** in the repository.
 It writes `go/nl6-e2e` for Linux amd64.
 Set `GOOS` and `GOARCH` for another platform, for example `make e2e GOOS=darwin GOARCH=arm64`.
