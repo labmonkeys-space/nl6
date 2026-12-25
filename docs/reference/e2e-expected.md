@@ -111,7 +111,7 @@ Identifies the run.
 | `nl6_version` | string | Version of the nl6 the run drove, from `GET /api/v1/version`. |
 | `started_at` | string | Start of the run, RFC 3339 in UTC with milliseconds. |
 | `ended_at` | string | End of the run, after the last step and the last journal read. Same format. |
-| `test_file_sha256` | string | Hex SHA-256 of the test file bytes. |
+| `test_file_sha256` | string | Hex SHA-256 of the test file bytes, as written. The values of its `${NAME}` variables are not part of it. |
 
 The file covers the sends recorded up to `ended_at`.
 `started_at` and `ended_at` are read from the clock of the host that runs `nl6-e2e`, and every row time from the clock of nl6.

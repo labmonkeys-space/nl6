@@ -269,16 +269,13 @@ func LoadTestFile(path string) (*TestFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Steps stay raw nodes so each one is decoded strictly under its own index.
-	var doc struct {
-		Version int         `yaml:"version"`
-		NL6     NL6Block    `yaml:"nl6"`
-		Fleet   Fleet       `yaml:"fleet"`
-		Steps   []yaml.Node `yaml:"steps"`
-	}
+	// The first read checks the keys outside the steps, strictly and with the
+	// line numbers of the file as written. Its values stay untyped nodes,
+	// because a variable is not expanded yet and may stand where a number goes.
+	var keys fileKeys
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
-	if err := dec.Decode(&doc); err != nil {
+	if err := dec.Decode(&keys); err != nil {
 		if errors.Is(err, io.EOF) {
 			err = errors.New("file is empty")
 		}
@@ -288,6 +285,25 @@ func LoadTestFile(path string) (*TestFile, error) {
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: the file holds more than one YAML document", path)
+	}
+	// The values come from a second read of the same bytes, as a node tree in
+	// which the variables are expanded before anything is typed. Steps stay
+	// raw nodes so each one is decoded strictly under its own index.
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := expandEnv(&root, os.LookupEnv); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var doc struct {
+		Version int         `yaml:"version"`
+		NL6     NL6Block    `yaml:"nl6"`
+		Fleet   Fleet       `yaml:"fleet"`
+		Steps   []yaml.Node `yaml:"steps"`
+	}
+	if err := root.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, cleanDecodeError(err, true))
 	}
 	t := TestFile{Version: doc.Version, NL6: doc.NL6, Fleet: doc.Fleet}
 	var errs []error
@@ -316,6 +332,96 @@ func LoadTestFile(path string) (*TestFile, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &t, nil
+}
+
+// fileKeys is the shape of a test file outside its steps, with every value
+// left as an untyped node. It exists so the keys can be checked before the
+// variables are expanded. TestFileKeysAgree keeps it in step with TestFile.
+type fileKeys struct {
+	Version yaml.Node `yaml:"version"`
+	NL6     struct {
+		Flags          yaml.Node `yaml:"flags"`
+		AuthorizedKeys yaml.Node `yaml:"authorized_keys"`
+	} `yaml:"nl6"`
+	Fleet struct {
+		Devices yaml.Node `yaml:"devices"`
+		Links   yaml.Node `yaml:"links"`
+	} `yaml:"fleet"`
+	Steps yaml.Node `yaml:"steps"`
+}
+
+var (
+	// envRef is ${NAME} in a value. A second dollar in front, $${NAME}, keeps
+	// it as the literal text ${NAME}.
+	envRef = regexp.MustCompile(`\$?\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+	// decimalInt is the only form an unquoted reference is typed as a number
+	// for. yaml's own rules would also read 010 as 8 and yes as a boolean.
+	decimalInt = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
+)
+
+// expandEnv replaces every ${NAME} in the values of a test file with what
+// lookup returns for NAME, in place. A name that lookup does not know, or
+// knows as the empty string, is an error that carries its line: an empty
+// value would turn a selector such as a device or a collector into "all".
+//
+// The result is a string, with one exception: a value that is one unquoted
+// reference and expands to a decimal integer becomes a number, so
+// "ifindex: ${PORT}" works. An explicit tag is kept, so !!int "${PORT}" is a
+// number where YAML needs the quotes.
+//
+// Keys are not expanded, and neither is the command of a run step: the shell
+// expands that itself, from the same environment.
+func expandEnv(root *yaml.Node, lookup func(string) (string, bool)) error {
+	shell := map[*yaml.Node]bool{} // the commands, left to the shell
+	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
+		if steps := mappingValue(root.Content[0], "steps"); steps != nil {
+			for _, step := range steps.Content {
+				switch run := mappingValue(step, "run"); {
+				case run == nil:
+				case run.Kind == yaml.ScalarNode:
+					shell[run] = true
+				default:
+					if command := mappingValue(run, "command"); command != nil {
+						shell[command] = true
+					}
+				}
+			}
+		}
+	}
+	var errs []error
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		switch {
+		case shell[n]:
+		case n.Kind == yaml.MappingNode:
+			for i := 1; i < len(n.Content); i += 2 {
+				walk(n.Content[i])
+			}
+		case n.Kind == yaml.ScalarNode:
+			oneReference := n.Style == 0 && envRef.FindString(n.Value) == n.Value && !strings.HasPrefix(n.Value, "$$")
+			n.Value = envRef.ReplaceAllStringFunc(n.Value, func(ref string) string {
+				if strings.HasPrefix(ref, "$$") {
+					return ref[1:]
+				}
+				v, ok := lookup(ref[2 : len(ref)-1])
+				if !ok || v == "" {
+					errs = append(errs, fmt.Errorf("line %d: %s is not set in the environment, or is empty", n.Line, ref))
+				}
+				return v
+			})
+			if oneReference && decimalInt.MatchString(n.Value) {
+				n.Tag = "!!int"
+			}
+		default: // a document or a sequence; an alias is expanded at its anchor
+			if n.Kind != yaml.AliasNode {
+				for _, c := range n.Content {
+					walk(c)
+				}
+			}
+		}
+	}
+	walk(root)
+	return errors.Join(errs...)
 }
 
 // mappingValue returns the value of key in the mapping n, or nil when n is no
