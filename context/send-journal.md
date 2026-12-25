@@ -195,6 +195,11 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   `TestE2EContractFixtures` in `go/nl6` writes them with `go test ./nl6/ -run TestE2EContractFixtures -update-e2e-contract`.
   The runner's client tests decode them.
   A server change to those endpoints shows up as a fixture diff, and the runner's tests then run against the new shape.
+  The other endpoints the client decodes are read in part: one to five keys of the device list, the status, the fidelity, the version, and the create, reset and scenario answers.
+  `read-keys.json` in the same directory lists those keys per endpoint.
+  `TestE2EContractReadKeys` in `go/nl6` requires every listed key in what nl6 answers, and `TestClientReadsContractKeys` in the runner requires the client to read exactly the listed keys.
+  A whole-body fixture would pin the fields the runner ignores and change with every one of them.
+  Before the list existed these answers came from the hand-written fake only, so a rename in nl6 left both suites green.
 - **An unknown cause or outcome fails the run.**
   `buildExpected` puts every row in exactly one section and returns an error naming the seq for a value it does not know.
   A dropped row would make a file that silently misses sends.

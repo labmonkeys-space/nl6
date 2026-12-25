@@ -94,6 +94,96 @@ func TestE2EContractFixtures(t *testing.T) {
 	}
 }
 
+// TestE2EContractReadKeys pins the endpoints the runner decodes only a few
+// fields of. testdata/e2e-contract/read-keys.json lists, for each of them,
+// the keys the runner reads, and every key must be in what nl6 answers. The
+// runner's own test holds its client to the same list, so a renamed field
+// fails here first and in the runner once the list follows.
+//
+// The answers come from the handlers where a test can call them. The status,
+// the device list and the create and reset answers are the value the handler
+// encodes, with the optional members set: a test manager cannot report a
+// status, and creating a device needs a TUN interface.
+func TestE2EContractReadKeys(t *testing.T) {
+	router := scenarioAPIManager(t, 1)
+	get := func(method, path, body string) []byte {
+		w := doReq(t, router, method, path, body)
+		if w.Code/100 != 2 {
+			t.Fatalf("%s %s = %d: %s", method, path, w.Code, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	// data unwraps the {"success","message","data"} envelope.
+	data := func(body []byte) []byte {
+		var env struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(body, &env); err != nil || env.Data == nil {
+			t.Fatalf("no envelope with data in %s (%v)", body, err)
+		}
+		return env.Data
+	}
+	encode := func(v any) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	submitted := get(http.MethodPost, "/api/v1/scenarios", validScenarioBody)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(submitted, &created); err != nil || created.ID == "" {
+		t.Fatalf("POST /api/v1/scenarios: the answer has no \"id\", which the nl6-e2e runner reads: %s", submitted)
+	}
+	scenario := created.ID
+	answers := map[string][]byte{
+		"GET /api/v1/version":  get(http.MethodGet, "/api/v1/version", ""),
+		"GET /api/v1/fidelity": data(get(http.MethodGet, "/api/v1/fidelity", "")),
+		"GET /api/v1/status":   encode(ManagerStatus{}),
+		"GET /api/v1/devices": encode(DeviceInfo{
+			Traps: &DeviceTrapConfig{}, Syslog: &DeviceSyslogConfig{}, YangPush: &DeviceYangPushConfig{},
+		}),
+		"POST /api/v1/devices":            encode(CreateDevicesResult{}),
+		"POST /api/v1/yangpush/reset":     encode(YangPushResetResult{}),
+		"POST /api/v1/scenarios":          submitted,
+		"POST /api/v1/scenarios/{id}/arm": get(http.MethodPost, "/api/v1/scenarios/"+scenario+"/arm", ""),
+		"GET /api/v1/scenarios/{id}":      get(http.MethodGet, "/api/v1/scenarios/"+scenario, ""),
+	}
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "e2e-contract", "read-keys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string][]string
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	for endpoint := range answers {
+		if _, listed := want[endpoint]; !listed {
+			t.Errorf("read-keys.json does not list %s", endpoint)
+		}
+	}
+	for endpoint, keys := range want {
+		body, ok := answers[endpoint]
+		if !ok {
+			t.Errorf("read-keys.json lists %s, which this test has no answer for", endpoint)
+			continue
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Errorf("%s: the answer is not an object: %s", endpoint, body)
+			continue
+		}
+		for _, k := range keys {
+			if _, ok := got[k]; !ok {
+				t.Errorf("%s: the answer has no %q, which the nl6-e2e runner reads: %s", endpoint, k, body)
+			}
+		}
+	}
+}
+
 // normaliseContract returns the pretty-printed response body with time
 // fields fixed, sequence numbers and message IDs rebased so the first is 1,
 // and collector ports set to 0. journal selects the journal's rebasing.
