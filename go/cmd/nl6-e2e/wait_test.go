@@ -367,3 +367,20 @@ func TestWaitTimeoutMessageNamesSubscription(t *testing.T) {
 		t.Errorf("the row without a subscription is not printed as before:\n%s", msg)
 	}
 }
+
+// With each_device every exporter must reach the count, not one row each.
+func TestWaitEachDeviceCount(t *testing.T) {
+	f, c := newFakeJournal(t, 1)
+	j := newView(t, f, c)
+	exporters := []string{"10.0.0.1", "10.0.0.2"}
+	m := Match{Protocol: "yang-push", Count: 3, EachDevice: true}
+	f.add(yangRow("10.0.0.1"), yangRow("10.0.0.1"), yangRow("10.0.0.1"), yangRow("10.0.0.2"), yangRow("10.0.0.2"))
+	err := j.Wait(context.Background(), m, exporters, 50*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "device 10.0.0.2: saw 2 of 3") || strings.Contains(err.Error(), "device 10.0.0.1") {
+		t.Fatalf("err = %v, want only device 10.0.0.2 short by one", err)
+	}
+	f.add(yangRow("10.0.0.2"))
+	if err := j.Wait(context.Background(), m, exporters, time.Second); err != nil {
+		t.Fatalf("with three rows each: %v", err)
+	}
+}

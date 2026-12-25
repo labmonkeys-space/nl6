@@ -195,6 +195,11 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   `TestE2EContractFixtures` in `go/nl6` writes them with `go test ./nl6/ -run TestE2EContractFixtures -update-e2e-contract`.
   The runner's client tests decode them.
   A server change to those endpoints shows up as a fixture diff, and the runner's tests then run against the new shape.
+  The other endpoints the client decodes are read in part: one to five keys of the device list, the status, the fidelity, the version, and the create, reset and scenario answers.
+  `read-keys.json` in the same directory lists those keys per endpoint.
+  `TestE2EContractReadKeys` in `go/nl6` requires every listed key in what nl6 answers, and `TestClientReadsContractKeys` in the runner requires the client to read exactly the listed keys.
+  A whole-body fixture would pin the fields the runner ignores and change with every one of them.
+  Before the list existed these answers came from the hand-written fake only, so a rename in nl6 left both suites green.
 - **An unknown cause or outcome fails the run.**
   `buildExpected` puts every row in exactly one section and returns an error naming the seq for a value it does not know.
   A dropped row would make a file that silently misses sends.
@@ -211,6 +216,13 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   The expanded value is a string unless it is one unquoted reference that holds a decimal integer.
   Clearing the tag and letting yaml type the value read `010` as 8 and `true` as a boolean.
   The SHA-256 in `expected.json` is of the bytes as written.
+
+- **The cleanup budget does not cover the device deletes.**
+  Cleanup deleted the fleet one request per device on the one 60 s context that the journal stop, the scenario stop and the batch wait share.
+  A fleet that took longer left devices behind, the run exited 1 and wrote no `expected.json`, and the next run failed its empty-fleet check.
+  A budget for the whole loop is a limit on the fleet size, and no fixed number fits a fleet of 3 and one of 30,000.
+  So each delete is bounded by the request timeout alone, and the first one that runs into it ends the loop with one count of what is left.
+  A second signal ends the process, which is the way out of a long delete.
 
 - **`before_fleet` holds run steps only, and device creation is not a step.**
   A collector that must see a device's first sends has to start before the fleet exists.

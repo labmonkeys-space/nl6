@@ -76,6 +76,126 @@ func TestClientDecodesContractFixtures(t *testing.T) {
 	}
 }
 
+// TestClientReadsContractKeys holds the client to read-keys.json, the list of
+// keys it reads from the endpoints it decodes in part. Each endpoint answers
+// with those keys only, set to values no zero value equals, and the client
+// method must return every one of them. A key that nl6 renamed is renamed in
+// the list by the nl6 test, and then the client fails here until it follows.
+func TestClientReadsContractKeys(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "nl6", "testdata", "e2e-contract", "read-keys.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed map[string][]string
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		t.Fatal(err)
+	}
+	values := map[string]any{
+		"version": "v7.7.7", "silent": true, "create_batch_in_progress": true,
+		"id": "id-7", "ip": "10.7.7.7", "traps": map[string]any{}, "syslog": map[string]any{}, "yang_push": map[string]any{},
+		"created": 7, "requested": 3, "devices_reset": 7, "devices_deferred": 3,
+		"participants_armed": 7, "excluded_total": 3, "phase": "phase-7",
+	}
+	ctx := context.Background()
+	// Each check calls the client and reports what it read, by key.
+	checks := map[string]struct {
+		enveloped, list bool
+		read            func(c *Client) (map[string]any, error)
+	}{
+		"GET /api/v1/version": {read: func(c *Client) (map[string]any, error) {
+			v, err := c.Version(ctx)
+			return map[string]any{"version": v}, err
+		}},
+		"GET /api/v1/fidelity": {enveloped: true, read: func(c *Client) (map[string]any, error) {
+			v, err := c.Fidelity(ctx)
+			return map[string]any{"silent": v}, err
+		}},
+		"GET /api/v1/status": {enveloped: true, read: func(c *Client) (map[string]any, error) {
+			v, err := c.CreateBatchInProgress(ctx)
+			return map[string]any{"create_batch_in_progress": v}, err
+		}},
+		"GET /api/v1/devices": {enveloped: true, list: true, read: func(c *Client) (map[string]any, error) {
+			devices, err := c.ListDevices(ctx)
+			if err != nil || len(devices) != 1 {
+				return nil, fmt.Errorf("devices = %+v, err = %v", devices, err)
+			}
+			d := devices[0]
+			block := func(protocol string) any {
+				if d.Exports(protocol) {
+					return map[string]any{}
+				}
+				return nil
+			}
+			return map[string]any{"id": d.ID, "ip": d.IP, "traps": block("trap"), "syslog": block("syslog"), "yang_push": block("yang-push")}, nil
+		}},
+		"POST /api/v1/devices": {enveloped: true, read: func(c *Client) (map[string]any, error) {
+			// The client returns no value, and names both counts when they
+			// differ. Equal counts would pass with neither key read.
+			err := c.CreateDevices(ctx, map[string]any{})
+			var created, requested int
+			if _, scanErr := fmt.Sscanf(fmt.Sprint(err), "POST /api/v1/devices: created %d of %d devices", &created, &requested); scanErr != nil {
+				return nil, fmt.Errorf("error = %v, want one that names both counts", err)
+			}
+			return map[string]any{"created": created, "requested": requested}, nil
+		}},
+		"POST /api/v1/yangpush/reset": {read: func(c *Client) (map[string]any, error) {
+			reset, deferred, err := c.YangPushReset(ctx, "")
+			return map[string]any{"devices_reset": reset, "devices_deferred": deferred}, err
+		}},
+		"POST /api/v1/scenarios": {read: func(c *Client) (map[string]any, error) {
+			id, err := c.SubmitScenario(ctx, map[string]any{})
+			return map[string]any{"id": id}, err
+		}},
+		"POST /api/v1/scenarios/{id}/arm": {read: func(c *Client) (map[string]any, error) {
+			armed, excluded, err := c.ArmScenario(ctx, "s")
+			return map[string]any{"participants_armed": armed, "excluded_total": excluded}, err
+		}},
+		"GET /api/v1/scenarios/{id}": {read: func(c *Client) (map[string]any, error) {
+			phase, err := c.ScenarioStatus(ctx, "s")
+			return map[string]any{"phase": phase}, err
+		}},
+	}
+	for endpoint := range checks {
+		if _, ok := listed[endpoint]; !ok {
+			t.Errorf("read-keys.json does not list %s", endpoint)
+		}
+	}
+	for endpoint, keys := range listed {
+		check, ok := checks[endpoint]
+		if !ok {
+			t.Errorf("read-keys.json lists %s, which this test does not check", endpoint)
+			continue
+		}
+		want := map[string]any{}
+		for _, k := range keys {
+			v, known := values[k]
+			if !known {
+				t.Fatalf("%s: no test value for the key %q", endpoint, k)
+			}
+			want[k] = v
+		}
+		var answer any = want
+		if check.list {
+			answer = []any{want}
+		}
+		if check.enveloped {
+			answer = map[string]any{"success": true, "message": "Success", "data": answer}
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(answer)
+		}))
+		got, err := check.read(NewClient(srv.URL))
+		srv.Close()
+		if err != nil {
+			t.Errorf("%s: %v", endpoint, err)
+			continue
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the client read %v from an answer of %v", endpoint, got, want)
+		}
+	}
+}
+
 // journalServer serves total rows, at most pageCap per read whatever limit
 // the client asks for, as nl6 caps a read at its own maximum.
 func journalServer(t *testing.T, total, pageCap int, requests *int) *Client {
@@ -143,6 +263,19 @@ func TestClientErrorCarriesMessage(t *testing.T) {
 	_, err := NewClient(srv.URL).Flags(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "/api/v1/flags") || !strings.Contains(err.Error(), "simulator manager not started") {
 		t.Fatalf("error = %v, want the path and the message", err)
+	}
+}
+
+// nl6 can refuse inside a 200 answer. The envelope says so, and the client
+// must not read the missing data as a zero value.
+func TestClientRefusalInsideA200(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"success":false,"message":"fidelity is not available"}`)
+	}))
+	defer srv.Close()
+	_, err := NewClient(srv.URL).Fidelity(context.Background())
+	if err == nil || err.Error() != "GET /api/v1/fidelity: fidelity is not available" {
+		t.Fatalf("error = %v", err)
 	}
 }
 

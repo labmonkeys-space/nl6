@@ -39,8 +39,10 @@ const createRetryBudget = 5 * time.Minute
 
 // Variables so a test can shorten them.
 var (
-	// cleanupBudget bounds the cleanup, which runs on a fresh context because
-	// the run's context is already cancelled after an interrupt.
+	// cleanupBudget bounds the cleanup up to the device deletes: the journal
+	// stop, the scenario stop, the wait for a device batch and the fleet
+	// list. It runs on a fresh context because the run's context is already
+	// cancelled after an interrupt.
 	cleanupBudget = 60 * time.Second
 	// pollInterval is how often the runner reads a scenario's phase or the
 	// state of a device batch.
@@ -50,9 +52,10 @@ var (
 // execute runs a test file against the nl6 behind c and returns what the
 // journal recorded. It checks that nl6 runs the way the file requires before
 // it changes anything, opens the journal before any device exists, runs the
-// before_fleet commands, creates the fleet, walks the steps and reads the rows. Whatever happens after the
-// journal opens, it stops the journal and deletes the devices the run
-// created, unless opts.Keep. It writes progress to log.
+// before_fleet commands, creates the fleet, walks the steps and reads the
+// rows. Whatever happens after the journal opens, it stops the journal and
+// deletes the devices the run created, unless opts.Keep. It writes progress
+// to log.
 //
 // A failed step's error names it as "step N (kind)", counting from 1, and a
 // failed before_fleet command as "before_fleet N (run)". The run
@@ -301,8 +304,11 @@ func (r *runner) step(ctx context.Context, s Step) error {
 
 // cleanup stops the journal and, unless keep, waits until nl6 creates no
 // device batch and deletes every device that is in the fleet now and was not
-// before the run. It runs on its own context so an
-// interrupted run still cleans up. Every failure is reported, none stops it.
+// before the run. It runs on its own context so an interrupted run still
+// cleans up. Everything before the deletes shares cleanupBudget. The deletes
+// take as long as the fleet is large, each within the request timeout, and
+// end at the first one nl6 does not answer in that time. Every other failure
+// is reported, and none stops it.
 func (r *runner) cleanup(before map[string]bool, keep bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupBudget)
 	defer cancel()
@@ -338,13 +344,16 @@ func (r *runner) cleanup(before map[string]bool, keep bool) error {
 	}
 	deleted := 0
 	for i, d := range own {
-		// Once the budget is spent every further delete fails the same way,
-		// so the rest is reported as one count.
-		if ctx.Err() != nil {
-			errs = append(errs, fmt.Errorf("out of time after %s: %d devices of this run remain", cleanupBudget, len(own)-i))
+		// Not on ctx: a budget for the whole loop is a limit on the fleet
+		// size. A second signal ends the process when this takes too long.
+		err := r.c.DeleteDevice(context.Background(), d.ID)
+		if errors.Is(err, context.DeadlineExceeded) {
+			// Every further delete would wait as long, so the rest is
+			// reported as one count.
+			errs = append(errs, fmt.Errorf("nl6 did not answer a device delete within %s: %d devices of this run remain", requestTimeout, len(own)-i))
 			break
 		}
-		if err := r.c.DeleteDevice(ctx, d.ID); err != nil {
+		if err != nil {
 			errs = append(errs, err)
 			continue
 		}

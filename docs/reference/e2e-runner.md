@@ -502,8 +502,9 @@ Cleanup runs once the journal has started: on success, on a failed step and on `
    A batch goes on after the runner stops waiting for it, for example after an interrupt during creation.
 4. Delete every device that is in the fleet now and was not there before the run, unless **`--keep`**.
 
-Cleanup has 60 seconds.
-A second signal ends the process at once.
+Cleanup has 60 seconds for everything before the device deletes.
+The deletes take as long as the fleet is large, one request per device, and stop at the first one nl6 does not answer within 30 seconds.
+A second `SIGINT` or `SIGTERM` ends the process at once.
 A cleanup failure fails the run.
 
 With **`--reuse`**, the devices already in the fleet keep sending, and the journal records them.
@@ -522,6 +523,9 @@ Expected output, for a file with `flags: [-netconf-enable, -trap-interval=5s]` a
 ```text
 -netconf-enable -trap-interval=5s -netconf-authorized-keys=/srv/e2e/keys/id_ed25519.pub
 ```
+
+The line is safe to paste into a shell.
+A flag that a shell would split or run, such as `-trap-community=a b`, is printed in single quotes.
 
 The flags come in file order on one line, ready to paste after the nl6 command or into the `command` of a Compose service.
 `authorized_keys` comes last, as an absolute path.
@@ -578,6 +582,7 @@ A failure inside a step also carries the step, as in `nl6-e2e: step 2 (wait): `.
 |---------|----------------|----------|
 | `line N: ${NAME} is not set in the environment, or is empty` | The test file uses a variable the environment of `nl6-e2e` does not hold, or holds as an empty string. | Export it, or source the env file of your stack before the run. |
 | `yaml: line N: did not find expected ',' or '}'` on a line with `${NAME}` | An unquoted reference inside `{...}` or `[...]`. | Quote it, or write the mapping in block style. See [Variables](#variables). |
+| `fleet.devices[0].labels: the key 1 must be a string, write it in quotes` | A device block, a link or a scenario holds a mapping key that YAML reads as a number or a boolean. nl6 takes these blocks as JSON, which has string keys only. | Quote the key: `{"1": a}`. |
 | `cannot reach nl6 at URL (--nl6): ...` | nl6 is not running, or **`--nl6`** points elsewhere. | Start nl6, or pass its REST API URL with **`--nl6`**. |
 | `interrupted` | The run got `SIGINT` or `SIGTERM`. Cleanup still ran, and any cleanup failure follows on the next line. | Rerun when ready. |
 | `nl6 was not started the way the test file requires:` followed by `-NAME: nl6 has "X", the test file requires "Y"` or `-NAME: nl6 has it unset, the test file requires it set` | nl6 runs with other flags than the `nl6` block asks for. | Restart nl6 with the output of `nl6-e2e flags test.yml`. |
@@ -591,5 +596,5 @@ A failure inside a step also carries the step, as in `nl6-e2e: step 2 (wait): `.
 | `journal row seq N has cause "X", which nl6-e2e does not know` or `has outcome "X"` | nl6 is newer than the runner. | Use the `nl6-e2e` of the same release as nl6. |
 | `step N (wait): timed out after T waiting for ...` | The sends did not happen, or the match does not fit the rows. | Compare the match with the last rows the message prints. |
 | `cleanup: nl6 is still creating a device batch: devices of this run will remain` | A batch was still running when the 60 seconds of cleanup ran out. | Wait for the batch to end, then delete its devices, for example with `DELETE /api/v1/devices/{id}`. |
-| `out of time after 1m0s: N devices of this run remain` | Cleanup deletes the devices one by one, and the 60 seconds ran out before the last one. | Delete the rest, for example with `DELETE /api/v1/devices` when the fleet holds nothing else. |
+| `nl6 did not answer a device delete within 30s: N devices of this run remain` | Cleanup deletes the devices one by one, and nl6 did not answer one of the requests. | Check that nl6 is healthy, then delete the rest, for example with `DELETE /api/v1/devices` when the fleet holds nothing else. |
 | `step N (run): command exited with code C` | Your command failed. | Read its output above the message, prefixed `  | `. |

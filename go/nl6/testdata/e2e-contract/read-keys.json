@@ -1,0 +1,11 @@
+{
+  "GET /api/v1/version": ["version"],
+  "GET /api/v1/fidelity": ["silent"],
+  "GET /api/v1/status": ["create_batch_in_progress"],
+  "GET /api/v1/devices": ["id", "ip", "traps", "syslog", "yang_push"],
+  "POST /api/v1/devices": ["created", "requested"],
+  "POST /api/v1/yangpush/reset": ["devices_reset", "devices_deferred"],
+  "POST /api/v1/scenarios": ["id"],
+  "POST /api/v1/scenarios/{id}/arm": ["participants_armed", "excluded_total"],
+  "GET /api/v1/scenarios/{id}": ["phase"]
+}

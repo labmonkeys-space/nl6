@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -98,6 +99,12 @@ func TestBuildExpectedPeriodicOrder(t *testing.T) {
 		mk(6, "10.42.0.9", "trap", "a", "periodic", RowID{Entry: "y"}),
 		mk(7, "10.42.0.9", "trap", "a", "periodic", RowID{Entry: "x"}),
 		mk(8, "10.42.0.9", "trap", "a", "background", RowID{Entry: "x"}),
+		// No subscription ID sorts before subscription 0, whatever the kind.
+		mk(9, "10.42.0.9", "yang-push", "a", "periodic", RowID{Kind: "push-change-update", SubscriptionID: u32(0)}),
+		mk(10, "10.42.0.9", "yang-push", "a", "periodic", RowID{Kind: "push-update"}),
+		// Devices that are no address sort first, by name, before the protocol.
+		mk(11, "router-b", "syslog", "a", "periodic", RowID{Entry: "x"}),
+		mk(12, "router-a", "trap", "a", "periodic", RowID{Entry: "x"}),
 	}
 	exp, err := buildExpected(resultOf(rows...), &TestFile{})
 	if err != nil {
@@ -112,10 +119,14 @@ func TestBuildExpectedPeriodicOrder(t *testing.T) {
 		got = append(got, strings.Join([]string{p.Device, p.Protocol, p.Collector, p.Cause, p.Entry, sub, p.Kind}, "|"))
 	}
 	want := []string{
+		"router-a|trap|a|periodic|x|-|",
+		"router-b|syslog|a|periodic|x|-|",
 		"10.42.0.9|trap|a|background|x|-|",
 		"10.42.0.9|trap|a|periodic|x|-|",
 		"10.42.0.9|trap|a|periodic|y|-|",
 		"10.42.0.9|trap|b|periodic|x|-|",
+		"10.42.0.9|yang-push|a|periodic||-|push-update",
+		"10.42.0.9|yang-push|a|periodic||0|push-change-update",
 		"10.42.0.9|yang-push|a|periodic||8|push-change-update",
 		"10.42.0.9|yang-push|a|periodic||8|push-update",
 		"10.42.0.9|yang-push|a|periodic||11|push-update",
@@ -123,6 +134,43 @@ func TestBuildExpectedPeriodicOrder(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("order:\n got %q\nwant %q", got, want)
+	}
+}
+
+// The file is in seq order whatever order the rows arrive in: the events, and
+// the first and last send of a periodic group.
+func TestBuildExpectedOrdersBySeq(t *testing.T) {
+	rows := []Row{
+		rowAt(5, "periodic", "sent"),
+		rowAt(4, "state-change", "sent"),
+		rowAt(1, "periodic", "sent"),
+		rowAt(2, "on-demand", "sent"),
+		rowAt(3, "periodic", "sent"),
+		rowAt(7, "on-demand", "send-failed"),
+		rowAt(6, "periodic", "send-failed"),
+	}
+	exp, err := buildExpected(resultOf(rows...), &TestFile{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seqs := func(rows []Row) []uint64 {
+		var out []uint64
+		for _, r := range rows {
+			out = append(out, r.Seq)
+		}
+		return out
+	}
+	if got := seqs(exp.Events); !slices.Equal(got, []uint64{2, 4}) {
+		t.Errorf("events in seq order %v, want [2 4]", got)
+	}
+	if got := seqs(exp.NotSent); !slices.Equal(got, []uint64{6, 7}) {
+		t.Errorf("not_sent in seq order %v, want [6 7]", got)
+	}
+	if len(exp.Periodic) != 1 {
+		t.Fatalf("periodic = %+v, want one group", exp.Periodic)
+	}
+	if p := exp.Periodic[0]; p.Count != 3 || p.FirstSentAt != rowAt(1, "", "").Time || p.LastSentAt != rowAt(5, "", "").Time {
+		t.Errorf("group = %+v, want 3 sends from the time of seq 1 to that of seq 5", p)
 	}
 }
 

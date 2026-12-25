@@ -29,6 +29,46 @@ func TestFlagsSubcommand(t *testing.T) {
 	}
 }
 
+// The line is pasted after the nl6 command, so a value a shell would split or
+// run is quoted, and a plain one is left as written.
+func TestFlagsSubcommandQuotes(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.yml")
+	yml := "nl6: {flags: ['-trap-community=a b; echo x', \"-syslog-catalog=it's.json\", '-trap-interval=5s']}\n" + okHead + "steps:\n  - settle: 1s\n"
+	if err := os.WriteFile(file, []byte(yml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"flags", file}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+	want := `'-trap-community=a b; echo x' '-syslog-catalog=it'\''s.json' -trap-interval=5s` + "\n"
+	if out.String() != want {
+		t.Errorf("got  %s\nwant %s", out.String(), want)
+	}
+}
+
+// Every wrong call prints the usage of its command and exits 2.
+func TestUsageErrors(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "usage: nl6-e2e [-version] <command> [args]"},
+		{[]string{"flags"}, "usage: nl6-e2e flags <test.yml>"},
+		{[]string{"flags", "a.yml", "b.yml"}, "usage: nl6-e2e flags <test.yml>"},
+		{[]string{"run", "a.yml", "b.yml"}, "usage: nl6-e2e run <test.yml>"},
+		{[]string{"run", "--bogus"}, "flag provided but not defined"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(tt.args, &out, &errb); code != 2 {
+			t.Errorf("%q: exit %d, want 2", tt.args, code)
+		}
+		if !strings.Contains(errb.String(), tt.want) || out.Len() != 0 {
+			t.Errorf("%q: stdout %q, stderr %q, want %q on stderr", tt.args, out.String(), errb.String(), tt.want)
+		}
+	}
+}
+
 func TestFlagsSubcommandBadFile(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"flags", "testdata/missing.yml"}, &out, &errb); code != 2 {
@@ -133,5 +173,32 @@ func TestFailureText(t *testing.T) {
 		if got := failureText(tt.err); got != tt.want {
 			t.Errorf("failureText(%q) = %q, want %q", tt.err, got, tt.want)
 		}
+	}
+}
+
+// A journal row the runner cannot place fails the run after the steps, with
+// exit 1, and leaves no expected file that silently misses the send.
+func TestRunSubcommandUnknownCauseExitsOne(t *testing.T) {
+	f, c := newFakeNL6(t)
+	odd := yangRow("10.42.0.1")
+	odd.Cause = "sideways"
+	f.onPost["/api/v1/devices"] = []Row{odd}
+	steps := filepath.Join(t.TempDir(), "t.yml")
+	if err := os.WriteFile(steps, []byte(fleetOf3+"  - settle: 10ms\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "expected.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"run", steps, "--nl6", c.baseURL, "--out", out}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit %d, want 1; stderr:\n%s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), `has cause "sideways", which nl6-e2e does not know`) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("an expected file was written: %v", err)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("a summary was printed: %q", stdout.String())
 	}
 }

@@ -7,12 +7,14 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -508,6 +510,12 @@ func (t *TestFile) validate() error {
 	if _, err := t.RequiredFlags(); err != nil {
 		errs = append(errs, err)
 	}
+	for i, d := range t.Fleet.Devices {
+		errs = append(errs, notJSON(fmt.Sprintf("fleet.devices[%d]", i), d)...)
+	}
+	for i, l := range t.Fleet.Links {
+		errs = append(errs, notJSON(fmt.Sprintf("fleet.links[%d]", i), l)...)
+	}
 	for i, r := range t.BeforeFleet {
 		errs = append(errs, Step{Run: &r}.validate(fmt.Sprintf("before_fleet[%d]", i))...)
 	}
@@ -593,9 +601,44 @@ func (s Step) validate(at string) []error {
 		if _, _, err := splitScenario(s.Scenario); err != nil {
 			bad(".scenario.timeout: %v", err)
 		}
+		errs = append(errs, notJSON(at+".scenario", s.Scenario)...)
 	}
 	if s.Settle != nil && *s.Settle <= 0 {
 		bad(".settle: must be positive, got %v", time.Duration(*s.Settle))
+	}
+	return errs
+}
+
+// notJSON returns one error for each part of v that a JSON request body
+// cannot hold: a mapping key that is not a string, and a number that is not
+// finite. v is a value as yaml decodes it, and at is its path in the file.
+// The runner sends such a value to nl6 as JSON, so the load refuses what the
+// send would fail on in the middle of a run.
+func notJSON(at string, v any) []error {
+	var errs []error
+	switch v := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			errs = append(errs, notJSON(at+"."+k, v[k])...)
+		}
+	case map[any]any: // how yaml decodes a mapping with a key that is no string
+		keys := slices.SortedFunc(maps.Keys(v), func(a, b any) int { return cmp.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+		for _, k := range keys {
+			name, isString := k.(string)
+			if !isString {
+				errs = append(errs, fmt.Errorf("%s: the key %v must be a string, write it in quotes", at, k))
+				continue
+			}
+			errs = append(errs, notJSON(at+"."+name, v[k])...)
+		}
+	case []any:
+		for i, child := range v {
+			errs = append(errs, notJSON(fmt.Sprintf("%s[%d]", at, i), child)...)
+		}
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			errs = append(errs, fmt.Errorf("%s: %v is not a number JSON can carry", at, v))
+		}
 	}
 	return errs
 }
