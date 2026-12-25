@@ -164,6 +164,38 @@ A `409` without `Retry-After`, such as a frozen fleet or a `sys_name` already in
 A batch that nl6 accepted but did not start in full fails the run.
 nl6 answers a device POST when the whole batch is done, so the runner waits up to 10 minutes for each answer.
 
+### Variables
+
+A value may hold **`${NAME}`**, which the runner replaces with the environment variable `NAME` when it loads the file.
+Use it for addresses and ports that your stack already keeps in one place.
+
+```yaml
+fleet:
+  devices:
+    - start_ip: ${E2E_ROUTER_IP}
+      device_count: 1
+      yang_push: {collector: "${E2E_LISTENER_IP}:${E2E_LISTENER_PORT}"}
+steps:
+  - interface:
+      device: ${E2E_ROUTER_IP}
+      ifindex: ${E2E_PORT}
+      oper: down
+```
+
+- A variable that is not set, or is empty, is an error that names it and its line.
+  An empty device or collector would otherwise select every device.
+- The result is a string, with one exception.
+  A value that is one reference, written without quotes, becomes a number when the variable holds a decimal integer, so `ifindex: ${E2E_PORT}` is an integer.
+  `010`, `true` and `1.5` stay strings, and so does a quoted value.
+- Inside `{...}` or `[...]` YAML reads an unquoted brace as syntax, so quote the reference there.
+  Where the value must be a number, add the tag: `{device_count: !!int "${E2E_COUNT}"}`.
+- Keys are not expanded.
+- The command of a `run` step is not expanded. The shell expands it, from the same environment.
+  The `timeout` of a `run` step is expanded.
+- **`$${NAME}`** stands for the text `${NAME}`.
+
+`nl6-e2e flags` expands variables too, so it needs the same environment as `run`.
+
 ### Steps
 
 Each step is a mapping with exactly one of these keys.
@@ -497,6 +529,8 @@ A failure inside a step also carries the step, as in `nl6-e2e: step 2 (wait): `.
 
 | Message | Probable cause | Recovery |
 |---------|----------------|----------|
+| `line N: ${NAME} is not set in the environment, or is empty` | The test file uses a variable the environment of `nl6-e2e` does not hold, or holds as an empty string. | Export it, or source the env file of your stack before the run. |
+| `yaml: line N: did not find expected ',' or '}'` on a line with `${NAME}` | An unquoted reference inside `{...}` or `[...]`. | Quote it, or write the mapping in block style. See [Variables](#variables). |
 | `cannot reach nl6 at URL (--nl6): ...` | nl6 is not running, or **`--nl6`** points elsewhere. | Start nl6, or pass its REST API URL with **`--nl6`**. |
 | `interrupted` | The run got `SIGINT` or `SIGTERM`. Cleanup still ran, and any cleanup failure follows on the next line. | Rerun when ready. |
 | `nl6 was not started the way the test file requires:` followed by `-NAME: nl6 has "X", the test file requires "Y"` or `-NAME: nl6 has it unset, the test file requires it set` | nl6 runs with other flags than the `nl6` block asks for. | Restart nl6 with the output of `nl6-e2e flags test.yml`. |

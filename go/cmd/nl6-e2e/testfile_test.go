@@ -292,3 +292,146 @@ func TestLoadWaitSubscriptionID(t *testing.T) {
 		t.Errorf("String() = %q, want %q", got, want)
 	}
 }
+
+// ${NAME} in a value is read from the environment. An unquoted reference to a
+// decimal integer is a number, a quoted one stays a string, a run command is
+// left to the shell, and $${NAME} keeps the reference as text. The typed reference is
+// in block style: YAML reads an unquoted brace inside {...} as syntax.
+func TestLoadExpandsEnvironment(t *testing.T) {
+	t.Setenv("E2E_ROUTER", "10.42.0.7")
+	t.Setenv("E2E_PORT", "3")
+	t.Setenv("E2E_COUNT", "2")
+	t.Setenv("E2E_INTERVAL", "5s")
+	tf := loadInline(t, `version: 1
+nl6: {flags: ["-trap-interval=${E2E_INTERVAL}"]}
+fleet:
+  devices:
+    - start_ip: &ip ${E2E_ROUTER}
+      device_count: ${E2E_COUNT}
+      label: "${E2E_COUNT}"
+      note: $${E2E_COUNT}
+steps:
+  - interface:
+      device: *ip
+      ifindex: ${E2E_PORT}
+      oper: down
+  - run: echo ${E2E_ROUTER} $${E2E_PORT}
+  - trap: {device: "${E2E_ROUTER}", name: linkDown, overrides: {IfIndex: "${E2E_PORT}"}}
+`)
+	if got := tf.NL6.Flags; !slices.Equal(got, []string{"-trap-interval=5s"}) {
+		t.Errorf("flags = %v", got)
+	}
+	want := map[string]any{"start_ip": "10.42.0.7", "device_count": 2, "label": "2", "note": "${E2E_COUNT}"}
+	if got := tf.Fleet.Devices[0]; !reflect.DeepEqual(got, want) {
+		t.Errorf("device = %#v, want %#v", got, want)
+	}
+	if i := tf.Steps[0].Interface; i.Device != "10.42.0.7" || i.IfIndex != 3 {
+		t.Errorf("interface = %+v", i)
+	}
+	if got, want := tf.Steps[1].Run.Command, "echo ${E2E_ROUTER} $${E2E_PORT}"; got != want {
+		t.Errorf("run command = %q, want it untouched: %q", got, want)
+	}
+	if f := tf.Steps[2].Trap; f.Device != "10.42.0.7" || f.Overrides["IfIndex"] != "3" {
+		t.Errorf("trap = %+v", f)
+	}
+}
+
+// Every unset variable is reported with its line, and nothing is loaded. An
+// empty one is refused the same way: as a collector or a device it would
+// select everything.
+func TestLoadRefusesUnsetVariable(t *testing.T) {
+	t.Setenv("E2E_EMPTY", "")
+	_, err := loadInlineErr(t, okHead+"steps:\n  - trap: {device: \"${E2E_NOT_SET_A}\", name: x}\n  - settle: ${E2E_NOT_SET_B}\n  - yangpush-reset: {collector: \"${E2E_EMPTY}\"}\n")
+	if err == nil {
+		t.Fatal("no error for unset variables")
+	}
+	for _, want := range []string{
+		"line 5: ${E2E_NOT_SET_A} is not set in the environment, or is empty",
+		"line 6: ${E2E_NOT_SET_B} is not set",
+		"line 7: ${E2E_EMPTY} is not set",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
+	}
+}
+
+// A variable may stand wherever a value goes, also where the file is typed:
+// the version, a run step's timeout, and a number in a flow mapping, where
+// YAML needs the quotes and the tag says it is a number.
+func TestLoadExpandsTypedValues(t *testing.T) {
+	t.Setenv("E2E_VERSION", "1")
+	t.Setenv("E2E_COUNT", "2")
+	t.Setenv("E2E_TIMEOUT", "90s")
+	tf := loadInline(t, `version: ${E2E_VERSION}
+fleet:
+  devices: [{start_ip: 10.42.0.1, device_count: !!int "${E2E_COUNT}"}]
+steps:
+  - run:
+      command: echo ${E2E_COUNT}
+      timeout: ${E2E_TIMEOUT}
+`)
+	if tf.Version != 1 {
+		t.Errorf("version = %d", tf.Version)
+	}
+	if got := tf.Fleet.Devices[0]["device_count"]; got != 2 {
+		t.Errorf("device_count = %#v, want the number 2", got)
+	}
+	if r := tf.Steps[0].Run; r.Command != "echo ${E2E_COUNT}" || time.Duration(r.Timeout) != 90*time.Second {
+		t.Errorf("run = %+v, want the command untouched and a 90s timeout", r)
+	}
+}
+
+// Only a decimal integer becomes a number. A value YAML itself would read as
+// octal, a boolean or a float stays the text the variable holds, and so does
+// a reference that is only part of the value.
+func TestLoadKeepsVariableText(t *testing.T) {
+	want := map[string]any{"a": "010", "b": "true", "c": "1.5", "d": "0x10", "e": "7x", "f": -7}
+	t.Setenv("E2E_A", "010")
+	t.Setenv("E2E_B", "true")
+	t.Setenv("E2E_C", "1.5")
+	t.Setenv("E2E_D", "0x10")
+	t.Setenv("E2E_E", "7")
+	t.Setenv("E2E_F", "-7")
+	tf := loadInline(t, `version: 1
+fleet:
+  devices:
+    - a: ${E2E_A}
+      b: ${E2E_B}
+      c: ${E2E_C}
+      d: ${E2E_D}
+      e: ${E2E_E}x
+      f: ${E2E_F}
+steps:
+  - settle: 1s
+`)
+	if got := tf.Fleet.Devices[0]; !reflect.DeepEqual(got, want) {
+		t.Errorf("device = %#v, want %#v", got, want)
+	}
+}
+
+// fileKeys repeats the keys of the test file outside its steps. A key added
+// to one and not the other would be refused, or pass unchecked.
+func TestFileKeysAgree(t *testing.T) {
+	keys := func(typ reflect.Type) []string {
+		var out []string
+		for i := 0; i < typ.NumField(); i++ {
+			if tag := typ.Field(i).Tag.Get("yaml"); tag != "" {
+				out = append(out, tag)
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name       string
+		keys, file any
+	}{
+		{"top level", fileKeys{}, TestFile{}},
+		{"nl6", fileKeys{}.NL6, NL6Block{}},
+		{"fleet", fileKeys{}.Fleet, Fleet{}},
+	} {
+		if got, want := keys(reflect.TypeOf(c.keys)), keys(reflect.TypeOf(c.file)); !slices.Equal(got, want) {
+			t.Errorf("%s: fileKeys has %v, the test file has %v", c.name, got, want)
+		}
+	}
+}

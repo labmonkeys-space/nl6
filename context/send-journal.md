@@ -199,6 +199,19 @@ Exit 0 means every step completed, the journal lost no rows and cleanup succeede
   `buildExpected` puts every row in exactly one section and returns an error naming the seq for a value it does not know.
   A dropped row would make a file that silently misses sends.
 
+- **Variables are expanded on the node tree, after a strict read of the file as written.**
+  `LoadTestFile` reads the bytes twice.
+  The first read is strict and checks the keys only, into `fileKeys`, whose values are untyped nodes.
+  A typed first read refused `version: ${V}`, because the value is not a number yet.
+  The second is a node tree in which `expandEnv` replaces `${NAME}`, and the values are decoded from that tree into a fresh struct.
+  Decoding into the struct of the first read kept a stale value wherever the expanded one was null.
+  Expanding the text before parsing would let a value change the structure of the file, and would expand a `run` command that the shell must expand.
+  Only the command is left alone, so the `timeout` next to it is expanded.
+  An unset or empty variable is an error, because an empty `device`, `collector` or `subscription_id` selects everything.
+  The expanded value is a string unless it is one unquoted reference that holds a decimal integer.
+  Clearing the tag and letting yaml type the value read `010` as 8 and `true` as a boolean.
+  The SHA-256 in `expected.json` is of the bytes as written.
+
 ### Mistakes that are easy to reintroduce
 
 - Moving the mark after the action, or in `Wait`.
