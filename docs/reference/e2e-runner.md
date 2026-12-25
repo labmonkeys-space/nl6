@@ -103,6 +103,8 @@ Name it by its full URL, because it lives on GitHub:
 The runner image needs `curl` and `cosign`.
 No GitHub token is needed: the release is public, and `cosign` verifies the signature of `checksums.txt` against the release workflow of nl6 at that tag.
 An image with neither `cosign` nor `gh` fails the step.
+`cosign` fetches the Sigstore trust root, so the job needs network access to Sigstore as well as to GitHub.
+The check was run with `cosign` 3.1.7.
 
 The action installs the runner only.
 A job that also starts nl6 on the runner needs more than the default configuration gives:

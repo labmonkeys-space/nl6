@@ -101,10 +101,11 @@ issuer="--certificate-oidc-issuer https://token.actions.githubusercontent.com"
 base="https://github.com/labmonkeys-space/nl6/releases/download/$version"
 
 new_case cosign_ok; stub cosign; stub gh; run
+installed="$c/tmp/nl6-e2e-$version"
 passed
-has path "$c/tmp/nl6-e2e-$version/bin"
+has path "$installed/bin"
 has output "version=$version"
-has calls.log "cosign verify-blob"
+has calls.log "cosign verify-blob $installed/checksums.txt --bundle $installed/checksums.txt.cosign.bundle"
 has calls.log "$identity"
 has calls.log "$issuer"
 has_not calls.log "attestation"
