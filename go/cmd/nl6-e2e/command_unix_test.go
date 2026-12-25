@@ -42,7 +42,18 @@ func printedPIDs(t *testing.T, log string, want int) []int {
 	return pids
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+// survived reports whether pid is still there two seconds from now. A killed
+// process stays visible to a check by PID until its new parent has reaped it,
+// a moment after the check by group that runCommand uses calls the group
+// empty. Asking once, right after runCommand returns, fails in that moment.
+func survived(pid int) bool {
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if syscall.Kill(pid, 0) != nil {
+			return false
+		}
+	}
+	return true
+}
 
 func TestRunStepTimeoutKillsGroup(t *testing.T) {
 	f, c := newFakeNL6(t)
@@ -55,7 +66,7 @@ func TestRunStepTimeoutKillsGroup(t *testing.T) {
 		t.Errorf("step failed after %v, want within 7 s", took)
 	}
 	for _, pid := range printedPIDs(t, log, 2) {
-		if alive(pid) {
+		if survived(pid) {
 			t.Errorf("sleep %d of the step survived", pid)
 		}
 	}
@@ -75,7 +86,7 @@ func TestRunCommandKillsChildIgnoringTerm(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("err = %v", err)
 	}
-	if alive(pid) {
+	if survived(pid) {
 		t.Fatalf("the child %d that ignores SIGTERM survived", pid)
 	}
 	if took := time.Since(start); took < 600*time.Millisecond {
