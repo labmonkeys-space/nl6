@@ -112,6 +112,23 @@ func TestLoadRejects(t *testing.T) {
 		{"negative settle", okHead + "steps:\n  - settle: -1s\n", []string{"steps[0].settle"}},
 		{"empty steps", okHead + "steps: []\n", []string{"steps"}},
 		{"empty devices", "version: 1\nfleet:\n  devices: []\nsteps:\n  - settle: 1s\n", []string{"fleet.devices"}},
+		{"non-string key in a device", "version: 1\nfleet:\n  devices: [{start_ip: 10.42.0.1, labels: {1: a, true: b}}]\nsteps:\n  - settle: 1s\n", []string{"fleet.devices[0].labels: the key 1 must be a string", "the key true must be a string"}},
+		{"non-string key in a link", "version: 1\nfleet:\n  devices: [{a: 1}]\n  links: [{a: {2: x}}]\nsteps:\n  - settle: 1s\n", []string{"fleet.links[0].a: the key 2 must be a string"}},
+		{"non-string key in a scenario", okHead + "steps:\n  - scenario: {groups: [{1: 2}]}\n", []string{"steps[0].scenario.groups[0]: the key 1 must be a string"}},
+		{"infinite number in a device", "version: 1\nfleet:\n  devices: [{rate: .inf}]\nsteps:\n  - settle: 1s\n", []string{"fleet.devices[0].rate: +Inf is not a number JSON can carry"}},
+		{"run with an empty command", okHead + "steps:\n  - run: ' '\n", []string{"steps[0].run.command: required"}},
+		{"run with a zero timeout", okHead + "steps:\n  - run: {command: ls, timeout: 0s}\n", []string{"steps[0].run.timeout: must be positive"}},
+		{"wait with a negative timeout", okHead + "steps:\n  - wait:\n      sent: {protocol: trap}\n      timeout: -1s\n", []string{"steps[0].wait.timeout: required and positive"}},
+		{"interface without device", okHead + "steps:\n  - interface: {ifindex: 1, oper: up}\n", []string{"steps[0].interface.device: required"}},
+		{"admin sideways", okHead + "steps:\n  - interface: {device: a, ifindex: 1, admin: sideways}\n", []string{"steps[0].interface.admin", "sideways"}},
+		{"negative interface duration", okHead + "steps:\n  - interface: {device: a, ifindex: 1, oper: down, duration: -1s}\n", []string{"steps[0].interface.duration: must not be negative"}},
+		{"trap without device", okHead + "steps:\n  - trap: {name: x}\n", []string{"steps[0].trap.device: required"}},
+		{"syslog without device", okHead + "steps:\n  - syslog: {name: x}\n", []string{"steps[0].syslog.device: required"}},
+		{"flag without a dash", "nl6: {flags: [netconf-enable]}\n" + okHead + "steps:\n  - settle: 1s\n", []string{`nl6.flags: "netconf-enable" must start with a dash`}},
+		{"flag that is only a dash", "nl6: {flags: ['-']}\n" + okHead + "steps:\n  - settle: 1s\n", []string{`nl6.flags: "-" must start with a dash`}},
+		{"flag with a space before its value", "nl6: {flags: ['-trap-interval 5s']}\n" + okHead + "steps:\n  - settle: 1s\n", []string{"nl6.flags", "-name=value"}},
+		{"authorized keys set twice", "nl6: {flags: ['-netconf-authorized-keys=/k'], authorized_keys: k.pub}\n" + okHead + "steps:\n  - settle: 1s\n", []string{"-netconf-authorized-keys conflicts with nl6.authorized_keys"}},
+		{"unknown top-level key names its line", okHead + "steps:\n  - settle: 1s\nbogus: 1\n", []string{"line 6: field bogus not found"}},
 		{"every problem at once", "version: 2\nfleet:\n  devices: []\nsteps:\n  - settle: -1s\n", []string{"version", "fleet.devices", "steps[0].settle"}},
 	}
 	for _, c := range cases {
@@ -130,6 +147,43 @@ func TestLoadRejects(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A flag is written with one dash or two, and a flag without a value is a
+// boolean set to true.
+func TestRequiredFlagsForms(t *testing.T) {
+	tf := loadInline(t, "nl6: {flags: [--netconf-enable, '--trap-interval=5s', -fidelity]}\n"+okHead+"steps:\n  - settle: 1s\n")
+	got, err := tf.RequiredFlags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"netconf-enable": "true", "trap-interval": "5s", "fidelity": "true"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("flags = %v, want %v", got, want)
+	}
+}
+
+// A relative authorized_keys is read from the test file's directory, and an
+// absolute one is passed as written.
+func TestStartArgsAuthorizedKeys(t *testing.T) {
+	rel := loadInline(t, "nl6: {authorized_keys: keys/id.pub}\n"+okHead+"steps:\n  - settle: 1s\n")
+	if got, want := rel.StartArgs(), []string{"-netconf-authorized-keys=" + filepath.Join(rel.dir, "keys/id.pub")}; !slices.Equal(got, want) {
+		t.Errorf("relative: %q, want %q", got, want)
+	}
+	abs := loadInline(t, "nl6: {authorized_keys: /srv/keys/id.pub}\n"+okHead+"steps:\n  - settle: 1s\n")
+	if got, want := abs.StartArgs(), []string{"-netconf-authorized-keys=/srv/keys/id.pub"}; !slices.Equal(got, want) {
+		t.Errorf("absolute: %q, want %q", got, want)
+	}
+}
+
+// Both forms of a run step get the 10 minute timeout when they name none.
+func TestRunStepDefaultTimeout(t *testing.T) {
+	tf := loadInline(t, okHead+"steps:\n  - run: ls\n  - run: {command: ls}\n")
+	for i, s := range tf.Steps {
+		if got := time.Duration(s.Run.Timeout); got != 10*time.Minute {
+			t.Errorf("steps[%d]: timeout %s, want 10m", i, got)
+		}
 	}
 }
 

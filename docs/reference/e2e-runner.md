@@ -523,6 +523,9 @@ Expected output, for a file with `flags: [-netconf-enable, -trap-interval=5s]` a
 -netconf-enable -trap-interval=5s -netconf-authorized-keys=/srv/e2e/keys/id_ed25519.pub
 ```
 
+The line is safe to paste into a shell.
+A flag that a shell would split or run, such as `-trap-community=a b`, is printed in single quotes.
+
 The flags come in file order on one line, ready to paste after the nl6 command or into the `command` of a Compose service.
 `authorized_keys` comes last, as an absolute path.
 A relative `authorized_keys` is resolved against the directory of the test file.
@@ -578,6 +581,7 @@ A failure inside a step also carries the step, as in `nl6-e2e: step 2 (wait): `.
 |---------|----------------|----------|
 | `line N: ${NAME} is not set in the environment, or is empty` | The test file uses a variable the environment of `nl6-e2e` does not hold, or holds as an empty string. | Export it, or source the env file of your stack before the run. |
 | `yaml: line N: did not find expected ',' or '}'` on a line with `${NAME}` | An unquoted reference inside `{...}` or `[...]`. | Quote it, or write the mapping in block style. See [Variables](#variables). |
+| `fleet.devices[0].labels: the key 1 must be a string, write it in quotes` | A device block, a link or a scenario holds a mapping key that YAML reads as a number or a boolean. nl6 takes these blocks as JSON, which has string keys only. | Quote the key: `{"1": a}`. |
 | `cannot reach nl6 at URL (--nl6): ...` | nl6 is not running, or **`--nl6`** points elsewhere. | Start nl6, or pass its REST API URL with **`--nl6`**. |
 | `interrupted` | The run got `SIGINT` or `SIGTERM`. Cleanup still ran, and any cleanup failure follows on the next line. | Rerun when ready. |
 | `nl6 was not started the way the test file requires:` followed by `-NAME: nl6 has "X", the test file requires "Y"` or `-NAME: nl6 has it unset, the test file requires it set` | nl6 runs with other flags than the `nl6` block asks for. | Restart nl6 with the output of `nl6-e2e flags test.yml`. |
