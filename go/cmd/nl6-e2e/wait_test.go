@@ -115,6 +115,13 @@ func yangRow(device string) Row {
 	return Row{Device: device, Protocol: "yang-push", Cause: "periodic", Outcome: "sent", ID: RowID{Kind: "push-update"}}
 }
 
+// subRow is a push-update of one subscription.
+func subRow(id uint32) Row {
+	r := yangRow("10.0.0.1")
+	r.ID.SubscriptionID = &id
+	return r
+}
+
 func newView(t *testing.T, f *fakeJournal, c *Client) *journalView {
 	t.Helper()
 	j, err := openJournal(context.Background(), c)
@@ -140,6 +147,9 @@ func TestMatch(t *testing.T) {
 		{"kind mismatch", Match{Protocol: "yang-push", Kind: "push-change-update"}, yangRow("10.0.0.1"), false},
 		{"entry match", Match{Protocol: "trap", Entry: "linkDown"}, trapRow("10.0.0.1"), true},
 		{"entry mismatch", Match{Protocol: "trap", Entry: "linkUp"}, trapRow("10.0.0.1"), false},
+		{"subscription match", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, subRow(8), true},
+		{"subscription mismatch", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, subRow(6), false},
+		{"subscription wanted, row has none", Match{Protocol: "yang-push", SubscriptionID: u32(8)}, yangRow("10.0.0.1"), false},
 		{"device match", Match{Protocol: "trap", Device: "10.0.0.1"}, trapRow("10.0.0.1"), true},
 		{"device mismatch", Match{Protocol: "trap", Device: "10.0.0.2"}, trapRow("10.0.0.1"), false},
 		{"send-failed without attempted", Match{Protocol: "trap"}, failed, false},
@@ -336,5 +346,24 @@ func TestWaitStopsOnCancel(t *testing.T) {
 	err := j.Wait(ctx, Match{Protocol: "trap", Count: 1}, nil, 5*time.Second)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A wait on one subscription that times out shows the subscription of the
+// rows it lists, so the reader sees why they did not count.
+func TestWaitTimeoutMessageNamesSubscription(t *testing.T) {
+	f, c := newFakeJournal(t, 1)
+	j := newView(t, f, c)
+	f.add(subRow(6), yangRow("10.0.0.1"))
+	err := j.Wait(context.Background(), Match{Protocol: "yang-push", SubscriptionID: u32(8)}, nil, 30*time.Millisecond)
+	if err == nil {
+		t.Fatal("expected a timeout")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, `kind="push-update" subscription_id=6 outcome=sent`) {
+		t.Errorf("the row of subscription 6 does not name it:\n%s", msg)
+	}
+	if !strings.Contains(msg, `kind="push-update" outcome=sent`) {
+		t.Errorf("the row without a subscription is not printed as before:\n%s", msg)
 	}
 }

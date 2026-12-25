@@ -225,6 +225,7 @@ Keys of `sent`:
 |-----|------|---------|-------------|
 | **`protocol`** | string | required | `trap`, `syslog` or `yang-push`. |
 | **`kind`** | string | any | YANG-Push kind: `subscription-started`, `push-update` or `push-change-update`. Only with `yang-push`. |
+| **`subscription_id`** | int | any | ID of one YANG-Push subscription, as the journal row reports it. Only with `yang-push`. |
 | **`entry`** | string | any | Catalog entry name. Only with `trap` or `syslog`. |
 | **`device`** | string | any | Device IPv4. Mutually exclusive with `each_device`. |
 | **`count`** | int | `1` | At least this many matching sends. Must be 1 or more. |
@@ -349,7 +350,7 @@ nl6-e2e: step 1 (wait): timed out after 1s waiting for protocol=yang-push kind=s
   device 10.42.0.2: saw 0 of 2
   device 10.42.0.3: saw 0 of 2
 last 1 rows of the run:
-  seq=1 2026-12-24T10:15:02.118Z device=10.42.0.1 yang-push entry="" kind="subscription-started" outcome=sent
+  seq=1 2026-12-24T10:15:02.118Z device=10.42.0.1 yang-push entry="" kind="subscription-started" subscription_id=6 outcome=sent
 ```
 
 ## Run a test

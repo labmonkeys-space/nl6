@@ -202,13 +202,15 @@ type WaitStep struct {
 
 // Match selects journal rows.
 type Match struct {
-	Protocol   string `yaml:"protocol"` // trap | syslog | yang-push, required
-	Kind       string `yaml:"kind"`     // yang-push only
-	Entry      string `yaml:"entry"`    // trap and syslog only
-	Device     string `yaml:"device"`
-	Count      int    `yaml:"-"` // at least; default 1; decoded by UnmarshalYAML
-	EachDevice bool   `yaml:"each_device"`
-	Attempted  bool   `yaml:"attempted"` // also match send-failed rows
+	Protocol string `yaml:"protocol"` // trap | syslog | yang-push, required
+	Kind     string `yaml:"kind"`     // yang-push only
+	Entry    string `yaml:"entry"`    // trap and syslog only
+	// SubscriptionID selects one YANG-Push subscription; nil means any.
+	SubscriptionID *uint32 `yaml:"subscription_id"`
+	Device         string  `yaml:"device"`
+	Count          int     `yaml:"-"` // at least; default 1; decoded by UnmarshalYAML
+	EachDevice     bool    `yaml:"each_device"`
+	Attempted      bool    `yaml:"attempted"` // also match send-failed rows
 }
 
 func (m *Match) UnmarshalYAML(n *yaml.Node) error {
@@ -219,6 +221,11 @@ func (m *Match) UnmarshalYAML(n *yaml.Node) error {
 		plain `yaml:",inline"`
 		Count *int `yaml:"count"`
 	}{}
+	// yaml leaves the pointer nil for a key with no value, and nil means any
+	// subscription: the wait would pass on the wrong one.
+	if v := mappingValue(n, "subscription_id"); v != nil && (v.ShortTag() == "!!null" || v.Value == "") {
+		return errors.New("sent.subscription_id: a value is required")
+	}
 	if err := strictDecode(n, &aux); err != nil {
 		return fmt.Errorf("sent: %w", err)
 	}
@@ -311,6 +318,20 @@ func LoadTestFile(path string) (*TestFile, error) {
 	return &t, nil
 }
 
+// mappingValue returns the value of key in the mapping n, or nil when n is no
+// mapping or has no such key.
+func mappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
 // stepPath names a step in an error: its index and, when the step mapping
 // holds a known kind key, that kind.
 func stepPath(i int, n *yaml.Node) string {
@@ -389,6 +410,9 @@ func (s Step) validate(at string) []error {
 		}
 		if m.Kind != "" && m.Protocol != "yang-push" {
 			bad(sent + ".kind: only valid with protocol yang-push")
+		}
+		if m.SubscriptionID != nil && m.Protocol != "yang-push" {
+			bad(sent + ".subscription_id: only valid with protocol yang-push")
 		}
 		if m.Entry != "" && m.Protocol != "trap" && m.Protocol != "syslog" {
 			bad(sent + ".entry: only valid with protocol trap or syslog")
