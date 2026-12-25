@@ -35,6 +35,8 @@ type fakeNL6 struct {
 	// onPost holds the rows the journal gets when a POST to the path arrives,
 	// appended before the answer, as nl6 records a send before it replies.
 	onPost map[string][]Row
+	// onCreate, when set, runs as a device POST arrives.
+	onCreate func()
 	// busyCreates is how many device POSTs answer 409 with Retry-After: 1.
 	busyCreates int
 	// conflict, when set, makes every device POST answer 409 without
@@ -285,6 +287,9 @@ func (f *fakeNL6) serveScenario(w http.ResponseWriter, r *http.Request, body []b
 func (f *fakeNL6) create(w http.ResponseWriter, body []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onCreate != nil {
+		f.onCreate()
+	}
 	if f.busyCreates > 0 {
 		f.busyCreates--
 		w.Header().Set("Retry-After", "1")

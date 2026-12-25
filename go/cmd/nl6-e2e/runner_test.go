@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -555,4 +556,45 @@ func TestRunLogsResetCounts(t *testing.T) {
 		}
 	}
 	assertCleanedUp(t, f)
+}
+
+// A before_fleet command has run when the first device is created, and the
+// journal is already recording then.
+func TestRunBeforeFleetRunsBeforeTheFirstDevice(t *testing.T) {
+	f, c := newFakeNL6(t)
+	tf := loadInline(t, strings.Replace(fleetOf3, "fleet:\n", "before_fleet:\n  - run: touch started\nfleet:\n", 1)+"  - settle: 1ms\n")
+	started := false
+	f.onCreate = func() {
+		_, err := os.Stat(filepath.Join(tf.dir, "started"))
+		started = err == nil
+	}
+	var log bytes.Buffer
+	if _, err := execute(context.Background(), c, tf, runOptions{}, &log); err != nil {
+		t.Fatalf("execute: %v\n%s", err, log.String())
+	}
+	if !started {
+		t.Error("the before_fleet command had not run when the first device was created")
+	}
+	if !strings.Contains(log.String(), "before_fleet 1 (run): done") {
+		t.Errorf("no progress line for the command:\n%s", log.String())
+	}
+	if requests := f.log(); indexOf(t, requests, "journal start") > indexOf(t, requests, "POST /api/v1/devices") {
+		t.Errorf("the journal opened after the fleet: %q", requests)
+	}
+}
+
+// A before_fleet command that fails ends the run before any device exists,
+// and cleanup still stops the journal.
+func TestRunBeforeFleetFailureCreatesNoDevice(t *testing.T) {
+	f, c := newFakeNL6(t)
+	tf := loadInline(t, strings.Replace(fleetOf3, "fleet:\n", "before_fleet:\n  - run: exit 4\nfleet:\n", 1)+"  - settle: 1ms\n")
+	_, err := execute(context.Background(), c, tf, runOptions{}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "before_fleet 1 (run): command exited with code 4") {
+		t.Fatalf("err = %v, want the before_fleet command named", err)
+	}
+	requests := f.log()
+	if slices.Contains(requests, "POST /api/v1/devices") {
+		t.Errorf("a device was created after the failure: %q", requests)
+	}
+	indexOf(t, requests, "journal stop")
 }

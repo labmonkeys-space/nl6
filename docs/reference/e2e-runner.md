@@ -122,6 +122,7 @@ A duration is a Go duration string: `500ms`, `5s`, `2m`, `1h30m`.
 |-----|------|---------|-------------|
 | **`version`** | int | required | Format of the file. Must be `1`. |
 | **`nl6`** | object | empty | How nl6 must be started. See [`nl6`](#nl6). |
+| **`before_fleet`** | list | `[]` | Commands to run before the first device exists. See [`before_fleet`](#before_fleet). |
 | **`fleet`** | object | required | Devices and links to create. See [`fleet`](#fleet). |
 | **`steps`** | list | required | At least one step. See [Steps](#steps). |
 
@@ -150,6 +151,27 @@ Each flag follows these rules:
 - A flag that carries a credential, such as **`-trap-community`**, is never reported, so a test file cannot require it.
 
 For `authorized_keys` the runner checks only that **`-netconf-authorized-keys`** is set, not which file it names, because the starter mounts the file.
+
+### `before_fleet`
+
+A list of [`run`](#run) steps, and only those, because every other kind needs a device.
+The runner executes them in file order after the journal has started and before it creates the first device.
+Use it to start a collector that must see the first sends of every device.
+
+```yaml
+before_fleet:
+  - run: docker compose up -d --wait netcalyx
+fleet:
+  devices:
+    - start_ip: 10.42.0.1
+      device_count: 3
+      resource_file: huawei_ne8000.json
+      yang_push: {collector: 10.254.0.1:10100}
+```
+
+Each entry takes both forms of a `run` step, with the same timeout, output and exit code rules.
+A command that fails ends the run before any device is created, and [cleanup](#clean-up-after-a-run) still runs.
+The log names it `before_fleet N (run)`.
 
 ### `fleet`
 
@@ -190,7 +212,7 @@ steps:
 - Inside `{...}` or `[...]` YAML reads an unquoted brace as syntax, so quote the reference there.
   Where the value must be a number, add the tag: `{device_count: !!int "${E2E_COUNT}"}`.
 - Keys are not expanded.
-- The command of a `run` step is not expanded. The shell expands it, from the same environment.
+- The command of a `run` step is not expanded, in `steps` and in `before_fleet`. The shell expands it, from the same environment.
   The `timeout` of a `run` step is expanded.
 - **`$${NAME}`** stands for the text `${NAME}`.
 
@@ -429,11 +451,12 @@ The run goes in this order:
 3. Wait until nl6 creates no device batch, for example the one **`-auto-start-ip`** starts.
    Then refuse a fleet that already holds devices, unless **`--reuse`**.
 4. Start the journal, before any device exists, so the start burst is recorded.
-5. Create the devices, then the links.
-6. Run the steps in order.
-7. Take the fleet snapshot and read every row of the run.
-8. Clean up.
-9. Write the expected file.
+5. Run the `before_fleet` commands.
+6. Create the devices, then the links.
+7. Run the steps in order.
+8. Take the fleet snapshot and read every row of the run.
+9. Clean up.
+10. Write the expected file.
 
 Before step 1 the runner checks that **`--out`** is not a directory and that it can create a file in the directory of **`--out`**.
 When it cannot, it prints `nl6-e2e: cannot write PATH: REASON` and exits `2` without calling nl6.

@@ -98,6 +98,10 @@ func TestLoadRejects(t *testing.T) {
 		{"subscription_id without value, block style", okHead + "steps:\n  - wait:\n      sent:\n        protocol: yang-push\n        subscription_id:\n" + waitOK, []string{"sent.subscription_id: a value is required"}},
 		{"subscription_id null", okHead + "steps:\n  - wait:\n      sent: {protocol: yang-push, subscription_id: ~}\n" + waitOK, []string{"sent.subscription_id: a value is required"}},
 		{"subscription_id with trap", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, subscription_id: 8}\n" + waitOK, []string{"steps[0].wait.sent.subscription_id", "yang-push"}},
+		{"before_fleet with another kind", okHead + "before_fleet:\n  - settle: 1s\nsteps:\n  - settle: 1s\n", []string{"before_fleet[0]", "settle"}},
+		{"before_fleet without a command", okHead + "before_fleet:\n  - run:\nsteps:\n  - settle: 1s\n", []string{"before_fleet[0]: a run step with a command is required"}},
+		{"before_fleet with an empty command", okHead + "before_fleet:\n  - run: {command: ' '}\nsteps:\n  - settle: 1s\n", []string{"before_fleet[0].run.command: required"}},
+		{"before_fleet with an unknown key", okHead + "before_fleet:\n  - run: {command: ls, colour: red}\nsteps:\n  - settle: 1s\n", []string{"before_fleet[0]", "colour"}},
 		{"device and each_device", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, device: 10.42.0.1, each_device: true}\n" + waitOK, []string{"steps[0].wait.sent", "device", "each_device"}},
 		{"protocol flow", okHead + "steps:\n  - wait:\n      sent: {protocol: flow}\n" + waitOK, []string{"steps[0].wait.sent.protocol", "flow"}},
 		{"kind on trap", okHead + "steps:\n  - wait:\n      sent: {protocol: trap, kind: x}\n" + waitOK, []string{"steps[0].wait.sent.kind"}},
@@ -433,5 +437,20 @@ func TestFileKeysAgree(t *testing.T) {
 		if got, want := keys(reflect.TypeOf(c.keys)), keys(reflect.TypeOf(c.file)); !slices.Equal(got, want) {
 			t.Errorf("%s: fileKeys has %v, the test file has %v", c.name, got, want)
 		}
+	}
+}
+
+// before_fleet takes both forms of a run step, and its commands are left to
+// the shell like those of a step.
+func TestLoadBeforeFleet(t *testing.T) {
+	t.Setenv("E2E_STACK", "collector")
+	t.Setenv("E2E_READY", "30s")
+	tf := loadInline(t, okHead+"before_fleet:\n  - run: start ${E2E_STACK}\n  - run: {command: wait-ready, timeout: \"${E2E_READY}\"}\nsteps:\n  - settle: 1s\n")
+	want := []RunStep{
+		{Command: "start ${E2E_STACK}", Timeout: Duration(defaultRunTimeout)},
+		{Command: "wait-ready", Timeout: Duration(30 * time.Second)},
+	}
+	if !reflect.DeepEqual(tf.BeforeFleet, want) {
+		t.Errorf("before_fleet = %+v, want %+v", tf.BeforeFleet, want)
 	}
 }
