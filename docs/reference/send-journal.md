@@ -7,6 +7,7 @@ description: "The opt-in record of every trap, syslog and YANG-Push send, the fl
 
 Three read-only views tell a test what nl6 sent and what the fleet looks like.
 Compare them with what your monitoring application received.
+[`nl6-e2e`](./e2e-runner.md) reads them for you from a declarative test file.
 
 ```
 GET  /api/v1/journal     # what nl6 sent

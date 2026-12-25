@@ -1,6 +1,7 @@
 # Send journal, fleet snapshot and startup flags
 
 Read this before changing `send_journal.go`, `send_journal_api.go`, `fleet_snapshot.go`, `startup_flags.go`, or a `journalFire` or `send` site in the trap, syslog and YANG-Push exporters.
+Read [The runner](#the-runner) before changing `go/cmd/nl6-e2e`.
 The user-facing reference is `docs/reference/send-journal.md`.
 
 The three views exist so a team that builds a monitoring application can compare what nl6 sent and what the fleet looks like with what their application received.
@@ -126,3 +127,101 @@ The source scan keeps the guarantee with a small diff.
 Its gap: a flag registered through a wrapper the scan does not know escapes the test, and the runtime default-deny still keeps it out of the response.
 `-trap-snmpv3-user` is secret because a USM user name is half of a credential.
 `-netconf-tls-default-username` is reported, because the CA check gates access and the name alone grants nothing.
+
+## The runner
+
+`go/cmd/nl6-e2e` drives a running nl6 from a YAML test file, waits on the journal and writes `expected.json`.
+The user-facing pages are `docs/reference/e2e-runner.md` and `docs/reference/e2e-expected.md`.
+It never predicts a send and never judges the application.
+It holds no trap OID, catalog entry or rule about what a state change emits, outside test fixtures.
+Exit 0 means every step completed, the journal lost no rows and cleanup succeeded.
+
+### Decisions
+
+- **YAML, with its own SBOM.**
+  A test file needs comments, and JSON has none.
+  A shell command fits in a JSON string, but a multi-line one is awkward there.
+  `gopkg.in/yaml.v3` is linked by the runner and not by the simulator.
+  So `make check-sbom-coverage` cannot cover the runner, and the release ships `nl6-e2e.sbom.spdx.json` next to the simulator's.
+  `scripts/curate-product-sbom.mjs` takes the product from the SBOM file name, so `<product>.sbom.spdx.json` is curated against the file-root package `<product>-linux-amd64`.
+- **The first cursor is `start_seq` minus one.**
+  `since` is exclusive and `start_seq` is the seq of the run's first row, so a first read from `start_seq` skips that row.
+  No server change was made for the runner.
+- **The mark.**
+  A wait counts rows after the mark.
+  `openJournal` sets it to `start_seq - 1`.
+  Only an action step moves it, to `next_seq - 1` read just BEFORE the action's request, because nl6 records a trap or syslog row before the POST returns.
+  The actions are `interface`, `trap`, `syslog`, `yangpush-reset` and `scenario`.
+  A wait does not move the mark, so several waits after one action count from the same place in any order.
+  A wait used to move the mark to the last row it read.
+  When one poll returned the trap row and the syslog row together, a wait for the trap consumed both, and the next wait for the syslog timed out, depending on poll timing.
+  In exchange, "N more of the same" after a wait cannot be written.
+  Raise `count` on one wait instead.
+- **Flags are written `-name=value`.**
+  A bare `-name` is boolean true.
+  The list is then unambiguous without knowing which nl6 flags take a value.
+  Preflight compares the value with `GET /api/v1/flags`.
+  nl6 reports each flag as its `Value.String()`, so `-syslog-interval=1m` comes back as `1m0s`.
+  A plain string compare refused an nl6 started with the runner's own `flags` output, so `sameFlagValue` compares two values that both parse as durations, or both as booleans, by value, and anything else as a string.
+  The `-flow-*` interval flags also take bare seconds and report a duration, so a bare number required of a duration compares as seconds.
+- **No Windows binary.**
+  `run` steps execute through `sh -c` in a process group of their own.
+  `command_unix.go` is the only implementation, so the command does not build for Windows.
+- **Cleanup on failure and on interrupt.**
+  A failed run that leaves devices and a recording journal makes the next run fail at the empty-fleet check.
+  Cleanup runs on a fresh context with a 60 s budget, because the run's context is already cancelled after SIGINT.
+  The first signal cancels the run and releases the handler, so a second signal ends the process.
+  A running scenario is stopped even under `--keep`, because it freezes fleet membership, and one that never started is deleted.
+  A scenario that ended, by itself or by that stop, stays in nl6 and the log names its report: deleting it threw away the only account of an aborted or timed-out run, and a finished scenario freezes nothing.
+  When the phase cannot be read, cleanup tries the stop and the delete both.
+- **A device POST has 10 minutes, and cleanup waits for the batch.**
+  nl6 answers `POST /api/v1/devices` only when the batch is done, and it finishes a batch whose client gave up.
+  The 30 s request timeout cut such a POST short, and a cleanup that listed the fleet at once missed the devices the batch added later.
+  The next run then failed at the empty-fleet check.
+  So the device POST has its own 10 minute timeout, and cleanup polls `create_batch_in_progress` of `GET /api/v1/status` until it is false before it lists the fleet.
+  Preflight polls the same field before it lists the fleet, for up to 5 minutes.
+  A list taken while the auto-start batch still ran missed the devices that batch added later, and cleanup then deleted them as devices of the run.
+- **Devices are deleted by ID.**
+  Cleanup lists the fleet and deletes every device whose IP was not there at preflight.
+  It calls `DELETE /api/v1/devices/{id}` with the ID the list reports.
+  That includes devices another client created during the run, with or without `--reuse`.
+- **Endpoints without the envelope.**
+  `GET /api/v1/version`, `POST /api/v1/yangpush/reset` and the scenario endpoints answer a bare object, so the client reads them with `bare` or `send`, not `do`.
+  The scenario report is copied as raw bytes.
+  Everything else answers the `success`, `message`, `data` envelope.
+  The fire and interface endpoints answer some refusals with `{"error": ...}`, which `send` also reads.
+- **Contract fixtures.**
+  `go/nl6/testdata/e2e-contract/` holds `journal.json`, `snapshot.json` and `flags.json`, the real output of the three read endpoints.
+  `TestE2EContractFixtures` in `go/nl6` writes them with `go test ./nl6/ -run TestE2EContractFixtures -update-e2e-contract`.
+  The runner's client tests decode them.
+  A server change to those endpoints shows up as a fixture diff, and the runner's tests then run against the new shape.
+- **An unknown cause or outcome fails the run.**
+  `buildExpected` puts every row in exactly one section and returns an error naming the seq for a value it does not know.
+  A dropped row would make a file that silently misses sends.
+
+### Mistakes that are easy to reintroduce
+
+- Moving the mark after the action, or in `Wait`.
+  Both lose rows.
+  `TestRunMarkBeforeAction` and `TestWaitsAfterOneActionShareTheMark` pin the rule.
+- Reading the first page from `start_seq`.
+  `TestWaitFirstReadsFromStartSeqMinusOne` pins it.
+- Stopping at one journal page, or ending on a short page.
+  A read pages until a page is empty or its last row is the newest the header names (`next_seq` minus one).
+  A short page proves nothing: nl6 caps a read at its own maximum, which can be below what the client asks for.
+- Killing only the shell of a `run` step at the timeout.
+  A background child that ignores SIGTERM lives on.
+  The whole group gets SIGTERM, then SIGKILL.
+- Writing `expected.json` from a run whose journal was restarted, stopped by another client or dropped rows.
+  A stop leaves `start_seq` and `dropped_rows` alone, so only `recording` shows it.
+  Both are errors at every read, not only at the end.
+- Cleaning up on the run's context.
+  After an interrupt it is cancelled and nothing gets deleted.
+- Adding a member to `Expected` without the schema.
+  `TestSchemaMatchesTypes` compares the two.
+- Closing a schema object with `additionalProperties: false`, or pinning `schema_version` with `const`.
+  The site serves the schema from `main` at a URL that names only the major version.
+  A closed schema rejects every file of a later minor version, which the evolution policy calls compatible.
+  The objects stay open, `schema_version` is a `1.x.y` pattern, and `TestSchemaVersionMatchesConstant` ties `expectedSchemaVersion` to the pattern and to the major in `$id`.
+  `cause` and `outcome` are enums because a new value is breaking, and `TestSchemaEnumsMatchFolding` ties them to `buildExpected`.
+  The docs site serves the schema at its `$id`, copied by `make docs-build`.
