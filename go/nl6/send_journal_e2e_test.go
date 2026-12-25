@@ -23,82 +23,8 @@ import (
 // One interface transition is visible in all three places a test kit reads.
 func TestJournalEndToEndInterfaceDown(t *testing.T) {
 	const idx = 3
-	swapJournal(t)
-
-	// A huawei_ne8000 device: it has a state engine and streams YANG-Push.
-	dev, st := newYangPushTestDevice(t)
-	dev.running = true
-	dev.sysName = "ne8000-sim"
-	ip := dev.IP.String()
-	if st.OperStatus(idx) != OperUp || st.AdminStatus(idx) != AdminUp {
-		t.Fatalf("interface %d is not admin and oper up", idx)
-	}
-
-	mgr := newTestManager()
-	mgr.devices[dev.ID] = dev
-	mgr.mu.Lock()
-	mgr.indexDeviceByIP(dev)
-	mgr.mu.Unlock()
-	trapCat, err := LoadEmbeddedCatalog()
-	if err != nil {
-		t.Fatal(err)
-	}
-	syslogCat, err := LoadEmbeddedSyslogCatalog()
-	if err != nil {
-		t.Fatal(err)
-	}
-	mgr.trapCatalog, mgr.syslogCatalog = trapCat, syslogCat
-	t.Cleanup(swapGlobalManager(mgr))
-
-	// Trap and syslog exporters to local UDP sinks, built by hand with the
-	// production name functions (as startDeviceTrapExporter and the syslog
-	// attach pass them).
-	trapSink := newMockCollector(t, false)
-	t.Cleanup(trapSink.Close)
-	tx := NewTrapExporter(TrapExporterOptions{
-		DeviceIP:        dev.IP,
-		Community:       "public",
-		Mode:            TrapModeTrap,
-		Collector:       trapSink.addr,
-		CollectorStr:    trapSink.addr.String(),
-		IfIndexFn:       deviceIfIndexFn(dev),
-		IfNameFn:        deviceIfNameFn(dev),
-		IfAdminStatusFn: deviceIfAdminStatusFn(dev),
-		SysName:         dev.sysName,
-	})
-	tx.SetConn(openTestUDPConn(t))
-	t.Cleanup(func() { _ = tx.Close() })
-
-	syslogSink, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = syslogSink.Close() })
-	syslogAddr := syslogSink.LocalAddr().(*net.UDPAddr)
-	sx := NewSyslogExporter(SyslogExporterOptions{
-		DeviceIP:        dev.IP,
-		Encoder:         &RFC5424Encoder{},
-		Collector:       syslogAddr,
-		CollectorStr:    syslogAddr.String(),
-		SysName:         dev.sysName,
-		IfIndexFn:       deviceIfIndexFn(dev),
-		IfNameFn:        deviceIfNameFn(dev),
-		IfAdminStatusFn: deviceIfAdminStatusFn(dev),
-	})
-	sx.SetConn(openTestUDPConn(t))
-	t.Cleanup(func() { _ = sx.Close() })
-
-	dev.mu.Lock()
-	dev.trapExporter, dev.syslogExporter = tx, sx
-	dev.mu.Unlock()
-	mgr.wireStateNotify(dev)
-
-	// The YANG-Push exporter sends its start burst before it arms its timers,
-	// so once they are armed no start row can land in the journal.
-	ypSink := newYPCollector(t)
-	_, fc := startYangPushTest(t, dev, ypSink.addr())
-	readStart(t, ypSink)
-	waitArmed(t, fc)
+	fleet := newJournalE2EFleet(t, idx)
+	mgr, fc, ip := fleet.mgr, fleet.fc, fleet.ip
 
 	if w := postJournal(`{"enabled": true}`); w.Code != http.StatusOK {
 		t.Fatalf("POST /api/v1/journal = %d: %s", w.Code, w.Body.String())
@@ -210,6 +136,99 @@ func TestJournalEndToEndInterfaceDown(t *testing.T) {
 	if after := pollJournal(t, "?since="+last, 0); len(after) != 0 {
 		t.Errorf("GET /api/v1/journal?since=%s returned %d rows, want 0: %+v", last, len(after), after)
 	}
+}
+
+// journalE2EFleet is one huawei_ne8000 with trap, syslog and YANG-Push
+// exporters wired to local sinks, ready for the journal to be switched on.
+type journalE2EFleet struct {
+	dev *DeviceSimulator
+	mgr *SimulatorManager
+	fc  *ypFakeClock
+	ip  string
+}
+
+// newJournalE2EFleet builds the fleet, swaps the global manager and the
+// journal for the test, and requires interface idx to be admin and oper up.
+func newJournalE2EFleet(t *testing.T, idx int) journalE2EFleet {
+	t.Helper()
+	swapJournal(t)
+
+	// A huawei_ne8000 device: it has a state engine and streams YANG-Push.
+	dev, st := newYangPushTestDevice(t)
+	dev.running = true
+	dev.sysName = "ne8000-sim"
+	ip := dev.IP.String()
+	if st.OperStatus(idx) != OperUp || st.AdminStatus(idx) != AdminUp {
+		t.Fatalf("interface %d is not admin and oper up", idx)
+	}
+
+	mgr := newTestManager()
+	mgr.devices[dev.ID] = dev
+	mgr.mu.Lock()
+	mgr.indexDeviceByIP(dev)
+	mgr.mu.Unlock()
+	trapCat, err := LoadEmbeddedCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	syslogCat, err := LoadEmbeddedSyslogCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr.trapCatalog, mgr.syslogCatalog = trapCat, syslogCat
+	t.Cleanup(swapGlobalManager(mgr))
+
+	// Trap and syslog exporters to local UDP sinks, built by hand with the
+	// production name functions (as startDeviceTrapExporter and the syslog
+	// attach pass them).
+	trapSink := newMockCollector(t, false)
+	t.Cleanup(trapSink.Close)
+	tx := NewTrapExporter(TrapExporterOptions{
+		DeviceIP:        dev.IP,
+		Community:       "public",
+		Mode:            TrapModeTrap,
+		Collector:       trapSink.addr,
+		CollectorStr:    trapSink.addr.String(),
+		IfIndexFn:       deviceIfIndexFn(dev),
+		IfNameFn:        deviceIfNameFn(dev),
+		IfAdminStatusFn: deviceIfAdminStatusFn(dev),
+		SysName:         dev.sysName,
+	})
+	tx.SetConn(openTestUDPConn(t))
+	t.Cleanup(func() { _ = tx.Close() })
+
+	syslogSink, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syslogSink.Close() })
+	syslogAddr := syslogSink.LocalAddr().(*net.UDPAddr)
+	sx := NewSyslogExporter(SyslogExporterOptions{
+		DeviceIP:        dev.IP,
+		Encoder:         &RFC5424Encoder{},
+		Collector:       syslogAddr,
+		CollectorStr:    syslogAddr.String(),
+		SysName:         dev.sysName,
+		IfIndexFn:       deviceIfIndexFn(dev),
+		IfNameFn:        deviceIfNameFn(dev),
+		IfAdminStatusFn: deviceIfAdminStatusFn(dev),
+	})
+	sx.SetConn(openTestUDPConn(t))
+	t.Cleanup(func() { _ = sx.Close() })
+
+	dev.mu.Lock()
+	dev.trapExporter, dev.syslogExporter = tx, sx
+	dev.mu.Unlock()
+	mgr.wireStateNotify(dev)
+
+	// The YANG-Push exporter sends its start burst before it arms its timers,
+	// so once they are armed no start row can land in the journal.
+	ypSink := newYPCollector(t)
+	_, fc := startYangPushTest(t, dev, ypSink.addr())
+	readStart(t, ypSink)
+	waitArmed(t, fc)
+
+	return journalE2EFleet{dev: dev, mgr: mgr, fc: fc, ip: ip}
 }
 
 // pollJournal reads GET /api/v1/journal with query until it holds at least
