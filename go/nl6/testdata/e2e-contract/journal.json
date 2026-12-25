@@ -1,0 +1,102 @@
+{
+  "data": {
+    "header": {
+      "capacity": 8,
+      "dropped_rows": 0,
+      "first_seq": 1,
+      "next_seq": 5,
+      "recording": true,
+      "start_seq": 1,
+      "started_at": "2026-01-01T00:00:00.000Z"
+    },
+    "rows": [
+      {
+        "cause": "state-change",
+        "collector": "127.0.0.1:0",
+        "device": "127.0.0.1",
+        "id": {
+          "app_name": "IFMGR",
+          "entry": "interface-down",
+          "facility": 23,
+          "interfaces": [
+            {
+              "admin_status": "up",
+              "if_index": 3,
+              "if_name": "100GE1/0/2",
+              "oper_status": "down"
+            }
+          ],
+          "msgid": "LINKDOWN",
+          "severity": 3
+        },
+        "outcome": "sent",
+        "protocol": "syslog",
+        "seq": 1,
+        "sys_name": "ne8000-sim",
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "cause": "state-change",
+        "collector": "127.0.0.1:0",
+        "device": "127.0.0.1",
+        "id": {
+          "entry": "linkDown",
+          "interfaces": [
+            {
+              "admin_status": "up",
+              "if_index": 3,
+              "if_name": "100GE1/0/2",
+              "oper_status": "down"
+            }
+          ],
+          "trap_oid": "1.3.6.1.6.3.1.1.5.3"
+        },
+        "outcome": "sent",
+        "protocol": "trap",
+        "seq": 2,
+        "sys_name": "ne8000-sim",
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "cause": "state-change",
+        "collector": "127.0.0.1:0",
+        "device": "127.0.0.1",
+        "id": {
+          "interfaces": [
+            {
+              "admin_status": "up",
+              "if_index": 3,
+              "if_name": "100GE1/0/2",
+              "oper_status": "down"
+            }
+          ],
+          "kind": "push-change-update",
+          "message_id": 1,
+          "subscription_id": 11
+        },
+        "outcome": "sent",
+        "protocol": "yang-push",
+        "seq": 3,
+        "sys_name": "ne8000-sim",
+        "time": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "cause": "periodic",
+        "collector": "127.0.0.1:0",
+        "device": "127.0.0.1",
+        "id": {
+          "kind": "push-update",
+          "message_id": 2,
+          "subscription_id": 8
+        },
+        "outcome": "sent",
+        "protocol": "yang-push",
+        "seq": 4,
+        "sys_name": "ne8000-sim",
+        "time": "2026-01-01T00:00:00.000Z"
+      }
+    ]
+  },
+  "message": "Success",
+  "success": true
+}

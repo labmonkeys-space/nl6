@@ -1,0 +1,12 @@
+{
+  "data": {
+    "flags": {
+      "fidelity": "false",
+      "port": "8080",
+      "trap-collector": "",
+      "trap-interval": "30s"
+    }
+  },
+  "message": "Success",
+  "success": true
+}

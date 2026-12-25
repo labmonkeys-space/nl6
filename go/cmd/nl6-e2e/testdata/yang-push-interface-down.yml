@@ -1,0 +1,23 @@
+version: 1
+nl6:                               # how nl6 must be started for this test
+  flags: [-netconf-enable]
+  authorized_keys: keys/id_ed25519.pub   # path relative to this file
+fleet:
+  devices:                       # same batch shape POST /api/v1/devices and fleet.sh take
+    - start_ip: 10.42.0.1
+      device_count: 3
+      resource_file: huawei_ne8000.json
+      yang_push: {collector: 10.254.0.1:10100}
+  links:                         # same shape POST /api/v1/topology takes
+    - a: {ip: 10.42.0.1, ifindex: 3}
+      b: {ip: 10.42.0.2, ifindex: 3}
+steps:
+  - run: docker compose up -d --wait netcalyx      # the team's own command
+  - wait:                                          # blocks on the journal
+      sent: {protocol: yang-push, kind: subscription-started, count: 3, each_device: true}
+      timeout: 60s
+  - interface: {device: 10.42.0.1, ifindex: 3, oper: down}
+  - wait:
+      sent: {protocol: yang-push, kind: push-change-update, device: 10.42.0.1, count: 1}
+      timeout: 30s
+  - settle: 5s                                     # keep recording, catches duplicates

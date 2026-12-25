@@ -72,9 +72,9 @@ WEB_DIR := go/nl6/web
 
 UNAME_S := $(shell uname -s)
 
-.PHONY: all build reconcile yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis check-capture-leak run test test-race test-web test-fleet check-headers check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
+.PHONY: all build reconcile e2e yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis check-capture-leak run test test-race test-web test-fleet check-headers check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
         check-go check-docker check-buildx check-linux check-node check-node-runtime \
-        docs-install docs-serve docs-build docs-typecheck docs-test docs-check-orphans docs-check-csp docs-audit-overrides docs-audit-overrides-test docs-clean \
+        docs-install docs-serve docs-build docs-e2e-schema docs-typecheck docs-test docs-check-orphans docs-check-csp docs-audit-overrides docs-audit-overrides-test docs-clean \
         check-release-integrity check-release-integrity-test \
         tools-quality fmt-check lint vuln sec lint-actions check-check-run-names quality
 
@@ -95,6 +95,10 @@ build: check-go
 ## reconcile: Build the nl6-reconcile CLI (report ⋈ received-counts loss diff)
 reconcile: check-go
 	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -ldflags "$(LDFLAGS)" -o nl6-reconcile ./cmd/nl6-reconcile
+
+## e2e: Build the nl6-e2e CLI (declarative e2e test runner)
+e2e: check-go
+	cd $(GO_DIR) && CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) go build -ldflags "$(LDFLAGS)" -o nl6-e2e ./cmd/nl6-e2e
 
 # Pinned Juniper/yang commit for the MX10004 catalogue; bump deliberately.
 JUNIPER_YANG_COMMIT ?= 96ad7badc2603aa1033476103aeded2632db9a9a
@@ -175,8 +179,10 @@ check-tidy: check-go
 	  exit 1; \
 	}
 
-## dist: Build release binaries into dist/ — the simulator (linux amd64/arm64)
-## and the nl6-reconcile CLI (linux/darwin/windows × amd64/arm64)
+## dist: Build the simulator, nl6-reconcile and nl6-e2e release binaries into dist/
+# The simulator ships for linux amd64/arm64, nl6-reconcile for
+# linux/darwin/windows × amd64/arm64, and nl6-e2e for linux/darwin ×
+# amd64/arm64.
 dist: check-go
 	mkdir -p dist
 	# Apache 2.0 section 4: the release carries the license and NOTICE next to
@@ -192,6 +198,15 @@ dist: check-go
 	    ext=""; [ "$$os" = "windows" ] && ext=".exe"; \
 	    echo "dist: nl6-reconcile-$$os-$$arch$$ext"; \
 	    ( cd $(GO_DIR) && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o ../dist/nl6-reconcile-$$os-$$arch$$ext ./cmd/nl6-reconcile ) || exit 1; \
+	  done; \
+	done
+	# nl6-e2e runs where the team's commands run (laptop, CI runner), so it
+	# ships for Linux and macOS. No Windows binary: a run step executes
+	# through sh -c, and the process-group handling is Unix-only.
+	@for os in linux darwin; do \
+	  for arch in amd64 arm64; do \
+	    echo "dist: nl6-e2e-$$os-$$arch"; \
+	    ( cd $(GO_DIR) && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" -o ../dist/nl6-e2e-$$os-$$arch ./cmd/nl6-e2e ) || exit 1; \
 	  done; \
 	done
 
@@ -302,7 +317,8 @@ nix-vendor-hash: check-docker
 ## sbom-curate: Fill the product-SBOM licenses no module cache can resolve (SBOM=<path>)
 # The main module, stdlib, and the scanned binary's file-root package are not
 # downloadable modules, so syft can never resolve them; the script fills their
-# declared/concluded licenses and fails if any target is absent. Runs in
+# declared/concluded licenses and fails if any target is absent. It curates
+# <product>.sbom.spdx.json scanned from dist/<product>-linux-amd64. Runs in
 # release.yml between SBOM generation and the blitsbom render, so the HTML
 # reflects the curated document.
 sbom-curate: check-node-runtime
@@ -312,7 +328,8 @@ sbom-curate: check-node-runtime
 # The release SBOM is derived from the nl6 binary alone (amd64/arm64 sets are
 # identical). reconcile ships in the same release, so its third-party module
 # set must stay a subset of nl6's or the SBOM under-reports what ships. Runs
-# in release.yml before the SBOM step.
+# in release.yml before the SBOM step. nl6-e2e is not checked here: it links
+# gopkg.in/yaml.v3, which nl6 does not, so it ships with an SBOM of its own.
 check-sbom-coverage: check-go
 	@set -e; cd $(GO_DIR); \
 	tmp_nl6=$$(mktemp); tmp_rec=$$(mktemp); \
@@ -817,8 +834,18 @@ docs-install: check-node node_modules/.package-lock.json
 node_modules/.package-lock.json: package-lock.json | check-node
 	$(NPM) ci
 
+# The site serves the nl6-e2e expected-file schema at the URL its $id names.
+# It is copied on every docs build into a git-ignored path, so the published
+# file cannot drift from the one the runner embeds. Phony, so a stale copy is
+# never kept. The 1 in the name is the schema's major version.
+E2E_SCHEMA_SRC  := go/cmd/nl6-e2e/expected.schema.json
+E2E_SCHEMA_SITE := static/schemas/e2e-expected-1.json
+docs-e2e-schema:
+	mkdir -p $(dir $(E2E_SCHEMA_SITE))
+	cp $(E2E_SCHEMA_SRC) $(E2E_SCHEMA_SITE)
+
 ## docs-serve: Run docusaurus start (live-reload) on http://localhost:3000
-docs-serve: node_modules/.package-lock.json
+docs-serve: node_modules/.package-lock.json docs-e2e-schema
 	$(NPM) run start
 
 ## docs-check-orphans: Fail if a docs/ page is missing from sidebars.ts, lacks a description, or cites a tracker issue
@@ -826,8 +853,9 @@ docs-check-orphans: check-node
 	node scripts/check-doc-orphans.mjs
 
 ## docs-build: Build the docs site (onBrokenLinks=throw; fails on type errors / broken links / warnings / orphaned pages / missing CSP / off-site resources / emoji doc cards / a landing page that disagrees with the docs)
-docs-build: node_modules/.package-lock.json docs-typecheck docs-test docs-check-orphans
+docs-build: node_modules/.package-lock.json docs-typecheck docs-test docs-check-orphans docs-e2e-schema
 	$(NPM) run build
+	cmp $(E2E_SCHEMA_SRC) build/schemas/e2e-expected-1.json
 	node scripts/check-csp.mjs build
 	node scripts/check-doc-cards.mjs build
 	node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-landing.mjs build
@@ -866,7 +894,7 @@ check-release-integrity-test: check-node
 
 ## docs-clean: Remove built docs artefacts and installed Node dependencies
 docs-clean:
-	rm -rf build/ .docusaurus/ node_modules/
+	rm -rf build/ .docusaurus/ node_modules/ static/schemas/
 
 ## help: Show this help
 help:

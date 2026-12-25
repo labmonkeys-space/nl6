@@ -1,0 +1,137 @@
+/*
+ * Copyright The nl6 Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestFlagsSubcommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run([]string{"flags", "testdata/yang-push-interface-down.yml"}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+	abs, _ := filepath.Abs("testdata/keys/id_ed25519.pub")
+	want := "-netconf-enable -netconf-authorized-keys=" + abs + "\n"
+	if out.String() != want {
+		t.Errorf("got %q want %q", out.String(), want)
+	}
+}
+
+func TestFlagsSubcommandBadFile(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"flags", "testdata/missing.yml"}, &out, &errb); code != 2 {
+		t.Errorf("exit %d", code)
+	}
+	if errb.Len() == 0 || out.Len() != 0 {
+		t.Errorf("stdout %q stderr %q", out.String(), errb.String())
+	}
+}
+
+func TestVersionFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"-version"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.TrimSpace(out.String()) != Version {
+		t.Errorf("got %q", out.String())
+	}
+}
+
+func TestUnknownSubcommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"bogus"}, &out, &errb); code != 2 {
+		t.Errorf("exit %d", code)
+	}
+	if !strings.Contains(errb.String(), "usage") {
+		t.Errorf("stderr %q", errb.String())
+	}
+}
+
+func TestRunSubcommand(t *testing.T) {
+	f, c := newFakeNL6(t)
+	f.flags["netconf-authorized-keys"] = "/keys/id_ed25519.pub"
+	f.onPost["/api/v1/devices"] = []Row{yangRow("10.42.0.1")}
+	var out, errb bytes.Buffer
+	steps := filepath.Join(t.TempDir(), "t.yml")
+	if err := os.WriteFile(steps, []byte(fleetOf3+"  - settle: 10ms\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"run", steps, "--nl6", c.baseURL, "--out", filepath.Join(t.TempDir(), "x.json")}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "1 rows from 1 devices") {
+		t.Errorf("summary = %q", out.String())
+	}
+
+	f.flags["netconf-enable"] = "false"
+	if code := run([]string{"run", "--nl6", c.baseURL, steps}, &out, &errb); code != 1 {
+		t.Errorf("a failed run exits %d, want 1", code)
+	}
+	if code := run([]string{"run", "testdata/missing.yml", "--nl6", c.baseURL}, &out, &errb); code != 2 {
+		t.Errorf("a missing file exits %d, want 2", code)
+	}
+	if code := run([]string{"run"}, &out, &errb); code != 2 {
+		t.Errorf("no file exits %d, want 2", code)
+	}
+}
+
+// An --out that cannot be written fails before the run changes anything.
+func TestRunUnwritableOutFailsFirst(t *testing.T) {
+	f, c := newFakeNL6(t)
+	steps := filepath.Join(t.TempDir(), "t.yml")
+	if err := os.WriteFile(steps, []byte(fleetOf3+"  - settle: 10ms\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A directory that does not exist, and a path that is a directory.
+	for _, out := range []string{filepath.Join(t.TempDir(), "missing", "expected.json"), t.TempDir()} {
+		var stdout, stderr bytes.Buffer
+		if code := run([]string{"run", steps, "--nl6", c.baseURL, "--out", out}, &stdout, &stderr); code != 2 {
+			t.Fatalf("exit %d, want 2; stderr:\n%s", code, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "nl6-e2e: cannot write "+out+": ") {
+			t.Errorf("stderr = %q", stderr.String())
+		}
+	}
+	if log := f.log(); len(log) != 0 {
+		t.Errorf("the run called nl6: %q", log)
+	}
+}
+
+func TestHelpExitsZero(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"run", "-h"}} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 0 {
+			t.Errorf("%q: exit %d, want 0", args, code)
+		}
+	}
+}
+
+// An interrupt names itself, and a cleanup failure after it still shows.
+func TestFailureText(t *testing.T) {
+	canceled := fmt.Errorf("step 5 (settle): %w", context.Canceled)
+	cleanup := errors.New("cleanup: DELETE /api/v1/devices/d1: 500")
+	for _, tt := range []struct {
+		err  error
+		want string
+	}{
+		{canceled, "interrupted"},
+		{errors.Join(canceled, cleanup), "interrupted\ncleanup: DELETE /api/v1/devices/d1: 500"},
+		{cleanup, cleanup.Error()},
+	} {
+		if got := failureText(tt.err); got != tt.want {
+			t.Errorf("failureText(%q) = %q, want %q", tt.err, got, tt.want)
+		}
+	}
+}

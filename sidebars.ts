@@ -85,7 +85,13 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Control surface',
-          items: ['reference/cli-flags', 'reference/web-api', 'reference/send-journal'],
+          items: [
+            'reference/cli-flags',
+            'reference/web-api',
+            'reference/send-journal',
+            'reference/e2e-runner',
+            'reference/e2e-expected',
+          ],
         },
         {
           type: 'category',

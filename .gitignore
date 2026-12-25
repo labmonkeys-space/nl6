@@ -38,12 +38,15 @@ go/nl6/nl6
 go/nl6/nl6.pid
 go/nl6/startup.log
 go/nl6-reconcile
+go/nl6-e2e
 
 # Release build artifacts
 dist/
 
 # Docs site build output and local toolchain artefacts (Docusaurus)
 build/
+# Copied from go/cmd/nl6-e2e/expected.schema.json by make docs-build
+static/schemas/
 .docusaurus/
 node_modules/
 

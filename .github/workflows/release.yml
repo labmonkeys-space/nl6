@@ -112,13 +112,14 @@ jobs:
 
       - name: Build release binaries and packages
         # `packages` depends on `dist`, so this builds the simulator (linux
-        # amd64/arm64), the nl6-reconcile CLI (all OS/arch), and the .deb/.rpm.
+        # amd64/arm64), the nl6-reconcile CLI (all OS/arch), the nl6-e2e
+        # runner (linux/darwin amd64/arm64), and the .deb/.rpm.
         run: make packages
 
       - name: Generate SHA-256 checksums
         working-directory: dist
         run: |
-          sha256sum -- nl6-linux-amd64 nl6-linux-arm64 nl6-reconcile-* *.deb *.rpm LICENSE NOTICE AUTHORS.md > checksums.txt
+          sha256sum -- nl6-linux-amd64 nl6-linux-arm64 nl6-reconcile-* nl6-e2e-* *.deb *.rpm LICENSE NOTICE AUTHORS.md > checksums.txt
           cat checksums.txt
 
       - name: Install cosign
@@ -146,7 +147,8 @@ jobs:
         # nl6-reconcile binaries ship in the same release, so their third-party
         # module set must stay a subset of nl6's — otherwise the SBOM silently
         # under-reports what ships, and a consumer checking a CVE against it
-        # gets a false "not affected".
+        # gets a false "not affected". nl6-e2e is not in that subset (it links
+        # gopkg.in/yaml.v3), so it gets its own SBOM below.
         run: make check-sbom-coverage
 
       - name: Generate product SBOM (syft)
@@ -210,6 +212,31 @@ jobs:
           # project defaults to the repo name; version/commit/build-url are
           # derived from the tag ref and run context.
 
+      - name: Generate nl6-e2e SBOM (syft)
+        # The runner links gopkg.in/yaml.v3, which the simulator does not, so
+        # the simulator's SBOM cannot cover it. Same scan as the product SBOM
+        # above, on the runner's linux amd64 binary; its darwin and arm64
+        # builds link the same modules.
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
+        with:
+          file: dist/nl6-e2e-linux-amd64
+          format: spdx-json
+          output-file: dist/nl6-e2e.sbom.spdx.json
+          upload-artifact: false
+          syft-version: v1.46.0
+
+      - name: Curate nl6-e2e SBOM licenses
+        # The same three entries as the product SBOM, with the runner's
+        # binary as the file-root package.
+        run: make sbom-curate SBOM=dist/nl6-e2e.sbom.spdx.json
+
+      - name: Render nl6-e2e SBOM as HTML (blitsbom)
+        uses: no42-org/blitsbom@f5be9a1865dc86fbf29f8b66d81fdd370b848831  # v0.8.3
+        with:
+          sbom: dist/nl6-e2e.sbom.spdx.json
+          output: dist/nl6-e2e.sbom.report.html
+          project: nl6-e2e
+
       - name: Attest build provenance (release artifacts)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with:
@@ -217,6 +244,7 @@ jobs:
             dist/nl6-linux-amd64
             dist/nl6-linux-arm64
             dist/nl6-reconcile-*
+            dist/nl6-e2e-*
             dist/*.deb
             dist/*.rpm
 
@@ -238,6 +266,7 @@ jobs:
             dist/nl6-linux-amd64
             dist/nl6-linux-arm64
             dist/nl6-reconcile-*
+            dist/nl6-e2e-*
             dist/*.deb
             dist/*.rpm
             dist/LICENSE
@@ -248,6 +277,8 @@ jobs:
             dist/checksums.txt.sigstore.json
             dist/nl6.sbom.spdx.json
             dist/nl6.sbom.report.html
+            dist/nl6-e2e.sbom.spdx.json
+            dist/nl6-e2e.sbom.report.html
 
   docker:
     name: Publish Docker image
