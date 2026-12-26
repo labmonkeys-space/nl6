@@ -1,0 +1,324 @@
+# The ifIndex columns, the scalars and the INDEX clause of every table, as
+# walk-profile needs them to renumber the ifIndexes of a walk. It drops the rows
+# of an object that is not here.
+#
+# MIB facts EXTRACTED with net-snmp, not hand-written, except the curated rows
+# and the "not an ifIndex" lines, whose reasons are in extract-ifindex.sh.
+# The tests READ this file. They do not run snmptranslate, which CI lacks.
+#
+# Regenerate (needs net-snmp and its MIBs; run from go/cmd/walk-profile):
+#   ./extract-ifindex.sh <rfc-mibs>:/usr/share/snmp/mibs > ifindex_columns.tsv
+# <rfc-mibs> is a directory with the three MIBs net-snmp does not ship, each cut
+# out of its RFC from "DEFINITIONS ::= BEGIN" to "END", with the page headers and
+# footers removed: ENTITY-MIB (RFC 4133), OSPF-MIB (RFC 4750), BGP4-MIB (RFC 4273).
+# RFC 6933 replaces RFC 4133. It adds the column entPhysicalUUID and keeps the
+# tables and their indexes, so this extract serves both.
+#
+# The script runs, per MIB: snmptranslate -M <dirs> -m <MIB> -Tz, then -Td on
+# every OID under .1.3.6.1.2.1. MIBs, the first one winning where two define an OID:
+#   IF-MIB IP-MIB IP-FORWARD-MIB EtherLike-MIB BRIDGE-MIB IF-INVERTED-STACK-MIB
+#   ENTITY-MIB HOST-RESOURCES-MIB SNMPv2-MIB TCP-MIB UDP-MIB OSPF-MIB BGP4-MIB RFC1213-MIB
+# Extracted on:   2026-12-23 with net-snmp 5.6.2.1
+#
+# Format, tab-separated:
+#   column  oid        name  source   source is tc:<textual convention> or curated:<reason>
+#   scalar  oid        name           the OID is without its .0
+#   table   entry-oid  name  index    index is name:kind[:implied][:ifindex], comma-separated
+# Kinds: int, ipaddr (4 arcs), netaddr (a 1, then 4 arcs), fixed<N> (N arcs),
+# octets, inetaddr and oid (a length, then that many arcs; no length if implied).
+# 26 columns, 187 scalars, 77 tables
+# not an ifIndex: ifAlias: a text set by the operator, which has to survive a change of ifIndex
+# not an ifIndex: ipAddressRowStatus: a RowStatus, whose text names ipAddressIfIndex as the column to set first
+# not an ifIndex: dot1dBasePortCircuit: an OBJECT IDENTIFIER that tells apart ports sharing one dot1dBasePortIfIndex
+# not an ifIndex: entAliasLogicalIndexOrZero: an entLogicalIndex or 0, whose text uses ifIndex in an example only
+# not an ifIndex: entAliasMappingIdentifier: a RowPointer, which can point at an ifEntry row but is an OBJECT IDENTIFIER and not an ifIndex
+column	.1.3.6.1.2.1.2.2.1.1	ifIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.3.1.1.1	atIfIndex	curated:the interface of the entry, identified by the same value of ifIndex
+column	.1.3.6.1.2.1.4.20.1.2	ipAdEntIfIndex	curated:the interface of the address, identified by the same value of ifIndex
+column	.1.3.6.1.2.1.4.21.1.2	ipRouteIfIndex	curated:the local interface towards the next hop, identified by the same value of ifIndex
+column	.1.3.6.1.2.1.4.22.1.1	ipNetToMediaIfIndex	curated:the interface of the entry, identified by the same value of ifIndex
+column	.1.3.6.1.2.1.4.24.2.1.5	ipForwardIfIndex	curated:the ifIndex of the local interface towards the next hop
+column	.1.3.6.1.2.1.4.24.4.1.5	ipCidrRouteIfIndex	curated:the ifIndex of the local interface towards the next hop
+column	.1.3.6.1.2.1.4.24.7.1.7	inetCidrRouteIfIndex	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.4.28.1.1	ipv4InterfaceIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.30.1.1	ipv6InterfaceIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.31.3.1.2	ipIfStatsIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.32.1.1	ipAddressPrefixIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.34.1.3	ipAddressIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.35.1.1	ipNetToPhysicalIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.36.1.1	ipv6ScopeZoneIndexIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.37.1.3	ipDefaultRouterIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.4.39.1.1	ipv6RouterAdvertIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.10.7.2.1.1	dot3StatsIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.14.7.1.2	ospfAddressLessIf	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.14.8.1.2	ospfIfMetricAddressLessIf	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.14.10.1.2	ospfNbrAddressLessIndex	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.14.17.1.2	ospfLocalLsdbAddressLessIf	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.17.1.4.1.2	dot1dBasePortIfIndex	tc:InterfaceIndex
+column	.1.3.6.1.2.1.25.3.4.1.1	hrNetworkIfIndex	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.31.1.2.1.1	ifStackHigherLayer	tc:InterfaceIndexOrZero
+column	.1.3.6.1.2.1.31.1.2.1.2	ifStackLowerLayer	tc:InterfaceIndexOrZero
+scalar	.1.3.6.1.2.1.1.1	sysDescr
+scalar	.1.3.6.1.2.1.1.2	sysObjectID
+scalar	.1.3.6.1.2.1.1.3	sysUpTime
+scalar	.1.3.6.1.2.1.1.4	sysContact
+scalar	.1.3.6.1.2.1.1.5	sysName
+scalar	.1.3.6.1.2.1.1.6	sysLocation
+scalar	.1.3.6.1.2.1.1.7	sysServices
+scalar	.1.3.6.1.2.1.1.8	sysORLastChange
+scalar	.1.3.6.1.2.1.2.1	ifNumber
+scalar	.1.3.6.1.2.1.4.1	ipForwarding
+scalar	.1.3.6.1.2.1.4.2	ipDefaultTTL
+scalar	.1.3.6.1.2.1.4.3	ipInReceives
+scalar	.1.3.6.1.2.1.4.4	ipInHdrErrors
+scalar	.1.3.6.1.2.1.4.5	ipInAddrErrors
+scalar	.1.3.6.1.2.1.4.6	ipForwDatagrams
+scalar	.1.3.6.1.2.1.4.7	ipInUnknownProtos
+scalar	.1.3.6.1.2.1.4.8	ipInDiscards
+scalar	.1.3.6.1.2.1.4.9	ipInDelivers
+scalar	.1.3.6.1.2.1.4.10	ipOutRequests
+scalar	.1.3.6.1.2.1.4.11	ipOutDiscards
+scalar	.1.3.6.1.2.1.4.12	ipOutNoRoutes
+scalar	.1.3.6.1.2.1.4.13	ipReasmTimeout
+scalar	.1.3.6.1.2.1.4.14	ipReasmReqds
+scalar	.1.3.6.1.2.1.4.15	ipReasmOKs
+scalar	.1.3.6.1.2.1.4.16	ipReasmFails
+scalar	.1.3.6.1.2.1.4.17	ipFragOKs
+scalar	.1.3.6.1.2.1.4.18	ipFragFails
+scalar	.1.3.6.1.2.1.4.19	ipFragCreates
+scalar	.1.3.6.1.2.1.4.23	ipRoutingDiscards
+scalar	.1.3.6.1.2.1.4.24.1	ipForwardNumber
+scalar	.1.3.6.1.2.1.4.24.3	ipCidrRouteNumber
+scalar	.1.3.6.1.2.1.4.24.6	inetCidrRouteNumber
+scalar	.1.3.6.1.2.1.4.24.8	inetCidrRouteDiscards
+scalar	.1.3.6.1.2.1.4.25	ipv6IpForwarding
+scalar	.1.3.6.1.2.1.4.26	ipv6IpDefaultHopLimit
+scalar	.1.3.6.1.2.1.4.27	ipv4InterfaceTableLastChange
+scalar	.1.3.6.1.2.1.4.29	ipv6InterfaceTableLastChange
+scalar	.1.3.6.1.2.1.4.31.2	ipIfStatsTableLastChange
+scalar	.1.3.6.1.2.1.4.33	ipAddressSpinLock
+scalar	.1.3.6.1.2.1.4.38	ipv6RouterAdvertSpinLock
+scalar	.1.3.6.1.2.1.5.1	icmpInMsgs
+scalar	.1.3.6.1.2.1.5.2	icmpInErrors
+scalar	.1.3.6.1.2.1.5.3	icmpInDestUnreachs
+scalar	.1.3.6.1.2.1.5.4	icmpInTimeExcds
+scalar	.1.3.6.1.2.1.5.5	icmpInParmProbs
+scalar	.1.3.6.1.2.1.5.6	icmpInSrcQuenchs
+scalar	.1.3.6.1.2.1.5.7	icmpInRedirects
+scalar	.1.3.6.1.2.1.5.8	icmpInEchos
+scalar	.1.3.6.1.2.1.5.9	icmpInEchoReps
+scalar	.1.3.6.1.2.1.5.10	icmpInTimestamps
+scalar	.1.3.6.1.2.1.5.11	icmpInTimestampReps
+scalar	.1.3.6.1.2.1.5.12	icmpInAddrMasks
+scalar	.1.3.6.1.2.1.5.13	icmpInAddrMaskReps
+scalar	.1.3.6.1.2.1.5.14	icmpOutMsgs
+scalar	.1.3.6.1.2.1.5.15	icmpOutErrors
+scalar	.1.3.6.1.2.1.5.16	icmpOutDestUnreachs
+scalar	.1.3.6.1.2.1.5.17	icmpOutTimeExcds
+scalar	.1.3.6.1.2.1.5.18	icmpOutParmProbs
+scalar	.1.3.6.1.2.1.5.19	icmpOutSrcQuenchs
+scalar	.1.3.6.1.2.1.5.20	icmpOutRedirects
+scalar	.1.3.6.1.2.1.5.21	icmpOutEchos
+scalar	.1.3.6.1.2.1.5.22	icmpOutEchoReps
+scalar	.1.3.6.1.2.1.5.23	icmpOutTimestamps
+scalar	.1.3.6.1.2.1.5.24	icmpOutTimestampReps
+scalar	.1.3.6.1.2.1.5.25	icmpOutAddrMasks
+scalar	.1.3.6.1.2.1.5.26	icmpOutAddrMaskReps
+scalar	.1.3.6.1.2.1.6.1	tcpRtoAlgorithm
+scalar	.1.3.6.1.2.1.6.2	tcpRtoMin
+scalar	.1.3.6.1.2.1.6.3	tcpRtoMax
+scalar	.1.3.6.1.2.1.6.4	tcpMaxConn
+scalar	.1.3.6.1.2.1.6.5	tcpActiveOpens
+scalar	.1.3.6.1.2.1.6.6	tcpPassiveOpens
+scalar	.1.3.6.1.2.1.6.7	tcpAttemptFails
+scalar	.1.3.6.1.2.1.6.8	tcpEstabResets
+scalar	.1.3.6.1.2.1.6.9	tcpCurrEstab
+scalar	.1.3.6.1.2.1.6.10	tcpInSegs
+scalar	.1.3.6.1.2.1.6.11	tcpOutSegs
+scalar	.1.3.6.1.2.1.6.12	tcpRetransSegs
+scalar	.1.3.6.1.2.1.6.14	tcpInErrs
+scalar	.1.3.6.1.2.1.6.15	tcpOutRsts
+scalar	.1.3.6.1.2.1.6.17	tcpHCInSegs
+scalar	.1.3.6.1.2.1.6.18	tcpHCOutSegs
+scalar	.1.3.6.1.2.1.7.1	udpInDatagrams
+scalar	.1.3.6.1.2.1.7.2	udpNoPorts
+scalar	.1.3.6.1.2.1.7.3	udpInErrors
+scalar	.1.3.6.1.2.1.7.4	udpOutDatagrams
+scalar	.1.3.6.1.2.1.7.8	udpHCInDatagrams
+scalar	.1.3.6.1.2.1.7.9	udpHCOutDatagrams
+scalar	.1.3.6.1.2.1.8.1	egpInMsgs
+scalar	.1.3.6.1.2.1.8.2	egpInErrors
+scalar	.1.3.6.1.2.1.8.3	egpOutMsgs
+scalar	.1.3.6.1.2.1.8.4	egpOutErrors
+scalar	.1.3.6.1.2.1.8.6	egpAs
+scalar	.1.3.6.1.2.1.11.1	snmpInPkts
+scalar	.1.3.6.1.2.1.11.2	snmpOutPkts
+scalar	.1.3.6.1.2.1.11.3	snmpInBadVersions
+scalar	.1.3.6.1.2.1.11.4	snmpInBadCommunityNames
+scalar	.1.3.6.1.2.1.11.5	snmpInBadCommunityUses
+scalar	.1.3.6.1.2.1.11.6	snmpInASNParseErrs
+scalar	.1.3.6.1.2.1.11.8	snmpInTooBigs
+scalar	.1.3.6.1.2.1.11.9	snmpInNoSuchNames
+scalar	.1.3.6.1.2.1.11.10	snmpInBadValues
+scalar	.1.3.6.1.2.1.11.11	snmpInReadOnlys
+scalar	.1.3.6.1.2.1.11.12	snmpInGenErrs
+scalar	.1.3.6.1.2.1.11.13	snmpInTotalReqVars
+scalar	.1.3.6.1.2.1.11.14	snmpInTotalSetVars
+scalar	.1.3.6.1.2.1.11.15	snmpInGetRequests
+scalar	.1.3.6.1.2.1.11.16	snmpInGetNexts
+scalar	.1.3.6.1.2.1.11.17	snmpInSetRequests
+scalar	.1.3.6.1.2.1.11.18	snmpInGetResponses
+scalar	.1.3.6.1.2.1.11.19	snmpInTraps
+scalar	.1.3.6.1.2.1.11.20	snmpOutTooBigs
+scalar	.1.3.6.1.2.1.11.21	snmpOutNoSuchNames
+scalar	.1.3.6.1.2.1.11.22	snmpOutBadValues
+scalar	.1.3.6.1.2.1.11.24	snmpOutGenErrs
+scalar	.1.3.6.1.2.1.11.25	snmpOutGetRequests
+scalar	.1.3.6.1.2.1.11.26	snmpOutGetNexts
+scalar	.1.3.6.1.2.1.11.27	snmpOutSetRequests
+scalar	.1.3.6.1.2.1.11.28	snmpOutGetResponses
+scalar	.1.3.6.1.2.1.11.29	snmpOutTraps
+scalar	.1.3.6.1.2.1.11.30	snmpEnableAuthenTraps
+scalar	.1.3.6.1.2.1.11.31	snmpSilentDrops
+scalar	.1.3.6.1.2.1.11.32	snmpProxyDrops
+scalar	.1.3.6.1.2.1.14.1.1	ospfRouterId
+scalar	.1.3.6.1.2.1.14.1.2	ospfAdminStat
+scalar	.1.3.6.1.2.1.14.1.3	ospfVersionNumber
+scalar	.1.3.6.1.2.1.14.1.4	ospfAreaBdrRtrStatus
+scalar	.1.3.6.1.2.1.14.1.5	ospfASBdrRtrStatus
+scalar	.1.3.6.1.2.1.14.1.6	ospfExternLsaCount
+scalar	.1.3.6.1.2.1.14.1.7	ospfExternLsaCksumSum
+scalar	.1.3.6.1.2.1.14.1.8	ospfTOSSupport
+scalar	.1.3.6.1.2.1.14.1.9	ospfOriginateNewLsas
+scalar	.1.3.6.1.2.1.14.1.10	ospfRxNewLsas
+scalar	.1.3.6.1.2.1.14.1.11	ospfExtLsdbLimit
+scalar	.1.3.6.1.2.1.14.1.12	ospfMulticastExtensions
+scalar	.1.3.6.1.2.1.14.1.13	ospfExitOverflowInterval
+scalar	.1.3.6.1.2.1.14.1.14	ospfDemandExtensions
+scalar	.1.3.6.1.2.1.14.1.15	ospfRFC1583Compatibility
+scalar	.1.3.6.1.2.1.14.1.16	ospfOpaqueLsaSupport
+scalar	.1.3.6.1.2.1.14.1.17	ospfReferenceBandwidth
+scalar	.1.3.6.1.2.1.14.1.18	ospfRestartSupport
+scalar	.1.3.6.1.2.1.14.1.19	ospfRestartInterval
+scalar	.1.3.6.1.2.1.14.1.20	ospfRestartStrictLsaChecking
+scalar	.1.3.6.1.2.1.14.1.21	ospfRestartStatus
+scalar	.1.3.6.1.2.1.14.1.22	ospfRestartAge
+scalar	.1.3.6.1.2.1.14.1.23	ospfRestartExitReason
+scalar	.1.3.6.1.2.1.14.1.24	ospfAsLsaCount
+scalar	.1.3.6.1.2.1.14.1.25	ospfAsLsaCksumSum
+scalar	.1.3.6.1.2.1.14.1.26	ospfStubRouterSupport
+scalar	.1.3.6.1.2.1.14.1.27	ospfStubRouterAdvertisement
+scalar	.1.3.6.1.2.1.14.1.28	ospfDiscontinuityTime
+scalar	.1.3.6.1.2.1.15.1	bgpVersion
+scalar	.1.3.6.1.2.1.15.2	bgpLocalAs
+scalar	.1.3.6.1.2.1.15.4	bgpIdentifier
+scalar	.1.3.6.1.2.1.17.1.1	dot1dBaseBridgeAddress
+scalar	.1.3.6.1.2.1.17.1.2	dot1dBaseNumPorts
+scalar	.1.3.6.1.2.1.17.1.3	dot1dBaseType
+scalar	.1.3.6.1.2.1.17.2.1	dot1dStpProtocolSpecification
+scalar	.1.3.6.1.2.1.17.2.2	dot1dStpPriority
+scalar	.1.3.6.1.2.1.17.2.3	dot1dStpTimeSinceTopologyChange
+scalar	.1.3.6.1.2.1.17.2.4	dot1dStpTopChanges
+scalar	.1.3.6.1.2.1.17.2.5	dot1dStpDesignatedRoot
+scalar	.1.3.6.1.2.1.17.2.6	dot1dStpRootCost
+scalar	.1.3.6.1.2.1.17.2.7	dot1dStpRootPort
+scalar	.1.3.6.1.2.1.17.2.8	dot1dStpMaxAge
+scalar	.1.3.6.1.2.1.17.2.9	dot1dStpHelloTime
+scalar	.1.3.6.1.2.1.17.2.10	dot1dStpHoldTime
+scalar	.1.3.6.1.2.1.17.2.11	dot1dStpForwardDelay
+scalar	.1.3.6.1.2.1.17.2.12	dot1dStpBridgeMaxAge
+scalar	.1.3.6.1.2.1.17.2.13	dot1dStpBridgeHelloTime
+scalar	.1.3.6.1.2.1.17.2.14	dot1dStpBridgeForwardDelay
+scalar	.1.3.6.1.2.1.17.4.1	dot1dTpLearnedEntryDiscards
+scalar	.1.3.6.1.2.1.17.4.2	dot1dTpAgingTime
+scalar	.1.3.6.1.2.1.25.1.1	hrSystemUptime
+scalar	.1.3.6.1.2.1.25.1.2	hrSystemDate
+scalar	.1.3.6.1.2.1.25.1.3	hrSystemInitialLoadDevice
+scalar	.1.3.6.1.2.1.25.1.4	hrSystemInitialLoadParameters
+scalar	.1.3.6.1.2.1.25.1.5	hrSystemNumUsers
+scalar	.1.3.6.1.2.1.25.1.6	hrSystemProcesses
+scalar	.1.3.6.1.2.1.25.1.7	hrSystemMaxProcesses
+scalar	.1.3.6.1.2.1.25.2.2	hrMemorySize
+scalar	.1.3.6.1.2.1.25.4.1	hrSWOSIndex
+scalar	.1.3.6.1.2.1.25.6.1	hrSWInstalledLastChange
+scalar	.1.3.6.1.2.1.25.6.2	hrSWInstalledLastUpdateTime
+scalar	.1.3.6.1.2.1.31.1.5	ifTableLastChange
+scalar	.1.3.6.1.2.1.31.1.6	ifStackLastChange
+scalar	.1.3.6.1.2.1.47.1.4.1	entLastChangeTime
+table	.1.3.6.1.2.1.1.9.1	sysOREntry	sysORIndex:int
+table	.1.3.6.1.2.1.2.2.1	ifEntry	ifIndex:int:ifindex
+table	.1.3.6.1.2.1.3.1.1	atEntry	atIfIndex:int:ifindex,atNetAddress:netaddr
+table	.1.3.6.1.2.1.4.20.1	ipAddrEntry	ipAdEntAddr:ipaddr
+table	.1.3.6.1.2.1.4.21.1	ipRouteEntry	ipRouteDest:ipaddr
+table	.1.3.6.1.2.1.4.22.1	ipNetToMediaEntry	ipNetToMediaIfIndex:int:ifindex,ipNetToMediaNetAddress:ipaddr
+table	.1.3.6.1.2.1.4.24.2.1	ipForwardEntry	ipForwardDest:ipaddr,ipForwardProto:int,ipForwardPolicy:int,ipForwardNextHop:ipaddr
+table	.1.3.6.1.2.1.4.24.4.1	ipCidrRouteEntry	ipCidrRouteDest:ipaddr,ipCidrRouteMask:ipaddr,ipCidrRouteTos:int,ipCidrRouteNextHop:ipaddr
+table	.1.3.6.1.2.1.4.24.7.1	inetCidrRouteEntry	inetCidrRouteDestType:int,inetCidrRouteDest:inetaddr,inetCidrRoutePfxLen:int,inetCidrRoutePolicy:oid,inetCidrRouteNextHopType:int,inetCidrRouteNextHop:inetaddr
+table	.1.3.6.1.2.1.4.28.1	ipv4InterfaceEntry	ipv4InterfaceIfIndex:int:ifindex
+table	.1.3.6.1.2.1.4.30.1	ipv6InterfaceEntry	ipv6InterfaceIfIndex:int:ifindex
+table	.1.3.6.1.2.1.4.31.1.1	ipSystemStatsEntry	ipSystemStatsIPVersion:int
+table	.1.3.6.1.2.1.4.31.3.1	ipIfStatsEntry	ipIfStatsIPVersion:int,ipIfStatsIfIndex:int:ifindex
+table	.1.3.6.1.2.1.4.32.1	ipAddressPrefixEntry	ipAddressPrefixIfIndex:int:ifindex,ipAddressPrefixType:int,ipAddressPrefixPrefix:inetaddr,ipAddressPrefixLength:int
+table	.1.3.6.1.2.1.4.34.1	ipAddressEntry	ipAddressAddrType:int,ipAddressAddr:inetaddr
+table	.1.3.6.1.2.1.4.35.1	ipNetToPhysicalEntry	ipNetToPhysicalIfIndex:int:ifindex,ipNetToPhysicalNetAddressType:int,ipNetToPhysicalNetAddress:inetaddr
+table	.1.3.6.1.2.1.4.36.1	ipv6ScopeZoneIndexEntry	ipv6ScopeZoneIndexIfIndex:int:ifindex
+table	.1.3.6.1.2.1.4.37.1	ipDefaultRouterEntry	ipDefaultRouterAddressType:int,ipDefaultRouterAddress:inetaddr,ipDefaultRouterIfIndex:int:ifindex
+table	.1.3.6.1.2.1.4.39.1	ipv6RouterAdvertEntry	ipv6RouterAdvertIfIndex:int:ifindex
+table	.1.3.6.1.2.1.5.29.1	icmpStatsEntry	icmpStatsIPVersion:int
+table	.1.3.6.1.2.1.5.30.1	icmpMsgStatsEntry	icmpMsgStatsIPVersion:int,icmpMsgStatsType:int
+table	.1.3.6.1.2.1.6.13.1	tcpConnEntry	tcpConnLocalAddress:ipaddr,tcpConnLocalPort:int,tcpConnRemAddress:ipaddr,tcpConnRemPort:int
+table	.1.3.6.1.2.1.6.19.1	tcpConnectionEntry	tcpConnectionLocalAddressType:int,tcpConnectionLocalAddress:inetaddr,tcpConnectionLocalPort:int,tcpConnectionRemAddressType:int,tcpConnectionRemAddress:inetaddr,tcpConnectionRemPort:int
+table	.1.3.6.1.2.1.6.20.1	tcpListenerEntry	tcpListenerLocalAddressType:int,tcpListenerLocalAddress:inetaddr,tcpListenerLocalPort:int
+table	.1.3.6.1.2.1.7.5.1	udpEntry	udpLocalAddress:ipaddr,udpLocalPort:int
+table	.1.3.6.1.2.1.7.7.1	udpEndpointEntry	udpEndpointLocalAddressType:int,udpEndpointLocalAddress:inetaddr,udpEndpointLocalPort:int,udpEndpointRemoteAddressType:int,udpEndpointRemoteAddress:inetaddr,udpEndpointRemotePort:int,udpEndpointInstance:int
+table	.1.3.6.1.2.1.8.5.1	egpNeighEntry	egpNeighAddr:ipaddr
+table	.1.3.6.1.2.1.10.7.2.1	dot3StatsEntry	dot3StatsIndex:int:ifindex
+table	.1.3.6.1.2.1.10.7.5.1	dot3CollEntry	ifIndex:int:ifindex,dot3CollCount:int
+table	.1.3.6.1.2.1.10.7.9.1	dot3ControlEntry	dot3StatsIndex:int:ifindex
+table	.1.3.6.1.2.1.10.7.10.1	dot3PauseEntry	dot3StatsIndex:int:ifindex
+table	.1.3.6.1.2.1.10.7.11.1	dot3HCStatsEntry	dot3StatsIndex:int:ifindex
+table	.1.3.6.1.2.1.14.2.1	ospfAreaEntry	ospfAreaId:ipaddr
+table	.1.3.6.1.2.1.14.3.1	ospfStubAreaEntry	ospfStubAreaId:ipaddr,ospfStubTOS:int
+table	.1.3.6.1.2.1.14.4.1	ospfLsdbEntry	ospfLsdbAreaId:ipaddr,ospfLsdbType:int,ospfLsdbLsid:ipaddr,ospfLsdbRouterId:ipaddr
+table	.1.3.6.1.2.1.14.5.1	ospfAreaRangeEntry	ospfAreaRangeAreaId:ipaddr,ospfAreaRangeNet:ipaddr
+table	.1.3.6.1.2.1.14.6.1	ospfHostEntry	ospfHostIpAddress:ipaddr,ospfHostTOS:int
+table	.1.3.6.1.2.1.14.7.1	ospfIfEntry	ospfIfIpAddress:ipaddr,ospfAddressLessIf:int:ifindex
+table	.1.3.6.1.2.1.14.8.1	ospfIfMetricEntry	ospfIfMetricIpAddress:ipaddr,ospfIfMetricAddressLessIf:int:ifindex,ospfIfMetricTOS:int
+table	.1.3.6.1.2.1.14.9.1	ospfVirtIfEntry	ospfVirtIfAreaId:ipaddr,ospfVirtIfNeighbor:ipaddr
+table	.1.3.6.1.2.1.14.10.1	ospfNbrEntry	ospfNbrIpAddr:ipaddr,ospfNbrAddressLessIndex:int:ifindex
+table	.1.3.6.1.2.1.14.11.1	ospfVirtNbrEntry	ospfVirtNbrArea:ipaddr,ospfVirtNbrRtrId:ipaddr
+table	.1.3.6.1.2.1.14.12.1	ospfExtLsdbEntry	ospfExtLsdbType:int,ospfExtLsdbLsid:ipaddr,ospfExtLsdbRouterId:ipaddr
+table	.1.3.6.1.2.1.14.14.1	ospfAreaAggregateEntry	ospfAreaAggregateAreaID:ipaddr,ospfAreaAggregateLsdbType:int,ospfAreaAggregateNet:ipaddr,ospfAreaAggregateMask:ipaddr
+table	.1.3.6.1.2.1.14.17.1	ospfLocalLsdbEntry	ospfLocalLsdbIpAddress:ipaddr,ospfLocalLsdbAddressLessIf:int:ifindex,ospfLocalLsdbType:int,ospfLocalLsdbLsid:ipaddr,ospfLocalLsdbRouterId:ipaddr
+table	.1.3.6.1.2.1.14.18.1	ospfVirtLocalLsdbEntry	ospfVirtLocalLsdbTransitArea:ipaddr,ospfVirtLocalLsdbNeighbor:ipaddr,ospfVirtLocalLsdbType:int,ospfVirtLocalLsdbLsid:ipaddr,ospfVirtLocalLsdbRouterId:ipaddr
+table	.1.3.6.1.2.1.14.19.1	ospfAsLsdbEntry	ospfAsLsdbType:int,ospfAsLsdbLsid:ipaddr,ospfAsLsdbRouterId:ipaddr
+table	.1.3.6.1.2.1.14.20.1	ospfAreaLsaCountEntry	ospfAreaLsaCountAreaId:ipaddr,ospfAreaLsaCountLsaType:int
+table	.1.3.6.1.2.1.15.3.1	bgpPeerEntry	bgpPeerRemoteAddr:ipaddr
+table	.1.3.6.1.2.1.15.5.1	bgpPathAttrEntry	bgpPathAttrDestNetwork:ipaddr,bgpPathAttrPeer:ipaddr
+table	.1.3.6.1.2.1.15.6.1	bgp4PathAttrEntry	bgp4PathAttrIpAddrPrefix:ipaddr,bgp4PathAttrIpAddrPrefixLen:int,bgp4PathAttrPeer:ipaddr
+table	.1.3.6.1.2.1.17.1.4.1	dot1dBasePortEntry	dot1dBasePort:int
+table	.1.3.6.1.2.1.17.2.15.1	dot1dStpPortEntry	dot1dStpPort:int
+table	.1.3.6.1.2.1.17.4.3.1	dot1dTpFdbEntry	dot1dTpFdbAddress:fixed6
+table	.1.3.6.1.2.1.17.4.4.1	dot1dTpPortEntry	dot1dTpPort:int
+table	.1.3.6.1.2.1.17.5.1.1	dot1dStaticEntry	dot1dStaticAddress:fixed6,dot1dStaticReceivePort:int
+table	.1.3.6.1.2.1.25.2.3.1	hrStorageEntry	hrStorageIndex:int
+table	.1.3.6.1.2.1.25.3.2.1	hrDeviceEntry	hrDeviceIndex:int
+table	.1.3.6.1.2.1.25.3.3.1	hrProcessorEntry	hrDeviceIndex:int
+table	.1.3.6.1.2.1.25.3.4.1	hrNetworkEntry	hrDeviceIndex:int
+table	.1.3.6.1.2.1.25.3.5.1	hrPrinterEntry	hrDeviceIndex:int
+table	.1.3.6.1.2.1.25.3.6.1	hrDiskStorageEntry	hrDeviceIndex:int
+table	.1.3.6.1.2.1.25.3.7.1	hrPartitionEntry	hrDeviceIndex:int,hrPartitionIndex:int
+table	.1.3.6.1.2.1.25.3.8.1	hrFSEntry	hrFSIndex:int
+table	.1.3.6.1.2.1.25.4.2.1	hrSWRunEntry	hrSWRunIndex:int
+table	.1.3.6.1.2.1.25.5.1.1	hrSWRunPerfEntry	hrSWRunIndex:int
+table	.1.3.6.1.2.1.25.6.3.1	hrSWInstalledEntry	hrSWInstalledIndex:int
+table	.1.3.6.1.2.1.31.1.1.1	ifXEntry	ifIndex:int:ifindex
+table	.1.3.6.1.2.1.31.1.2.1	ifStackEntry	ifStackHigherLayer:int:ifindex,ifStackLowerLayer:int:ifindex
+table	.1.3.6.1.2.1.31.1.3.1	ifTestEntry	ifIndex:int:ifindex
+table	.1.3.6.1.2.1.31.1.4.1	ifRcvAddressEntry	ifIndex:int:ifindex,ifRcvAddressAddress:octets
+table	.1.3.6.1.2.1.47.1.1.1.1	entPhysicalEntry	entPhysicalIndex:int
+table	.1.3.6.1.2.1.47.1.2.1.1	entLogicalEntry	entLogicalIndex:int
+table	.1.3.6.1.2.1.47.1.3.1.1	entLPMappingEntry	entLogicalIndex:int,entLPPhysicalIndex:int
+table	.1.3.6.1.2.1.47.1.3.2.1	entAliasMappingEntry	entPhysicalIndex:int,entAliasLogicalIndexOrZero:int
+table	.1.3.6.1.2.1.47.1.3.3.1	entPhysicalContainsEntry	entPhysicalIndex:int,entPhysicalChildIndex:int
+table	.1.3.6.1.2.1.77.1.1.1	ifInvStackEntry	ifStackLowerLayer:int:ifindex,ifStackHigherLayer:int:ifindex

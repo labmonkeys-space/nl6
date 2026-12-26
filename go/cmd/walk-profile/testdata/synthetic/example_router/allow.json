@@ -1,0 +1,21 @@
+{
+  "subtrees": [
+    {"oid": ".1.0.8802.1.1.2", "reason": "LLDP-MIB, which nl6 serves from its topology"},
+    {"oid": ".1.3.6.1.2.1.1", "reason": "system group"},
+    {"oid": ".1.3.6.1.2.1.2", "reason": "interfaces group"},
+    {"oid": ".1.3.6.1.2.1.3", "reason": "address translation table, indexed by an ifIndex and a network address"},
+    {"oid": ".1.3.6.1.2.1.4", "reason": "IP addresses, neighbours and routes, which name interfaces"},
+    {"oid": ".1.3.6.1.2.1.6", "reason": "TCP scalars of types nl6 does not declare"},
+    {"oid": ".1.3.6.1.2.1.10.7", "reason": "EtherLike-MIB, indexed by an ifIndex"},
+    {"oid": ".1.3.6.1.2.1.14", "reason": "OSPF-MIB, whose instances can end in .0"},
+    {"oid": ".1.3.6.1.2.1.17", "reason": "BRIDGE-MIB, whose ports name interfaces"},
+    {"oid": ".1.3.6.1.2.1.25", "reason": "HOST-RESOURCES-MIB, with hrSystemUptime.0"},
+    {"oid": ".1.3.6.1.2.1.31", "reason": "ifXTable and ifStackTable"},
+    {"oid": ".1.3.6.1.2.1.47", "reason": "ENTITY-MIB, with pointers to interfaces"},
+    {"oid": ".1.3.6.1.2.1.99", "reason": "ENTITY-SENSOR-MIB, a table outside the MIB extract"},
+    {"oid": ".1.3.6.1.4.1.9.9.99999", "reason": "invented objects under the enterprise number of the profile"},
+    {"oid": ".1.3.6.1.4.1.32473", "reason": "enterprise number for documentation (RFC 5612), foreign to the profile"},
+    {"oid": ".1.3.6.1.4.1.99999", "reason": "invented enterprise number that starts with the digits of the profile's own"},
+    {"oid": ".1.3.6.1.6.3.10", "reason": "SNMP framework group, with snmpEngineID"}
+  ]
+}

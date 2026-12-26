@@ -1,0 +1,51 @@
+model	example_router
+dropped	.1.0.8802.1.1.2.1.4.1.1.9.0.5.1	LLDP subtree, served by the topology
+dropped	.1.3.6.1.2.1.1.3.0	served live by nl6
+dropped	.1.3.6.1.2.1.1.5.0	served live by nl6
+dropped	.1.3.6.1.2.1.1.6.0	served live by nl6
+dropped	.1.3.6.1.2.1.2.2.1.1.9	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.2.2.1.2.9	nl6 would send another type
+dropped	.1.3.6.1.2.1.2.2.1.2.14	OCTET STRING is not valid UTF-8
+dropped	.1.3.6.1.2.1.2.2.1.3.77	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.2.2.1.4.12.1	instance does not decode through the table's INDEX
+dropped	.1.3.6.1.2.1.2.2.1.6.12	OCTET STRING is not valid UTF-8
+dropped	.1.3.6.1.2.1.2.2.1.8.100	value is not a state of the column
+dropped	.1.3.6.1.2.1.2.2.1.10.5	column owned by the interface engine
+dropped	.1.3.6.1.2.1.2.2.1.21.5	value falls back to OCTET STRING on a typed leaf
+dropped	.1.3.6.1.2.1.2.2.1.22.5	nl6 would send another type
+dropped	.1.3.6.1.2.1.4.20.1.2.198.51.100.9	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.4.20.1.2.203.0.113.7	value is not an ifIndex
+dropped	.1.3.6.1.2.1.4.24.2.1.5.198.51.100.0.2.0.192.0.2.254	value is not an ifIndex
+dropped	.1.3.6.1.2.1.4.34.1.5.1.4.192.0.2.1	nl6 would send another type
+dropped	.1.3.6.1.2.1.4.34.1.5.1.4.198.51.100.9	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.6.9.0	nl6 would send another type
+dropped	.1.3.6.1.2.1.6.17.0	nl6 would send another type
+dropped	.1.3.6.1.2.1.10.7.2.1.2.5	nl6 would send another type
+dropped	.1.3.6.1.2.1.14.1.1.0	nl6 would send another type
+dropped	.1.3.6.1.2.1.14.7.1.12.192.0.2.5	instance does not decode through the table's INDEX
+dropped	.1.3.6.1.2.1.25.1.2.0	OCTET STRING is not valid UTF-8
+dropped	.1.3.6.1.2.1.25.1.4.0	nl6 would send another type
+dropped	.1.3.6.1.2.1.25.3.2.1.4.1	foreign enterprise arc
+dropped	.1.3.6.1.2.1.31.1.1.1.1.9	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.31.1.1.1.6.5	column owned by the interface engine
+dropped	.1.3.6.1.2.1.31.1.1.1.18.12	value spelled like an SNMP exception
+dropped	.1.3.6.1.2.1.31.1.1.1.19.5	nl6 would send another type
+dropped	.1.3.6.1.2.1.31.1.2.1.3.9.0	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.47.1.1.1.1.7.1	value spelled like an SNMP exception
+dropped	.1.3.6.1.2.1.47.1.3.2.1.2.10.0	nl6 would send another type
+dropped	.1.3.6.1.2.1.47.1.3.2.1.2.11.0	references an ifIndex outside the interface set
+dropped	.1.3.6.1.2.1.99.1.1.1.4.10	object unknown to the MIB extract
+dropped	.1.3.6.1.4.1.9.9.99999.1.1.1.2.7.0	object unknown to the MIB extract
+dropped	.1.3.6.1.4.1.9.9.99999.1.2.0	object unknown to the MIB extract
+dropped	.1.3.6.1.4.1.32473.1.1.0	foreign enterprise arc
+dropped	.1.3.6.1.4.1.99999.1.1.0	foreign enterprise arc
+dropped	.1.3.6.1.6.3.10.2.1.1.0	SNMP framework group
+note	interface 9 of the walk is left out: nl6 would send another type
+note	interface 14 of the walk is left out: OCTET STRING is not valid UTF-8
+note	ifStackTable puts ifIndex 4 of the profile ("Bundle1") over ifIndex 1 ("Ethernet0/1"), and the name is not <parent>.<n>
+note	ifNumber.0 is "8" and the profile has 5 interfaces
+note	ifOperStatus.2 of the profile is "1" and nl6 answers "2", because ifAdminStatus.2 is "2"
+note	an OBJECT IDENTIFIER index part is not renumbered and may hold an old ifIndex (rows: 2, first of the profile: .1.3.6.1.2.1.4.24.7.1.7.1.4.203.0.113.0.24.3.0.0.5.1.4.192.0.2.254)
+note	the zone of an address in an index is not renumbered and may hold an old ifIndex (rows: 1, first of the profile: .1.3.6.1.2.1.4.35.1.7.1.4.20.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.16.0.0.0.5)
+note	nl6 answers interface columns of its own where the walk has no row: .1.3.6.1.2.1.2.2.1.9 (5 interfaces), .1.3.6.1.2.1.2.2.1.10 (4 interfaces), .1.3.6.1.2.1.2.2.1.11 (5 interfaces), .1.3.6.1.2.1.2.2.1.13 (5 interfaces), .1.3.6.1.2.1.2.2.1.14 (5 interfaces), .1.3.6.1.2.1.2.2.1.16 (5 interfaces), .1.3.6.1.2.1.2.2.1.17 (5 interfaces), .1.3.6.1.2.1.2.2.1.19 (5 interfaces), .1.3.6.1.2.1.2.2.1.20 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.2 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.3 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.4 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.5 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.6 (4 interfaces), .1.3.6.1.2.1.31.1.1.1.7 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.8 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.9 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.10 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.11 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.12 (5 interfaces), .1.3.6.1.2.1.31.1.1.1.13 (5 interfaces)
+note	hrSystemUptime.0 is "123456" and nl6 answers the uptime of the simulated device

@@ -1,0 +1,10 @@
+{
+  "slug": "example_router",
+  "model": "Example R1, an invented device",
+  "software": "ExampleOS 1.2.3, an invented system",
+  "captured": "never: every row is synthetic, written by hand on 2026-12-23",
+  "own_pen": "9",
+  "tool_version": "none: no tool made this walk",
+  "publication_approved_by": "not applicable: it holds no data of a real device",
+  "licence": "Apache-2.0"
+}
