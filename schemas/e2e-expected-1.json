@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nl6.eu/schemas/e2e-expected-1.json",
+  "title": "nl6-e2e expected file",
+  "description": "What a correct monitoring application must have received during one nl6-e2e run, taken from the send journal of nl6.",
+  "type": "object",
+  "required": ["schema_version", "run", "events", "periodic", "not_sent", "state", "scenarios"],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this format, MAJOR.MINOR.PATCH. This schema accepts every 1.x version: a minor version only adds fields.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "run": {
+      "description": "Identifies the run.",
+      "type": "object",
+      "required": ["nl6_version", "started_at", "ended_at", "test_file_sha256"],
+      "properties": {
+        "nl6_version": { "description": "Version of the nl6 the run drove.", "type": "string" },
+        "started_at": { "description": "Start of the run, RFC 3339 in UTC with milliseconds.", "type": "string" },
+        "ended_at": { "description": "End of the run, RFC 3339 in UTC with milliseconds.", "type": "string" },
+        "test_file_sha256": { "description": "Hex SHA-256 of the test file bytes.", "type": "string" }
+      }
+    },
+    "events": {
+      "description": "Sends with outcome sent and cause state-change or on-demand, in seq order. Each must arrive once.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    },
+    "periodic": {
+      "description": "Sends with outcome sent and cause periodic or background, counted per group. Sorted by device as an IPv4 address, protocol, collector, cause, entry, subscription ID and kind.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/periodic" }
+    },
+    "not_sent": {
+      "description": "Sends that failed on the wire (outcome send-failed), whatever their cause, in seq order.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    },
+    "state": {
+      "description": "The fleet snapshot of nl6 at the end of the run, unchanged.",
+      "type": "object"
+    },
+    "scenarios": {
+      "description": "The load-test reports of the run's scenario steps, unchanged.",
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  },
+  "$defs": {
+    "row": {
+      "description": "One journal row, unchanged.",
+      "type": "object",
+      "required": ["seq", "time", "device", "sys_name", "protocol", "collector", "cause", "outcome", "id"],
+      "properties": {
+        "seq": { "description": "Record order.", "type": "integer", "minimum": 0 },
+        "time": { "description": "RFC 3339 in UTC with milliseconds.", "type": "string" },
+        "device": { "description": "IPv4 address of the sending device.", "type": "string" },
+        "sys_name": { "type": "string" },
+        "protocol": { "description": "trap, syslog or yang-push.", "type": "string" },
+        "collector": { "description": "host:port the send went to.", "type": "string" },
+        "cause": { "description": "Why the send happened.", "type": "string", "enum": ["state-change", "on-demand", "periodic", "background"] },
+        "outcome": { "description": "Whether the write reached the kernel.", "type": "string", "enum": ["sent", "send-failed"] },
+        "id": { "$ref": "#/$defs/id" }
+      }
+    },
+    "id": {
+      "description": "Identity of a send. A field that does not apply to the row's protocol is absent.",
+      "type": "object",
+      "properties": {
+        "entry": { "type": "string" },
+        "trap_oid": { "type": "string" },
+        "app_name": { "type": "string" },
+        "msgid": { "type": "string" },
+        "facility": { "type": "integer" },
+        "severity": { "type": "integer" },
+        "subscription_id": { "type": "integer", "minimum": 0 },
+        "kind": { "type": "string" },
+        "message_id": { "type": "integer", "minimum": 0 },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["if_index", "if_name"],
+            "properties": {
+              "if_index": { "type": "integer" },
+              "if_name": { "type": "string" },
+              "admin_status": { "type": "string" },
+              "oper_status": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "periodic": {
+      "description": "A group of periodic or background sends that share device, protocol, collector, cause and identity.",
+      "type": "object",
+      "required": ["device", "protocol", "collector", "cause", "count", "first_sent_at", "last_sent_at"],
+      "properties": {
+        "device": { "type": "string" },
+        "protocol": { "type": "string" },
+        "collector": { "type": "string" },
+        "cause": { "type": "string", "enum": ["periodic", "background"] },
+        "entry": { "description": "Catalog entry of a trap or syslog send.", "type": "string" },
+        "subscription_id": { "description": "Subscription of a yang-push send.", "type": "integer", "minimum": 0 },
+        "kind": { "description": "Kind of a yang-push send.", "type": "string" },
+        "count": { "type": "integer", "minimum": 1 },
+        "first_sent_at": { "description": "Time of the group's first row, copied from the journal.", "type": "string" },
+        "last_sent_at": { "description": "Time of the group's last row, copied from the journal.", "type": "string" }
+      }
+    }
+  }
+}
