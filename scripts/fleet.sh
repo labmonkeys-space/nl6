@@ -126,6 +126,7 @@ case "$cmd" in
                         gnmi_dialout,
                         if_error_scenario,
                         if_flap_scenario,
+                        if_load_scenario,
                         optical_scenario,
                         sys_name,
                         location,

@@ -148,7 +148,7 @@ func (s *SNMPServer) handleSingleRequest(requestData []byte, clientAddr *net.UDP
 // cisco_crs_x ships static rows for ifXTable columns 1, 6, 10, 15 and 18 only,
 // so `.6.*` + `.10.*` is 288 statically while `.7`-`.9` and `.11`-`.13` add 144
 // steps each to the real walk and zero to sortedOIDs. Every device has the
-// cycler (both creation paths call InitIfCountersWithScenario), so 288 was 4x
+// cycler (both creation paths call InitIfCountersWithLoad), so 288 was 4x
 // too small and the test that pinned it shared the blind spot it existed to
 // remove (nl6#542 review A1).
 //

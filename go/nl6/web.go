@@ -159,6 +159,12 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ifLoadScenario, err := ParseIfLoadScenario(req.IfLoadScenario)
+	if err != nil {
+		sendErrorResponse(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	opticalScenario, err := ParseOpticalScenario(req.OpticalScenario)
 	if err != nil {
 		sendErrorResponse(w, err.Error(), http.StatusBadRequest)
@@ -193,6 +199,7 @@ func createDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		YangPush:        req.YangPush,
 		IfErrorScenario: ifErrScenario,
 		IfFlapScenario:  ifFlapScenario,
+		IfLoadScenario:  ifLoadScenario,
 		OpticalScenario: opticalScenario,
 		SetAdmission:    setAdmission,
 	}

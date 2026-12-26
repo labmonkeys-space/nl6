@@ -510,7 +510,7 @@ Every per-interface counter listed below is generated dynamically, not read from
 
 | Column | OID column | Derivation |
 |--------|-----------|------------|
-| `ifHCInOctets` | `.6` | master dial (sine wave, 60 to 100 % of `ifHighSpeed` / `ifSpeed`, 1 h period) |
+| `ifHCInOctets` | `.6` | master dial (sine wave inside the [load band](#per-device-load-scenario), by default 60 to 100 % of `ifHighSpeed` / `ifSpeed`, 1 h period) |
 | `ifHCInUcastPkts` | `.7` | `baseInUcast + (inDeltaOctets / pktSizeIn) × ucastRatioIn` |
 | `ifHCInMulticastPkts` | `.8` | same shape, `mcastRatioIn` |
 | `ifHCInBroadcastPkts` | `.9` | same shape, `bcastRatioIn` |
@@ -562,20 +562,20 @@ At 400 Gb/s that is roughly 5×10⁷ octets per millisecond.
 
 Properties common to every dynamic counter:
 
-- **Monotonic.** The underlying octet integral never decreases (rate floor is 60 % of `ifSpeed`), and every derivation is base-plus-growth, so Counter64 columns are strictly increasing. Counter32 shadow columns wrap naturally at 2³². `ifCounterDiscontinuityTime` (`.19`) is not served: no shipped profile carries it and the cycler does not synthesise it, so a GET answers `noSuchObject`. Wrap is inherent, not a discontinuity.
-- **Pre-seeded.** Each counter starts at a base derived from ~24 h of traffic, ratios, and the active error scenario (see below) so a fresh device doesn't look unrealistically pristine.
+- **Monotonic.** The underlying octet integral never decreases (the lowest rate of any load band is 1 % of `ifSpeed`, and 60 % by default), and every derivation is base-plus-growth, so Counter64 columns are strictly increasing. Counter32 shadow columns wrap naturally at 2³². `ifCounterDiscontinuityTime` (`.19`) is not served: no shipped profile carries it and the cycler does not synthesise it, so a GET answers `noSuchObject`. Wrap is inherent, not a discontinuity.
+- **Pre-seeded.** Each counter starts at a base derived from ~24 h of traffic at the interface's mean load, ratios, and the active error scenario (see below) so a fresh device doesn't look unrealistically pristine.
 - **Per-interface variance.** Packet-size divisor jitters ±20 % around 500 B. Mix ratios jitter ±3 % around 85 / 10 / 5 (in) and 90 / 8 / 2 (out). Error and discard ppm values are drawn once from the scenario band. Every draw comes from a seed hashed from the device IP, interface by interface in ascending ifIndex order, so a device draws the same values after a restart and two devices draw different ones.
-- **Sine-driven correlation.** All derived counters share the master octet sine wave, so when a link is "quiet" (60 % of `ifSpeed`) the full counter family slows together, matching how real hardware behaves under reduced traffic.
+- **Sine-driven correlation.** All derived counters share the master octet sine wave, so when a link is at the low point of its sine the full counter family slows together, matching how real hardware behaves under reduced traffic.
 - **SNMP ↔ sFlow agreement.** Both read paths resolve the same counter engine, so an sFlow `counter_sample` and an SNMP GET evaluated at the same instant carry the same values. Two varbinds in one SNMP response are two instants (see above).
 - **Zero-goroutine cost.** Every counter is computed on-demand from the current time against analytic formulas. There is no per-interface goroutine, no polling loop.
 - Values are visible on both `GET` and `GETNEXT` / `GETBULK`.
 
-**Counter32 wrap guidance.** The fastest-wrapping objects on the device are the two octet columns: `ifInOctets` / `ifOutOctets` cover 2³² octets in about **3.4 s at 10 Gb/s** and about **86 ms at 400 Gb/s** at line rate (the dial's 60 to 100 % duty cycle stretches that by at most two thirds).
+**Counter32 wrap guidance.** The fastest-wrapping objects on the device are the two octet columns: `ifInOctets` / `ifOutOctets` cover 2³² octets in about **3.4 s at 10 Gb/s** and about **86 ms at 400 Gb/s** at line rate, and a lighter load stretches that in proportion.
 No poll interval makes a 32-bit octet counter usable at those speeds, which is why RFC 2863 §3.1.6 requires the 64-bit octet counters above 20 Mb/s.
 Poll `ifHCInOctets` / `ifHCOutOctets` instead.
 
 The packet columns wrap more slowly.
-At 10 Gbps / 80 % util / 500 B average packet size, `ifInUcastPkts` wraps every ~26 minutes, and every ~2.6 minutes at 100 Gbps.
+At 10 Gbps / 80 % util / 500 B average packet size, `ifInUcastPkts` wraps every ~42 minutes, and every ~4.2 minutes at 100 Gbps.
 The rule is the same one: above 20 Mb/s, poll the HC columns.
 Collectors handle a wrap via the delta-modulo convention, which only works if the poll interval is shorter than the wrap.
 
@@ -592,6 +592,34 @@ The `ifInErrors` / `ifOutErrors` / `ifInDiscards` / `ifOutDiscards` rates are dr
 
 Set for the auto-start batch via the CLI flag `-if-error-scenario <name>`, or per-device via `if_error_scenario` in the `POST /api/v1/devices` body.
 See [CLI flags reference](cli-flags.md#error--discard-scenario) and [Web API reference](web-api.md#create-devices).
+
+### Per-device load scenario
+
+Each device has one load band.
+An interface that is up, does not declare speed 0 and has neither a parent nor members runs a one-hour sine inside it:
+
+| Scenario | Share of the interface speed | Typical dashboard appearance |
+|----------|------------------------------|------------------------------|
+| `idle` | 1 to 10 % | Unused access ports |
+| `typical` | 10 to 40 % | Ordinary production links |
+| `busy` | 40 to 70 % | Loaded links below an 80 % alert |
+| `saturated` *(default)* | 60 to 100 % | Links that cross an 80 % alert every hour |
+
+Under `idle`, `typical` and `busy` each such interface draws its own mean and its own swing from the device IP, so two ports of one device carry different loads and a device draws the same loads after a restart.
+Under `saturated` each averages 80 % and swings over the full band, so the load of two ports differs only in phase.
+Both directions of an interface share the mean and the swing and differ in phase.
+
+The other interfaces follow from these:
+
+- A subinterface or a stacked interface carries a share of its parent, so its own utilisation can be below the band.
+- An aggregate carries the sum of its members.
+- An interface that declares speed 0 carries nothing in any band.
+
+The octet, packet, error and discard counters all follow the band, over SNMP, gNMI, sFlow counter samples, NETCONF and YANG-Push.
+The band does not change flow records, whose volume comes from the device's flow profile, or the counter text of the SSH CLI, which is static.
+
+Set for the auto-start batch via the CLI flag `-if-load-scenario <name>`, or per-device via `if_load_scenario` in the `POST /api/v1/devices` body.
+`GET /api/v1/devices` reports the band of a device that is not on the default.
 
 ### Example walks
 
