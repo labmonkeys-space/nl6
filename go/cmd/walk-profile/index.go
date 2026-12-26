@@ -82,10 +82,11 @@ func (p IndexPart) arcs(rest OID) (int, error) {
 			return 0, errors.New("the length is missing")
 		}
 		// Bounded first, so that no length can wrap where int has 32 bits.
-		if rest[0] > math.MaxInt32 || int(rest[0]) > len(rest)-1 {
-			return 0, fmt.Errorf("length %d and only %d arcs left", rest[0], len(rest)-1)
+		length := rest[0]
+		if length > math.MaxInt32 || int(length) > len(rest)-1 {
+			return 0, fmt.Errorf("length %d and only %d arcs left", length, len(rest)-1)
 		}
-		return int(rest[0]), nil
+		return int(length), nil
 	case p.Kind == kindInt:
 		n = 1
 	case p.Kind == kindIPAddr:
