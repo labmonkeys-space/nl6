@@ -72,7 +72,7 @@ WEB_DIR := go/nl6/web
 
 UNAME_S := $(shell uname -s)
 
-.PHONY: all build reconcile e2e yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis check-capture-leak run test test-race test-web test-fleet test-setup-e2e check-headers check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
+.PHONY: all build reconcile e2e yang-cache gen-gnmi-catalog test-gnmi-drift gen-junos-chassis gen-xr-chassis gen-walk-profile gen-walk-profile-rules check-capture-leak run test test-race test-web test-fleet test-setup-e2e check-headers check-guard-file tidy check-tidy dist packages smoke set-nix-version set-ansible-version nix-vendor-hash check-ansible-version sbom-curate check-sbom-coverage check-ansible clean docker-build docker-push docker-up docker-down help version \
         check-go check-docker check-buildx check-linux check-node check-node-runtime \
         docs-install docs-serve docs-build docs-e2e-schema docs-typecheck docs-test docs-check-orphans docs-check-csp docs-audit-overrides docs-audit-overrides-test docs-clean \
         check-release-integrity check-release-integrity-test \
@@ -151,6 +151,14 @@ gen-gnmi-catalog: check-go yang-cache
 	  -yang $(abspath $(CISCO_YANG_DIR)) -modules cmd/xr-chassis/yang-modules.txt \
 	  -bindings nl6/resources/cisco_asr9902/gnmi-bindings.json \
 	  -out nl6/resources/cisco_asr9902/gnmi.json
+
+## gen-walk-profile: Render the walk models of go/cmd/walk-profile/models into resource parts, and list the rows left out
+gen-walk-profile: check-go
+	cd go && go run ./cmd/walk-profile render -models cmd/walk-profile/models -resources nl6/resources
+
+## gen-walk-profile-rules: Regenerate the snapshot of nl6's typing and engine rules that go/cmd/walk-profile embeds
+gen-walk-profile-rules: check-go
+	cd go && NL6_UPDATE_WALK_PROFILE_RULES=1 go test ./nl6/ -run '^TestWalkProfileRulesSnapshot$$' -count=1
 
 ## test-gnmi-drift: Regenerate every generated gnmi.json from the pinned YANG and fail on a difference (a missing cache fails, never skips)
 test-gnmi-drift: check-go yang-cache
