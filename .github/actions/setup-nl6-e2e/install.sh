@@ -2,7 +2,8 @@
 # Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 
-# Installs the nl6-e2e binary of one nl6 release on a GitHub Actions runner.
+# Installs the nl6-e2e binary of one nl6 release on a GitHub Actions or a
+# Forgejo Actions runner.
 #
 # It downloads the binary for the runner's OS and architecture, checks it
 # against the release's checksums.txt, verifies that the release workflow of
@@ -10,8 +11,12 @@
 # job's later steps. Any failed check stops the job before anything is on the
 # PATH.
 #
-# Environment: NL6_E2E_VERSION (a release tag), GH_TOKEN, and the runner's own
-# RUNNER_OS, RUNNER_ARCH, RUNNER_TEMP, GITHUB_PATH and GITHUB_OUTPUT.
+# The download needs no token. The build is verified with cosign where the
+# runner has it and with gh otherwise, and a runner with neither fails.
+#
+# Environment: NL6_E2E_VERSION (a release tag), the runner's own RUNNER_OS,
+# RUNNER_ARCH, RUNNER_TEMP, GITHUB_PATH and GITHUB_OUTPUT, and GH_TOKEN, which
+# only gh reads.
 
 set -eu
 
@@ -32,8 +37,10 @@ asset="nl6-e2e-$os-$arch"
 
 dir="$RUNNER_TEMP/nl6-e2e-$version"
 mkdir -p "$dir/bin"
-gh release download "$version" --repo "$repo" --dir "$dir" --clobber \
-  --pattern "$asset" --pattern checksums.txt
+for file in "$asset" checksums.txt checksums.txt.cosign.bundle; do
+  curl -fsSL --retry 3 -o "$dir/$file" \
+    "https://github.com/$repo/releases/download/$version/$file"
+done
 
 # Only the line of this asset: checksums.txt lists every file of the release,
 # and a release without that line must fail and not pass as "nothing to check".
@@ -47,13 +54,27 @@ else
   (cd "$dir" && shasum -a 256 -c checksum)
 fi
 
-# The checksum file comes from the same release as the binary, so it proves a
-# clean download and nothing more. The attestation proves who built it, and
-# from which tag: without the ref, an attested binary of another release that
-# was uploaded under this tag would pass.
-gh attestation verify "$dir/$asset" --repo "$repo" \
-  --signer-workflow "$repo/.github/workflows/release.yml" \
-  --source-ref "refs/tags/$version"
+# The checksum file comes from the same release as the binary, so on its own
+# it proves a clean download and nothing more. Who built the binary, and from
+# which tag, is proved in one of two ways. cosign verifies the signature of
+# checksums.txt, which the check above has tied the binary to. gh verifies the
+# attestation of the binary itself. Both name the tag: without it, a file the
+# release workflow built for another release and uploaded under this tag
+# would pass.
+workflow="$repo/.github/workflows/release.yml"
+if command -v cosign > /dev/null; then
+  cosign verify-blob "$dir/checksums.txt" \
+    --bundle "$dir/checksums.txt.cosign.bundle" \
+    --certificate-identity "https://github.com/$workflow@refs/tags/$version" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+elif command -v gh > /dev/null; then
+  gh attestation verify "$dir/$asset" --repo "$repo" \
+    --signer-workflow "$workflow" \
+    --source-ref "refs/tags/$version"
+else
+  echo "setup-nl6-e2e: needs cosign or gh on the PATH to verify the build provenance" >&2
+  exit 1
+fi
 
 install -m 0755 "$dir/$asset" "$dir/bin/nl6-e2e"
 

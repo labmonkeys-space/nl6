@@ -3,15 +3,16 @@
 
 name: Set up nl6-e2e
 description: >-
-  Install one released version of the nl6-e2e test runner, after checking its
-  checksum and its build provenance, and put it on the PATH.
+  Install one released version of the nl6-e2e test runner on a GitHub Actions
+  or a Forgejo Actions runner, after checking its checksum and its build
+  provenance, and put it on the PATH.
 
 inputs:
   version:
     description: Release tag of nl6 to install nl6-e2e from, for example v0.43.0.
     required: true
   token:
-    description: Token that reads the release and its attestation.
+    description: Token that reads the attestation. Used only where gh verifies the build, on a runner without cosign.
     default: ${{ github.token }}
 
 outputs:
