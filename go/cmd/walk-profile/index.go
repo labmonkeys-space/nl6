@@ -8,6 +8,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -80,8 +81,8 @@ func (p IndexPart) arcs(rest OID) (int, error) {
 		if len(rest) == 0 {
 			return 0, errors.New("the length is missing")
 		}
-		// Compared as uint64, so that no length can wrap into a small one.
-		if uint64(rest[0]) > uint64(len(rest)-1) {
+		// Bounded first, so that no length can wrap where int has 32 bits.
+		if rest[0] > math.MaxInt32 || int(rest[0]) > len(rest)-1 {
 			return 0, fmt.Errorf("length %d and only %d arcs left", rest[0], len(rest)-1)
 		}
 		return int(rest[0]), nil
