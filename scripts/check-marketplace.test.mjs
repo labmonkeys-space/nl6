@@ -44,6 +44,33 @@ assert.equal(stale.length, 2);
 assert.match(stale[0], /README\.md:1: .*v0\.44\.0.*v0\.45\.0/);
 assert.match(stale[1], /README\.md:3: /);
 
+// Every way an example can name a release is checked: a tag ref, a quoted
+// input and a flow mapping.
+const example = (...lines) => findings({ ...good, docs: { 'README.md': lines.join('\n') } });
+assert.deepEqual(example('- uses: labmonkeys-space/nl6@v0.44.0', '  with: { version: "v0.44.0" }'), []);
+assert.match(example('- uses: labmonkeys-space/nl6@v0.43.0')[0], /README\.md:1: .*v0\.43\.0/);
+assert.match(example(readme, '', '- uses: https://github.com/labmonkeys-space/nl6@<SHA>  # v0.43.0')[0], /README\.md:5: /);
+assert.match(example('- uses: labmonkeys-space/nl6@<SHA>  # v0.44.0', '  with:', '    version: "v0.43.0"')[0], /README\.md:3: /);
+assert.match(example('- uses: labmonkeys-space/nl6@<SHA>  # v0.44.0', '  with: { version: v0.43.0 }')[0], /README\.md:2: /);
+
+// An example that names no release cannot be held to the current one.
+assert.match(example('- uses: labmonkeys-space/nl6@main')[0], /README\.md:1: .*names no release/);
+
+// A version outside an example's step is not the action's: another step, a
+// block after a blank line, and a container image that shares the name.
+assert.deepEqual(
+  example(
+    readme,
+    '- uses: actions/setup-go@<SHA>  # v7.1.0',
+    '  with:',
+    '    version: v1.2.3',
+    '',
+    'version: v1.2.3',
+    'image: ghcr.io/labmonkeys-space/nl6@sha256:abc  # v0.40.0',
+  ),
+  [],
+);
+
 // Other versions on the page are not action examples.
 assert.deepEqual(
   findings({ ...good, docs: { 'README.md': `${readme}\n| YANG-Push | New in v0.40.0 |\n![x](shot-v0.9.0.png)` } }),

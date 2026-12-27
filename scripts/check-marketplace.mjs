@@ -20,7 +20,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DESCRIPTION_LIMIT = 125;
-const ACTION = 'labmonkeys-space/nl6@';
+const ACTION_REPO = 'labmonkeys-space/nl6';
+// A step that calls the action. The group is its ref and the rest of the line.
+const USES = new RegExp(`uses:\\s*(?:https://github\\.com/)?${ACTION_REPO}@(.*)`);
 const OLD_PATH = '.github/actions/setup-nl6-e2e@';
 // The pages that show how to call the action. README.md is the listing body.
 const PAGES = ['README.md', 'docs/reference/e2e-runner.md'];
@@ -45,6 +47,11 @@ export function actionDescription(yaml) {
  * action is the text of the root action.yml (null when the file is missing),
  * version the release version without its "v", and docs the text of each page
  * by path. A blockquote line is a note about the past and is never checked.
+ *
+ * An example is a `uses:` line and the lines of its step, up to a blank line,
+ * a code fence or the next step. Its `uses:` line must name the release, as
+ * the ref or in a trailing comment, and so must a `version:` input in the
+ * step. A `version:` anywhere else on a page is not the action's.
  */
 export function findings({ action, version, docs }) {
   const found = [];
@@ -62,20 +69,33 @@ export function findings({ action, version, docs }) {
   for (const [path, text] of Object.entries(docs)) {
     const lines = text.split('\n').map((line, i) => ({ line, at: `${path}:${i + 1}` }));
     const checked = lines.filter(({ line }) => !line.trimStart().startsWith('>'));
+    let inExample = false;
     for (const { line, at } of checked) {
       if (line.includes(OLD_PATH)) {
         found.push(`${at}: names the action at its old path, ${OLD_PATH.slice(0, -1)}`);
         continue;
       }
-      const shown = line.includes(ACTION)
-        ? line.match(/#\s*v(\d+\.\d+\.\d+)/)
-        : line.match(/^\s*version:\s*v(\d+\.\d+\.\d+)/);
-      if (shown && shown[1] !== version) {
-        found.push(`${at}: the example shows v${shown[1]}, the release is v${version}`);
+      const uses = line.match(USES);
+      let shown = [];
+      if (uses) {
+        inExample = true;
+        shown = [...uses[1].matchAll(/\bv(\d+\.\d+\.\d+)/g)];
+        if (shown.length === 0) {
+          found.push(`${at}: the example names no release, pin a commit and add "# v${version}"`);
+        }
+      } else if (line.trim() === '' || /^\s*(```|- )/.test(line)) {
+        inExample = false;
+      } else if (inExample) {
+        shown = [...line.matchAll(/\bversion:\s*["']?v?(\d+\.\d+\.\d+)/g)];
+      }
+      for (const [, release] of shown) {
+        if (release !== version) {
+          found.push(`${at}: the example shows v${release}, the release is v${version}`);
+        }
       }
     }
-    if (path === 'README.md' && !checked.some(({ line }) => line.includes(ACTION))) {
-      found.push(`README.md shows no "uses: ${ACTION}..." example, and it is the listing body`);
+    if (path === 'README.md' && !checked.some(({ line }) => USES.test(line))) {
+      found.push(`README.md shows no "uses: ${ACTION_REPO}@..." example, and it is the listing body`);
     }
   }
   return found;
