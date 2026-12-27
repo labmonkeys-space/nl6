@@ -29,8 +29,9 @@ func TestLoadedProfileIsCollectableAfterDeviceCreation(t *testing.T) {
 	if mc.ifCounters.Load() == nil {
 		t.Fatal("asr9k built no interface cycler; the test would prove nothing")
 	}
+	// sm, res and mc are not used below, so nothing on this stack holds the
+	// profile from here on.
 	wp := weak.Make(res)
-	sm, res, mc = nil, nil, nil
 	for i := 0; i < 3 && wp.Value() != nil; i++ {
 		runtime.GC()
 	}
