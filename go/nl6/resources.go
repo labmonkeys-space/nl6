@@ -1489,6 +1489,7 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 	// That map now steps OVER sysName.0 and sysLocation.0 (and the live
 	// sysUpTime.0), so the fast path needs to know where it does (nl6#1031).
 	resources.systemGapPreds = systemGapPredecessors(resources.sortedOIDs)
+	resources.stackLayers = stackLayersOf(resources)
 }
 
 // ListAvailableResources lists all available resource directories in the resources directory

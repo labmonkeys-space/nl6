@@ -101,6 +101,10 @@ type DeviceResources struct {
 	// none of which is in sortedOIDs. The GETNEXT fast path must not take
 	// the precomputed successor of these (nl6#1031). At most three entries.
 	systemGapPreds []string `json:"-"`
+	// stackLayers is the profile's active ifStackTable, read once at load:
+	// which interface is stacked on one lower layer and which aggregates
+	// several. Immutable after buildResourceIndexes. Zero value: no stacking.
+	stackLayers stackLayers `json:"-"`
 }
 
 // Device simulator represents a single simulated device
