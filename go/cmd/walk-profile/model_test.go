@@ -209,7 +209,11 @@ func TestLoadModelAcceptsMinimal(t *testing.T) {
 // A raw capture left next to the walk would be committed with it.
 func TestLoadModelRefusesOtherEntries(t *testing.T) {
 	walk := lines(row(".1.3.6.1.2.1.1.1.0", "INTEGER", "1"))
-	for name, ok := range map[string]bool{"raw.txt": false, "raw/": false, "walk.jsonl.bak": false, ".DS_Store": true, ".cache/": true} {
+	for name, ok := range map[string]bool{
+		"raw.txt": false, "raw/": false, "walk.jsonl.bak": false,
+		".raw-capture.txt": false, ".raw/": false, ".walk.jsonl.swp": false, ".DS_Store.txt": false,
+		".DS_Store": true,
+	} {
 		dir := writeModel(t, "example_router", testAllow, walk, testProv)
 		entry, isDir := strings.CutSuffix(name, "/")
 		path := filepath.Join(dir, entry)

@@ -2,7 +2,7 @@
 
 Each subdirectory here is one model: a captured SNMP walk that `make gen-walk-profile` renders into `go/nl6/resources/<slug>/<slug>_snmp_walk.json`.
 A link to a directory is a model too.
-A plain file here, such as this one, is not a model.
+A plain file here, such as this one, is not a model, and neither is an entry whose name starts with a dot.
 The decisions behind the tool and its limits are in [`context/walk-profile.md`](../../../../context/walk-profile.md).
 
 A model carries only data that may be published, with its provenance.
@@ -25,7 +25,8 @@ A model is refused when it leaves no row to serve, when another part of the prof
 ## Files
 
 A model has three files, `provenance.json`, `allow.json` and `walk.jsonl`, and every key below is required.
-Any other entry in its directory is an error, except a name that starts with a dot: a raw capture holds private values and must not be committed next to the walk.
+Any other entry in its directory is an error, even a hidden one: a raw capture holds private values and must not be committed next to the walk.
+Only `.DS_Store` is accepted, because macOS writes it by itself and `.gitignore` keeps it out.
 An unknown, repeated or `null` key is an error.
 
 ### `provenance.json`

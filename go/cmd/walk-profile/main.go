@@ -89,9 +89,10 @@ func renderCommand(modelsDir, resourcesDir, reportPath string, stdout io.Writer)
 	return nil
 }
 
-// renderAll renders each subdirectory of modelsDir, or link to a directory. It
-// returns the parts by their path under resourcesDir, and the reports in the
-// order of the models, each under a line that names its model.
+// renderAll renders each subdirectory of modelsDir, or link to a directory,
+// except one whose name starts with a dot. It returns the parts by their path
+// under resourcesDir, and the reports in the order of the models, each under a
+// line that names its model.
 func renderAll(modelsDir, resourcesDir string) (map[string][]byte, []byte, error) {
 	entries, err := os.ReadDir(modelsDir) // sorted by name
 	if err != nil {
@@ -109,6 +110,9 @@ func renderAll(modelsDir, resourcesDir string) (map[string][]byte, []byte, error
 	var report bytes.Buffer
 	for _, e := range entries {
 		slug := e.Name()
+		if strings.HasPrefix(slug, ".") {
+			continue
+		}
 		info, err := os.Stat(filepath.Join(modelsDir, slug)) // follows a link
 		if err != nil {
 			return nil, nil, err

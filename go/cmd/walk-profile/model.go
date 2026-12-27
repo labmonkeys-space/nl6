@@ -113,8 +113,8 @@ func LoadModel(dir string) (*Model, error) {
 }
 
 // refuseOtherEntries refuses a directory that holds anything besides the three
-// files, so that a raw capture is not committed next to the walk. An entry whose
-// name starts with a dot is left alone.
+// files, so that a raw capture is not committed next to the walk. Only .DS_Store
+// is left alone: macOS writes it by itself and .gitignore keeps it out.
 func refuseOtherEntries(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -122,7 +122,7 @@ func refuseOtherEntries(dir string) error {
 	}
 	for _, e := range entries {
 		switch name := e.Name(); {
-		case name == allowFile, name == provenanceFile, name == walkFile, strings.HasPrefix(name, "."):
+		case name == allowFile, name == provenanceFile, name == walkFile, name == ".DS_Store":
 		default:
 			return fmt.Errorf("%s is not one of %s, %s and %s, and a model holds nothing else", name, allowFile, provenanceFile, walkFile)
 		}

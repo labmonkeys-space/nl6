@@ -279,6 +279,10 @@ func TestSecondInterfaceSetRefused(t *testing.T) {
 func TestRenderAllNoModels(t *testing.T) {
 	models := t.TempDir()
 	writeTestFile(t, filepath.Join(models, "README.md"), "a file is not a model")
+	writeTestFile(t, filepath.Join(models, ".cache", "notes.md"), "a directory whose name starts with a dot is not a model")
+	if err := os.Symlink("gone", filepath.Join(models, ".#README.md")); err != nil { // the lock of an editor
+		t.Fatal(err)
+	}
 	parts, report, err := renderAll(models, t.TempDir())
 	if err != nil || len(parts) != 0 || len(report) != 0 {
 		t.Errorf("renderAll = %v, %q, %v", parts, report, err)
