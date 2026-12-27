@@ -198,12 +198,16 @@ publish:
       Every merged PR labelled `breaking-change` (`gh pr list --state merged --label breaking-change`) gets an entry under **Upgrade notes**; its body carries the text to lift.
 - [ ] `ghcr.io/labmonkeys-space/nl6:vX.Y.Z` and `:latest` both updated
       (check the "Packages" panel on the repo page).
+- [ ] **List it on the GitHub Marketplace.**
+      On the draft's edit page, tick "Publish this Action to the GitHub Marketplace" before publishing.
+      GitHub validates `action.yml` there and shows what it rejects.
+      The first time, an owner of `labmonkeys-space` must accept the GitHub Marketplace Developer Agreement on that page, and the account needs two-factor authentication.
+      The box is per release: a release published without it is not the listing's latest version.
 - [ ] **Publish** the draft.
       With release immutability enabled in the repository settings, publishing locks the release: its assets can no longer be changed or deleted, and its tag can no longer be moved or deleted.
       The title and notes stay editable.
       A tag of a deleted immutable release cannot be reused, so a mistake found after publishing ships as the next patch release.
       Check every asset on the draft first.
-- [ ] **List it on the GitHub Marketplace.** On the draft's edit page, tick "Publish this Action to the GitHub Marketplace" before publishing. GitHub validates `action.yml` there and shows what it rejects. The first time, an owner of `labmonkeys-space` must accept the GitHub Marketplace Developer Agreement on that page, and the account needs two-factor authentication. The box is per release: a release published without it is not the listing's latest version.
 
       ```sh
       gh release edit vX.Y.Z --draft=false --repo labmonkeys-space/nl6
