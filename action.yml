@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 name: Set up nl6-e2e
+# Keep under 125 characters: the Marketplace rejects a longer description when
+# a release is published. `make marketplace-check` holds the limit.
 description: >-
-  Install one released version of the nl6-e2e test runner on a GitHub Actions
-  or a Forgejo Actions runner, after checking its checksum and its build
-  provenance, and put it on the PATH.
+  Install a released nl6-e2e test runner on a GitHub or Forgejo Actions runner,
+  verified by checksum and build provenance.
 
 inputs:
   version:
@@ -20,6 +21,10 @@ outputs:
     description: What the installed "nl6-e2e -version" prints.
     value: ${{ steps.install.outputs.version }}
 
+branding:
+  icon: download
+  color: green
+
 runs:
   using: composite
   steps:
@@ -28,4 +33,4 @@ runs:
       env:
         NL6_E2E_VERSION: ${{ inputs.version }}
         GH_TOKEN: ${{ inputs.token }}
-      run: sh "$GITHUB_ACTION_PATH/install.sh"
+      run: sh "$GITHUB_ACTION_PATH/scripts/setup-nl6-e2e.sh"

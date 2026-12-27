@@ -37,6 +37,8 @@ Values that used to drift between releases are now derived at build time:
 | `.deb` / `.rpm` package version     | `APP_VERSION` (= tag) → `make packages` | **automatic**               |
 | Nix package version                 | hardcoded in `deploy/packages/nix/package.nix` | **manual bump before tagging** (asserted in `release.yml`) |
 | Helm chart `appVersion` / `version` | hardcoded in `deploy/helm/nl6-minion/Chart.yaml` | **manual bump before tagging** (not asserted) |
+| Action usage examples (Marketplace listing) | `README.md`, `docs/reference/e2e-runner.md` | **manual bump before tagging** (asserted by `make marketplace-check`) |
+| GitHub Marketplace listing          | root `action.yml` + the published release | **maintainer ticks the box** when publishing the draft |
 
 The checklist below covers only what a human still has to decide or verify.
 
@@ -116,6 +118,11 @@ with `workflow_dispatch`, or locally and read-only with
    Move the `Unreleased` section of
    [`deploy/ansible/CHANGELOG.md`](deploy/ansible/CHANGELOG.md) under a new
    `X.Y.Z` heading in the same commit.
+
+   Also in the same commit, move the action's usage examples to `vX.Y.Z`.
+   The README is the body of the GitHub Marketplace listing, so an example left behind advertises a superseded release there.
+   `make marketplace-check` names every stale line in `README.md` and `docs/reference/e2e-runner.md`, and `make test` runs it, so the bump PR fails until they match `galaxy.yml`.
+   Lines in a blockquote are exempt: they are notes about the past.
 5. **Optional: skim the auto-generated release notes.** On GitHub, draft a
    release against `main` without publishing to preview what
    `generate_release_notes: true` will produce. If the output is noisy (lots
@@ -196,6 +203,7 @@ publish:
       The title and notes stay editable.
       A tag of a deleted immutable release cannot be reused, so a mistake found after publishing ships as the next patch release.
       Check every asset on the draft first.
+- [ ] **List it on the GitHub Marketplace.** On the draft's edit page, tick "Publish this Action to the GitHub Marketplace" before publishing. GitHub validates `action.yml` there and shows what it rejects. The first time, an owner of `labmonkeys-space` must accept the GitHub Marketplace Developer Agreement on that page, and the account needs two-factor authentication. The box is per release: a release published without it is not the listing's latest version.
 
       ```sh
       gh release edit vX.Y.Z --draft=false --repo labmonkeys-space/nl6
