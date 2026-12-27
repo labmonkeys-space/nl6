@@ -212,7 +212,7 @@ A binding with nothing after it carries `endOfMibView` named with the OID that w
 
 Overflow is `tooBig` rather than truncation for the same reason it is on a GET: the manager named N positions and has no resume point for a binding a shorter response would drop.
 A single-binding GETNEXT is bounded the same way.
-Only an operator resource file carrying a value over roughly 1400 bytes can reach it.
+Over v1 and v2c, only an operator resource file carrying a value over roughly 1400 bytes can reach it.
 Under SNMPv1 the empty binding list is nl6's choice, since RFC 1157 does not settle it, so a `tooBig` cannot be mistaken for an answer.
 
 Two bounds keep a wide request cheap:
@@ -274,6 +274,13 @@ A negative value is treated as 0, per RFC 3416's definition of the field as non-
 
 The same OID carries the same ASN.1 type whichever version answered.
 
+### SNMPv3 GET and GETNEXT answer every binding
+
+A v3 GET or GETNEXT answers the whole variable-bindings list in request order, and a response that fits carries the same PDU, byte for byte, as on v2c.
+An absent object or a column with nothing after it takes its exception in its own binding, and the other bindings keep their values.
+A response that does not fit is replaced by `tooBig` with an empty binding list, as on v2c.
+Because of the larger envelope, a v3 response reaches that point with fewer bindings than a v2c one.
+
 ### SNMPv3 GETBULK answers every column
 
 A v3 GETBULK applies the RFC 3416 §4.2.3 split to every name in the scoped PDU: the first `non-repeaters` columns get one successor each, and the rest are walked `max-repetitions` times, interleaved one binding per column per repetition.
@@ -291,15 +298,12 @@ A declared container length that overruns what contains it is malformed, not abs
 
 ### Known limitations
 
-**An SNMPv3 GET or GETNEXT answers its first variable binding only.**
-A v3 manager fetching several columns per round trip gets the first.
+**SNMPv3 responses are bounded by measurement, not arithmetic.**
+A v3 envelope's size depends on the engine ID, the user name and the privacy padding, so the response is built through the real encoder and measured.
+A GETBULK drops bindings from the end until it fits, and a GET or GETNEXT answers `tooBig`.
 
-**SNMPv3 GETBULK is bounded by measurement, not arithmetic.**
-A v3 envelope's size depends on the engine ID, the user name and the privacy padding, so the response is built through the real encoder and bindings are dropped from the end until it fits.
-
-**SNMPv3 `msgMaxSize`.** A v3 GETBULK response fits the smaller of the link-MTU-derived budget and the `msgMaxSize` the requester declared (RFC 3412 §7.1).
-A declaration below 484, the floor RFC 3412 §7.2 sets, is malformed and is ignored.
-Single-binding v3 GET and GETNEXT responses do not consult `msgMaxSize`, since they cannot approach either bound.
+**SNMPv3 `msgMaxSize`.** A v3 GET, GETNEXT or GETBULK response fits the smaller of the link-MTU-derived budget and the `msgMaxSize` the requester declared (RFC 3416 §4.2).
+A declaration below 484, the floor RFC 3412 §6 sets, is malformed and is ignored.
 
 ### A malformed variable-bindings list discards the request
 
@@ -316,8 +320,8 @@ On SNMPv3:
 
 - A malformed scoped PDU is discarded.
 - A request that fails to decrypt is answered with a `usmStatsDecryptionErrors` Report, as RFC 3414 §3.2 step 8 requires.
-- A PDU type nl6 does not serve (INFORM, TRAP, Report) and an empty variable-bindings list are discarded too, and only the first binding's name is validated.
-- A malformed `SET` list is discarded under the same rule at every version.
+- A PDU type nl6 does not serve (INFORM, TRAP, Report) and an empty variable-bindings list are discarded too.
+- A malformed variable-bindings list discards the request, whichever binding is at fault. The exception is a `GETBULK` whose list cannot be reached, because the PDU length or the list length is damaged. It is answered from its first name.
 - A PRIV-flagged request to a device configured without privacy is answered with a `usmStatsUnsupportedSecLevels` Report (RFC 3414 §3.2 step 5).
 
 A Report carries request-id 1 and the request's `msgID` echoed.
@@ -636,7 +640,7 @@ Earlier releases skipped `sysName.0` and `sysLocation.0` on a walk of the system
 On a profile that carries a `1.3.6.1.2.1.25.1.1.0` row, which the three NVIDIA profiles do, `hrSystemUptime.0` serves the value `sysUpTime.0` serves at the same instant, with no offset, and wraps with it.
 The row only marks that the profile serves the object, and its value is never served.
 A profile without the row does not serve `hrSystemUptime.0`.
-One SNMP request reads the uptime once, so a v1 or v2c GET or GETNEXT, or a GETBULK of any version, that carries both uptimes answers the same value for them.
+One SNMP request reads the uptime once, so a GET, GETNEXT or GETBULK of any version that carries both uptimes answers the same value for them.
 
 **A host clock jump does not shift `ifLastChange` against `sysUpTime.0`.** Both are measured on the monotonic clock, from the same boot instant.
 A jump is an NTP step, a host suspend, or a VM pause or snapshot.
