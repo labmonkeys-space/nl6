@@ -8,12 +8,15 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // The datagram-size gate for nl6#488.
@@ -37,15 +40,13 @@ import (
 // were refused and the gate failed on hosts behind such a router.
 //
 // What it does NOT prove: this is a local send-time check, not an observation
-// of what left the host. The manual capture procedure (recorded in nl6#492 and
-// nl6#493) remains the ground truth; this is the per-PR regression gate. The
-// cheap check must not be allowed to retire the expensive one.
+// of what left the host. A manual tcpdump capture remains the ground truth; this
+// is the per-PR regression gate. The cheap check must not be allowed to retire
+// the expensive one. It also does not see an MTU set only on a route
+// (`ip route ... mtu`): the limit is the interface's.
 //
-// Linux-only: IP_MTU_DISCOVER and IP_MTU are Linux socket options, and nl6's
-// network paths are Linux-only anyway.
-
-// ipPMTUDiscInterface is IP_PMTUDISC_INTERFACE, which package syscall lacks.
-const ipPMTUDiscInterface = 4
+// Linux-only: IP_MTU_DISCOVER and the netlink route lookup are Linux
+// interfaces, and nl6's network paths are Linux-only anyway.
 
 // pmtuProbe is a UDP socket that refuses to fragment, plus the MTU of the
 // interface its route leaves through.
@@ -81,14 +82,18 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	}
 	var serr error
 	if cerr := raw.Control(func(fd uintptr) {
-		serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU_DISCOVER, ipPMTUDiscInterface)
+		serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MTU_DISCOVER, unix.IP_PMTUDISC_INTERFACE)
 	}); cerr != nil {
 		t.Skipf("raw.Control: %v", cerr)
 	}
 	if serr != nil {
 		t.Skipf("IP_MTU_DISCOVER unavailable: %v", serr)
 	}
-	mtu := interfaceMTU(t, uc.LocalAddr().(*net.UDPAddr).IP)
+	egress, err := egressInterface(uc.LocalAddr().(*net.UDPAddr).IP, uc.RemoteAddr().(*net.UDPAddr).IP)
+	if err != nil {
+		t.Skipf("cannot find the egress interface (%v); the gate cannot run here", err)
+	}
+	mtu := egress.MTU
 
 	// An MTU this large means nothing nl6 emits could fragment, so the gate
 	// would pass vacuously. Loopback (65536) lands here — which is exactly the
@@ -101,28 +106,65 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	return &pmtuProbe{conn: uc, addr: uc.RemoteAddr().(*net.UDPAddr), mtu: mtu}
 }
 
-// interfaceMTU returns the MTU of the interface that carries ip. It is the limit
-// an IP_PMTUDISC_INTERFACE socket enforces. getsockopt(IP_MTU) is not: it
-// reports a smaller path MTU once any socket has made the kernel learn one.
-func interfaceMTU(t *testing.T, ip net.IP) int {
-	t.Helper()
-	ifaces, err := net.Interfaces()
+// egressInterface returns the interface an IPv4 packet from src to dst leaves
+// through. Its MTU is the limit an IP_PMTUDISC_INTERFACE socket enforces.
+//
+// It asks the kernel's routing table, because the interface that carries src can
+// be another one: a route may prefer a source address that sits on loopback or a
+// dummy interface. getsockopt(IP_MTU) does not give the limit either: it reports
+// a smaller path MTU once any socket has made the kernel learn one.
+func egressInterface(src, dst net.IP) (*net.Interface, error) {
+	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_ROUTE)
 	if err != nil {
-		t.Skipf("cannot list interfaces: %v", err)
+		return nil, fmt.Errorf("netlink socket: %w", err)
 	}
-	for _, ifc := range ifaces {
-		addrs, err := ifc.Addrs()
-		if err != nil {
+	defer unix.Close(fd)
+
+	// An RTM_GETROUTE request: struct nlmsghdr, struct rtmsg, two attributes.
+	ne := binary.NativeEndian
+	const attrLen = unix.SizeofRtAttr + net.IPv4len
+	req := ne.AppendUint32(nil, unix.SizeofNlMsghdr+unix.SizeofRtMsg+2*attrLen)
+	req = ne.AppendUint16(req, unix.RTM_GETROUTE)
+	req = ne.AppendUint16(req, unix.NLM_F_REQUEST)
+	req = append(req, make([]byte, 8)...)                  // sequence, port ID
+	req = append(req, unix.AF_INET, 32, 32)                // family, dst and src prefix length
+	req = append(req, make([]byte, unix.SizeofRtMsg-3)...) // the rest of rtmsg
+	for _, a := range []struct {
+		typ uint16
+		ip  net.IP
+	}{{unix.RTA_DST, dst}, {unix.RTA_SRC, src}} {
+		req = ne.AppendUint16(req, attrLen)
+		req = ne.AppendUint16(req, a.typ)
+		req = append(req, a.ip.To4()...)
+	}
+	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
+		return nil, fmt.Errorf("route request: %w", err)
+	}
+
+	buf := make([]byte, 4096)
+	n, _, err := unix.Recvfrom(fd, buf, 0)
+	if err != nil {
+		return nil, fmt.Errorf("route reply: %w", err)
+	}
+	msgs, err := syscall.ParseNetlinkMessage(buf[:n])
+	if err != nil {
+		return nil, fmt.Errorf("route reply: %w", err)
+	}
+	for _, m := range msgs {
+		if m.Header.Type != unix.RTM_NEWROUTE {
 			continue
 		}
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-				return ifc.MTU
+		attrs, err := syscall.ParseNetlinkRouteAttr(&m)
+		if err != nil {
+			return nil, fmt.Errorf("route reply: %w", err)
+		}
+		for _, a := range attrs {
+			if a.Attr.Type == unix.RTA_OIF {
+				return net.InterfaceByIndex(int(ne.Uint32(a.Value)))
 			}
 		}
 	}
-	t.Skipf("no interface carries the probe's source address %s", ip)
-	return 0
+	return nil, fmt.Errorf("the kernel names no route from %s to %s", src, dst)
 }
 
 // budget is the payload ceiling implied by the interface MTU.
@@ -168,11 +210,10 @@ func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 // This is the automated form of the manual tcpdump check.
 //
 // Tick is driven against an ordinary loopback listener rather than the probe
-// socket, because Tick SWALLOWS write errors: a failed WriteTo is logged once
-// and still increments PacketsSent, so an EMSGSIZE would never surface through
-// its return value. Collecting the bytes and sending them ourselves keeps the
-// assertion on the datagrams Tick actually produces while making the failure
-// observable.
+// socket, because Tick does not return write errors: a failed WriteTo is logged
+// once and counted in SendFailures, which names neither the datagram nor
+// EMSGSIZE. Collecting the bytes and sending them ourselves keeps the assertion
+// on the datagrams Tick actually produces and says which one is too big.
 func TestPMTUGate_FlowDatagramsFitTheRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
