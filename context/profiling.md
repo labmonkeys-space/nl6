@@ -16,9 +16,11 @@ Machine: Apple M1 Max, darwin/arm64, Go 1.27.0, `asr9k` profile.
 That is under the 150 ms line by a factor of five, so the default is `true` (the SDK default), and `simulator.go`'s flag default reads from the same constant.
 Re-measured on 2026-11-27 at `f4fbfec` (Apple M1, Go 1.27.4): 1.19, 1.21 and 1.25 ms at N=1000 (20.2 MiB) and 4.74, 4.79 and 4.92 ms at N=5000 (92.7 MiB), about 29 ms at 30,000 from the median, so the default stands.
 Run each N in its own process (`-bench 'BenchmarkForcedGCOnFleetHeap/devices=5000$'`).
-Every call of a sub-benchmark, Go's `b.N=1` probe included, loads the profile again, and `stackCache` (`interface_hierarchy.go`) keeps each loaded copy alive, about 0.5 MiB for `asr9k`.
-The figures above include the probe's copy, and a `-count=3` run grows by about 1.06 MiB per repeat.
-`fcb7706` predates `stackCache`.
+Every call of a sub-benchmark, Go's `b.N=1` probe included, loads the profile again.
+When the `f4fbfec` figures were measured, a per-profile cache kept each loaded copy alive, about 0.5 MiB for `asr9k`.
+They include the probe's copy, and a `-count=3` run grew by about 1.06 MiB per repeat.
+The first measurement, at `fcb7706`, predates that cache.
+The cache is gone: a profile is collected once nothing holds it, so a new measurement reads lower than the `f4fbfec` one by that amount.
 To measure another profile, name it: `NL6_GC_BENCH_PROFILE=aws_s3_storage NL6_GC_BENCH_DEVICES=2000 go test ./nl6/ -run '^$' -bench BenchmarkForcedGCOnFleetHeap -benchtime=1x` from `go/`.
 `KiB/device` is the growth of the live heap while the devices are built, after the profile is loaded, so it leaves out the process, the profile and the probe's copy.
 The benchmark is an in-process proxy.

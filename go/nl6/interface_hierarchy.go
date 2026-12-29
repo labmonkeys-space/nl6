@@ -178,17 +178,13 @@ func logHierarchyOnce(msg string) {
 	}
 }
 
-// stackCache holds stackedParents per loaded profile. The result depends only
-// on the profile, and scanning its whole SNMP slice once per device would cost
-// a fleet of N devices N full scans. A reload loads a new *DeviceResources, so
-// a stale entry is never read; it is only kept.
-var stackCache sync.Map // *DeviceResources -> stackLayers
-
-func cachedStackLayers(res *DeviceResources, known map[int]bool) stackLayers {
-	if v, ok := stackCache.Load(res); ok {
-		return v.(stackLayers)
+// stackLayersOf reads a profile's layers against the ifIndex set the
+// interface state engine is sized from, so an interface the engine does not
+// carry is neither a parent, a child nor a member.
+func stackLayersOf(r *DeviceResources) stackLayers {
+	known := map[int]bool{}
+	for idx := range resourceIfIndexes(r) {
+		known[idx] = true
 	}
-	m := readStackLayers(res.SNMP, known)
-	stackCache.Store(res, m)
-	return m
+	return readStackLayers(r.SNMP, known)
 }

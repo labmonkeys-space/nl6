@@ -2,7 +2,7 @@
 # Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 
-# Tests .github/actions/setup-nl6-e2e/install.sh without a network or a release.
+# Tests setup-nl6-e2e.sh, the install script of the action, without a network or a release.
 #
 # Each case runs the script with a PATH that holds only the tools linked or
 # stubbed below, so a real cosign or gh on the host cannot answer for a stub.
@@ -14,7 +14,7 @@
 
 set -eu
 
-script="$(cd "$(dirname "$0")/.." && pwd)/.github/actions/setup-nl6-e2e/install.sh"
+script="$(cd "$(dirname "$0")" && pwd)/setup-nl6-e2e.sh"
 version=v9.9.9
 asset=nl6-e2e-linux-amd64
 root=$(mktemp -d)

@@ -1,6 +1,10 @@
 # Copyright The nl6 Authors
 # SPDX-License-Identifier: Apache-2.0
 ---
+# Installed from GitHub, not from galaxy.ansible.com, so the lint and the role
+# test do not fail with Galaxy. ansible.posix publishes no release tarball, so
+# the source is the tagged commit.
 collections:
-  - name: ansible.posix
-    version: ">=2.0.0"
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e98d9a0756458be1ac710988498000973889075c  # 2.2.2
