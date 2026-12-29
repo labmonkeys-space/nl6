@@ -24,11 +24,17 @@ import (
 // automatically: the only evidence was a tcpdump run by hand, once, per change.
 //
 // This gate asks the KERNEL instead of watching the wire. With
-// IP_MTU_DISCOVER=IP_PMTUDISC_DO the Don't-Fragment bit is set and the kernel
-// REFUSES to fragment locally — an oversized datagram fails the send with
-// EMSGSIZE rather than being silently split. getsockopt(IP_MTU) supplies the
-// route's real MTU, so the assertion holds on an overlay or a tunnel too rather
-// than assuming 1500.
+// IP_MTU_DISCOVER=IP_PMTUDISC_INTERFACE the kernel REFUSES to fragment locally:
+// a datagram whose frame exceeds the egress interface's MTU fails the send with
+// EMSGSIZE rather than being silently split. The MTU is read from that
+// interface, so the assertion holds on an overlay or a tunnel too rather than
+// assuming 1500.
+//
+// NOT IP_PMTUDISC_DO, which also refuses. It sets Don't-Fragment on the wire,
+// so a router with a smaller MTU anywhere on the way answers with an ICMP error.
+// That lowers the route's MTU after the probe has read it, and the kernel
+// reports the error on the NEXT send whatever its size, so datagrams that fit
+// were refused and the gate failed on hosts behind such a router.
 //
 // What it does NOT prove: this is a local send-time check, not an observation
 // of what left the host. The manual capture procedure (recorded in nl6#492 and
@@ -38,8 +44,11 @@ import (
 // Linux-only: IP_MTU_DISCOVER and IP_MTU are Linux socket options, and nl6's
 // network paths are Linux-only anyway.
 
-// pmtuProbe is a UDP socket that refuses to fragment, plus the route MTU the
-// kernel reports for it.
+// ipPMTUDiscInterface is IP_PMTUDISC_INTERFACE, which package syscall lacks.
+const ipPMTUDiscInterface = 4
+
+// pmtuProbe is a UDP socket that refuses to fragment, plus the MTU of the
+// interface its route leaves through.
 type pmtuProbe struct {
 	conn *net.UDPConn
 	addr *net.UDPAddr
@@ -70,20 +79,16 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	if err != nil {
 		t.Skipf("SyscallConn: %v", err)
 	}
-	var mtu int
 	var serr error
 	if cerr := raw.Control(func(fd uintptr) {
-		// IP_PMTUDISC_DO == 2: set DF, never fragment locally.
-		if serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU_DISCOVER, 2); serr != nil {
-			return
-		}
-		mtu, serr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU)
+		serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU_DISCOVER, ipPMTUDiscInterface)
 	}); cerr != nil {
 		t.Skipf("raw.Control: %v", cerr)
 	}
 	if serr != nil {
-		t.Skipf("IP_MTU_DISCOVER/IP_MTU unavailable: %v", serr)
+		t.Skipf("IP_MTU_DISCOVER unavailable: %v", serr)
 	}
+	mtu := interfaceMTU(t, uc.LocalAddr().(*net.UDPAddr).IP)
 
 	// An MTU this large means nothing nl6 emits could fragment, so the gate
 	// would pass vacuously. Loopback (65536) lands here — which is exactly the
@@ -96,7 +101,31 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	return &pmtuProbe{conn: uc, addr: uc.RemoteAddr().(*net.UDPAddr), mtu: mtu}
 }
 
-// budget is the payload ceiling implied by the kernel-reported MTU.
+// interfaceMTU returns the MTU of the interface that carries ip. It is the limit
+// an IP_PMTUDISC_INTERFACE socket enforces. getsockopt(IP_MTU) is not: it
+// reports a smaller path MTU once any socket has made the kernel learn one.
+func interfaceMTU(t *testing.T, ip net.IP) int {
+	t.Helper()
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		t.Skipf("cannot list interfaces: %v", err)
+	}
+	for _, ifc := range ifaces {
+		addrs, err := ifc.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return ifc.MTU
+			}
+		}
+	}
+	t.Skipf("no interface carries the probe's source address %s", ip)
+	return 0
+}
+
+// budget is the payload ceiling implied by the interface MTU.
 func (p *pmtuProbe) budget() int { return p.mtu - ipv4HeaderBytes - udpHeaderBytes }
 
 // wouldFragment reports whether a payload of n bytes would need fragmenting on
@@ -121,7 +150,7 @@ func (p *pmtuProbe) wouldFragment(t *testing.T, payload []byte) bool {
 // must be refused, and one at the budget must not be.
 func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 	p := newPMTUProbe(t)
-	t.Logf("kernel-reported route MTU %d; payload budget %d", p.mtu, p.budget())
+	t.Logf("route MTU %d; payload budget %d", p.mtu, p.budget())
 
 	if p.wouldFragment(t, make([]byte, p.budget())) {
 		t.Errorf("a payload of exactly the budget (%d B, frame %d B) was refused; the gate's "+
@@ -136,8 +165,7 @@ func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 
 // TestPMTUGate_FlowDatagramsFitTheRoute takes the datagrams the real
 // FlowExporter.Tick emits and replays each one through a never-fragment socket.
-// This is the automated form of the manual capture that verified nl6#485 and
-// nl6#490.
+// This is the automated form of the manual tcpdump check.
 //
 // Tick is driven against an ordinary loopback listener rather than the probe
 // socket, because Tick SWALLOWS write errors: a failed WriteTo is logged once
