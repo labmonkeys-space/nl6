@@ -98,6 +98,25 @@ The packaging reference is in [`deploy/packages/`](deploy/packages/README.md).
 Container deployment: [Getting started → Docker](https://nl6.eu/getting-started/docker).
 Deployment recipes & worked examples: [`examples/`](examples/), with Clos fabrics and a ready-to-run OpenNMS Minion (`docker compose`) stack.
 
+## Set up nl6-e2e in CI
+
+`nl6-e2e` drives a running nl6 from a YAML test file and writes what a collector must have received.
+This repository is also the GitHub Action that installs it on a Linux or macOS runner.
+The action checks the binary against the release's `checksums.txt` and verifies that the release workflow of nl6 built it from that tag.
+
+```yaml
+- uses: labmonkeys-space/nl6@<commit SHA>  # v0.43.0
+  with:
+    version: v0.43.0
+- run: nl6-e2e run test.yml --out expected.json
+```
+
+Pin the action to the commit of the release tag you name in `version`.
+The action does not start nl6.
+Inputs, the Forgejo form and the test file format: [Reference → e2e runner](https://nl6.eu/reference/e2e-runner).
+
+> **Moved after v0.43.0.** The action was `labmonkeys-space/nl6/.github/actions/setup-nl6-e2e` and is now at the repository root. A pin to the v0.43.0 commit keeps working with the old path.
+
 ## Documentation map
 
 The docs site has four top-level sections:

@@ -1183,16 +1183,14 @@ func (c *MetricsCycler) InitIfCountersWithLoad(resources *DeviceResources, seed 
 			names[idx], _ = v.(string)
 		}
 	}
-	known := make(map[int]bool, len(knownIdxs))
 	loopbacks := map[int]bool{}
 	for idx := range knownIdxs {
-		known[idx] = true
 		if v, ok := resources.oidIndex.Load(ifTablePrefix + "3." + strconv.Itoa(idx)); ok && v == ifTypeSoftwareLoopback {
 			loopbacks[idx] = true
 		}
 	}
 	byName := subinterfaceParents(names)
-	layers := cachedStackLayers(resources, known)
+	layers := resources.stackLayers
 	parents := interfaceParents(names, layers.parents)
 	stackedOnly := map[int]bool{}
 	for idx := range parents {

@@ -20,21 +20,40 @@ import (
 // sum of their members. Every test reads through GetDynamicAt at explicit
 // instants and drives holds through the test seam, as the hold tests do.
 
+// rollupResources loads a profile the way a resource file is loaded: ifIndex
+// i+1 for speeds[i] (bps), admin and link up, the given ifDescr names, and one
+// active ifStackTable row per "<higher>.<lower>" in stackRows.
+func rollupResources(t testing.TB, speeds []uint64, names map[int]string, stackRows ...string) *DeviceResources {
+	t.Helper()
+	res := &DeviceResources{}
+	row := func(oid, val string) {
+		res.SNMP = append(res.SNMP, SNMPResource{OID: oid, Response: val})
+	}
+	for i, bps := range speeds {
+		idx := strconv.Itoa(i + 1)
+		row("1.3.6.1.2.1.31.1.1.1.15."+idx, strconv.FormatUint(bps/1_000_000, 10))
+		row("1.3.6.1.2.1.31.1.1.1.6."+idx, "0")
+		row("1.3.6.1.2.1.31.1.1.1.10."+idx, "0")
+		row(oidIfAdminStatus+"."+idx, "1")
+		row(oidIfOperStatus+"."+idx, "1")
+	}
+	for i, n := range names {
+		row(ifTablePrefix+"2."+strconv.Itoa(i), n)
+	}
+	for _, r := range stackRows {
+		row("1.3.6.1.2.1.31.1.2.1.3."+r, "1")
+	}
+	(&SimulatorManager{}).buildResourceIndexes(res)
+	return res
+}
+
 // newRollupCycler builds: 1 eth0, 2 eth1, 3 eth0.100, 4 eth0.200, 5 be1
 // (aggregate of 1 and 2, via ifStackTable), 6 be1.300, 7 eth7 standalone.
 func newRollupCycler(t *testing.T) *IfCounterCycler {
 	t.Helper()
-	res := buildTestResources(t, []uint64{1e9, 1e9, 1e9, 1e9, 2e9, 2e9, 1e9})
-	names := map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "eth0.200", 5: "be1", 6: "be1.300", 7: "eth7"}
-	for i, n := range names {
-		res.oidIndex.Store(ifTablePrefix+"2."+strconv.Itoa(i), n)
-		res.oidIndex.Store(oidIfAdminStatus+"."+strconv.Itoa(i), "1")
-		res.oidIndex.Store(oidIfOperStatus+"."+strconv.Itoa(i), "1")
-	}
-	res.SNMP = append(res.SNMP,
-		SNMPResource{OID: "1.3.6.1.2.1.31.1.2.1.3.5.1", Response: "1"},
-		SNMPResource{OID: "1.3.6.1.2.1.31.1.2.1.3.5.2", Response: "1"},
-	)
+	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 1e9, 2e9, 2e9, 1e9},
+		map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "eth0.200", 5: "be1", 6: "be1.300", 7: "eth7"},
+		"5.1", "5.2")
 	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
 	mc.InitIfCountersWithScenario(res, 1, IfErrorTypical)
 	ic := mc.ifCounters.Load()
@@ -210,14 +229,8 @@ func TestRollup_AggregateOwnHold(t *testing.T) {
 }
 
 func TestRollup_MemberThatIsAChildIsNotSummed(t *testing.T) {
-	res := buildTestResources(t, []uint64{1e9, 1e9, 1e9, 2e9})
-	for i, n := range map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "be1"} {
-		res.oidIndex.Store(ifTablePrefix+"2."+strconv.Itoa(i), n)
-	}
-	res.SNMP = append(res.SNMP,
-		SNMPResource{OID: "1.3.6.1.2.1.31.1.2.1.3.4.2", Response: "1"},
-		SNMPResource{OID: "1.3.6.1.2.1.31.1.2.1.3.4.3", Response: "1"},
-	)
+	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 2e9},
+		map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "be1"}, "4.2", "4.3")
 	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
@@ -386,13 +399,9 @@ func TestRollup_StackTableEdges(t *testing.T) {
 
 	// 1 eth0, 2 eth1, 3 eth2, 4 be1 over 1+2, 5 be2 over 1+3 (port 1 claimed
 	// twice), 6 eth0.100 with speed 0, 7 be3.0 stacked on 1+2 AND a child of 8 be3.
-	res := buildTestResources(t, []uint64{1e9, 1e9, 1e9, 2e9, 2e9, 0, 2e9, 2e9})
-	for i, n := range map[int]string{1: "eth0", 2: "eth1", 3: "eth2", 4: "be1", 5: "be2", 6: "eth0.100", 7: "be3.0", 8: "be3"} {
-		res.oidIndex.Store(ifTablePrefix+"2."+strconv.Itoa(i), n)
-	}
-	for _, r := range []string{"4.1", "4.2", "5.1", "5.3", "7.1", "7.2"} {
-		res.SNMP = append(res.SNMP, SNMPResource{OID: "1.3.6.1.2.1.31.1.2.1.3." + r, Response: "1"})
-	}
+	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 2e9, 2e9, 0, 2e9, 2e9},
+		map[int]string{1: "eth0", 2: "eth1", 3: "eth2", 4: "be1", 5: "be2", 6: "eth0.100", 7: "be3.0", 8: "be3"},
+		"4.1", "4.2", "5.1", "5.3", "7.1", "7.2")
 	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
