@@ -7,3 +7,16 @@ Moved from CLAUDE.md so the auto-loaded file stays under its size limit. Read th
 ## The resource cache lock
 
 **`resourcesCache` is guarded by `resourcesCacheMu`.** `LoadSpecificResources` runs on the `net/http` handler goroutine via `resolveCreateResources`, so two concurrent `POST /api/v1/devices` naming different device types were a concurrent map write — which the runtime answers with `throw()`, past any `recover()`, killing the whole simulator rather than one request. **The canonical locking rule lives in the `resourcesCache` comment in `types.go`** — which operations the lock covers, why it is not held across the load, and why an `RWMutex` rather than a `sync.Map` or `sm.mu`. Do not restate it here; the two copies had already diverged once. Two points that are not in that comment: **there are TWO write sites**, because a device type shipped as a directory publishes from `loadSpecificResourcesFromDir` while a legacy single-file type publishes from `LoadSpecificResources` itself, and a test suite that writes only directory fixtures leaves the single-file lock pinned by nothing; and a rejection is still **not** cached, deliberately, so a type stays re-triable once the operator fixes the file (the resource-file rejection classification is untouched). Pinned under `-race` by `resources_cache_race_test.go`, which covers both layouts plus a mixed row. Without the lock that test reports a data race **deterministically under `-race`** and a `fatal error: concurrent map writes` on most but not all runs without it — the runtime's concurrent-write detection is best-effort, the race detector is not. CI gates on `make test-race` (`.github/workflows/gates.yml:102`), which is what makes the guard observable there.
+
+## Data derived from a profile lives on the profile
+
+A reload must leave the old profile collectable once no device holds it.
+It did not.
+The `ifStackTable` layers were cached in a package-level `sync.Map` keyed by the `*DeviceResources` pointer, filled on the first device creation after each load and never emptied.
+The key kept the whole evicted copy reachable, so each reload followed by a device creation of that type left about 0.53 MiB on the heap for `asr9k`, for the life of the process.
+It was found by reading the live heap after a forced GC over 30 cycles of delete, reload and create: 6.86 MiB grew to 22.71 MiB, and stayed flat over the same cycles without the reload.
+
+The rule: anything computed from a profile is built in `buildResourceIndexes` and stored on the `DeviceResources`, as `stackLayers` is.
+Never key process-lifetime state by the profile pointer.
+The reload stays ignorant of what is derived from a profile, because it only drops the cache entry.
+`TestLoadedProfileIsCollectableAfterDeviceCreation` loads `asr9k`, builds a cycler from it, drops every reference and fails if the garbage collector cannot reclaim the copy.
