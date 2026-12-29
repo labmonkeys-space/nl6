@@ -1427,7 +1427,9 @@ func (sm *SimulatorManager) loadSpecificResourcesFromDir(dirPath string, cacheKe
 	return sm.publishResources(cacheKey, resources), nil
 }
 
-// buildResourceIndexes builds performance optimization indexes for fast OID lookups
+// buildResourceIndexes builds everything derived from the profile's SNMP
+// rows: the indexes for fast OID lookups and the ifStackTable layers. The
+// profile is immutable once this returns.
 func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 	// Sort SNMP resources by OID numerically so that SNMP walks return OIDs in
 	// strictly increasing order (column-major table ordering). JSON files store
@@ -1487,8 +1489,9 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 		resources.oidNextMap.Store(resources.sortedOIDs[i], resources.sortedOIDs[i+1])
 	}
 	// That map now steps OVER sysName.0 and sysLocation.0 (and the live
-	// sysUpTime.0), so the fast path needs to know where it does (nl6#1031).
+	// sysUpTime.0), so the fast path needs to know where it does.
 	resources.systemGapPreds = systemGapPredecessors(resources.sortedOIDs)
+	resources.stackLayers = stackLayersOf(resources)
 }
 
 // ListAvailableResources lists the device types under resources/. A directory
