@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/http/pprof"
+	"net/http/pprof" // #nosec G108 -- nl6 never serves http.DefaultServeMux (TestProfilingDefaultServeMuxIsNeverServed); the gated handler is the only way in
 	"net/url"
 	"os"
 	runtimepprof "runtime/pprof"
