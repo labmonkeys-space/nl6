@@ -58,6 +58,7 @@
     },
     {
       "name": "system-restart",
+      "role": "restart",
       "weight": 5,
       "facility": "local7",
       "severity": "warning",

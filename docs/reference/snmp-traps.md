@@ -225,7 +225,7 @@ Per-entry object:
 | `snmpTrapOID` | string | yes | Dotted-decimal OID. Becomes the value of the auto-prepended `snmpTrapOID.0` varbind. |
 | `snmpTrapEnterprise` | string | no | Dotted-decimal OID for the optional `snmpTrapEnterprise.0` varbind. When set, the encoder emits a third prepended varbind after `snmpTrapOID.0` and before body varbinds. Useful for v1↔v2c proxy compatibility (RFC 3584 §4.1); conventionally the MIB module root. |
 | `weight` | integer | no (default `1`) | Relative weight for weighted-random selection by the scheduler. `0` or omitted is coerced to `1`; a negative value fails catalog load. To keep an entry out of scheduled firing, give it a `role`. |
-| `role` | string | no | Tags the entry as state-driven. Allowed: `link-down`, `link-up`, `optical-sd-raise`, `optical-sd-clear`, `optical-sf-raise`, `optical-sf-clear`. Unknown values fail catalog load. A role-tagged entry is excluded from the scheduler's weighted pick and fires only through `EntriesByRole` on the matching transition (link roles on an interface oper-status change, optical roles on a pre-FEC threshold crossing). Empty means untagged, scheduler-driven. |
+| `role` | string | no | Tags the entry as the report of a device event. Allowed: `link-down`, `link-up`, `optical-sd-raise`, `optical-sd-clear`, `optical-sf-raise`, `optical-sf-clear`, `cold-start`, `warm-start`, `restart`. Unknown values fail catalog load. A role-tagged entry is excluded from the scheduler's weighted pick. The link roles fire on an interface oper-status change, the optical roles on a pre-FEC threshold crossing. See [Restart roles](#restart-roles) for the last three. Empty means untagged, scheduler-driven. |
 | `varbinds` | array | yes (may be empty) | Body varbinds following the auto-prepended ones. |
 
 Per-varbind object:
@@ -264,12 +264,31 @@ Ships five entries, all from `SNMPv2-MIB`:
 | `linkDown` | `1.3.6.1.6.3.1.1.5.3` | 40 | `link-down` | `ifIndex`, `ifAdminStatus` = 2, `ifOperStatus` = 2 |
 | `linkUp` | `1.3.6.1.6.3.1.1.5.4` | 40 | `link-up` | `ifIndex`, `ifAdminStatus` = 1, `ifOperStatus` = 1 |
 | `authenticationFailure` | `1.3.6.1.6.3.1.1.5.5` | 10 | _(none)_ | _(none)_ |
-| `coldStart` | `1.3.6.1.6.3.1.1.5.1` | 5 | _(none)_ | _(none)_ |
-| `warmStart` | `1.3.6.1.6.3.1.1.5.2` | 5 | _(none)_ | _(none)_ |
+| `coldStart` | `1.3.6.1.6.3.1.1.5.1` | 5 | `cold-start` | _(none)_ |
+| `warmStart` | `1.3.6.1.6.3.1.1.5.2` | 5 | `warm-start` | _(none)_ |
 
-`linkDown` and `linkUp` are role-tagged and never fire from the scheduler.
-They fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
-The scheduler draws from the three untagged entries only, so the scheduled weight is 20.
+`authenticationFailure` is the only entry the scheduler sends.
+Every scheduled trap is therefore an `authenticationFailure`, except on the types whose own catalog adds scheduled entries (`cisco_ios`, `juniper_mx240` and `juniper_mx10004`).
+
+`linkDown` and `linkUp` fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
+
+### Restart roles
+
+A `coldStart` or `warmStart` tells a collector that the device restarted, so the shipped catalogs keep both out of the scheduler.
+Three roles mark the entries that announce a restart, in the trap and the syslog catalogs:
+
+| Role | For a notification sent after |
+|------|-------------------------------|
+| `cold-start` | a cold restart only, such as `coldStart` |
+| `warm-start` | a warm restart only, such as `warmStart` |
+| `restart` | either kind, such as the `system-restart` syslog message |
+
+nl6 does not simulate a device restart, so nothing fires these roles by itself.
+[Fire the entry by name](#fire-a-trap-on-demand) to send one; the device keeps its uptime.
+
+An entry in your own catalog with the `coldStart`, `warmStart`, `linkDown` or `linkUp` OID and no `role` still loads and stays scheduled.
+nl6 logs a warning that names the role to add.
+A syslog entry has no such OID, so an untagged restart message in your own syslog catalog stays scheduled without a warning.
 
 ### Template vocabulary
 

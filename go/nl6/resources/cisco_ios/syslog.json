@@ -73,6 +73,7 @@
     },
     {
       "name": "cisco-snmp-coldstart",
+      "role": "cold-start",
       "weight": 5,
       "facility": "local7",
       "severity": "notice",
@@ -86,6 +87,7 @@
     },
     {
       "name": "cisco-sys-restart",
+      "role": "restart",
       "weight": 5,
       "facility": "local7",
       "severity": "notice",

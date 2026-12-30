@@ -244,7 +244,7 @@ type syslogSDEntry struct {
 type SyslogCatalogEntry struct {
 	Name           string
 	Weight         int
-	Role           string // "" | link-down | link-up (correlate-state-notifications)
+	Role           string // "" or one of catalogRoles (correlate-state-notifications)
 	Facility       SyslogFacility
 	Severity       SyslogSeverity
 	AppName        string

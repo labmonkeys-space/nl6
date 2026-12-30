@@ -48,10 +48,11 @@ const (
 	oidSnmpTrapEnterprise0 = "1.3.6.1.6.3.1.1.4.3.0"
 )
 
-// Catalog entry roles (correlate-state-notifications). A role-tagged entry is
-// fired by an oper-status transition for the matching direction and is excluded
-// from the scheduler's weighted-random Pick. Empty role = untagged (today's
-// behavior: scheduler-driven, never state-driven). Shared by trap + syslog.
+// Catalog entry roles (correlate-state-notifications). A role-tagged entry
+// reports an event of the device and is excluded from the scheduler's
+// weighted-random Pick. An oper-status transition fires the link role of its
+// direction. Empty role = untagged (scheduler-driven, never state-driven).
+// Shared by trap + syslog.
 const (
 	roleLinkDown = "link-down"
 	roleLinkUp   = "link-up"
@@ -70,6 +71,19 @@ const (
 	roleOpticalSDClear = "optical-sd-clear"
 	roleOpticalSFRaise = "optical-sf-raise"
 	roleOpticalSFClear = "optical-sf-clear"
+
+	// Restart roles. cold-start and warm-start tag a notification that names
+	// the kind of restart, as coldStart and warmStart do. restart tags one that
+	// follows either kind, as most syslog restart messages do. An entry carries
+	// one role, so without restart a message sent after both kinds would need
+	// two copies.
+	//
+	// Nothing fires these roles by itself: nl6 has no device restart. The role
+	// keeps the entries out of Pick, and the on-demand endpoints still send
+	// them by name.
+	roleColdStart = "cold-start"
+	roleWarmStart = "warm-start"
+	roleRestart   = "restart"
 )
 
 // catalogRoles returns every accepted non-empty role, in the order the loader
@@ -80,6 +94,7 @@ func catalogRoles() []string {
 	return []string{
 		roleLinkDown, roleLinkUp,
 		roleOpticalSDRaise, roleOpticalSDClear, roleOpticalSFRaise, roleOpticalSFClear,
+		roleColdStart, roleWarmStart, roleRestart,
 	}
 }
 
@@ -105,11 +120,14 @@ func validRole(role string) bool {
 	return role == "" || slices.Contains(catalogRoles(), role)
 }
 
-// linkTrapOIDs are the well-known linkDown/linkUp snmpTrapOIDs, used only to
-// warn when an entry looks link-related but was not given a `role`.
-var linkTrapOIDs = map[string]struct{}{
-	"1.3.6.1.6.3.1.1.5.3": {}, // linkDown
-	"1.3.6.1.6.3.1.1.5.4": {}, // linkUp
+// stateTrapOIDs maps the well-known snmpTrapOIDs that report an event of the
+// device to their notification name and the role such an entry needs. Used only
+// to warn when an entry has one of them and no `role`.
+var stateTrapOIDs = map[string]struct{ name, role string }{
+	"1.3.6.1.6.3.1.1.5.1": {"coldStart", roleColdStart},
+	"1.3.6.1.6.3.1.1.5.2": {"warmStart", roleWarmStart},
+	"1.3.6.1.6.3.1.1.5.3": {"linkDown", roleLinkDown},
+	"1.3.6.1.6.3.1.1.5.4": {"linkUp", roleLinkUp},
 }
 
 // allowedTemplateFields enumerates the twelve-field unified template
@@ -254,7 +272,7 @@ type CatalogEntry struct {
 	SnmpTrapOID        string
 	SnmpTrapEnterprise string
 	Weight             int
-	Role               string // "" | link-down | link-up (correlate-state-notifications)
+	Role               string // "" or one of catalogRoles (correlate-state-notifications)
 	Varbinds           []VarbindTemplate
 
 	// fromOverlay marks an entry that came from a per-type overlay (set in
@@ -851,14 +869,14 @@ func compileEntry(raw catalogEntryJSON, source string, idx int) (*CatalogEntry, 
 		Role:        raw.Role,
 		Varbinds:    make([]VarbindTemplate, 0, len(raw.Varbinds)),
 	}
-	// Warn (non-fatal) when an entry looks link-related but carries no role —
-	// such an entry keeps firing from the scheduler AND won't be state-driven,
-	// which is the double-emit hazard the role tag exists to prevent.
+	// Warn (non-fatal) when an entry reports a device event but carries no
+	// role: it fires from the scheduler, so a collector sees a link change or a
+	// restart that did not happen, and no event of the device fires it.
 	if raw.Role == "" {
-		if _, isLink := linkTrapOIDs[entry.SnmpTrapOID]; isLink {
-			log.Printf("trap catalog: %s entry %q has a linkDown/linkUp snmpTrapOID but no \"role\" — "+
-				"it will fire from the scheduler and NOT be state-driven; add \"role\":\"link-down\"/\"link-up\" to correlate it",
-				source, raw.Name)
+		if st, ok := stateTrapOIDs[entry.SnmpTrapOID]; ok {
+			log.Printf("trap catalog: %s entry %q has the %s snmpTrapOID but no \"role\": "+
+				"it will fire at random from the scheduler; add \"role\":%q to stop that",
+				source, raw.Name, st.name, st.role)
 		}
 	}
 	// The optional snmpTrapEnterprise.0 value must be a well-formed dotted-
