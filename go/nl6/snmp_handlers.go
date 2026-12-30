@@ -61,9 +61,9 @@ func (s *SNMPServer) takeReading() requestReading {
 	if mc := d.metricsCycler; mc != nil {
 		r.point = mc.pointAt(at)
 	}
-	if !d.bootTime.IsZero() {
+	if d.boot != nil {
 		r.booted = true
-		r.ticks = uptimeTicks(d.bootTime, at)
+		r.ticks = uptimeTicks(d.boot.Instant(), at)
 	}
 	return r
 }

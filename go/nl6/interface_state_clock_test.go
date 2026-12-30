@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,11 +63,11 @@ func TestInterfaceStateClockDefaultsToWallClock(t *testing.T) {
 	// The bracket is on the offset, read on the monotonic clock like the engine
 	// reads it. A bracket on LastChangeNs cannot fail: it is the boot time,
 	// checked above, plus an offset that is never negative.
-	lo := uint64(time.Since(s.bootTime))
+	lo := uint64(time.Since(s.boot.Instant()))
 	if ok, _ := setLinkVisible(s, 1, OperDown); !ok {
 		t.Fatal("SetOperStatus did not apply")
 	}
-	hi := uint64(time.Since(s.bootTime))
+	hi := uint64(time.Since(s.boot.Instant()))
 	if off := s.lastChangeSinceBootNs(1); off < lo || off > hi {
 		t.Errorf("lastChange offset %d ns is outside [%d, %d]: the setter is not reading the clock the constructor read",
 			off, lo, hi)
@@ -179,8 +180,9 @@ func TestInterfaceStateInjectedClockCanStepBackwards(t *testing.T) {
 //
 //   - sinceBootNs computes now.Sub(boot) and calls nothing that drops the
 //     monotonic reading or bypasses Sub;
-//   - every mutator that stamps an offset calls sinceBootNs(s.bootTime, <the
-//     sampled reading>) and calls none of those itself;
+//   - every mutator that stamps an offset reads s.boot.Instant() once, into
+//     boot, calls sinceBootNs(boot, <the sampled reading>) and calls none of
+//     those itself;
 //   - a production engine's boot instant AND its transition clock carry a
 //     monotonic reading, without which Sub falls back to wall values.
 func TestInterfaceStateMutatorsMeasureOffsetsOnTheMonotonicClock(t *testing.T) {
@@ -247,8 +249,18 @@ func TestInterfaceStateMutatorsMeasureOffsetsOnTheMonotonicClock(t *testing.T) {
 			}
 			mutators[fn.Name.Name] = true
 			forbidStripping(fn)
-			calls := 0
+			calls, assigns, reads := 0, 0, 0
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if as, ok := n.(*ast.AssignStmt); ok && types.ExprString(as.Lhs[0]) == "boot" {
+					assigns++
+					if types.ExprString(as.Rhs[0]) != "s.boot.Instant()" {
+						t.Errorf("%s sets boot to something else than s.boot.Instant() at %s",
+							fn.Name.Name, fset.Position(as.Pos()))
+					}
+				}
+				if e, ok := n.(*ast.CallExpr); ok && types.ExprString(e) == "s.boot.Instant()" {
+					reads++
+				}
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -262,9 +274,8 @@ func TestInterfaceStateMutatorsMeasureOffsetsOnTheMonotonicClock(t *testing.T) {
 						fn.Name.Name, len(call.Args), fset.Position(call.Pos()))
 					return true
 				}
-				first, fok := call.Args[0].(*ast.SelectorExpr)
-				if !fok || first.Sel.Name != "bootTime" {
-					t.Errorf("%s passes %s as sinceBootNs' boot: it must be s.bootTime itself",
+				if types.ExprString(call.Args[0]) != "boot" {
+					t.Errorf("%s passes %s as sinceBootNs' boot: it must be the one boot read of s.boot.Instant()",
 						fn.Name.Name, fset.Position(call.Args[0].Pos()))
 				}
 				if _, sok := call.Args[1].(*ast.Ident); !sok {
@@ -273,6 +284,10 @@ func TestInterfaceStateMutatorsMeasureOffsetsOnTheMonotonicClock(t *testing.T) {
 				}
 				return true
 			})
+			if assigns != 1 || reads != 1 {
+				t.Errorf("%s reads the boot instant %d times, want once: the stored offset and the "+
+					"event's LastChangeNs must come from one instant", fn.Name.Name, reads)
+			}
 			if calls == 0 {
 				t.Errorf("%s does not call sinceBootNs: it stamps lastChange without the one offset helper", fn.Name.Name)
 			}
@@ -293,7 +308,7 @@ func TestInterfaceStateMutatorsMeasureOffsetsOnTheMonotonicClock(t *testing.T) {
 		t.Fatal("asr9k has no interface state engine")
 	}
 	state := ic.State()
-	if boot := state.bootTime.String(); !strings.Contains(boot, " m=") {
+	if boot := state.boot.Instant().String(); !strings.Contains(boot, " m=") {
 		t.Errorf("a production-booted engine's boot instant %q has no monotonic reading: sinceBootNs "+
 			"then subtracts wall values, and a host clock jump moves every offset", boot)
 	}

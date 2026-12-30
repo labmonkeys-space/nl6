@@ -97,7 +97,7 @@ func (f *lldpFixture) buildDeviceAtWithBoot(t *testing.T, ipStr string, maxIf in
 		IP:            net.ParseIP(ipStr),
 		sysName:       name,
 		resources:     res,
-		metricsCycler: NewMetricsCycler(seed, GetDeviceProfile(""), time.Now()),
+		metricsCycler: NewMetricsCycler(seed, GetDeviceProfile(""), newBootClock(time.Now())),
 	}
 	d.cachedSysName.Store(name)
 	d.metricsCycler.InitIfCountersWithScenario(res, seed, IfErrorClean)

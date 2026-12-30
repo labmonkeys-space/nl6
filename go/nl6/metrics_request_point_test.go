@@ -20,7 +20,7 @@ import (
 func movingFrom(d *DeviceSimulator, k int) {
 	reads := 0
 	d.now = func() time.Time {
-		at := d.metricsCycler.startTime.Add(time.Duration(k+reads)*metricsPointInterval + metricsPointInterval/2)
+		at := d.metricsCycler.boot.Instant().Add(time.Duration(k+reads)*metricsPointInterval + metricsPointInterval/2)
 		reads++
 		return at
 	}

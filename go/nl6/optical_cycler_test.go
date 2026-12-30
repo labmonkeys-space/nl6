@@ -113,7 +113,7 @@ func TestOpticalComponentsSortedAndKeyed(t *testing.T) {
 
 // TestOpticalDeterminismAtEqualOffsets asserts the reproducibility the
 // engine actually offers: identical values at equal ELAPSED offsets from
-// each engine's own startTime, across independently built engines. Equal
+// each engine's own boot instant, across independently built engines. Equal
 // absolute timestamps is a different (and unsatisfiable) claim, since the
 // engine is start-time-relative.
 func TestOpticalDeterminismAtEqualOffsets(t *testing.T) {

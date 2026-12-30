@@ -99,7 +99,7 @@ func BenchmarkTrapEncode(b *testing.B) {
 
 	for _, row := range v3TrapRows {
 		b.Run("v3/"+row.name, func(b *testing.B) {
-			enc, err := NewSNMPv3TrapEncoder(deviceIP, v3TrapTestConfig(row.auth, row.priv))
+			enc, err := NewSNMPv3TrapEncoder(deviceIP, v3TrapTestConfig(row.auth, row.priv), nil)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -133,7 +133,7 @@ func BenchmarkSNMPv3TrapEncoderConstruction(b *testing.B) {
 	cfg := v3TrapTestConfig(SNMPV3_AUTH_SHA1, SNMPV3_PRIV_AES128)
 	// Warm the shared cache so the first iteration is not the only one paying
 	// for the megabyte expansion.
-	if _, err := NewSNMPv3TrapEncoder(net.IPv4(10, 0, 0, 1), cfg); err != nil {
+	if _, err := NewSNMPv3TrapEncoder(net.IPv4(10, 0, 0, 1), cfg, nil); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
@@ -142,7 +142,7 @@ func BenchmarkSNMPv3TrapEncoderConstruction(b *testing.B) {
 		// A different address each iteration, so every one localizes against a
 		// distinct engine ID exactly as a real fleet does.
 		ip := net.IPv4(10, 42, byte(i>>8), byte(i))
-		if _, err := NewSNMPv3TrapEncoder(ip, cfg); err != nil {
+		if _, err := NewSNMPv3TrapEncoder(ip, cfg, nil); err != nil {
 			b.Fatal(err)
 		}
 	}

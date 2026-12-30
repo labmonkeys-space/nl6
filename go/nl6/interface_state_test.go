@@ -86,7 +86,7 @@ func TestInterfaceState_LastChangeNsAbsolute(t *testing.T) {
 		t.Fatal("expected changed=true")
 	}
 	got := s.LastChangeNs(1) - s.bootTimeNs()
-	lo, hi := uint64(before.Sub(s.bootTime)), uint64(after.Sub(s.bootTime))
+	lo, hi := uint64(before.Sub(s.boot.Instant())), uint64(after.Sub(s.boot.Instant()))
 	if got < lo || got > hi {
 		t.Errorf("post-transition offset %d ns outside [%d, %d]", got, lo, hi)
 	}
@@ -391,3 +391,7 @@ func TestInterfaceStateChildren(t *testing.T) {
 		t.Errorf("engine without subinterfaces Children = %v, want nil", got)
 	}
 }
+
+// bootTimeNs is the engine's boot instant as Unix nanoseconds, the LastChangeNs
+// of an interface that never transitioned.
+func (s *InterfaceState) bootTimeNs() uint64 { return uint64(s.boot.Instant().UnixNano()) }

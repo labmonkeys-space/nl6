@@ -88,7 +88,7 @@ func sixwindLinkAlarms(dev *DeviceSimulator) ([][]byte, time.Time) {
 		if changed.After(latest) {
 			latest = changed
 		}
-		alarms = append(alarms, sixwindLinkAlarm(ifc, snap, dev.bootTime, changed))
+		alarms = append(alarms, sixwindLinkAlarm(ifc, snap, dev.boot.Instant(), changed))
 	}
 	return alarms, latest
 }

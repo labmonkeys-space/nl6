@@ -42,7 +42,7 @@ type MetricsCycler struct {
 	memTotal   int64                // Total memory in KB (constant)
 	swapKB     int64                // Swap space in KB (constant)
 	swapUsedKB int64                // Swap in use in KB (constant)
-	startTime  time.Time            // origin of the served point: the boot instant NewMetricsCycler was given, or now for a zero one
+	boot       *bootClock           // origin of the served point: the clock NewMetricsCycler was given, or one that boots now
 	gpuMetrics []*GPUMetrics        // Per-GPU cycling metrics (nil for non-GPU devices)
 	// ifCounters holds the per-interface HC counter cycler (nil if no HC OIDs).
 	//
@@ -64,14 +64,14 @@ type MetricsCycler struct {
 // NewMetricsCycler creates a cycler with 100 data points generated from the
 // given seed and device profile. Each device gets a unique curve. boot is the
 // origin of the served point, chosen by the caller: initDeviceCyclers passes
-// the device's boot instant (nl6#1031, a parameter since nl6#1043). A zero
-// boot falls back to now, as the counter and optical engines do.
-func NewMetricsCycler(seed int64, profile DeviceProfile, boot time.Time) *MetricsCycler {
+// the device's boot clock. A nil boot falls back to now, as the counter and
+// optical engines do.
+func NewMetricsCycler(seed int64, profile DeviceProfile, boot *bootClock) *MetricsCycler {
 	c := &MetricsCycler{
 		memTotal:   profile.MemTotalKB,
 		swapKB:     profile.SwapKB,
 		swapUsedKB: profile.SwapUsedKB,
-		startTime:  bootOrNow(boot),
+		boot:       boot.orNow(),
 	}
 
 	rng := newSeededRand(seed)
@@ -134,12 +134,12 @@ func NewMetricsCycler(seed int64, profile DeviceProfile, boot time.Time) *Metric
 // bindings come from one point even when the request straddles a minute
 // boundary.
 func (c *MetricsCycler) pointAt(now time.Time) int {
-	return metricsPointAt(now.Sub(c.startTime))
+	return metricsPointAt(now.Sub(c.boot.Instant()))
 }
 
-// metricsPointAt is the index served at elapsed time since startTime. A cycler
-// built without NewMetricsCycler has a zero startTime; Sub saturates for it, so
-// it still yields a valid index. A clock that reads before startTime, which
+// metricsPointAt is the index served at elapsed time since the boot instant. A cycler
+// built without NewMetricsCycler has a zero one; Sub saturates for it, so
+// it still yields a valid index. A clock that reads before the boot instant, which
 // only an injected one can, serves point 0 instead of a negative index.
 func metricsPointAt(elapsed time.Duration) int {
 	if elapsed < 0 {

@@ -600,13 +600,14 @@ func buildIosxeRow(dev *DeviceSimulator, ic *IfCounterCycler, ifIndex int, now t
 			row.LastChange = iosxeTimestamp(time.Unix(0, int64(snap.LastChangeNs)))
 		}
 	}
-	t := now.Sub(ic.startTime).Seconds()
+	boot := ic.boot.Instant()
+	t := now.Sub(boot).Seconds()
 	read := func(prefix string, col int) uint64 {
 		v, _ := strconv.ParseUint(ic.GetDynamicAt(prefix+strconv.Itoa(col)+"."+strconv.Itoa(ifIndex), t), 10, 64)
 		return v
 	}
 	row.Stats = iosxeStats{
-		DiscontinuityTime: iosxeTimestamp(ic.startTime),
+		DiscontinuityTime: iosxeTimestamp(boot),
 		InOctets:          read(ifXTablePrefix, colIfHCInOctets),
 		InUnicastPkts:     read(ifXTablePrefix, colIfHCInUcastPkts),
 		InBroadcastPkts:   read(ifXTablePrefix, colIfHCInBroadcastPkts),

@@ -83,9 +83,9 @@ func (s *InterfaceCounterSource) Snapshot(t time.Time) []CounterRecord {
 	// from a test that didn't supply one) falls back to "now".
 	var tSec float64
 	if t.IsZero() {
-		tSec = time.Since(s.cycler.startTime).Seconds()
+		tSec = time.Since(s.cycler.boot.Instant()).Seconds()
 	} else {
-		tSec = t.Sub(s.cycler.startTime).Seconds()
+		tSec = t.Sub(s.cycler.boot.Instant()).Seconds()
 	}
 
 	idxs := make([]int, 0, len(s.cycler.knownIfIndexes))

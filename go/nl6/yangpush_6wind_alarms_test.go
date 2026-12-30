@@ -110,7 +110,7 @@ func TestSixwindLinkAlarmAdminDown(t *testing.T) {
 
 func TestSixwindAlarmList(t *testing.T) {
 	dev, st := newSixwindTestDevice(t)
-	dev.bootTime = time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)
+	dev.boot = newBootClock(time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
 	ypSetLink(st, sixwindIfIndex(t, dev, "vlan-583"), OperDown)
 	n, changed, alarms := sixwindAlarmList(t, dev)
 	if n != 20 || len(alarms) != 20 {
@@ -128,7 +128,7 @@ func TestSixwindAlarmList(t *testing.T) {
 	idx := sixwindIfIndex(t, dev, "vlan-583")
 	last := time.Unix(0, int64(st.Snapshot(idx).LastChangeNs)).UTC().Format(sixwindAlarmTimeLayout)
 	a := sixwindLinkAlarmOf(t, dev, "vlan-583")
-	if a.TimeCreated != dev.bootTime.Format(sixwindAlarmTimeLayout) || a.LastRaised != last || a.LastChanged != last {
+	if a.TimeCreated != dev.boot.Instant().Format(sixwindAlarmTimeLayout) || a.LastRaised != last || a.LastChanged != last {
 		t.Errorf("instants = %s %s %s, want boot and %s", a.TimeCreated, a.LastRaised, a.LastChanged, last)
 	}
 }

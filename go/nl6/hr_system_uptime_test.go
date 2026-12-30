@@ -31,7 +31,7 @@ func TestHrSystemUptimeCountsFromTheBootInstant(t *testing.T) {
 	boot := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(42 * time.Second)
 	s := newTestServer(hrUptimeRows())
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(hrSystemUptimeOID); got != "4200" {
@@ -52,7 +52,7 @@ func TestHrSystemUptimeWrapsLikeSysUpTime(t *testing.T) {
 	boot := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := boot.Add(time.Duration(1<<32+7) * 10 * time.Millisecond)
 	s := newTestServer(hrUptimeRows())
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(hrSystemUptimeOID); got != "7" {
@@ -72,7 +72,7 @@ func TestHrSystemUptimeWalkFastPathServesTheLiveValue(t *testing.T) {
 	boot := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(42 * time.Second)
 	s := newTestServer(hrUptimeRows())
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	oid, val := s.findNextOID(".1.3.6.1.2.1.2.1.0")
@@ -105,7 +105,7 @@ func TestHrSystemUptimeWithoutTheRowServesNothing(t *testing.T) {
 	rows := hrUptimeRows()
 	delete(rows, hrSystemUptimeOID)
 	s := newTestServer(rows)
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(hrSystemUptimeOID); got != valueNoSuchObject {

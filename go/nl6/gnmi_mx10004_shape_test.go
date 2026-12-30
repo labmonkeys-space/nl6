@@ -466,7 +466,7 @@ func TestMX10004CountersAgreeWithSNMP(t *testing.T) {
 	// The gNMI server comes up after the device; keep the gap visible.
 	time.Sleep(5 * time.Millisecond)
 	r := newCatalogResolver(dev, cats["juniper_mx10004"])
-	now := ic.startTime.Add(time.Hour)
+	now := ic.boot.Instant().Add(time.Hour)
 	got, err := r.Resolve(pathFromString(t, "/interfaces/interface[name=TestIf1]/state/counters/in-octets"), now)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%v %v", got, err)
@@ -487,7 +487,7 @@ func TestMX10004CountersAgreeWithSNMP(t *testing.T) {
 	if err != nil || len(boot) != 1 || len(boot[0].Updates) != 1 {
 		t.Fatalf("%v %v", boot, err)
 	}
-	d := int64(boot[0].Updates[0].Value.(uint64)) - ic.startTime.UnixNano()
+	d := int64(boot[0].Updates[0].Value.(uint64)) - ic.boot.Instant().UnixNano()
 	if d < -int64(time.Microsecond) || d > int64(time.Microsecond) {
 		t.Fatalf("boot timestamp is %v off the cycler start", time.Duration(d))
 	}

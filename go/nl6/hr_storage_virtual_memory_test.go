@@ -198,7 +198,7 @@ func TestVirtualMemoryUnitsComeFromRowThree(t *testing.T) {
 		ID:           "units-" + rf,
 		IP:           net.IPv4(10, 42, 0, 1),
 		resourceFile: rf,
-		bootTime:     time.Now().Add(-time.Hour),
+		boot:         newBootClock(time.Now().Add(-time.Hour)),
 		resources: guardIndexed(
 			[2]string{hrStorageAllocUnits1OID, "1024"},
 			[2]string{hrStorageAllocUnits3OID, strconv.Itoa(mib)},

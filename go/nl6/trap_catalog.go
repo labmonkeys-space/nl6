@@ -647,7 +647,7 @@ var dryRenderV3DeviceIP = net.IPv4(10, 42, 0, 1)
 // entry by up to 3 bytes, which is the same off-by-a-few that made the load
 // check render Detail empty and split a Raise/Clear pair.
 func v3DryRenderSizer(cfg TrapV3Config) (notificationSizer, error) {
-	enc, err := NewSNMPv3TrapEncoder(dryRenderV3DeviceIP, cfg)
+	enc, err := NewSNMPv3TrapEncoder(dryRenderV3DeviceIP, cfg, nil)
 	if err != nil {
 		return nil, err
 	}

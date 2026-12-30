@@ -377,7 +377,7 @@ func emitMatchingForChange(
 		return nil
 	}
 	now := time.Now()
-	tSec := now.Sub(ic.startTime).Seconds()
+	tSec := now.Sub(ic.boot.Instant()).Seconds()
 
 	for _, sub := range subs {
 		if cs.serves(sub) {

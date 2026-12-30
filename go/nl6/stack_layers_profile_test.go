@@ -24,7 +24,7 @@ func TestLoadedProfileIsCollectableAfterDeviceCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	if mc.ifCounters.Load() == nil {
 		t.Fatal("asr9k built no interface cycler; the test would prove nothing")
@@ -51,7 +51,7 @@ func TestStackLayersAreBuiltAtLoad(t *testing.T) {
 // reads that as "nothing is stacked".
 func TestStackLayersZeroValueMeansNoStacking(t *testing.T) {
 	res := buildTestResources(t, []uint64{1e9, 1e9})
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	if ic == nil {

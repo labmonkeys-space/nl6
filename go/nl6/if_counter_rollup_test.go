@@ -54,7 +54,7 @@ func newRollupCycler(t *testing.T) *IfCounterCycler {
 	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 1e9, 2e9, 2e9, 1e9},
 		map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "eth0.200", 5: "be1", 6: "be1.300", 7: "eth7"},
 		"5.1", "5.2")
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorTypical)
 	ic := mc.ifCounters.Load()
 	if ic == nil {
@@ -231,7 +231,7 @@ func TestRollup_AggregateOwnHold(t *testing.T) {
 func TestRollup_MemberThatIsAChildIsNotSummed(t *testing.T) {
 	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 2e9},
 		map[int]string{1: "eth0", 2: "eth1", 3: "eth0.100", 4: "be1"}, "4.2", "4.3")
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	if ic.members[3] != nil {
@@ -285,7 +285,7 @@ func TestRollup_MonotonicAndBoundedUnderConcurrentFlaps(t *testing.T) {
 	backwards, broken := 0, 0
 	deadline := time.Now().Add(200 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		at := time.Since(ic.startTime).Seconds()
+		at := time.Since(ic.boot.Instant()).Seconds()
 		p := col(t, ic, in, 1, at)
 		c := col(t, ic, in, 3, at) + col(t, ic, in, 4, at)
 		if p < prevP || c < prevC {
@@ -314,7 +314,7 @@ func TestShippedHierarchyCountersRollUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+		mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 		mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 		ic := mc.ifCounters.Load()
 		if ic == nil {
@@ -402,7 +402,7 @@ func TestRollup_StackTableEdges(t *testing.T) {
 	res := rollupResources(t, []uint64{1e9, 1e9, 1e9, 2e9, 2e9, 0, 2e9, 2e9},
 		map[int]string{1: "eth0", 2: "eth1", 3: "eth2", 4: "be1", 5: "be2", 6: "eth0.100", 7: "be3.0", 8: "be3"},
 		"4.1", "4.2", "5.1", "5.3", "7.1", "7.2")
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	if !reflect.DeepEqual(ic.members[3], []int{1, 2}) {

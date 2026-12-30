@@ -95,7 +95,7 @@ func newStateAPIDevice(t *testing.T, id string, n int) *DeviceSimulator {
 	device := &DeviceSimulator{
 		ID:            id,
 		IP:            net.IPv4(10, 42, 0, 1),
-		metricsCycler: NewMetricsCycler(0, GetDeviceProfile(""), time.Now()),
+		metricsCycler: NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now())),
 	}
 	device.metricsCycler.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	return device

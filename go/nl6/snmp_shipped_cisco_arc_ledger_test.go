@@ -911,7 +911,7 @@ func deviceForProfileWithMetrics(t *testing.T, profile string) *SNMPServer {
 	if err != nil {
 		t.Fatalf("LoadSpecificResources(%s): %v", profile, err)
 	}
-	mc := NewMetricsCycler(1, GetDeviceProfile(profile), time.Now())
+	mc := NewMetricsCycler(1, GetDeviceProfile(profile), newBootClock(time.Now()))
 	mc.InitIfCounters(res, 1)
 	return &SNMPServer{device: &DeviceSimulator{
 		ID:            "cisco-arc-pin",

@@ -44,7 +44,7 @@ func newHoldCycler(t *testing.T, nIf int) *IfCounterCycler {
 		res.oidIndex.Store(fmt.Sprintf("%s.%d", oidIfAdminStatus, i), "1")
 		res.oidIndex.Store(fmt.Sprintf("%s.%d", oidIfOperStatus, i), "1")
 	}
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	if ic == nil || ic.State() == nil {
@@ -237,7 +237,7 @@ func TestCounterHold_SeededDownInterfaceHoldsAtBase(t *testing.T) {
 	res.oidIndex.Store(oidIfOperStatus+".2", "1")
 	res.oidIndex.Store(oidIfAdminStatus+".3", "1")
 	res.oidIndex.Store(oidIfOperStatus+".3", "1")
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	for _, i := range []int{1, 2} {
@@ -450,8 +450,8 @@ func TestCounterHold_SNMPGnmiAndSflowAgree(t *testing.T) {
 	dev := newTestGnmiDevice(t, 2)
 	ic := dev.metricsCycler.ifCounters.Load()
 	linkDown(t, ic.State(), 1)
-	at := ic.startTime.Add(300 * time.Second)
-	tSec := at.Sub(ic.startTime).Seconds()
+	at := ic.boot.Instant().Add(300 * time.Second)
+	tSec := at.Sub(ic.boot.Instant()).Seconds()
 
 	// The cycler, which findResponse delegates to.
 	want := ic.GetDynamicAt(ifXTablePrefix+"6.1", tSec)

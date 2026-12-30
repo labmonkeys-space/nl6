@@ -196,7 +196,7 @@ func shippedServedCounterRows(t *testing.T) []servedCounterRow {
 		if err != nil {
 			t.Fatalf("load %s: %v", profile, err)
 		}
-		mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+		mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 		mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 		ic := mc.ifCounters.Load()
 		if ic == nil {
