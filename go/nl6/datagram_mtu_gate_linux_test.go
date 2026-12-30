@@ -8,38 +8,49 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
-// The datagram-size gate for nl6#488.
+// The datagram-size gate.
 //
 // Every UDP-emitting subsystem must produce datagrams whose FRAME fits the
-// egress path. Three of them got that wrong (nl6#485 flow, nl6#487 trap,
-// nl6#489 getbulk) and the class kept recurring because nothing checked it
-// automatically: the only evidence was a tcpdump run by hand, once, per change.
+// egress path. Flow export, traps and GETBULK each got that wrong, and the class
+// kept recurring because nothing checked it automatically: the only evidence was
+// a tcpdump run by hand, once, per change.
 //
 // This gate asks the KERNEL instead of watching the wire. With
-// IP_MTU_DISCOVER=IP_PMTUDISC_DO the Don't-Fragment bit is set and the kernel
-// REFUSES to fragment locally — an oversized datagram fails the send with
-// EMSGSIZE rather than being silently split. getsockopt(IP_MTU) supplies the
-// route's real MTU, so the assertion holds on an overlay or a tunnel too rather
-// than assuming 1500.
+// IP_MTU_DISCOVER=IP_PMTUDISC_INTERFACE the kernel REFUSES to fragment locally:
+// a datagram whose frame exceeds the egress interface's MTU fails the send with
+// EMSGSIZE rather than being silently split. The MTU is read from that
+// interface, so the assertion holds on an overlay or a tunnel too rather than
+// assuming 1500.
+//
+// NOT IP_PMTUDISC_DO, which also refuses. It sets Don't-Fragment on the wire,
+// so a router with a smaller MTU anywhere on the way answers with an ICMP error.
+// That lowers the route's MTU after the probe has read it, and the kernel
+// reports the error on the NEXT send whatever its size, so datagrams that fit
+// were refused and the gate failed on hosts behind such a router.
 //
 // What it does NOT prove: this is a local send-time check, not an observation
-// of what left the host. The manual capture procedure (recorded in nl6#492 and
-// nl6#493) remains the ground truth; this is the per-PR regression gate. The
-// cheap check must not be allowed to retire the expensive one.
+// of what left the host. A manual tcpdump capture remains the ground truth; this
+// is the per-PR regression gate. The cheap check must not be allowed to retire
+// the expensive one. It also does not see an MTU set only on a route
+// (`ip route ... mtu`): the limit is the interface's. So on a jumbo interface the
+// whole gate skips, even when its route has an MTU of 1500.
 //
-// Linux-only: IP_MTU_DISCOVER and IP_MTU are Linux socket options, and nl6's
-// network paths are Linux-only anyway.
+// Linux-only: IP_MTU_DISCOVER and the netlink route lookup are Linux
+// interfaces, and nl6's network paths are Linux-only anyway.
 
-// pmtuProbe is a UDP socket that refuses to fragment, plus the route MTU the
-// kernel reports for it.
+// pmtuProbe is a UDP socket that refuses to fragment, plus the MTU of the
+// interface its route leaves through.
 type pmtuProbe struct {
 	conn *net.UDPConn
 	addr *net.UDPAddr
@@ -53,9 +64,8 @@ type pmtuProbe struct {
 // answer — which is fine, because nothing here needs a reply. What is needed is
 // a route, so the kernel picks a real egress interface rather than loopback.
 //
-// Returns nil when the environment cannot answer the question, which the caller
-// must treat as a SKIP rather than a pass (see the note on task 4.4): a green
-// from an environment that could not have shown the failure is not a green.
+// It skips the test when the environment cannot answer the question: a green from
+// an environment that could not have shown the failure is not a green.
 func newPMTUProbe(t *testing.T) *pmtuProbe {
 	t.Helper()
 
@@ -70,33 +80,110 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	if err != nil {
 		t.Skipf("SyscallConn: %v", err)
 	}
-	var mtu int
 	var serr error
 	if cerr := raw.Control(func(fd uintptr) {
-		// IP_PMTUDISC_DO == 2: set DF, never fragment locally.
-		if serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU_DISCOVER, 2); serr != nil {
-			return
-		}
-		mtu, serr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_MTU)
+		serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MTU_DISCOVER, unix.IP_PMTUDISC_INTERFACE)
 	}); cerr != nil {
 		t.Skipf("raw.Control: %v", cerr)
 	}
 	if serr != nil {
-		t.Skipf("IP_MTU_DISCOVER/IP_MTU unavailable: %v", serr)
+		t.Skipf("IP_MTU_DISCOVER unavailable: %v", serr)
 	}
+	egress, err := egressInterface(uc.LocalAddr().(*net.UDPAddr), uc.RemoteAddr().(*net.UDPAddr))
+	if err != nil {
+		t.Skipf("cannot find the egress interface (%v); the gate cannot run here", err)
+	}
+	mtu := egress.MTU
 
 	// An MTU this large means nothing nl6 emits could fragment, so the gate
 	// would pass vacuously. Loopback (65536) lands here — which is exactly the
-	// blindness that let nl6#485 ship through every in-process measurement.
+	// blindness that let oversized flow datagrams ship through every in-process
+	// measurement.
 	if mtu > 4096 {
-		t.Skipf("route MTU is %d; nothing nl6 emits can fragment at that size, so a pass "+
+		t.Skipf("the egress interface has MTU %d; nothing nl6 emits can fragment at that size, so a pass "+
 			"here would carry no information (this is what loopback's 65536 does)", mtu)
 	}
 
 	return &pmtuProbe{conn: uc, addr: uc.RemoteAddr().(*net.UDPAddr), mtu: mtu}
 }
 
-// budget is the payload ceiling implied by the kernel-reported MTU.
+// egressInterface returns the interface an IPv4 UDP datagram from src to dst
+// leaves through. Its MTU is the limit an IP_PMTUDISC_INTERFACE socket enforces.
+//
+// It asks the kernel's routing table, because the interface that carries src can
+// be another one: a route may prefer a source address that sits on loopback or a
+// dummy interface. getsockopt(IP_MTU) does not give the limit either: it reports
+// a smaller path MTU once any socket has made the kernel learn one.
+//
+// The ports are part of the question, because a policy rule can route on them.
+func egressInterface(src, dst *net.UDPAddr) (*net.Interface, error) {
+	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_ROUTE)
+	if err != nil {
+		return nil, fmt.Errorf("netlink socket: %w", err)
+	}
+	defer unix.Close(fd)
+
+	// An RTM_GETROUTE request: struct nlmsghdr, struct rtmsg, the attributes.
+	ne := binary.NativeEndian
+	req := make([]byte, 4, 128) // the total length, set below
+	req = ne.AppendUint16(req, unix.RTM_GETROUTE)
+	req = ne.AppendUint16(req, unix.NLM_F_REQUEST)
+	req = append(req, make([]byte, 8)...)                  // sequence, port ID
+	req = append(req, unix.AF_INET, 32, 32)                // family, dst and src prefix length
+	req = append(req, make([]byte, unix.SizeofRtMsg-3)...) // the rest of rtmsg
+	for _, a := range []struct {
+		typ   uint16
+		value []byte
+	}{
+		{unix.RTA_DST, dst.IP.To4()},
+		{unix.RTA_SRC, src.IP.To4()},
+		{unix.RTA_IP_PROTO, []byte{unix.IPPROTO_UDP}},
+		{unix.RTA_SPORT, binary.BigEndian.AppendUint16(nil, uint16(src.Port))},
+		{unix.RTA_DPORT, binary.BigEndian.AppendUint16(nil, uint16(dst.Port))},
+	} {
+		req = ne.AppendUint16(req, uint16(unix.SizeofRtAttr+len(a.value)))
+		req = ne.AppendUint16(req, a.typ)
+		req = append(req, a.value...)
+		for len(req)%unix.RTA_ALIGNTO != 0 {
+			req = append(req, 0)
+		}
+	}
+	ne.PutUint32(req, uint32(len(req)))
+	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
+		return nil, fmt.Errorf("route request: %w", err)
+	}
+
+	buf := make([]byte, 4096)
+	n, _, err := unix.Recvfrom(fd, buf, 0)
+	if err != nil {
+		return nil, fmt.Errorf("route reply: %w", err)
+	}
+	msgs, err := syscall.ParseNetlinkMessage(buf[:n])
+	if err != nil {
+		return nil, fmt.Errorf("route reply: %w", err)
+	}
+	for _, m := range msgs {
+		if m.Header.Type == unix.NLMSG_ERROR {
+			// struct nlmsgerr starts with the negated errno.
+			return nil, fmt.Errorf("route request refused: %w", syscall.Errno(-int32(ne.Uint32(m.Data))))
+		}
+		if m.Header.Type != unix.RTM_NEWROUTE {
+			continue
+		}
+		attrs, err := syscall.ParseNetlinkRouteAttr(&m)
+		if err != nil {
+			return nil, fmt.Errorf("route reply: %w", err)
+		}
+		for _, a := range attrs {
+			if a.Attr.Type == unix.RTA_OIF {
+				return net.InterfaceByIndex(int(ne.Uint32(a.Value)))
+			}
+		}
+	}
+	return nil, fmt.Errorf("the kernel names no route from %s to %s", src, dst)
+}
+
+// budget is the payload ceiling implied by the interface MTU.
 func (p *pmtuProbe) budget() int { return p.mtu - ipv4HeaderBytes - udpHeaderBytes }
 
 // wouldFragment reports whether a payload of n bytes would need fragmenting on
@@ -116,12 +203,12 @@ func (p *pmtuProbe) wouldFragment(t *testing.T, payload []byte) bool {
 	return false
 }
 
-// TestPMTUGate_DetectsAKnownBadSize is task 5: prove the gate can see the
-// failure before trusting a pass from it. A payload one byte past the budget
+// TestPMTUGate_DetectsAKnownBadSize proves that the gate can see the failure
+// before a pass from it is trusted. A payload one byte past the budget
 // must be refused, and one at the budget must not be.
 func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 	p := newPMTUProbe(t)
-	t.Logf("kernel-reported route MTU %d; payload budget %d", p.mtu, p.budget())
+	t.Logf("route MTU %d; payload budget %d", p.mtu, p.budget())
 
 	if p.wouldFragment(t, make([]byte, p.budget())) {
 		t.Errorf("a payload of exactly the budget (%d B, frame %d B) was refused; the gate's "+
@@ -136,15 +223,13 @@ func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 
 // TestPMTUGate_FlowDatagramsFitTheRoute takes the datagrams the real
 // FlowExporter.Tick emits and replays each one through a never-fragment socket.
-// This is the automated form of the manual capture that verified nl6#485 and
-// nl6#490.
+// This is the automated form of the manual tcpdump check.
 //
 // Tick is driven against an ordinary loopback listener rather than the probe
-// socket, because Tick SWALLOWS write errors: a failed WriteTo is logged once
-// and still increments PacketsSent, so an EMSGSIZE would never surface through
-// its return value. Collecting the bytes and sending them ourselves keeps the
-// assertion on the datagrams Tick actually produces while making the failure
-// observable.
+// socket, because Tick does not return write errors: a failed WriteTo is logged
+// once and counted in SendFailures, which names neither the datagram nor
+// EMSGSIZE. Collecting the bytes and sending them ourselves keeps the assertion
+// on the datagrams Tick actually produces and says which one is too big.
 func TestPMTUGate_FlowDatagramsFitTheRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
@@ -211,8 +296,8 @@ func TestPMTUGate_FlowDatagramsFitTheRoute(t *testing.T) {
 
 // TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute is the negative control for
 // the flow path, and it needs no code revert: raising -datagram-mtu above the
-// route's real MTU reproduces exactly the pre-nl6#485 condition, where the
-// budget was the full MTU rather than the MTU minus headers.
+// route's real MTU reproduces the original defect, where the budget was the
+// full MTU rather than the MTU minus headers.
 func TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
@@ -238,13 +323,13 @@ func TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute(t *testing.T) {
 	oversized := make([]byte, maxFlowPayloadIPv4)
 	if !p.wouldFragment(t, oversized) {
 		t.Fatalf("a %d B payload (frame %d B) was accepted on a route with MTU %d — the gate "+
-			"cannot detect the very condition nl6#485 was about",
+			"cannot detect a budget that leaves no room for the headers",
 			len(oversized), len(oversized)+28, p.mtu)
 	}
 }
 
-// TestPMTUGate_TrapNotificationsFitTheRoute covers the trap path (nl6#487),
-// closing that change's task 6.4 and its untested 6.3.
+// TestPMTUGate_TrapNotificationsFitTheRoute covers the trap path, in both
+// TRAP and INFORM form.
 func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
@@ -267,7 +352,7 @@ func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 				t.Fatalf("resolve %s: %v", e.Name, err)
 			}
 			// Both PDU tags: TRAP and INFORM differ only in the tag and encode
-			// to the same length, which nl6#487 task 6.3 asserted but never ran.
+			// to the same length.
 			for _, tag := range []byte{ASN1_TRAP_V2C, ASN1_INFORM_REQUEST} {
 				pdu, err := encodeV2cNotificationFast(make([]byte, 0, 65535), tag,
 					dryRenderCommunity, 1, e.pre, e.SnmpTrapOID, e.SnmpTrapEnterprise, ctx.Uptime, vbs)
@@ -286,7 +371,7 @@ func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 }
 
 // TestPMTUGate_ReportsTheRouteMTU makes the environment visible in the test
-// log. On an overlay a failure here is the -datagram-mtu decision (nl6#488),
+// log. On an overlay a failure here is the -datagram-mtu decision,
 // not a regression, and an operator reading CI output should not have to
 // investigate twice to tell those apart.
 func TestPMTUGate_ReportsTheRouteMTU(t *testing.T) {
@@ -295,15 +380,14 @@ func TestPMTUGate_ReportsTheRouteMTU(t *testing.T) {
 		p.mtu, p.budget(), maxFlowPayloadIPv4, linkMTU)
 	if p.mtu < defaultLinkMTU {
 		t.Logf("NOTE: this route is below the %d default. nl6 needs -datagram-mtu %d here, "+
-			"or full-size datagrams fragment (nl6#488).", defaultLinkMTU, p.mtu)
+			"or full-size datagrams fragment.", defaultLinkMTU, p.mtu)
 	}
 }
 
-// TestPMTUGate_SNMPResponsesFitTheRoute covers the SNMP response path
-// (nl6#489), which had no size bound at all before that change: handleGetBulk
-// built maxRepetitions × repeaterCols bindings and handed the result to the
-// kernel. At 10 columns × 127 repetitions that was a ~29 KB datagram in 20
-// fragments.
+// TestPMTUGate_SNMPResponsesFitTheRoute covers the SNMP response path. Without a
+// size bound, handleGetBulk builds maxRepetitions × repeaterCols bindings and
+// hands the result to the kernel. At 10 columns × 127 repetitions that is a
+// ~29 KB datagram in 20 fragments.
 //
 // Responses are generated by the real handler and then replayed through the
 // probe, the same shape as the flow case — a handler that swallows its own
