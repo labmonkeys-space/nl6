@@ -19,12 +19,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The datagram-size gate for nl6#488.
+// The datagram-size gate.
 //
 // Every UDP-emitting subsystem must produce datagrams whose FRAME fits the
-// egress path. Three of them got that wrong (nl6#485 flow, nl6#487 trap,
-// nl6#489 getbulk) and the class kept recurring because nothing checked it
-// automatically: the only evidence was a tcpdump run by hand, once, per change.
+// egress path. Flow export, traps and GETBULK each got that wrong, and the class
+// kept recurring because nothing checked it automatically: the only evidence was
+// a tcpdump run by hand, once, per change.
 //
 // This gate asks the KERNEL instead of watching the wire. With
 // IP_MTU_DISCOVER=IP_PMTUDISC_INTERFACE the kernel REFUSES to fragment locally:
@@ -43,7 +43,8 @@ import (
 // of what left the host. A manual tcpdump capture remains the ground truth; this
 // is the per-PR regression gate. The cheap check must not be allowed to retire
 // the expensive one. It also does not see an MTU set only on a route
-// (`ip route ... mtu`): the limit is the interface's.
+// (`ip route ... mtu`): the limit is the interface's. So on a jumbo interface the
+// whole gate skips, even when its route has an MTU of 1500.
 //
 // Linux-only: IP_MTU_DISCOVER and the netlink route lookup are Linux
 // interfaces, and nl6's network paths are Linux-only anyway.
@@ -63,9 +64,8 @@ type pmtuProbe struct {
 // answer — which is fine, because nothing here needs a reply. What is needed is
 // a route, so the kernel picks a real egress interface rather than loopback.
 //
-// Returns nil when the environment cannot answer the question, which the caller
-// must treat as a SKIP rather than a pass (see the note on task 4.4): a green
-// from an environment that could not have shown the failure is not a green.
+// It skips the test when the environment cannot answer the question: a green from
+// an environment that could not have shown the failure is not a green.
 func newPMTUProbe(t *testing.T) *pmtuProbe {
 	t.Helper()
 
@@ -97,9 +97,10 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 
 	// An MTU this large means nothing nl6 emits could fragment, so the gate
 	// would pass vacuously. Loopback (65536) lands here — which is exactly the
-	// blindness that let nl6#485 ship through every in-process measurement.
+	// blindness that let oversized flow datagrams ship through every in-process
+	// measurement.
 	if mtu > 4096 {
-		t.Skipf("route MTU is %d; nothing nl6 emits can fragment at that size, so a pass "+
+		t.Skipf("the egress interface has MTU %d; nothing nl6 emits can fragment at that size, so a pass "+
 			"here would carry no information (this is what loopback's 65536 does)", mtu)
 	}
 
@@ -202,8 +203,8 @@ func (p *pmtuProbe) wouldFragment(t *testing.T, payload []byte) bool {
 	return false
 }
 
-// TestPMTUGate_DetectsAKnownBadSize is task 5: prove the gate can see the
-// failure before trusting a pass from it. A payload one byte past the budget
+// TestPMTUGate_DetectsAKnownBadSize proves that the gate can see the failure
+// before a pass from it is trusted. A payload one byte past the budget
 // must be refused, and one at the budget must not be.
 func TestPMTUGate_DetectsAKnownBadSize(t *testing.T) {
 	p := newPMTUProbe(t)
@@ -295,8 +296,8 @@ func TestPMTUGate_FlowDatagramsFitTheRoute(t *testing.T) {
 
 // TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute is the negative control for
 // the flow path, and it needs no code revert: raising -datagram-mtu above the
-// route's real MTU reproduces exactly the pre-nl6#485 condition, where the
-// budget was the full MTU rather than the MTU minus headers.
+// route's real MTU reproduces the original defect, where the budget was the
+// full MTU rather than the MTU minus headers.
 func TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
@@ -322,13 +323,13 @@ func TestPMTUGate_FlowRefusesWhenBudgetExceedsRoute(t *testing.T) {
 	oversized := make([]byte, maxFlowPayloadIPv4)
 	if !p.wouldFragment(t, oversized) {
 		t.Fatalf("a %d B payload (frame %d B) was accepted on a route with MTU %d — the gate "+
-			"cannot detect the very condition nl6#485 was about",
+			"cannot detect a budget that leaves no room for the headers",
 			len(oversized), len(oversized)+28, p.mtu)
 	}
 }
 
-// TestPMTUGate_TrapNotificationsFitTheRoute covers the trap path (nl6#487),
-// closing that change's task 6.4 and its untested 6.3.
+// TestPMTUGate_TrapNotificationsFitTheRoute covers the trap path, in both
+// TRAP and INFORM form.
 func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 	restoreLinkMTU(t)
 	p := newPMTUProbe(t)
@@ -351,7 +352,7 @@ func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 				t.Fatalf("resolve %s: %v", e.Name, err)
 			}
 			// Both PDU tags: TRAP and INFORM differ only in the tag and encode
-			// to the same length, which nl6#487 task 6.3 asserted but never ran.
+			// to the same length.
 			for _, tag := range []byte{ASN1_TRAP_V2C, ASN1_INFORM_REQUEST} {
 				pdu, err := encodeV2cNotificationFast(make([]byte, 0, 65535), tag,
 					dryRenderCommunity, 1, e.pre, e.SnmpTrapOID, e.SnmpTrapEnterprise, ctx.Uptime, vbs)
@@ -370,7 +371,7 @@ func TestPMTUGate_TrapNotificationsFitTheRoute(t *testing.T) {
 }
 
 // TestPMTUGate_ReportsTheRouteMTU makes the environment visible in the test
-// log. On an overlay a failure here is the -datagram-mtu decision (nl6#488),
+// log. On an overlay a failure here is the -datagram-mtu decision,
 // not a regression, and an operator reading CI output should not have to
 // investigate twice to tell those apart.
 func TestPMTUGate_ReportsTheRouteMTU(t *testing.T) {
@@ -379,15 +380,14 @@ func TestPMTUGate_ReportsTheRouteMTU(t *testing.T) {
 		p.mtu, p.budget(), maxFlowPayloadIPv4, linkMTU)
 	if p.mtu < defaultLinkMTU {
 		t.Logf("NOTE: this route is below the %d default. nl6 needs -datagram-mtu %d here, "+
-			"or full-size datagrams fragment (nl6#488).", defaultLinkMTU, p.mtu)
+			"or full-size datagrams fragment.", defaultLinkMTU, p.mtu)
 	}
 }
 
-// TestPMTUGate_SNMPResponsesFitTheRoute covers the SNMP response path
-// (nl6#489), which had no size bound at all before that change: handleGetBulk
-// built maxRepetitions × repeaterCols bindings and handed the result to the
-// kernel. At 10 columns × 127 repetitions that was a ~29 KB datagram in 20
-// fragments.
+// TestPMTUGate_SNMPResponsesFitTheRoute covers the SNMP response path. Without a
+// size bound, handleGetBulk builds maxRepetitions × repeaterCols bindings and
+// hands the result to the kernel. At 10 columns × 127 repetitions that is a
+// ~29 KB datagram in 20 fragments.
 //
 // Responses are generated by the real handler and then replayed through the
 // probe, the same shape as the flow case — a handler that swallows its own
