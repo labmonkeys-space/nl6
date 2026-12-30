@@ -89,7 +89,7 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	if serr != nil {
 		t.Skipf("IP_MTU_DISCOVER unavailable: %v", serr)
 	}
-	egress, err := egressInterface(uc.LocalAddr().(*net.UDPAddr).IP, uc.RemoteAddr().(*net.UDPAddr).IP)
+	egress, err := egressInterface(uc.LocalAddr().(*net.UDPAddr), uc.RemoteAddr().(*net.UDPAddr))
 	if err != nil {
 		t.Skipf("cannot find the egress interface (%v); the gate cannot run here", err)
 	}
@@ -106,37 +106,48 @@ func newPMTUProbe(t *testing.T) *pmtuProbe {
 	return &pmtuProbe{conn: uc, addr: uc.RemoteAddr().(*net.UDPAddr), mtu: mtu}
 }
 
-// egressInterface returns the interface an IPv4 packet from src to dst leaves
-// through. Its MTU is the limit an IP_PMTUDISC_INTERFACE socket enforces.
+// egressInterface returns the interface an IPv4 UDP datagram from src to dst
+// leaves through. Its MTU is the limit an IP_PMTUDISC_INTERFACE socket enforces.
 //
 // It asks the kernel's routing table, because the interface that carries src can
 // be another one: a route may prefer a source address that sits on loopback or a
 // dummy interface. getsockopt(IP_MTU) does not give the limit either: it reports
 // a smaller path MTU once any socket has made the kernel learn one.
-func egressInterface(src, dst net.IP) (*net.Interface, error) {
+//
+// The ports are part of the question, because a policy rule can route on them.
+func egressInterface(src, dst *net.UDPAddr) (*net.Interface, error) {
 	fd, err := unix.Socket(unix.AF_NETLINK, unix.SOCK_RAW|unix.SOCK_CLOEXEC, unix.NETLINK_ROUTE)
 	if err != nil {
 		return nil, fmt.Errorf("netlink socket: %w", err)
 	}
 	defer unix.Close(fd)
 
-	// An RTM_GETROUTE request: struct nlmsghdr, struct rtmsg, two attributes.
+	// An RTM_GETROUTE request: struct nlmsghdr, struct rtmsg, the attributes.
 	ne := binary.NativeEndian
-	const attrLen = unix.SizeofRtAttr + net.IPv4len
-	req := ne.AppendUint32(nil, unix.SizeofNlMsghdr+unix.SizeofRtMsg+2*attrLen)
+	req := make([]byte, 4, 128) // the total length, set below
 	req = ne.AppendUint16(req, unix.RTM_GETROUTE)
 	req = ne.AppendUint16(req, unix.NLM_F_REQUEST)
 	req = append(req, make([]byte, 8)...)                  // sequence, port ID
 	req = append(req, unix.AF_INET, 32, 32)                // family, dst and src prefix length
 	req = append(req, make([]byte, unix.SizeofRtMsg-3)...) // the rest of rtmsg
 	for _, a := range []struct {
-		typ uint16
-		ip  net.IP
-	}{{unix.RTA_DST, dst}, {unix.RTA_SRC, src}} {
-		req = ne.AppendUint16(req, attrLen)
+		typ   uint16
+		value []byte
+	}{
+		{unix.RTA_DST, dst.IP.To4()},
+		{unix.RTA_SRC, src.IP.To4()},
+		{unix.RTA_IP_PROTO, []byte{unix.IPPROTO_UDP}},
+		{unix.RTA_SPORT, binary.BigEndian.AppendUint16(nil, uint16(src.Port))},
+		{unix.RTA_DPORT, binary.BigEndian.AppendUint16(nil, uint16(dst.Port))},
+	} {
+		req = ne.AppendUint16(req, uint16(unix.SizeofRtAttr+len(a.value)))
 		req = ne.AppendUint16(req, a.typ)
-		req = append(req, a.ip.To4()...)
+		req = append(req, a.value...)
+		for len(req)%unix.RTA_ALIGNTO != 0 {
+			req = append(req, 0)
+		}
 	}
+	ne.PutUint32(req, uint32(len(req)))
 	if err := unix.Sendto(fd, req, 0, &unix.SockaddrNetlink{Family: unix.AF_NETLINK}); err != nil {
 		return nil, fmt.Errorf("route request: %w", err)
 	}
@@ -151,6 +162,10 @@ func egressInterface(src, dst net.IP) (*net.Interface, error) {
 		return nil, fmt.Errorf("route reply: %w", err)
 	}
 	for _, m := range msgs {
+		if m.Header.Type == unix.NLMSG_ERROR {
+			// struct nlmsgerr starts with the negated errno.
+			return nil, fmt.Errorf("route request refused: %w", syscall.Errno(-int32(ne.Uint32(m.Data))))
+		}
 		if m.Header.Type != unix.RTM_NEWROUTE {
 			continue
 		}
