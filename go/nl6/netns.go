@@ -361,6 +361,16 @@ func (ns *NetNamespace) ExecInNsOutput(name string, args ...string) ([]byte, err
 	return cmd.CombinedOutput()
 }
 
+// openThreadNetns opens the network namespace of the calling thread, for a
+// switch to come back to. The caller holds runtime.LockOSThread.
+//
+// It is not /proc/self/ns/net, which is the namespace of the MAIN thread. A
+// dial can hold the main thread in the device namespace for seconds, and a
+// thread that takes that for its own is left there.
+func openThreadNetns() (int, error) {
+	return syscall.Open("/proc/thread-self/ns/net", syscall.O_RDONLY, 0)
+}
+
 // EnterNamespace switches the current goroutine to the network namespace
 // IMPORTANT: Must call LeaveNamespace() when done, and goroutine must be locked to OS thread
 func (ns *NetNamespace) EnterNamespace() error {
@@ -372,7 +382,7 @@ func (ns *NetNamespace) EnterNamespace() error {
 	runtime.LockOSThread()
 
 	// Save original namespace
-	origFd, err := syscall.Open("/proc/self/ns/net", syscall.O_RDONLY, 0)
+	origFd, err := openThreadNetns()
 	if err != nil {
 		runtime.UnlockOSThread()
 		return fmt.Errorf("failed to open original namespace: %v", err)
@@ -596,7 +606,7 @@ func (ns *NetNamespace) ListenUDPInNamespace(addr *net.UDPAddr) (*net.UDPConn, e
 	defer runtime.UnlockOSThread()
 
 	// Save original namespace
-	origFd, err := syscall.Open("/proc/self/ns/net", syscall.O_RDONLY, 0)
+	origFd, err := openThreadNetns()
 	if err != nil {
 		return nil, fmt.Errorf("failed to save original namespace: %v", err)
 	}
@@ -642,7 +652,7 @@ func (ns *NetNamespace) ListenTCPInNamespace(network, address string) (net.Liste
 	defer runtime.UnlockOSThread()
 
 	// Save original namespace
-	origFd, err := syscall.Open("/proc/self/ns/net", syscall.O_RDONLY, 0)
+	origFd, err := openThreadNetns()
 	if err != nil {
 		return nil, fmt.Errorf("failed to save original namespace: %v", err)
 	}
@@ -716,7 +726,7 @@ func (ns *NetNamespace) DialContextInNamespace(ctx context.Context, network, add
 
 	runtime.LockOSThread()
 
-	origFd, err := syscall.Open("/proc/self/ns/net", syscall.O_RDONLY, 0)
+	origFd, err := openThreadNetns()
 	if err != nil {
 		runtime.UnlockOSThread()
 		return nil, fmt.Errorf("failed to save original namespace: %v", err)

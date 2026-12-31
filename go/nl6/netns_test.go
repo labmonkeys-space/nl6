@@ -6,18 +6,28 @@
  */
 
 // Linux only because netns.go is. The tests replace the ip and iptables
-// commands, so they need neither root nor a real namespace.
+// commands, so they need neither root nor a real namespace. The one exception runs itself
+// in a user namespace of its own.
 
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // exitStatus is a failed run with an exit status, as *exec.ExitError reports
@@ -486,4 +496,152 @@ func TestDeleteTaggedForwardRulesWarnsOnlyWhenNotDone(t *testing.T) {
 			t.Errorf("logged on a clean finish: %q", logged)
 		}
 	})
+}
+
+// netnsChildEnv marks the process that TestNamespaceSwitchReturnsToItsOwn starts.
+const netnsChildEnv = "NL6_TEST_NETNS_CHILD"
+
+// A dial can hold the main thread in the device namespace for seconds. A thread
+// that enters the namespace meanwhile must come back to where it was, not to
+// where the main thread is: left behind, it runs whatever Go puts on it next in
+// the device namespace, such as the ip command that adds a host route.
+func TestNamespaceSwitchReturnsToItsOwn(t *testing.T) {
+	if os.Getenv(netnsChildEnv) == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.timeout=30s")
+		cmd.Env = append(os.Environ(), netnsChildEnv+"=1")
+		cmd.SysProcAttr = &syscall.SysProcAttr{
+			Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET,
+			UidMappings: []syscall.SysProcIDMap{{HostID: os.Getuid(), Size: 1}},
+			GidMappings: []syscall.SysProcIDMap{{HostID: os.Getgid(), Size: 1}},
+		}
+		out, err := cmd.CombinedOutput()
+		switch {
+		case cmd.ProcessState == nil && (errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EINVAL)):
+			t.Skipf("this host allows no user namespace: %v", err)
+		case err != nil:
+			t.Fatalf("%v\n%s", err, out)
+		case strings.Contains(string(out), "--- SKIP"):
+			t.Skipf("%s", out)
+		case !strings.Contains(string(out), "--- PASS"):
+			t.Fatalf("the child ran no test\n%s", out)
+		}
+		return
+	}
+
+	threadNetns := func() string {
+		link, err := os.Readlink("/proc/thread-self/ns/net")
+		if err != nil {
+			t.Error(err)
+		}
+		return link
+	}
+
+	// Lock goroutines to threads until one has the main thread, which moves to
+	// a second namespace and stays there. The others stay locked as well, so
+	// the switches below run on another thread.
+	release := make(chan struct{})
+	defer close(release)
+	type result struct {
+		fd  int
+		err error
+	}
+	entered := make(chan result)
+	for held := false; !held; {
+		main := make(chan bool)
+		go func() {
+			runtime.LockOSThread() // never unlocked: the thread ends with the goroutine
+			isMain := unix.Gettid() == os.Getpid()
+			main <- isMain
+			if isMain {
+				err := unix.Unshare(unix.CLONE_NEWNET)
+				fd, _ := unix.Open("/proc/thread-self/ns/net", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+				entered <- result{fd, err}
+			}
+			<-release
+		}()
+		held = <-main
+	}
+	device := <-entered
+	if device.err != nil {
+		t.Skipf("this host allows no network namespace: %v", device.err)
+	}
+	ns := &NetNamespace{Name: NETNS_NAME, NsFd: device.fd, OrigNsFd: -1}
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	home := threadNetns()
+	if mainNetns, _ := os.Readlink("/proc/self/ns/net"); mainNetns == home {
+		t.Fatal("the main thread is not in the other namespace")
+	}
+	for _, c := range []struct {
+		name string
+		run  func() error
+	}{
+		{"UDP listener", func() error {
+			c, err := ns.ListenUDPInNamespace(&net.UDPAddr{IP: net.IPv4zero})
+			if err == nil {
+				_ = c.Close()
+			}
+			return err
+		}},
+		{"TCP listener", func() error {
+			l, err := ns.ListenTCPInNamespace("tcp4", "0.0.0.0:0")
+			if err == nil {
+				_ = l.Close()
+			}
+			return err
+		}},
+		{"TCP dial", func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if c, err := ns.DialContextInNamespace(ctx, "tcp", "192.0.2.1:9", nil); err == nil {
+				_ = c.Close()
+				return fmt.Errorf("a namespace without a route reached %s", c.RemoteAddr())
+			}
+			return nil
+		}},
+		{"enter and leave", func() error {
+			if err := ns.EnterNamespace(); err != nil {
+				return err
+			}
+			if threadNetns() == home {
+				t.Error("EnterNamespace did not enter")
+			}
+			return ns.LeaveNamespace()
+		}},
+	} {
+		if err := c.run(); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if got := threadNetns(); got != home {
+			t.Fatalf("after a %s the thread is in %s, want its own %s", c.name, got, home)
+		}
+	}
+}
+
+// The test above skips where user namespaces are off, and it cannot reach the
+// TUN code. This one keeps every namespace switch on openThreadNetns.
+func TestNamespaceSwitchesSaveTheThreadsNamespace(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if strings.Contains(line, "self/ns/net\"") {
+				found = append(found, fmt.Sprintf("%s:%d %s", name, i+1, strings.TrimSpace(line)))
+			}
+		}
+	}
+	if len(found) != 1 || !strings.Contains(found[0], `"/proc/thread-self/ns/net"`) {
+		t.Errorf("namespace paths opened at\n%s\nwant openThreadNetns alone, on /proc/thread-self", strings.Join(found, "\n"))
+	}
 }
