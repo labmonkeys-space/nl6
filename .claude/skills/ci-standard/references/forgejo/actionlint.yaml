@@ -1,0 +1,14 @@
+# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# actionlint discovers its config only next to .github/workflows, so mk/common.mk passes this file explicitly.
+# Runner labels the Forgejo runners serve that actionlint does not know yet: base, then one job image per ecosystem.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - go-26.04
+    - rust-26.04
+    - maven-26.04
+    - python-26.04
+    - node-26.04
+    - container-26.04
