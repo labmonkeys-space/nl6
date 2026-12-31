@@ -316,9 +316,9 @@ type SNMPServer struct {
 	// (see logFirstNonAdvance).
 	firstNonAdvance sync.Once
 
-	// firstMalformedV3List gates the log line for a discarded SNMPv3 GETBULK
-	// whose variable-bindings list is not a valid ASN.1 encoding (see
-	// logFirstMalformedV3List).
+	// firstMalformedV3List gates the log line for a discarded SNMPv3 GET,
+	// GETNEXT or GETBULK whose variable-bindings list is not a valid ASN.1
+	// encoding (see logFirstMalformedV3List).
 	//
 	// Its OWN gate, not firstMalformedV3's. That one covers a scoped PDU whose
 	// first binding or PDU type is bad; this one covers a LATER binding in a

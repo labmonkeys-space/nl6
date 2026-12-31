@@ -114,6 +114,20 @@ func TestV3GetBulkOverGPUMetricsIsOnePoint(t *testing.T) {
 	})
 }
 
+func TestV3ReadOverMetricsIsOnePoint(t *testing.T) {
+	for _, r := range []struct {
+		tag  byte
+		oids []string
+	}{
+		{ASN1_GET_REQUEST, []string{nvidiaGPUMetricPrefix + ".5.0", nvidiaGPUMetricPrefix + ".9.0"}},
+		{ASN1_GET_NEXT, []string{nvidiaGPUMetricPrefix + ".5", nvidiaGPUMetricPrefix + ".9"}},
+	} {
+		srv := gpuDeviceForProfile(t, "nvidia_dgx_h100.json")
+		srv.v3Config = v3TestServer(nil).v3Config
+		assertOnePointPerRequest(t, srv.device, func() []byte { return v3ReadBindings(t, srv, r.tag, r.oids) })
+	}
+}
+
 // Separate requests each read the clock, so the cadence of nl6#971 holds.
 func TestSeparateRequestsFollowTheClock(t *testing.T) {
 	const rf = "cisco_ios.json"
