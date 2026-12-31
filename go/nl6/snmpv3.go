@@ -228,7 +228,11 @@ func (s *SNMPServer) parseUSMSecurityParameters(data []byte, params *SNMPv3Secur
 	return nil
 }
 
-// Helper function to parse integers from ASN.1 encoded data
+// parseInteger reads the BER INTEGER at pos and returns its value and the
+// position after it. The content is two's complement and goes through
+// parseBERInt, the reader the v1/v2c path uses, so a negative request-id or
+// msgID is echoed as sent. An INTEGER that parseBERInt refuses (no content
+// octets, or more than eight after leading zeros) is an error.
 func parseInteger(data []byte, pos int) (int, int, error) {
 	if pos >= len(data) || data[pos] != ASN1_INTEGER {
 		return 0, pos, fmt.Errorf("expected INTEGER tag at pos %d", pos)
@@ -236,18 +240,12 @@ func parseInteger(data []byte, pos int) (int, int, error) {
 	pos++
 
 	length, newPos := parseLength(data, pos)
-	if length == -1 || newPos+length > len(data) {
-		return 0, pos, fmt.Errorf("invalid integer length")
-	}
-	pos = newPos
-
-	value := 0
-	for i := 0; i < length; i++ {
-		value = (value << 8) | int(data[pos])
-		pos++
+	value, ok := parseBERInt(data, newPos, length)
+	if !ok {
+		return 0, pos, fmt.Errorf("invalid integer content")
 	}
 
-	return value, pos, nil
+	return value, newPos + length, nil
 }
 
 // Helper function to parse octet strings from ASN.1 encoded data

@@ -482,6 +482,7 @@ Fuzz targets hold the guarantee, and `go test` replays their committed corpus un
 
 The envelope is parsed as BER, not DER.
 A non-minimal version INTEGER such as `02 02 00 01`, and a request-id of up to five octets, are read correctly.
+A request-id is signed, and a response echoes a negative one at every version.
 A version INTEGER with no content octets (`02 00`) is not legal BER but is served leniently, as v2c.
 
 ## OID lookup internals
