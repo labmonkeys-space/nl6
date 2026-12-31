@@ -77,16 +77,15 @@ The build is verified with `cosign` where the runner has it, and with `gh` other
 - run: nl6-e2e run test.yml --out expected.json
 ```
 
+> **With v0.43.0 this example fails.** Write `labmonkeys-space/nl6/.github/actions/setup-nl6-e2e@<commit SHA>` in `uses:` instead, because the commit of v0.43.0 has no action at the repository root.
+> Drop the path suffix when you move to a later release.
+
 | Input | Default | Description |
 |-------|---------|-------------|
 | **`version`** | required | Release tag of nl6 to install `nl6-e2e` from. There is no `latest`. |
 | **`token`** | the job's token | Token that reads the attestation. Used only where `gh` verifies the build. |
 
 The output **`version`** is what the installed `nl6-e2e -version` prints.
-
-> **Moved after v0.43.0.** The action was `labmonkeys-space/nl6/.github/actions/setup-nl6-e2e` and is now at the repository root, `labmonkeys-space/nl6`, so it can be listed on the GitHub Marketplace.
-> A pin to the v0.43.0 commit keeps working with the old path.
-> A pin to any later commit needs the path suffix dropped.
 
 Pin the action to the commit of the release tag you name in **`version`**.
 Dependabot updates the commit and its comment, but not the **`version`** input, so change both together.
@@ -103,6 +102,8 @@ Name it by its full URL, because it lives on GitHub:
     version: v0.43.0
 - run: nl6-e2e run test.yml --out expected.json
 ```
+
+> With v0.43.0, write `https://github.com/labmonkeys-space/nl6/.github/actions/setup-nl6-e2e@<commit SHA>` in `uses:` instead.
 
 The runner image needs `curl` and `cosign`.
 No GitHub token is needed: the release is public, and `cosign` verifies the signature of `checksums.txt` against the release workflow of nl6 at that tag.
