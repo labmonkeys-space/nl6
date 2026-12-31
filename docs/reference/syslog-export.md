@@ -342,6 +342,7 @@ Body:
 `name` is required and must match an entry in the **device's resolved catalog** (per-type overlay if present, universal otherwise).
 `templateOverrides` is optional.
 Supplied keys pin the corresponding template field for this fire only.
+An `IfIndex` override above 0 also picks the interface that `IfName` and `IfAdminStatus` describe, unless they are overridden too.
 Only the twelve fields of the [template vocabulary](#template-vocabulary) are accepted.
 
 Responses:

@@ -9,7 +9,7 @@
 //
 // Class 1 fields are device-scoped and either constant for a device's
 // lifetime (SysName, Model, Serial, ChassisID — captured at exporter
-// construction) or computed per fire from the drawn IfIndex (IfName,
+// construction) or computed per fire from the fire's IfIndex (IfName,
 // which today synthesises a generic name and will swap to live ifDescr
 // lookup in PR 3). Class 2 random-per-fire fields (PeerIP, User,
 // SourceIP, RuleName, …) are deferred to a follow-up change.

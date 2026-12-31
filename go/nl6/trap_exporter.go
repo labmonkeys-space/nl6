@@ -153,8 +153,8 @@ type TrapExporter struct {
 	// because they're stable for the device's lifetime; IfName varies with
 	// IfIndex so it uses a callback (PR 3 swaps synthesis for live lookup).
 	ifIndexFn       func() int               // returns a random ifIndex from the device's set
-	ifNameFn        func(ifIndex int) string // returns ifName for a drawn ifIndex
-	ifAdminStatusFn func(ifIndex int) uint8  // AdminUp or AdminDown for a drawn ifIndex
+	ifNameFn        func(ifIndex int) string // returns ifName for the fire's ifIndex
+	ifAdminStatusFn func(ifIndex int) uint8  // AdminUp or AdminDown for the fire's ifIndex
 	sysName         string
 	model           string
 	serial          string
@@ -366,8 +366,7 @@ func (e *TrapExporter) fireScenario(entry *CatalogEntry, overrides map[string]st
 // idiom (verbatim shape from syslog): one atomic scenPart load (nil =
 // non-participant, byte-for-byte legacy), decide() per the source-flag matrix,
 // drain admit, emitted at produce, and outcome bucketing inside fireWithCtx.
-// origin.ifIndex pins the interface the templates name; without one the
-// funnel draws an interface from ifIndexFn().
+// origin.interfaceFor picks the interface the templates describe.
 func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) (reqID uint32) {
 	// pprof label at the funnel: this runs on the shared scheduler
 	// goroutine and on HTTP goroutines, so the label is scoped to the fire.
@@ -395,7 +394,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 		if fidelityMutesBackground(src) {
 			return 0
 		}
-		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, nil, origin)
+		return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntField, e.ifIndexFn), entry.pre), overrides, nil, origin)
 	}
 	switch p.decide(src, p.now()) {
 	case gateSuppressSilent:
@@ -410,7 +409,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, p, origin)
+	return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntField, e.ifIndexFn), entry.pre), overrides, p, origin)
 }
 
 // FireForInterface emits a trap for `entry` pinned to a SPECIFIC ifIndex (and
