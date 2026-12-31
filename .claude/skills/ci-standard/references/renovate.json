@@ -1,0 +1,39 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "labels": ["dependencies"],
+  "enabledManagers": ["github-actions", "cargo", "dockerfile", "docker-compose", "mise", "custom.regex"],
+  "customManagers": [
+    {
+      "description": "The blitsbom report image that the Forgejo release workflow runs with docker create; the workflow manager sees no image inside a run step",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.forgejo/workflows/.+\\.ya?ml$/"],
+      "matchStrings": ["ghcr\\.io/no42-org/blitsbom:report-(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "ghcr.io/no42-org/blitsbom",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^report-(?<version>\\d+\\.\\d+\\.\\d+)$",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["breaking-change"]
+    },
+    {
+      "description": "The tool pins in mise.toml are Renovate's: make check runs with the bumped tool on the pull request, then it merges",
+      "matchManagers": ["mise"],
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
+      "description": "Temurin respins with an inflated build number (25.0.5+100000002) ship for Linux only; mise cannot install them on macOS",
+      "matchManagers": ["mise"],
+      "matchPackageNames": ["java"],
+      "allowedVersions": "!/\\+\\d{6,}\\./"
+    }
+  ]
+}

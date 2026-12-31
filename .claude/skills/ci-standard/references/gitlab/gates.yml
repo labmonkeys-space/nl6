@@ -1,0 +1,78 @@
+# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# ci-standard Tier 1 gates for GitLab. Included by .gitlab-ci.yml; the job names match GitHub and Forgejo.
+
+.ci-standard-tools:
+  image: ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+  variables:
+    MISE_VERSION: v2026.10.8
+    MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: go,node,rust
+    MISE_DATA_DIR: $CI_PROJECT_DIR/.cache/mise
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/go-mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/go-build
+    CARGO_HOME: $CI_PROJECT_DIR/.cache/cargo
+    UV_CACHE_DIR: $CI_PROJECT_DIR/.cache/uv
+    npm_config_cache: $CI_PROJECT_DIR/.cache/npm
+    GRADLE_USER_HOME: $CI_PROJECT_DIR/.cache/gradle
+    MAVEN_OPTS: -Dmaven.repo.local=$CI_PROJECT_DIR/.cache/m2
+  before_script:
+    - apt-get update -q && apt-get install -y -q --no-install-recommends ca-certificates curl git make build-essential docker.io
+    - curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+    - export PATH="$MISE_DATA_DIR/shims:$PATH"
+    - make setup
+
+.ci-standard-cache:
+  cache:
+    key: ci-standard-$CI_COMMIT_REF_SLUG
+    paths: [.cache/]
+    fallback_keys: [ci-standard-main]
+
+check:
+  extends: [.ci-standard-tools, .ci-standard-cache]
+  stage: gates
+  timeout: 30m
+  variables:
+    GIT_DEPTH: 0
+  # BUF_TOKEN: define it as a masked CI/CD variable in buf repos; remote plugins then use the authenticated BSR quota.
+  script:
+    - make check
+  artifacts:
+    when: always
+    reports:
+      junit: build/reports/*.xml
+
+commitlint:
+  image: ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+  stage: gates
+  timeout: 5m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: on_success
+  variables:
+    GIT_DEPTH: 0
+  before_script:
+    - apt-get update -q && apt-get install -y -q --no-install-recommends ca-certificates git make
+  script:
+    - |
+      if [ -n "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" ]; then
+        git fetch -q origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        COMMIT_RANGE="origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD"
+      elif [ -n "$CI_COMMIT_TAG" ]; then
+        COMMIT_RANGE="HEAD~1..HEAD"
+      else
+        # After a force-push the before SHA is gone from the repository; lint the last commit then.
+        if git cat-file -e "$CI_COMMIT_BEFORE_SHA^{commit}" 2>/dev/null; then COMMIT_RANGE="$CI_COMMIT_BEFORE_SHA..$CI_COMMIT_SHA"; else COMMIT_RANGE="HEAD~1..HEAD"; fi
+      fi
+      case "$COMMIT_RANGE" in
+        0000000000000000000000000000000000000000*) COMMIT_RANGE=HEAD~1..HEAD ;;
+      esac
+      make commitlint COMMIT_RANGE="$COMMIT_RANGE"
+
+audit:
+  extends: [.ci-standard-tools, .ci-standard-cache]
+  stage: gates
+  timeout: 15m
+  script:
+    - make audit

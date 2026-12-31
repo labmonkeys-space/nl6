@@ -1,0 +1,90 @@
+# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# ci-standard ci pipeline: Tier 1 gates on every PR and push to main, Tier 2 scanners on main and weekly.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    uses: ./.forgejo/workflows/gates.yml
+    # A reusable workflow sees no secret unless the caller hands them over, and zizmor flags `inherit`,
+    # so the three the gates may use are named; each is empty unless the repository defines it.
+    secrets:
+      BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
+      MISE_GITHUB_TOKEN: ${{ secrets.MISE_GITHUB_TOKEN }}
+      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+  sast:
+    if: github.event_name != 'pull_request'
+    needs: gates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MISE_VERSION: v2026.10.8
+      MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: go,node,rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mise
+        # The job image carries mise at MISE_VERSION, so the installer runs only when the versions differ.
+        # It is pinned by MISE_VERSION and verifies the binary's sha256 before running it.
+        run: | # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
+          [ "$(mise --version 2>/dev/null | cut -d' ' -f1)" = "${MISE_VERSION#v}" ] || curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+      - run: make setup
+        env:
+          # Empty unless the repository defines them. MISE_GITHUB_TOKEN: a GitHub token for mise's release
+          # lookups, past the anonymous rate limit. GIT_TOKEN: a read token for git dependencies hosted on
+          # this instance (GIT_TOKEN_HOSTS in the Makefile).
+          MISE_GITHUB_TOKEN: ${{ secrets.MISE_GITHUB_TOKEN }}
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+      - run: make sast
+  image-scan:
+    if: github.event_name != 'pull_request'
+    needs: gates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      MISE_VERSION: v2026.10.8
+      MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: go,node,rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mise
+        # The job image carries mise at MISE_VERSION, so the installer runs only when the versions differ.
+        # It is pinned by MISE_VERSION and verifies the binary's sha256 before running it.
+        run: | # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
+          [ "$(mise --version 2>/dev/null | cut -d' ' -f1)" = "${MISE_VERSION#v}" ] || curl -fsSL https://mise.run | MISE_INSTALL_PATH="$HOME/.local/bin/mise" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/share/mise/shims" >> "$GITHUB_PATH"
+      - run: make setup
+        env:
+          # Empty unless the repository defines them. MISE_GITHUB_TOKEN: a GitHub token for mise's release
+          # lookups, past the anonymous rate limit. GIT_TOKEN: a read token for git dependencies hosted on
+          # this instance (GIT_TOKEN_HOSTS in the Makefile).
+          MISE_GITHUB_TOKEN: ${{ secrets.MISE_GITHUB_TOKEN }}
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+      - run: make image image-scan
+        env:
+          # A read token for git dependencies behind sign-in; make image hands it to the build as a secret.
+          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
