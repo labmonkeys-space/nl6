@@ -60,6 +60,8 @@ func TestCreateHandlerPassesAFieldSentAloneToTheBatch(t *testing.T) {
 			func(want *ExportSeed) { want.IfFlapScenario = IfFlapRare }},
 		{"if_error_scenario", "", `,"if_error_scenario":"degraded"`,
 			func(want *ExportSeed) { want.IfErrorScenario = IfErrorDegraded }},
+		{"if_load_scenario", "", `,"if_load_scenario":"Busy"`,
+			func(want *ExportSeed) { want.IfLoadScenario = IfLoadBusy }},
 		// Only an optical type accepts a band other than clean.
 		{"optical_scenario", "ciena_waveserver5.json", `,"optical_scenario":"failing"`,
 			func(want *ExportSeed) { want.OpticalScenario = OpticalFailing }},
@@ -74,7 +76,7 @@ func TestCreateHandlerPassesAFieldSentAloneToTheBatch(t *testing.T) {
 			if resource == "" {
 				resource = "gategood.json"
 			}
-			clean := ExportSeed{IfErrorScenario: IfErrorClean, IfFlapScenario: IfFlapClean, OpticalScenario: OpticalClean}
+			clean := ExportSeed{IfErrorScenario: IfErrorClean, IfFlapScenario: IfFlapClean, IfLoadScenario: IfLoadSaturated, OpticalScenario: OpticalClean}
 			want := clean
 			r.set(&want)
 

@@ -51,7 +51,8 @@ for (const p of ['go/nl6/device.go', 'go/nl6/web/app_api.js', 'scripts/check-csp
   'deploy/packages/x.py', 'flake.nix', 'Dockerfile', 'examples/netcalyx/Dockerfile', 'Makefile']) {
   assert.equal(inScope(p), true, p);
 }
-for (const p of ['go/nl6/web/libs/sigma.min.js', 'go/nl6/resources/asr9k/asr9k_snmp.json', 'README.md',
+for (const p of ['go/nl6/web/libs/sigma.min.js', '.claude/skills/ci-standard/scripts/audit.sh',
+  'go/nl6/resources/asr9k/asr9k_snmp.json', 'README.md',
   'go.mod', 'examples/x/config.yaml', 'assets/nl6-logo.svg', 'go/nl6/testdata/x.tsv']) {
   assert.equal(inScope(p), false, p);
 }
