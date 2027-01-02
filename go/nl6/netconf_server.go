@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -453,6 +454,26 @@ func (s *netconfServer) refuseAll(reqs <-chan *ssh.Request) {
 	}
 }
 
+// netconfSSHMaxWrite bounds one write to an SSH channel. x/crypto/ssh keeps
+// two buffers as large as the largest packet a channel sent, until the channel
+// closes, so one large message would cost memory for the whole session.
+const netconfSSHMaxWrite = 1024
+
+// netconfSSHChannel is an SSH channel that sends a large write as several
+// packets of at most netconfSSHMaxWrite bytes. Callers serialize writes.
+type netconfSSHChannel struct{ ssh.Channel }
+
+func (c netconfSSHChannel) Write(p []byte) (n int, err error) {
+	for part := range slices.Chunk(p, netconfSSHMaxWrite) {
+		m, err := c.Channel.Write(part)
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
 // serveChannel runs one NETCONF session. When it ends, by close-session,
 // kill-session or EOF, the whole SSH connection is closed: IOS XE runs one
 // NETCONF session per connection.
@@ -462,7 +483,7 @@ func (s *netconfServer) serveChannel(sc ssh.Conn, ch ssh.Channel) {
 	if s.ctx.Err() != nil {
 		return
 	}
-	sess := s.dia.NewSession(s.reg.sessionSeq.Add(1), s.dev, ch, s.reg, USERNAME)
+	sess := s.dia.NewSession(s.reg.sessionSeq.Add(1), s.dev, netconfSSHChannel{ch}, s.reg, USERNAME)
 	// kill-session closes the victim's whole connection, not only its
 	// channel.
 	sess.conn = sc

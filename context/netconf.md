@@ -107,6 +107,9 @@ They are the parent's heap and goroutine growth after a forced GC, divided by N.
 | 5000 | 31.8 KB | 5 |
 
 Heap is about 0.97x the 2026-10-14 spike (33 KB, plain SSH sessions).
+`netconfSSHChannel` sends each message in writes of at most 1024 bytes, and that keeps the number this low.
+x/crypto/ssh keeps two buffers as large as the largest packet a channel sent, until the channel closes.
+With the 47 KB hello in one write, a session cost 111 KB; with the cap it costs 31.7 KB, against 32.5 KB with the earlier 9-capability hello (2026-12-30, 1000 sessions, amd64 container, Go 1.27.5).
 Before the shared dispatcher (2026-10-29) a session cost 34.5 KB and 6 goroutines.
 An idle session held 6 goroutines when first measured.
 Three belong to x/crypto/ssh: the mux loop, the kex loop and the transport read loop.
