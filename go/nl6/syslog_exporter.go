@@ -105,8 +105,8 @@ type SyslogExporter struct {
 	ifNameFn        func(ifIndex int) string
 	ifAdminStatusFn func(ifIndex int) uint8
 
-	startTime time.Time
-	stats     *SyslogStats
+	boot  *bootClock // origin of the uptime
+	stats *SyslogStats
 
 	closing atomic.Bool
 }
@@ -134,9 +134,9 @@ type SyslogExporterOptions struct {
 	Model     string
 	Serial    string
 	ChassisID string
-	// BootTime is the device's boot instant, which `{{.Uptime}}` counts from
-	// (nl6#1031). Zero means the exporter's construction.
-	BootTime  time.Time
+	// Boot is the device's boot clock, which `{{.Uptime}}` counts from. Nil
+	// means the exporter's construction.
+	Boot      *bootClock
 	IfIndexFn func() int
 	IfNameFn  func(ifIndex int) string
 	// IfAdminStatusFn returns the IF-MIB admin status of ifIndex (AdminUp
@@ -202,7 +202,7 @@ func NewSyslogExporter(opts SyslogExporterOptions) *SyslogExporter {
 		ifIndexFn:       opts.IfIndexFn,
 		ifNameFn:        opts.IfNameFn,
 		ifAdminStatusFn: opts.IfAdminStatusFn,
-		startTime:       bootOrNow(opts.BootTime),
+		boot:            opts.Boot.orNow(),
 		stats:           &SyslogStats{},
 	}
 }
@@ -511,7 +511,7 @@ func (e *SyslogExporter) write(pdu []byte) error {
 // SNMP TimeTicks semantics so templates can share `{{.Uptime}}` with the
 // trap capability.
 func (e *SyslogExporter) uptimeHundredths() uint32 {
-	return uptimeTicks(e.startTime, time.Now()) // the polled sysUpTime.0 formula (nl6#1031)
+	return uptimeTicks(e.boot.Instant(), time.Now()) // the polled sysUpTime.0 formula
 }
 
 // Close marks the exporter as closing and releases the per-device socket.

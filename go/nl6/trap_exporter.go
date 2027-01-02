@@ -127,7 +127,7 @@ type TrapExporter struct {
 	// every fire, which allocated.
 	deviceIPStr string
 
-	startTime time.Time
+	boot      *bootClock // origin of the uptime
 	nextReqID atomic.Uint32
 
 	informTimeout time.Duration
@@ -204,9 +204,9 @@ type TrapExporterOptions struct {
 	Model     string
 	Serial    string
 	ChassisID string
-	// BootTime is the device's boot instant, which the sysUpTime.0 varbind
-	// counts from (nl6#1031). Zero means the exporter's construction.
-	BootTime time.Time
+	// Boot is the device's boot clock, which the sysUpTime.0 varbind counts
+	// from. Nil means the exporter's construction.
+	Boot *bootClock
 }
 
 // NewTrapExporter builds a TrapExporter. The per-device conn is not opened
@@ -250,7 +250,7 @@ func NewTrapExporter(opts TrapExporterOptions) *TrapExporter {
 		collectorStr:    opts.CollectorStr,
 		limiter:         opts.Limiter,
 		sharedConn:      opts.SharedConn,
-		startTime:       bootOrNow(opts.BootTime),
+		boot:            opts.Boot.orNow(),
 		informTimeout:   opts.InformTimeout,
 		informRetries:   opts.InformRetries,
 		pendingCap:      opts.PendingCap,
@@ -688,7 +688,7 @@ func (e *TrapExporter) nextRequestID() uint32 {
 // uptimeHundredths returns device uptime in 1/100-second ticks, matching
 // SNMP TimeTicks semantics.
 func (e *TrapExporter) uptimeHundredths() uint32 {
-	return uptimeTicks(e.startTime, time.Now()) // the polled sysUpTime.0 formula (nl6#1031)
+	return uptimeTicks(e.boot.Instant(), time.Now()) // the polled sysUpTime.0 formula
 }
 
 // readerLoop demuxes inbound ack datagrams on the per-device socket. Exits

@@ -323,7 +323,7 @@ func TestPathResolver_CounterMatchesSNMPAtSameInstant(t *testing.T) {
 
 	// Same instant, SNMP path
 	cycler := r.device.metricsCycler.ifCounters.Load()
-	tSec := now.Sub(cycler.startTime).Seconds()
+	tSec := now.Sub(cycler.boot.Instant()).Seconds()
 	snmpVal := parseUintOrZero(cycler.GetDynamicAt(ifXTablePrefix+"6.1", tSec))
 
 	if gnmiVal != snmpVal {

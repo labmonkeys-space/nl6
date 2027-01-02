@@ -132,7 +132,7 @@ func TestGetDynamic_Counter32ShadowEqualsLow32(t *testing.T) {
 	// Freeze a single evaluation instant so the shadow and HC columns
 	// see the same t — the invariant "shadow == uint32(HC & 0xFFFFFFFF)"
 	// is exact by construction of GetDynamicAt, not drift-tolerant.
-	tSec := time.Since(ic.startTime).Seconds()
+	tSec := time.Since(ic.boot.Instant()).Seconds()
 	for _, p := range pairs {
 		hcVal := parseU(t, ic.GetDynamicAt(p.hc, tSec))
 		shVal := parseU(t, ic.GetDynamicAt(p.shadow, tSec))
@@ -268,7 +268,7 @@ func TestSFlowSnapshotMatchesSNMPAtSameInstant(t *testing.T) {
 	// the "sFlow counter_sample matches concurrent SNMP GET" invariant
 	// a byte-for-byte equality (spec Requirement 5), not drift-tolerant.
 	snapshotAt := time.Now()
-	tSec := snapshotAt.Sub(ic.startTime).Seconds()
+	tSec := snapshotAt.Sub(ic.boot.Instant()).Seconds()
 
 	recs := adapter.Snapshot(snapshotAt)
 	if len(recs) != 1 {

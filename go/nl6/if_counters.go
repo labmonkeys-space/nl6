@@ -248,7 +248,7 @@ func scenarioBand(s IfErrorScenario) (errLo, errHi, discLo, discHi uint32) {
 // immutable-after-Store contract means concurrent reads in GetDynamic
 // are safe even across a future reset / rescenario control plane.
 type IfCounterCycler struct {
-	startTime      time.Time
+	boot           *bootClock       // origin of t, shared with the state engine
 	maxIfIndex     int              // upper bound for array indexing
 	knownIfIndexes map[int]struct{} // exact set of ifIndex values present in oidIndex
 	// ifIndexList caches knownIfIndexes as a slice so IfIndices is
@@ -375,13 +375,13 @@ func (ic *IfCounterCycler) GetDynamic(oid string) string {
 	if ic == nil {
 		return ""
 	}
-	return ic.GetDynamicAt(oid, time.Since(ic.startTime).Seconds())
+	return ic.GetDynamicAt(oid, time.Since(ic.boot.Instant()).Seconds())
 }
 
 // GetDynamicAt evaluates the cycler at a caller-supplied t (seconds
-// since the cycler's startTime). Callers that need a coherent snapshot
+// since the device's boot instant). Callers that need a coherent snapshot
 // across several columns capture t once with
-// `time.Since(ic.startTime).Seconds()` and pass the same value to every
+// `time.Since(ic.boot.Instant()).Seconds()` and pass the same value to every
 // lookup — guarantees shadow == low-32(HC) byte-for-byte, and makes
 // sFlow counter_sample values match a concurrent SNMP GET exactly.
 func (ic *IfCounterCycler) GetDynamicAt(oid string, t float64) string {
@@ -592,7 +592,7 @@ func (ic *IfCounterCycler) NextDynamicOID(currentOID string) (string, string) {
 	if ic == nil || len(ic.sortedIfIndexes) == 0 {
 		return "", ""
 	}
-	t := time.Since(ic.startTime).Seconds()
+	t := time.Since(ic.boot.Instant()).Seconds()
 
 	// Parse currentOID into (isIfX, col, ifIndex). The two outcomes that
 	// matter for routing are:
@@ -984,13 +984,13 @@ func (c *MetricsCycler) InitIfCountersWithLoad(resources *DeviceResources, seed 
 	firstDynOID := firstCol.prefix + strconv.Itoa(firstCol.col) + "." + strconv.Itoa(sortedIndexList[0])
 	lastDynOID := lastCol.prefix + strconv.Itoa(lastCol.col) + "." + strconv.Itoa(sortedIndexList[len(sortedIndexList)-1])
 
-	// One boot instant for the counters and the state engine: the device's,
-	// which initDeviceCyclers passed to NewMetricsCycler (nl6#1031). A
-	// cycler built without one (hand-built test fixtures) boots now.
-	boot := bootOrNow(c.startTime)
+	// One boot clock for the counters and the state engine: the device's,
+	// which initDeviceCyclers passed to NewMetricsCycler. A cycler built
+	// without one (hand-built test fixtures) boots now.
+	boot := c.boot.orNow()
 
 	ic := &IfCounterCycler{
-		startTime:       boot,
+		boot:            boot,
 		maxIfIndex:      maxIdx,
 		knownIfIndexes:  knownIdxs,
 		ifIndexList:     indexList,

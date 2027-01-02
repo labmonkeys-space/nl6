@@ -54,7 +54,7 @@ import (
 const maxOpticalSagDB = 40.0
 
 // opticalEpisode is one frozen degradation window on one channel. All times
-// are elapsed seconds from the cycler's startTime, matching every other
+// are elapsed seconds from the cycler's boot instant, matching every other
 // value-engine input.
 //
 // An episode is IMMUTABLE once published, with one exception that preserves
@@ -209,8 +209,9 @@ func (oc *OpticalCycler) Degrade(component string, at time.Time, dur time.Durati
 		// instead of superseding, and A's t0 would sit before B's commit
 		// instant — retroactively changing values a reader could already have
 		// observed, which is exactly the invariant this type exists to hold.
-		now := time.Since(oc.startTime).Seconds()
-		t0 := at.Sub(oc.startTime).Seconds()
+		boot := oc.boot.Instant()
+		now := time.Since(boot).Seconds()
+		t0 := at.Sub(boot).Seconds()
 		if t0 < now {
 			t0 = now
 		}
@@ -291,6 +292,6 @@ func (oc *OpticalCycler) ActiveDegradation(component string) (pInSagDB, nAseRise
 	if !found {
 		return 0, 0, false
 	}
-	o := oc.offsetsAt(slot, time.Since(oc.startTime).Seconds())
+	o := oc.offsetsAt(slot, time.Since(oc.boot.Instant()).Seconds())
 	return o.pInSagDB, o.nAseRiseDB, true
 }

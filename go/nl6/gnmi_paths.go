@@ -528,7 +528,7 @@ func (r *pathResolver) Resolve(p *gnmipb.Path, t time.Time) ([]resolvedUpdate, e
 
 	// Emit (ifIndex, leaf) pairs. Use the cycler captured above so all
 	// counter reads share the same `t` reference.
-	tSec := t.Sub(ic.startTime).Seconds()
+	tSec := t.Sub(ic.boot.Instant()).Seconds()
 	out := make([]resolvedUpdate, 0, len(ifIndices)*len(leaves))
 	for _, ifIndex := range ifIndices {
 		for _, leaf := range leaves {
@@ -615,7 +615,7 @@ func (r *pathResolver) resolveComponents(p *gnmipb.Path, elems []*gnmipb.PathEle
 	}
 
 	// One elapsed offset for the whole response, from the optical engine's
-	// own startTime — the same contract the interface branch has, so every
+	// own boot instant — the same contract the interface branch has, so every
 	// value in a response is coherent and gNMI agrees with the cycler (and
 	// therefore with any other surface) at the same instant.
 	tSec := t.Sub(oc.StartTime()).Seconds()

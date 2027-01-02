@@ -18,7 +18,7 @@ import (
 // never moves, so every later read is served from point k however long the test
 // takes.
 func atPoint(d *DeviceSimulator, k int) {
-	at := d.metricsCycler.startTime.Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
+	at := d.metricsCycler.boot.Instant().Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
 	d.now = func() time.Time { return at }
 }
 
@@ -257,21 +257,21 @@ func TestGPUMetricsOfOneGPUAnswerFromOnePoint(t *testing.T) {
 	}
 }
 
-// TestNewMetricsCyclerBootsNowForAZeroInstant: a zero boot instant falls back to
-// now, the rule the counter and optical engines follow through bootOrNow. With
-// the zero kept, the served point would be computed from year 1 and every read
-// would land on the same frozen point. A given instant is kept as is.
-func TestNewMetricsCyclerBootsNowForAZeroInstant(t *testing.T) {
+// TestNewMetricsCyclerBootsNowForANilClock: a nil boot clock falls back to
+// now, the rule the counter and optical engines follow through orNow. With
+// the nil kept, the served point would be computed from year 1 and every read
+// would land on the same frozen point. A given clock is kept as is.
+func TestNewMetricsCyclerBootsNowForANilClock(t *testing.T) {
 	profile := GetDeviceProfile("")
 	before := time.Now()
-	mc := NewMetricsCycler(0, profile, time.Time{})
+	mc := NewMetricsCycler(0, profile, nil)
 	after := time.Now()
-	if mc.startTime.Before(before) || mc.startTime.After(after) {
-		t.Errorf("startTime = %v for a zero boot instant, want now, within [%v, %v]", mc.startTime, before, after)
+	if mc.boot.Instant().Before(before) || mc.boot.Instant().After(after) {
+		t.Errorf("boot instant = %v for a nil boot clock, want now, within [%v, %v]", mc.boot.Instant(), before, after)
 	}
 
 	boot := time.Now().Add(-time.Hour)
-	if got := NewMetricsCycler(0, profile, boot).startTime; !got.Equal(boot) {
-		t.Errorf("startTime = %v, want the given boot instant %v", got, boot)
+	if got := NewMetricsCycler(0, profile, newBootClock(boot)).boot.Instant(); !got.Equal(boot) {
+		t.Errorf("boot instant = %v, want the given boot instant %v", got, boot)
 	}
 }

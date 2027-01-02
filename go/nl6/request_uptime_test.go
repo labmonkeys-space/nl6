@@ -20,7 +20,7 @@ import (
 func tickingFrom(d *DeviceSimulator, start time.Duration) {
 	reads := 0
 	d.now = func() time.Time {
-		at := d.bootTime.Add(start + time.Duration(reads)*10*time.Millisecond)
+		at := d.boot.Instant().Add(start + time.Duration(reads)*10*time.Millisecond)
 		reads++
 		return at
 	}
@@ -32,7 +32,7 @@ func tickingFrom(d *DeviceSimulator, start time.Duration) {
 func assertOneUptimePerRequest(t *testing.T, d *DeviceSimulator, serve func() []byte) {
 	t.Helper()
 	const start = time.Hour
-	frozen := d.bootTime.Add(start)
+	frozen := d.boot.Instant().Add(start)
 	d.now = func() time.Time { return frozen }
 	want := serve()
 	tickingFrom(d, start)
@@ -49,7 +49,7 @@ func TestTakeReadingIsOneInstantOfTheDeviceClock(t *testing.T) {
 	const elapsed = 3*metricsPointInterval + metricsPointInterval/2
 	booted := uptimeDevice(t)
 	unbooted := uptimeDevice(t)
-	unbooted.device.bootTime = time.Time{}
+	unbooted.device.boot = nil
 	for _, tc := range []struct {
 		name string
 		s    *SNMPServer
@@ -58,7 +58,7 @@ func TestTakeReadingIsOneInstantOfTheDeviceClock(t *testing.T) {
 		{"booted", booted, requestReading{point: 3, booted: true, ticks: uint32(elapsed / (10 * time.Millisecond))}},
 		{"unbooted", unbooted, requestReading{point: 3}},
 	} {
-		at := tc.s.device.metricsCycler.startTime.Add(elapsed)
+		at := tc.s.device.metricsCycler.boot.Instant().Add(elapsed)
 		reads := 0
 		tc.s.device.now = func() time.Time { reads++; return at }
 		if got := tc.s.takeReading(); got != tc.want {
@@ -119,7 +119,7 @@ func TestGetNextV1SkipToAnUptimeIsOneInstant(t *testing.T) {
 		row = "999"
 	)
 	s := newTestServer(map[string]string{pred: "1", hc: "2", hrSystemUptimeOID: row})
-	s.device.bootTime = time.Now().Add(-2 * time.Hour)
+	s.device.boot = newBootClock(time.Now().Add(-2 * time.Hour))
 
 	// Precondition, so a fixture change cannot make this pass vacuously.
 	if next, _ := s.findNextOID(pred); next != hc || snmpTypeTag(next) != ASN1_COUNTER64 {
@@ -223,7 +223,7 @@ func TestV3ReadOfBothUptimesIsOneInstant(t *testing.T) {
 // routes serve the request's one reading.
 func TestGetNextOverBothWalkRoutesIsOneInstant(t *testing.T) {
 	s := newTestServer(hrUptimeRows())
-	s.device.bootTime = time.Now().Add(-2 * time.Hour)
+	s.device.boot = newBootClock(time.Now().Add(-2 * time.Hour))
 	preds := []string{".1.3.6.1.2.1.1.1.0", ".1.3.6.1.2.1.2.1.0"}
 	assertOneUptimePerRequest(t, s.device, func() []byte {
 		respOIDs, respVals := s.getNextBindingsForRequest(preds, s.lldpServedOIDs(), snmpVersion2c,

@@ -32,9 +32,9 @@ func plantedDevice(t *testing.T, profile, oid, value string) *SNMPServer {
 	}
 	res := &DeviceResources{SNMP: append(rows, SNMPResource{OID: oid, Response: value})}
 	sm.buildResourceIndexes(res)
-	device := &DeviceSimulator{IP: net.IPv4(10, 42, 0, 1), resources: res, resourceFile: profile, sysName: "planted", bootTime: time.Now().Add(-time.Hour)}
+	device := &DeviceSimulator{IP: net.IPv4(10, 42, 0, 1), resources: res, resourceFile: profile, sysName: "planted", boot: newBootClock(time.Now().Add(-time.Hour))}
 	initDeviceCyclers(device)
-	at := device.bootTime.Add(30 * time.Minute)
+	at := device.boot.Instant().Add(30 * time.Minute)
 	device.now = func() time.Time { return at }
 	return &SNMPServer{device: device}
 }
@@ -103,7 +103,7 @@ func TestGetAndWalkAgreeOnEveryMetricOID(t *testing.T) {
 		}
 		profiles++
 		s := bootedShippedDevice(t, profile, time.Now().Add(-time.Hour), nil)
-		at := s.device.bootTime.Add(30 * time.Minute)
+		at := s.device.boot.Instant().Add(30 * time.Minute)
 		s.device.now = func() time.Time { return at }
 		walked := map[string]string{}
 		cur := ".1"
@@ -141,7 +141,7 @@ func TestWalkServesTheMetricRowsOfADeviceWithNoStaticRows(t *testing.T) {
 	const profile = "cisco_catalyst_9500.json"
 	s := newTestServer(map[string]string{})
 	s.device.resourceFile = profile
-	s.device.metricsCycler = NewMetricsCycler(1, GetDeviceProfile(profile), time.Now())
+	s.device.metricsCycler = NewMetricsCycler(1, GetDeviceProfile(profile), newBootClock(time.Now()))
 	if n := len(s.device.resources.sortedOIDs); n != 0 {
 		t.Fatalf("fixture: %d static rows, want none", n)
 	}

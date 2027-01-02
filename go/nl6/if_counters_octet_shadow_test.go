@@ -284,7 +284,7 @@ func TestOctetShadowMatchesSFlowCounterSample(t *testing.T) {
 	ic := newOctetShadowCycler(t, []uint64{100 * gbps}, 574)
 
 	snapshotAt := time.Now().Add(90 * time.Second)
-	tSec := snapshotAt.Sub(ic.startTime).Seconds()
+	tSec := snapshotAt.Sub(ic.boot.Instant()).Seconds()
 
 	recs := NewInterfaceCounterSource(ic).Snapshot(snapshotAt)
 	if len(recs) != 1 {

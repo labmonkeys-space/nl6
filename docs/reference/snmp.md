@@ -656,7 +656,7 @@ watch -n 5 "snmpget -v2c -c public 10.42.0.1 \
 
 **`sysUpTime.0` counts from the device's boot instant**, in hundredths of a second, as SNMPv2-MIB defines it.
 The boot instant is stamped once, when the device is created.
-The same instant is the origin of `ifLastChange`, the metric curves, the interface counters, the optical values, the `sysUpTime.0` varbind of every trap, the syslog `{{.Uptime}}` field, the flow `SysUptime` and the engine time an SNMPv3 poll reads.
+The same instant is the origin of `ifLastChange`, the metric curves, the interface counters, the optical values, the `sysUpTime.0` varbind of every trap, the syslog `{{.Uptime}}` field, the flow `SysUptime` and the SNMPv3 engine time, in polls and in traps.
 A trap's `sysUpTime.0` and a syslog `{{.Uptime}}` are the value a poll of `sysUpTime.0` reads at the same instant.
 Every device type serves it, including `linux_server` and the four storage types, whose profiles never carried one.
 The value wraps every 2^32 ticks (about 497 days), as an agent's TimeTicks does, and `ifLastChange` wraps with it.
@@ -677,7 +677,6 @@ The gNMI, NETCONF and YANG-Push `last-change` leaves are the boot instant's wall
 After a jump of J they are therefore off by J against the notification's own timestamp (the gNMI `Notification` timestamp, the NETCONF `eventTime`, the YANG-Push `event-time`), which reads the wall clock.
 
 **What does not move yet.** `snmpEngineBoots` stays 1, and a device cannot be restarted.
-The engine time of an SNMPv3 trap counts from the moment the device's trap exporter was attached, which is its creation, not from the boot instant itself.
 Deleting and re-creating a device makes a new device, with a new boot instant, a new `sysName` and no topology links.
 The SSH `show version` uptime is still static.
 

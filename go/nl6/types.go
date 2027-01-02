@@ -122,13 +122,14 @@ type DeviceSimulator struct {
 	resourceFile string // Track which resource file was used
 	sysLocation  string // Dynamic sysLocation for this device
 	sysName      string // Dynamic sysName for this device
-	// bootTime is the device's boot instant, stamped once by initDeviceCyclers
-	// (the helper both creation paths call) and immutable after publication.
-	// sysUpTime.0, the metric, counter and state engines, the trap, syslog and
-	// flow exporters and the USM engine clock all count from it (nl6#1031).
-	// Zero on hand-built test fixtures, which then answer sysUpTime.0 from
+	// boot is the device's boot clock, created once by initDeviceCyclers (the
+	// helper both creation paths call); the pointer is immutable after
+	// publication. sysUpTime.0, the metric, counter, state and optical engines,
+	// the trap, syslog and flow exporters, the gNMI catalogue resolver and the
+	// USM engines of polls and of traps all hold this one clock.
+	// Nil on hand-built test fixtures, which then answer sysUpTime.0 from
 	// their resources.
-	bootTime time.Time
+	boot *bootClock
 	// hrStorageUnits is hrStorageAllocationUnits.1 as the device's own profile
 	// ships it, resolved once by initDeviceCyclers (nl6#1056). The metric
 	// engine serves hrStorageSize.1 and hrStorageUsed.1 in these units, so the

@@ -473,7 +473,7 @@ func TestSNMPv3TrapInteropWithSnmptrapd(t *testing.T) {
 	for _, row := range v3TrapRows {
 		t.Run(row.name, func(t *testing.T) {
 			cfg := v3TrapTestConfig(row.auth, row.priv)
-			enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg)
+			enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg, nil)
 			if err != nil {
 				t.Fatalf("NewSNMPv3TrapEncoder: %v", err)
 			}
@@ -557,7 +557,7 @@ func TestSNMPv3TrapInteropRejectsAWrongPassword(t *testing.T) {
 	wrong.PrivPassword = "the-wrong-password"
 	port, output := snmptrapdRun(t, snmptrapd, snmptrapdUserConfig(engineID, wrong))
 
-	enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg)
+	enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg, nil)
 	if err != nil {
 		t.Fatalf("NewSNMPv3TrapEncoder: %v", err)
 	}

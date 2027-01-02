@@ -48,7 +48,7 @@ func newSixwindTestDevice(t *testing.T) (*DeviceSimulator, *InterfaceState) {
 	if err != nil {
 		t.Fatalf("load profile: %v", err)
 	}
-	mc := NewMetricsCycler(1, GetDeviceProfile("6wind_vrouter.json"), time.Now())
+	mc := NewMetricsCycler(1, GetDeviceProfile("6wind_vrouter.json"), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	ic := mc.ifCounters.Load()
 	if ic == nil || ic.State() == nil {

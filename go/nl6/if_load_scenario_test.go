@@ -28,7 +28,7 @@ var loadBandsUnderTest = map[IfLoadScenario]struct{ lo, hi float64 }{
 func newLoadCycler(t *testing.T, res *DeviceResources, seed int64, load IfLoadScenario) *IfCounterCycler {
 	t.Helper()
 	withIfScenario(t, IfScenarioAllNormal, 0)
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithLoad(res, seed, IfErrorTypical, load)
 	ic := mc.ifCounters.Load()
 	if ic == nil {
@@ -230,7 +230,7 @@ func TestLoadDialsHaveTheirOwnDraws(t *testing.T) {
 // A device that names no load scenario serves exactly the saturated curve.
 func TestDefaultLoadIsSaturated(t *testing.T) {
 	res := hundredGigPorts(t, 8)
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 5, IfErrorTypical)
 	def := mc.ifCounters.Load()
 	sat := newLoadCycler(t, res, 5, IfLoadSaturated)
@@ -289,7 +289,7 @@ func TestLoadScenarioRollsUpOnShippedProfiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		withIfScenario(t, IfScenarioAllNormal, 0)
-		mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+		mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 		mc.InitIfCountersWithLoad(res, 1, IfErrorClean, IfLoadTypical)
 		ic := mc.ifCounters.Load()
 		if ic == nil {

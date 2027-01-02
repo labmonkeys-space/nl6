@@ -342,7 +342,7 @@ func TestPrivWithoutAuthIsAnUnsupportedSecurityLevel(t *testing.T) {
 // negative and sailed through the |delta| <= 150 comparison — passing the
 // replay window on a value as far from it as an integer can be.
 func TestTimeWindowRejectsAnExtremeDeclaredValue(t *testing.T) {
-	u := &usmServerState{engineBoots: 1, bootedAt: time.Now()}
+	u := &usmServerState{engineBoots: 1, boot: newBootClock(time.Now())}
 	for _, tc := range []struct {
 		name string
 		time int

@@ -352,7 +352,7 @@ func TestNbar2DeviceEmitsCatalogDrivenAVC(t *testing.T) {
 	conn := testSender(t)
 	defer conn.Close()
 	start := time.Now().Add(-2 * time.Minute)
-	d.flowExporter.startTime = start
+	d.flowExporter.boot = newBootClock(start)
 	d.flowExporter.cache = NewFlowCache(time.Millisecond, time.Millisecond, 512)
 	for i := 0; i < 3; i++ {
 		d.flowExporter.Tick(start.Add(time.Duration(i+1)*10*time.Second), conn, testPool())

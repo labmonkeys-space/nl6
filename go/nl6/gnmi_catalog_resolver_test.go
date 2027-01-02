@@ -161,7 +161,7 @@ func TestCatalogResolver_IfIndexFromCycler(t *testing.T) {
 	}
 	r := newCatalogResolver(d, cat)
 	ic := d.metricsCycler.ifCounters.Load()
-	now := ic.startTime.Add(5 * time.Second)
+	now := ic.boot.Instant().Add(5 * time.Second)
 	got, err := r.Resolve(pathFromString(t, "/interfaces/interface/state/counters"), now)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("got %v err %v", got, err)
@@ -744,7 +744,7 @@ func TestCatalogResolver_InterfacesNameFilter(t *testing.T) {
 			d := newNamedIfDevice(t, subifDeviceIfs)
 			ic := d.metricsCycler.ifCounters.Load()
 			r := newCatalogResolver(d, cat)
-			got, err := r.Resolve(pathFromString(t, "/interfaces/interface/state/counters"), ic.startTime.Add(5*time.Second))
+			got, err := r.Resolve(pathFromString(t, "/interfaces/interface/state/counters"), ic.boot.Instant().Add(5*time.Second))
 			if tc.want == "" {
 				// No interface admitted: the path matches no entry.
 				if status.Code(err) != codes.NotFound {
@@ -785,7 +785,7 @@ func TestCatalogResolver_SubinterfacesKeySource(t *testing.T) {
 	d := newNamedIfDevice(t, subifDeviceIfs)
 	r := newCatalogResolver(d, cat)
 	ic := d.metricsCycler.ifCounters.Load()
-	got, err := r.Resolve(pathFromString(t, "/interfaces/interface/subinterfaces/subinterface/state/counters"), ic.startTime.Add(5*time.Second))
+	got, err := r.Resolve(pathFromString(t, "/interfaces/interface/subinterfaces/subinterface/state/counters"), ic.boot.Instant().Add(5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,7 +823,7 @@ func TestCatalogResolver_SubinterfacesKeySourceIndexZero(t *testing.T) {
 	})
 	r := newCatalogResolver(d, cat)
 	ic := d.metricsCycler.ifCounters.Load()
-	got, err := r.Resolve(pathFromString(t, "/interfaces/interface/subinterfaces/subinterface/state/counters"), ic.startTime.Add(5*time.Second))
+	got, err := r.Resolve(pathFromString(t, "/interfaces/interface/subinterfaces/subinterface/state/counters"), ic.boot.Instant().Add(5*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -845,7 +845,7 @@ func TestCatalogResolver_SubinterfacesKeySourceIndexZero(t *testing.T) {
 		}
 	}
 	// A direct Get of unit 0 resolves too.
-	one, err := r.Resolve(pathFromString(t, "/interfaces/interface[name=ge0]/subinterfaces/subinterface[index=0]/state/counters/in-octets"), ic.startTime.Add(5*time.Second))
+	one, err := r.Resolve(pathFromString(t, "/interfaces/interface[name=ge0]/subinterfaces/subinterface[index=0]/state/counters/in-octets"), ic.boot.Instant().Add(5*time.Second))
 	if err != nil || len(one) != 1 {
 		t.Fatalf("Get index 0: %d notifications, %v; want 1", len(one), err)
 	}

@@ -318,7 +318,7 @@ type usmServerState struct {
 	authKey     []byte // localized, nil when the protocol is none
 	privKey     []byte // localized, nil when privacy is off
 	newHash     func() hash.Hash
-	bootedAt    time.Time
+	boot        *bootClock // the instant engine time counts from
 	engineBoots int
 }
 
@@ -333,10 +333,13 @@ type usmServerState struct {
 func (s *SNMPServer) usmState() *usmServerState {
 	s.usm.once.Do(func() {
 		// The engine boots with its device, so msgAuthoritativeEngineTime
-		// counts from the instant sysUpTime.0 counts from (nl6#1031), not from
-		// the device's first v3 message. A server without a device (the
-		// notification originator, test fixtures) boots on first use.
-		s.usm.bootedAt = s.device.bootInstant()
+		// counts from the instant sysUpTime.0 counts from, not from
+		// the device's first v3 message. The notification originator has no
+		// device and brings the device's clock itself (NewSNMPv3TrapEncoder);
+		// a server with neither (test fixtures) boots on first use.
+		if s.usm.boot == nil {
+			s.usm.boot = s.device.bootClockOrNow()
+		}
 		s.usm.engineBoots = 1
 		if s.v3Config == nil {
 			return
@@ -379,10 +382,10 @@ func (s *SNMPServer) usmState() *usmServerState {
 // booted, per RFC 3414 §2.2. It was a Unix epoch before nl6#624, which a
 // manager applying the §3.2 150-second window rejects outright.
 func (u *usmServerState) engineTimeSeconds() int {
-	if u.bootedAt.IsZero() {
+	if u.boot == nil {
 		return 0
 	}
-	return int(time.Since(u.bootedAt).Seconds())
+	return int(time.Since(u.boot.Instant()).Seconds())
 }
 
 // usmTimeWindowSeconds is RFC 3414 §3.2's replay window.

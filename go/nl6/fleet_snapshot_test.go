@@ -26,7 +26,7 @@ func snapshotDeviceWithState(t *testing.T, ip string, nIf int) *DeviceSimulator 
 		speeds[i] = 1_000_000_000
 	}
 	res := buildTestResources(t, speeds)
-	mc := NewMetricsCycler(0, GetDeviceProfile(""), time.Now())
+	mc := NewMetricsCycler(0, GetDeviceProfile(""), newBootClock(time.Now()))
 	mc.InitIfCountersWithScenario(res, 1, IfErrorClean)
 	return &DeviceSimulator{
 		IP: net.ParseIP(ip), SNMPPort: 161, resourceFile: "cisco_ios.json",

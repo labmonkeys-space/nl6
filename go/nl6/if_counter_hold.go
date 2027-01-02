@@ -159,7 +159,7 @@ func (ic *IfCounterCycler) reconcileHoldAt(ifIndex int, now func() float64) {
 
 // onOperTransition is the engine's oper hook.
 func (ic *IfCounterCycler) onOperTransition(ifIndex int) {
-	ic.reconcileHoldAt(ifIndex, func() float64 { return time.Since(ic.startTime).Seconds() })
+	ic.reconcileHoldAt(ifIndex, func() float64 { return time.Since(ic.boot.Instant()).Seconds() })
 }
 
 // seedHolds opens a hold at t = 0 for every known interface whose derived

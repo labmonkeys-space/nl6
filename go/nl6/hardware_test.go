@@ -140,7 +140,7 @@ func TestHardwareAtBindings(t *testing.T) {
 	if res, _ := st.SetLinkState(3, OperDown); res != LinkMovedVisible {
 		t.Fatalf("SetLinkState(3, down) = %v", res)
 	}
-	at := dev.metricsCycler.startTime.Add(5*metricsPointInterval + time.Second)
+	at := dev.metricsCycler.boot.Instant().Add(5*metricsPointInterval + time.Second)
 	got := hardwareAt(dev, at)
 	if len(got) != 5 {
 		t.Fatalf("got %d readings, want 5", len(got))
@@ -153,7 +153,7 @@ func TestHardwareAtBindings(t *testing.T) {
 	if got[2].State.OperState != "testing" {
 		t.Errorf("unbound port lost its static oper-state: %+v", got[2].State)
 	}
-	p := metricsPointAt(at.Sub(dev.metricsCycler.startTime))
+	p := metricsPointAt(at.Sub(dev.metricsCycler.boot.Instant()))
 	if want := dev.metricsCycler.GetTemperature(p); got[3].SensorValue != want {
 		t.Errorf("temperature = %q, want %q", got[3].SensorValue, want)
 	}
@@ -174,7 +174,7 @@ func TestHardwareAtReadsOnePoint(t *testing.T) {
 	dev := hardwareDevice(t, []HardwareComponent{hwSensor("temp", "temperature"), hwSensor("cpu", "cpu")})
 	mc := dev.metricsCycler
 	for k := 0; k < numDataPoints-1; k++ {
-		at := mc.startTime.Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
+		at := mc.boot.Instant().Add(time.Duration(k)*metricsPointInterval + metricsPointInterval/2)
 		movingFrom(dev, k)
 		got := hardwareAt(dev, at)
 		if got[0].SensorValue != mc.GetTemperature(k) || got[1].SensorValue != mc.GetCPUPercent(k) {

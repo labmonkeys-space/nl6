@@ -262,7 +262,7 @@ func v3TrapDecryptScopedPDU(t *testing.T, d decodedV3Trap, cfg TrapV3Config) []b
 func v3TrapEncoderFor(t *testing.T, ip net.IP, auth, priv int) (*SNMPv3TrapEncoder, TrapV3Config) {
 	t.Helper()
 	cfg := v3TrapTestConfig(auth, priv)
-	enc, err := NewSNMPv3TrapEncoder(ip, cfg)
+	enc, err := NewSNMPv3TrapEncoder(ip, cfg, nil)
 	if err != nil {
 		t.Fatalf("NewSNMPv3TrapEncoder(%s, %s): %v", ip, cfg.securityLevel(), err)
 	}
@@ -582,7 +582,7 @@ func TestV3TrapRefusesAnUnderivableEngineIdentity(t *testing.T) {
 		{"ipv6", net.ParseIP("2001:db8::1")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := NewSNMPv3TrapEncoder(tc.ip, cfg); err == nil {
+			if _, err := NewSNMPv3TrapEncoder(tc.ip, cfg, nil); err == nil {
 				t.Error("NewSNMPv3TrapEncoder accepted a device with no derivable IPv4 identity. " +
 					"It would then fall back to the fleet-wide default engine ID, and every device " +
 					"sharing it would localize the same key")
@@ -591,7 +591,7 @@ func TestV3TrapRefusesAnUnderivableEngineIdentity(t *testing.T) {
 	}
 
 	// The positive control: a guard that only ever refuses proves nothing.
-	if _, err := NewSNMPv3TrapEncoder(net.IPv4(10, 42, 0, 9), cfg); err != nil {
+	if _, err := NewSNMPv3TrapEncoder(net.IPv4(10, 42, 0, 9), cfg, nil); err != nil {
 		t.Fatalf("a normal IPv4 device was refused: %v", err)
 	}
 
@@ -667,7 +667,7 @@ func TestV3TrapConfigIsValidated(t *testing.T) {
 	// what the shell handed in. A collector matches msgUserName literally, so
 	// leading whitespace is a silent mismatch.
 	enc, err := NewSNMPv3TrapEncoder(net.IPv4(10, 42, 0, 9), TrapV3Config{
-		UserName: "  padded  ", AuthProtocol: SNMPV3_AUTH_MD5, Password: "x"})
+		UserName: "  padded  ", AuthProtocol: SNMPV3_AUTH_MD5, Password: "x"}, nil)
 	if err != nil {
 		t.Fatalf("NewSNMPv3TrapEncoder: %v", err)
 	}
@@ -836,9 +836,9 @@ func TestV3TrapEngineTimeAdvances(t *testing.T) {
 	first := decodeV3Trap(t, append([]byte(nil), buf[:n]...))
 
 	// Rewind the engine's boot instant rather than sleeping: the value is a
-	// pure function of (now - bootedAt), so moving bootedAt is the same
+	// pure function of (now - boot), so moving the boot instant is the same
 	// observation without the wall-clock wait.
-	usm.bootedAt = usm.bootedAt.Add(-90 * time.Second)
+	usm.boot = newBootClock(usm.boot.Instant().Add(-90 * time.Second))
 
 	n, err = enc.EncodeTrap("", 2, v3TrapOID, "", v3TrapUptime, v3TrapVarbinds, buf)
 	if err != nil {
@@ -888,7 +888,7 @@ func TestV3TrapEngineTimeIsPerDevice(t *testing.T) {
 	// Rewind A's engine only. Single-goroutine, and after the sync.Once
 	// derivation has completed, so no other reader exists at this instant —
 	// this package runs no test in parallel (see pinPrivSalt's note).
-	a.engine.usmState().bootedAt = a.engine.usmState().bootedAt.Add(-120 * time.Second)
+	a.engine.usmState().boot = newBootClock(a.engine.usmState().boot.Instant().Add(-120 * time.Second))
 
 	afterA, afterB := emit(a), emit(b)
 
@@ -1205,7 +1205,7 @@ func TestV3TrapBoundsTheCallersBuffer(t *testing.T) {
 //
 // TWO INPUTS ARE PINNED so the message is reproducible at all: the privacy salt
 // (via pinPrivSalt — an authPriv message is random by construction) and the
-// engine's boot instant, zeroed so engineTimeSeconds() answers exactly 0 rather
+// engine's boot clock, dropped so engineTimeSeconds() answers exactly 0 rather
 // than however long the test took.
 func TestV3TrapOutputIsPinned(t *testing.T) {
 	pinPrivSalt(t, fixedSalt)
@@ -1215,9 +1215,9 @@ func TestV3TrapOutputIsPinned(t *testing.T) {
 	for _, row := range v3TrapRows {
 		enc, _ := v3TrapEncoderFor(t, net.IPv4(10, 42, 0, 9), row.auth, row.priv)
 		// Both varying inputs pinned: the engine's clock and the msgID.
-		enc.engine.usmState().bootedAt = time.Time{}
+		enc.engine.usmState().boot = nil
 		if got := enc.engine.usmState().engineTimeSeconds(); got != 0 {
-			t.Fatalf("engineTimeSeconds() = %d with a zero bootedAt, want 0; this digest would be a "+
+			t.Fatalf("engineTimeSeconds() = %d with a nil boot clock, want 0; this digest would be a "+
 				"function of how long the test took", got)
 		}
 

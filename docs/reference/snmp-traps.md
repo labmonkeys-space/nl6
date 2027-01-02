@@ -119,7 +119,8 @@ The polling engine's ID is fleet-wide (`-snmpv3-engine-id`).
 A notification originator is authoritative for its own engine (RFC 3414 §2.1) and supplies its own `msgAuthoritativeEngineID`, `msgAuthoritativeEngineBoots` and `msgAuthoritativeEngineTime`.
 There is no discovery on the trap path.
 
-`msgAuthoritativeEngineTime` is seconds since **that device's engine** booted, not a Unix epoch, so a collector applying RFC 3414 §3.2's 150-second window accepts it.
+`msgAuthoritativeEngineTime` is seconds since **that device** booted, the instant its `sysUpTime.0` counts from.
+It is not a Unix epoch, so a collector applying RFC 3414 §3.2's 150-second window accepts it.
 
 ### Configuring a receiver
 
