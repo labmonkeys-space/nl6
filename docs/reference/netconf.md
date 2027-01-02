@@ -51,7 +51,10 @@ A session lives as long as the client keeps it, and nl6 does not close idle sess
 ssh -s -p 830 simadmin@10.42.0.1 netconf
 ```
 
-The hello advertises base 1.0 and 1.1, `notification`, `interleave`, the draft `ietf-event-notifications`, `ietf-yang-push`, the two Cisco deviation modules `cisco-xe-ietf-event-notifications-deviation` and `cisco-xe-ietf-yang-push-deviation`, and `ietf-interfaces`.
+The hello lists the 347 capabilities recorded from a Catalyst 9300 on IOS XE 26.02.1, about 47 KB of XML.
+It is not a list of what nl6 serves.
+As on the switch, `notification:1.1` has line breaks and spaces around it, so a client has to trim a capability before it compares it.
+An operation nl6 does not serve answers `operation-not-supported`, and the session stays open.
 Framing switches to chunked after both sides advertise base 1.1.
 
 ## Subscribe

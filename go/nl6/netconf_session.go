@@ -345,7 +345,7 @@ func netconfErrorReply(messageID string, hasMsgID bool, e iosxeRPCError, badAttr
 		fmt.Fprintf(&b, "<error-path%s>\n    %s\n  </error-path>", e.PathNS, e.Path)
 	}
 	if e.Message != "" {
-		b.WriteString(`<error-message xml:lang="en">` + netconfErrorMessageEscaper.Replace(e.Message) + "</error-message>")
+		b.WriteString(`<error-message xml:lang="en">` + netconfTextEscaper.Replace(e.Message) + "</error-message>")
 	}
 	if e.BadElement != "" || badAttr != "" {
 		fmt.Fprintf(&b, `<error-info xmlns="%s" xmlns:nc="%s">`, netconfBaseNS, netconfBaseNS)

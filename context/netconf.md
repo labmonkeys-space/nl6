@@ -45,7 +45,7 @@ When a session ends, the whole SSH connection closes.
 
 - R4: sync-on-start sends `push-update` only for the device's first interface. Every other interface gets `push-change-update`, keyed or keyless. This matches all three captures.
 - R9: `last-change` and `discontinuity-time` use six fractional digits in pushes.
-- R11 and R14: the hello lists only capabilities nl6 serves, each byte-identical to the Cat9300 hello. It has no `yang-library` and no `Cisco-IOS-XE-interfaces-oper` line, because the real hello has none.
+- R11 and R14, reversed on 30 December 2026: the hello is the full Cat9300 recording, 347 capabilities from `resources/cisco_catalyst_9500/netconf/hello-caps.txt`, so that collectors can test their hello parsing. It names far more than nl6 serves, and an unserved operation answers `operation-not-supported`. The recording has two `yang-library` lines (1.0 and 1.1) and no `Cisco-IOS-XE-interfaces-oper` line. The file is sorted in code point order, so its order is not the order on the wire: a published IOS XE hello starts with `base:1.0` and ends with `notification:1.1`. The line breaks and spaces around `notification:1.1` come from the device, not from saving the file. Keep them, in the file and literal in the hello: ncclient 0.8.0 does not match that capability, and nl6 has to show the same failure.
 - R13: `create-subscription` and `period` stay refused.
 - R15: `error-info` matches the device form.
 - R17: `no shutdown` sends `invalid` then `lower-layer-down` per subscription in reverse creation order, then `ready`.
@@ -107,6 +107,9 @@ They are the parent's heap and goroutine growth after a forced GC, divided by N.
 | 5000 | 31.8 KB | 5 |
 
 Heap is about 0.97x the 2026-10-14 spike (33 KB, plain SSH sessions).
+`netconfSSHChannel` sends each message in writes of at most 1024 bytes, and that keeps the number this low.
+x/crypto/ssh keeps two buffers as large as the largest packet a channel sent, until the channel closes.
+With the 47 KB hello in one write, a session cost 111 KB; with the cap it costs 31.7 KB, against 32.5 KB with the earlier 9-capability hello (2026-12-30, 1000 sessions, amd64 container, Go 1.27.5).
 Before the shared dispatcher (2026-10-29) a session cost 34.5 KB and 6 goroutines.
 An idle session held 6 goroutines when first measured.
 Three belong to x/crypto/ssh: the mux loop, the kex loop and the transport read loop.
