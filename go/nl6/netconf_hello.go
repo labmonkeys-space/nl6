@@ -6,8 +6,10 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/xml"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -19,21 +21,21 @@ const (
 	netconfRFC8639 = "urn:ietf:params:xml:ns:yang:ietf-subscribed-notifications"
 )
 
-// netconfHelloCapabilities is what the simulated switch advertises. Every line
-// is byte-identical to the Catalyst 9300 hello. That hello has no line for
-// Cisco-IOS-XE-interfaces-oper (YANG 1.1 modules appear only through
-// yang-library), and nl6 serves no yang-library data, so it advertises neither.
-var netconfHelloCapabilities = []string{
-	netconfBase10,
-	netconfBase11,
-	"urn:ietf:params:netconf:capability:notification:1.0",
-	"urn:ietf:params:netconf:capability:interleave:1.0",
-	"urn:ietf:params:xml:ns:yang:ietf-event-notifications?module=ietf-event-notifications&revision=2016-10-27&features=json,configured-subscriptions&deviations=cisco-xe-ietf-event-notifications-deviation,cisco-xe-ietf-yang-push-deviation",
-	"urn:ietf:params:xml:ns:yang:ietf-yang-push?module=ietf-yang-push&revision=2021-03-01&features=on-change&deviations=cisco-xe-ietf-yang-push-deviation",
-	"http://cisco.com/ns/yang/cisco-xe-ietf-event-notifications-deviation?module=cisco-xe-ietf-event-notifications-deviation&revision=2018-12-03",
-	"http://cisco.com/ns/yang/cisco-xe-ietf-yang-push-deviation?module=cisco-xe-ietf-yang-push-deviation&revision=2018-12-03",
-	"urn:ietf:params:xml:ns:yang:ietf-interfaces?module=ietf-interfaces&revision=2014-05-08&features=pre-provisioning,if-mib,arbitrary-names&deviations=cisco-xe-ietf-ip-deviation",
-}
+//go:embed resources/cisco_catalyst_9500/netconf/hello-caps.txt
+var netconfHelloCapsFile string
+
+// netconfHelloCapabilities is the hello recorded from a Catalyst 9300, in the
+// order of the recorded file, which is sorted and not the order on the wire.
+// It is not the list of what nl6 serves: an operation nl6 does not serve
+// answers operation-not-supported. The recording has no line for
+// Cisco-IOS-XE-interfaces-oper, which nl6 does serve.
+var netconfHelloCapabilities = netconfRecordedCap.FindAllString(netconfHelloCapsFile, -1)
+
+// netconfRecordedCap matches one capability of the recording, which holds one
+// per line. IOS XE wraps notification:1.1 in line breaks and indentation. They
+// are part of the match, because a client that does not trim a capability
+// fails on them.
+var netconfRecordedCap = regexp.MustCompile(`(\n +)?\S+(\n +)?`)
 
 // netconfEscape escapes s for element text or an attribute value.
 func netconfEscape(s string) string {
@@ -42,11 +44,11 @@ func netconfEscape(s string) string {
 	return b.String()
 }
 
-// netconfErrorMessageEscaper is the one exception to netconfEscape, used
-// only for error-message text. Quotes stay literal there, matching the
-// decoded captures (no raw wire bytes of that element were kept). &#34;
-// would be equivalent XML; literal quotes keep the text readable.
-var netconfErrorMessageEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+// netconfTextEscaper escapes element text and leaves quotes and line breaks
+// literal, where netconfEscape writes &#34; and &#xA;. Both are equivalent XML.
+// An error-message keeps its quotes as in the decoded captures, and a
+// capability keeps its line breaks as IOS XE sends them.
+var netconfTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // netconfServerHello renders the server hello for a session.
 func netconfServerHello(sessionID uint32) []byte {
@@ -59,7 +61,7 @@ func netconfHelloWithCaps(sessionID uint32, caps []string) []byte {
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
 	fmt.Fprintf(&b, `<hello xmlns="%s"><capabilities>`, netconfBaseNS)
 	for _, c := range caps {
-		fmt.Fprintf(&b, "<capability>%s</capability>", netconfEscape(c))
+		fmt.Fprintf(&b, "<capability>%s</capability>", netconfTextEscaper.Replace(c))
 	}
 	fmt.Fprintf(&b, "</capabilities><session-id>%d</session-id></hello>", sessionID)
 	return []byte(b.String())

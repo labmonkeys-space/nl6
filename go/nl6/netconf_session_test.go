@@ -7,9 +7,11 @@ package main
 
 import (
 	"context"
+	"encoding/xml"
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -95,40 +97,54 @@ func netconfTestSub(xpath string) string {
 
 const netconfTestOperXPath = iosxeTestIfaceNm + "[name='TwentyFiveGigE1/0/1']/oper-status"
 
-func TestNetconfHelloAdvertisesCat9300Capabilities(t *testing.T) {
-	raw, err := os.ReadFile("testdata/netconf/cat9300-hello-caps.txt")
+// The recording's URIs hold no whitespace, so strings.Fields reads the file
+// independently of the parser under test. IOS XE wraps one capability in
+// whitespace, and the hello must keep it: a client that does not trim a
+// capability fails on a real switch and has to fail here too.
+func TestNetconfHelloIsTheCat9300Recording(t *testing.T) {
+	raw, err := os.ReadFile("resources/cisco_catalyst_9500/netconf/hello-caps.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	have := map[string]bool{}
-	for _, l := range strings.Split(string(raw), "\n") {
-		have[strings.TrimSpace(l)] = true
+	want := strings.Fields(string(raw))
+	if len(want) != 347 {
+		t.Fatalf("recording holds %d capabilities, want 347", len(want))
 	}
-	hello := string(netconfServerHello(7))
-	for _, c := range netconfHelloCapabilities {
-		if !have[c] {
-			t.Errorf("capability not in the capture: %s", c)
-		}
-		if !strings.Contains(hello, "<capability>"+strings.ReplaceAll(c, "&", "&amp;")+"</capability>") {
-			t.Errorf("capability missing from hello: %s", c)
-		}
+	var h struct {
+		XMLName   xml.Name `xml:"urn:ietf:params:xml:ns:netconf:base:1.0 hello"`
+		Caps      []string `xml:"capabilities>capability"`
+		SessionID uint32   `xml:"session-id"`
 	}
-	if len(netconfHelloCapabilities) != 9 {
-		t.Errorf("hello advertises %d capabilities, want 9", len(netconfHelloCapabilities))
+	hello := netconfServerHello(7)
+	if err := xml.Unmarshal(hello, &h); err != nil {
+		t.Fatal(err)
 	}
-	for _, never := range []string{"interfaces-oper", "yang-library"} {
-		if strings.Contains(hello, never) {
-			t.Errorf("hello must not mention %s", never)
-		}
+	const wrapped = "\n        urn:ietf:params:netconf:capability:notification:1.1\n      "
+	if !strings.Contains(string(hello), "<capability>"+wrapped+"</capability>") {
+		t.Error("hello does not send notification:1.1 with the recorded whitespace around it")
 	}
-	for _, want := range []string{
-		"urn:ietf:params:netconf:base:1.0", "urn:ietf:params:netconf:base:1.1",
-		"urn:ietf:params:netconf:capability:notification:1.0", "urn:ietf:params:netconf:capability:interleave:1.0",
-		"<session-id>7</session-id>",
-	} {
-		if !strings.Contains(hello, want) {
-			t.Errorf("hello lacks %s", want)
-		}
+	want[0] = wrapped
+	if !slices.Equal(h.Caps, want) {
+		t.Errorf("hello differs from the recording: got %d capabilities, want %d in file order", len(h.Caps), len(want))
+	}
+	if h.SessionID != 7 {
+		t.Errorf("session-id = %d, want 7", h.SessionID)
+	}
+}
+
+// The hello names capabilities nl6 does not serve. A client that acts on one
+// gets an error and can still subscribe.
+func TestNetconfAdvertisedButUnservedKeepsSession(t *testing.T) {
+	c, _ := startNetconfTestClient(t, 1, newNetconfSessionRegistry(), true)
+	if !strings.Contains(c.hello, "capability:yang-library:1.1?") {
+		t.Fatal("hello does not advertise yang-library 1.1")
+	}
+	r := c.rpc(`<get><filter type="subtree"><yang-library xmlns="urn:ietf:params:xml:ns:yang:ietf-yang-library"/></filter></get>`)
+	if !strings.Contains(r, "<error-tag>operation-not-supported</error-tag>") {
+		t.Errorf("get yang-library: %s", r)
+	}
+	if r := c.rpc(netconfTestSub(netconfTestOperXPath)); !strings.Contains(r, "notif-bis:ok</subscription-result>") {
+		t.Errorf("subscription after the refused get: %s", r)
 	}
 }
 
