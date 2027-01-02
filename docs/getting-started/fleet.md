@@ -32,7 +32,7 @@ Fetching device inventory ... <N> devices written to nl6-inventory.json
 ```
 
 The output is the raw `GET /api/v1/devices` response.
-It holds one entry per device with its `ip`, `resource_file`, `snmp_port`, `sys_name`, `location` with its coordinates, any configured `flow`, `traps`, `syslog` and `gnmi_dialout` blocks, and any `if_error_scenario`, `if_flap_scenario` and `optical_scenario` set at creation.
+It holds one entry per device with its `ip`, `resource_file`, `snmp_port`, `sys_name`, `location` with its coordinates, any configured `flow`, `traps`, `syslog` and `gnmi_dialout` blocks, and any `if_error_scenario`, `if_flap_scenario`, `if_load_scenario` and `optical_scenario` set at creation.
 Import carries all of these to the target simulator, so each device keeps its name and location, drawn or given.
 Server-assigned and read-only fields (`id`, `interface`, `running`, `ssh_port`, `device_type` and `effective_intervals`) stay in the file for reference and are dropped on import.
 Import does not carry `snmpv3` or `write_community`, because the device listing never returns them.

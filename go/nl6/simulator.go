@@ -130,6 +130,7 @@ func main() {
 		opticalScenario    = flag.String("optical-scenario", "clean", "Per-device optical health band for the auto-start batch (optical transport device types only): clean | typical | degraded | failing. REST-created devices default to clean regardless; they opt in via optical_scenario in the POST body.")
 		ifErrorScenario    = flag.String("if-error-scenario", "clean", "Per-device IF-MIB error/discard counter scenario for the auto-start batch: clean | typical | degraded | failing. REST-created devices default to clean regardless; they opt in via if_error_scenario in the POST body.")
 		ifFlapScenario     = flag.String("if-flap-scenario", "clean", "Per-device link-flap scenario for the auto-start batch: clean (default, no flaps) | rare (~6h mean) | typical (~15min) | aggressive (~1min). REST-created devices default to clean; opt in via if_flap_scenario in the POST body.")
+		ifLoadScenario     = flag.String("if-load-scenario", "saturated", "Per-device interface load band for the auto-start batch, as a share of ifSpeed: idle (1-10%) | typical (10-40%) | busy (40-70%) | saturated (default, 60-100%). REST-created devices default to saturated regardless; they opt in via if_load_scenario in the POST body.")
 		ifFlapGlobalCap    = flag.Int("if-flap-global-cap", 0, "Simulator-wide tps ceiling for flap events (0 = unlimited)")
 
 		// Flow export flags
@@ -852,6 +853,12 @@ func main() {
 		log.Fatalf("if_error_scenario: %v", err)
 	}
 
+	// Same fail-fast treatment for the interface load band.
+	autoStartLoadScenario, err := ParseIfLoadScenario(*ifLoadScenario)
+	if err != nil {
+		log.Fatalf("if_load_scenario: %v", err)
+	}
+
 	// Same fail-fast treatment for the optical health band.
 	autoStartOpticalScenario, err := ParseOpticalScenario(*opticalScenario)
 	if err != nil {
@@ -937,7 +944,7 @@ func main() {
 					*snmpv3EngineID, *snmpv3AuthProto, *snmpv3PrivProto)
 			}
 
-			err := manager.CreateDevices(*autoStartIP, *autoCount, *autoNetmask, "", v3Config, false, "", *snmpPort, &ExportSeed{Flow: flowSeed, Traps: trapSeed, Syslog: syslogSeed, GnmiDialout: gnmiDialoutSeed, NetconfCallHome: netconfCallHomeSeed, YangPush: yangPushSeed, IfErrorScenario: autoStartScenario, IfFlapScenario: autoStartFlapScenario, OpticalScenario: autoStartOpticalScenario, SetAdmission: setAdmissionSeed})
+			err := manager.CreateDevices(*autoStartIP, *autoCount, *autoNetmask, "", v3Config, false, "", *snmpPort, &ExportSeed{Flow: flowSeed, Traps: trapSeed, Syslog: syslogSeed, GnmiDialout: gnmiDialoutSeed, NetconfCallHome: netconfCallHomeSeed, YangPush: yangPushSeed, IfErrorScenario: autoStartScenario, IfFlapScenario: autoStartFlapScenario, IfLoadScenario: autoStartLoadScenario, OpticalScenario: autoStartOpticalScenario, SetAdmission: setAdmissionSeed})
 			if err != nil {
 				log.Printf("Failed to auto-create devices: %v", err)
 			} else {

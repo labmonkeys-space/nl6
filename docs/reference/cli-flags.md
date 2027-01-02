@@ -91,6 +91,16 @@ Each interface within a device draws its per-direction ppm deterministically fro
 Unlike `-if-scenario`, this setting is **per-device**: every device carries its own scenario, so one simulator can host 100 `clean` lab devices alongside 5 `degraded` ones for alert-threshold testing.
 See [`if-counters` reference](snmp.md#dynamic-if-mib-counters).
 
+### Interface load scenario
+
+`-if-load-scenario` sets how much of its speed each interface carries.
+
+| Flag | Values | Default | Scope | Purpose |
+|------|--------|---------|-------|---------|
+| `-if-load-scenario` | `idle` \| `typical` \| `busy` \| `saturated` | `saturated` | **seed** | Auto-start-batch per-device interface load band. REST devices default to `saturated`; opt in via `if_load_scenario` POST body. An unknown value is refused at startup. |
+
+The bands and what follows them are in [SNMP → Per-device load scenario](snmp.md#per-device-load-scenario).
+
 ### Link-flap scenario
 
 `-if-flap-scenario` drives Poisson-distributed link flaps per `(device, ifIndex)`.

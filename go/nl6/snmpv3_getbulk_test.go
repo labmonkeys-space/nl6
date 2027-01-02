@@ -675,9 +675,9 @@ func valuesFor(s *SNMPServer, oids []string) []string {
 	return out
 }
 
-// TestV3GetBulkHonoursManagerMsgMaxSize pins RFC 3412 §7.1: a response fits the
+// TestV3GetBulkHonoursManagerMsgMaxSize pins RFC 3416 §4.2.3: a response fits the
 // msgMaxSize the requester declared when that is smaller than the datagram
-// budget. A declaration below the RFC 3412 §7.2 floor of 484 is malformed and
+// budget. A declaration below the RFC 3412 §6 floor of 484 is malformed and
 // is ignored rather than honoured, which the second case pins from the other
 // side.
 func TestV3GetBulkHonoursManagerMsgMaxSize(t *testing.T) {
