@@ -45,7 +45,7 @@ When a session ends, the whole SSH connection closes.
 
 - R4: sync-on-start sends `push-update` only for the device's first interface. Every other interface gets `push-change-update`, keyed or keyless. This matches all three captures.
 - R9: `last-change` and `discontinuity-time` use six fractional digits in pushes.
-- R11 and R14: the hello lists only capabilities nl6 serves, each byte-identical to the Cat9300 hello. It has no `yang-library` and no `Cisco-IOS-XE-interfaces-oper` line, because the real hello has none.
+- R11 and R14, reversed on 30 December 2026: the hello is the full Cat9300 recording, 347 capabilities from `resources/cisco_catalyst_9500/netconf/hello-caps.txt`, so that collectors can test their hello parsing. It names far more than nl6 serves, and an unserved operation answers `operation-not-supported`. The recording has two `yang-library` lines (1.0 and 1.1) and no `Cisco-IOS-XE-interfaces-oper` line. The file is sorted in code point order, so its order is not the order on the wire: a published IOS XE hello starts with `base:1.0` and ends with `notification:1.1`. The line breaks and spaces around `notification:1.1` come from the device, not from saving the file. Keep them, in the file and literal in the hello: ncclient 0.8.0 does not match that capability, and nl6 has to show the same failure.
 - R13: `create-subscription` and `period` stay refused.
 - R15: `error-info` matches the device form.
 - R17: `no shutdown` sends `invalid` then `lower-layer-down` per subscription in reverse creation order, then `ready`.
