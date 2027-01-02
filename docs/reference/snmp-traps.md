@@ -269,6 +269,7 @@ Ships five entries, all from `SNMPv2-MIB`:
 
 `authenticationFailure` is the only entry the scheduler sends.
 Every scheduled trap is therefore an `authenticationFailure`, except on the types whose own catalog adds scheduled entries (`cisco_ios`, `juniper_mx240` and `juniper_mx10004`).
+An `snmp-trap` [load-test scenario](loadtest-overview.md) draws from the same entries.
 
 `linkDown` and `linkUp` fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
 

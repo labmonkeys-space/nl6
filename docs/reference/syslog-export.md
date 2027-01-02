@@ -184,6 +184,7 @@ Ships six generic entries matching common network-device semantics:
 | `system-restart` | `local7.warning` | `SYSMGR` | `RESTART` | 5 | `restart` |
 
 The scheduler draws from the three entries without a role, so the scheduled weight is 50.
+A `syslog` [load-test scenario](loadtest-overview.md) draws from the same entries.
 
 `interface-up` and `interface-down` fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
 `system-restart` is sent only through the [on-demand endpoint](#fire-a-syslog-message-on-demand).

@@ -161,14 +161,15 @@ func TestRestartRolesSelectTheRightEntries(t *testing.T) {
 
 // TestUntaggedStateTrapWarnsWithItsRole loads one entry per trap OID that
 // reports a state change, without a role, and checks that the load succeeds
-// and the warning names the role to add. With the role there is no warning.
+// and the warning names the notification and the role to add. With the role
+// there is no warning.
 func TestUntaggedStateTrapWarnsWithItsRole(t *testing.T) {
-	cases := []struct{ oid, role string }{
-		{"1.3.6.1.6.3.1.1.5.1", "cold-start"},
-		{"1.3.6.1.6.3.1.1.5.2", "warm-start"},
-		{"1.3.6.1.6.3.1.1.5.3", "link-down"},
-		{"1.3.6.1.6.3.1.1.5.4", "link-up"},
-		{"1.3.6.1.6.3.1.1.5.5", ""}, // authenticationFailure reports no state
+	cases := []struct{ oid, name, role string }{
+		{"1.3.6.1.6.3.1.1.5.1", "coldStart", "cold-start"},
+		{"1.3.6.1.6.3.1.1.5.2", "warmStart", "warm-start"},
+		{"1.3.6.1.6.3.1.1.5.3", "linkDown", "link-down"},
+		{"1.3.6.1.6.3.1.1.5.4", "linkUp", "link-up"},
+		{"1.3.6.1.6.3.1.1.5.5", "authenticationFailure", ""}, // authenticationFailure reports no state
 	}
 	load := func(oid, role string) string {
 		return captureLog(t, func() {
@@ -188,6 +189,9 @@ func TestUntaggedStateTrapWarnsWithItsRole(t *testing.T) {
 		}
 		if !strings.Contains(untagged, `add "role":"`+tc.role+`"`) {
 			t.Errorf("%s: warning %q does not name role %q", tc.oid, untagged, tc.role)
+		}
+		if !strings.Contains(untagged, "has the "+tc.name+" snmpTrapOID") {
+			t.Errorf("%s: warning %q does not name %s", tc.oid, untagged, tc.name)
 		}
 		if tagged := load(tc.oid, tc.role); tagged != "" {
 			t.Errorf("%s with role %q: unexpected warning %q", tc.oid, tc.role, tagged)

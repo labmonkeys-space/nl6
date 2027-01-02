@@ -314,8 +314,8 @@ type Catalog struct {
 	cumulativeW []int // cumulativeW[i] = sum(Weight[0..i]) over ALL entries; load-validation
 	totalWeight int
 
-	// Schedulable subset: untagged entries only. Role-tagged entries fire from
-	// state transitions, never the Poisson scheduler, so Pick draws from these.
+	// Schedulable subset: untagged entries only. The Poisson scheduler never
+	// fires a role-tagged entry, so Pick draws from these.
 	// schedTotalWeight MAY be zero (an all-role-tagged catalog) without making
 	// the catalog invalid — Pick simply returns nil (a no-op tick).
 	schedEntries     []*CatalogEntry
@@ -503,8 +503,7 @@ func (c *Catalog) recomputeWeights() error {
 		return fmt.Errorf("total weight must be > 0")
 	}
 	// Build the schedulable subset (untagged entries). A zero schedulable total
-	// is allowed — an all-role-tagged catalog still loads; its link entries fire
-	// from state transitions and Pick is a no-op.
+	// is allowed: an all-role-tagged catalog still loads, and Pick is a no-op.
 	c.schedEntries = c.schedEntries[:0]
 	c.schedCumulativeW = c.schedCumulativeW[:0]
 	sched := 0
@@ -875,7 +874,7 @@ func compileEntry(raw catalogEntryJSON, source string, idx int) (*CatalogEntry, 
 	if raw.Role == "" {
 		if st, ok := stateTrapOIDs[entry.SnmpTrapOID]; ok {
 			log.Printf("trap catalog: %s entry %q has the %s snmpTrapOID but no \"role\": "+
-				"it will fire at random from the scheduler; add \"role\":%q to stop that",
+				"it will fire at random from the scheduler and not with the event it reports; add \"role\":%q to correct it",
 				source, raw.Name, st.name, st.role)
 		}
 	}
@@ -1095,8 +1094,8 @@ func (c *Catalog) Pick(rnd *rand.Rand) *CatalogEntry {
 	if c == nil || c.schedTotalWeight <= 0 {
 		return nil // empty or all-role-tagged → no scheduler-driven trap
 	}
-	// Linear scan over the schedulable (untagged) subset: role-tagged entries
-	// fire from state transitions, not the scheduler. Catalog sizes are small.
+	// Linear scan over the schedulable (untagged) subset: the scheduler never
+	// fires a role-tagged entry. Catalog sizes are small.
 	r := rnd.Intn(c.schedTotalWeight)
 	for i, cum := range c.schedCumulativeW {
 		if r < cum {
