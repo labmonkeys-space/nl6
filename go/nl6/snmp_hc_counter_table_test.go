@@ -285,7 +285,12 @@ func shippedTypedCorpus(t *testing.T) (lines []string, entries int) {
 // pre-change value shippedTagDigestBefore6windVrouter. Reversed by
 // TestSixwindVrouterAdditionReproducesTheParentCorpus in
 // snmp_shipped_6wind_vrouter_ledger_test.go.
-const shippedTagDigest = "4ad272fb4ea13db4de3d3561bb3bd2fdc529d861376cf442a0b9683946045f9c"
+// Re-pinned when ospfIfTable and bgpPeerTable were held to their MIBs on 14
+// profiles: rows move to another index or column, and three objects change tag,
+// pre-change value shippedTagDigestBeforeRoutingTables. Reversed by
+// TestRoutingTablesReproduceTheParentCorpus in
+// snmp_shipped_routing_tables_ledger_test.go.
+const shippedTagDigest = "4f27ca0658c60536c7870233efaa4e557a4312a4ebfc67c5e9a1bbe7af6386ed"
 
 func TestShippedTagsUnchangedByTableWidening(t *testing.T) {
 	lines, entries := shippedTypedCorpus(t)

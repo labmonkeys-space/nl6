@@ -111,11 +111,12 @@ The action checks the binary against the release's `checksums.txt` and verifies 
 - run: nl6-e2e run test.yml --out expected.json
 ```
 
+> **With v0.43.0 this example fails.** Write `labmonkeys-space/nl6/.github/actions/setup-nl6-e2e@<commit SHA>` in `uses:` instead, because the commit of v0.43.0 has no action at the repository root.
+> Drop the path suffix when you move to a later release.
+
 Pin the action to the commit of the release tag you name in `version`.
 The action does not start nl6.
 Inputs, the Forgejo form and the test file format: [Reference → e2e runner](https://nl6.eu/reference/e2e-runner).
-
-> **Moved after v0.43.0.** The action was `labmonkeys-space/nl6/.github/actions/setup-nl6-e2e` and is now at the repository root. A pin to the v0.43.0 commit keeps working with the old path.
 
 ## Documentation map
 

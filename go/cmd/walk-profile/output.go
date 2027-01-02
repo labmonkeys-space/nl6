@@ -180,7 +180,7 @@ func writeFile(path string, b []byte) error {
 	}
 	_, err = f.Write(b)
 	// CreateTemp gives 0600, which the rename would keep. A part is public data.
-	if err = errors.Join(err, f.Chmod(partMode), f.Close()); err == nil {
+	if err = errors.Join(err, f.Chmod(partMode), f.Close()); err == nil { // #nosec G302 -- a resource part is public data, read by nl6 as another user
 		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {

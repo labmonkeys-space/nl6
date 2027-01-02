@@ -547,8 +547,8 @@ func (s *SNMPServer) logFirstMalformedV3(err error) {
 }
 
 // logFirstMalformedV3List emits at most one line per device when an SNMPv3
-// GETBULK is discarded because its variable-bindings list — or a container
-// length on the way to it — is not a valid ASN.1 encoding.
+// GET, GETNEXT or GETBULK is discarded because its variable-bindings list — or
+// a container length on the way to it — is not a valid ASN.1 encoding.
 //
 // Separate from logFirstMalformedV3 on purpose: that gate covers the scoped
 // PDU's first binding and its PDU type, this one covers the rest of the list,
@@ -557,7 +557,7 @@ func (s *SNMPServer) logFirstMalformedV3(err error) {
 // and names the PDU tag; this names the fault.
 func (s *SNMPServer) logFirstMalformedV3List(err error) {
 	s.firstMalformedV3List.Do(func() {
-		log.Printf("SNMP %s: discarded an SNMPv3 GETBULK: %v (further discards of this fault suppressed for this device)",
+		log.Printf("SNMP %s: discarded an SNMPv3 request: %v (further discards of this fault suppressed for this device)",
 			s.device.ID, err)
 	})
 }

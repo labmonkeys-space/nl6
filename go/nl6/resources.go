@@ -1494,7 +1494,8 @@ func (sm *SimulatorManager) buildResourceIndexes(resources *DeviceResources) {
 	resources.stackLayers = stackLayersOf(resources)
 }
 
-// ListAvailableResources lists all available resource directories in the resources directory
+// ListAvailableResources lists the device types under resources/. A directory
+// whose name starts with "_" holds shared catalogs, not a device type.
 func (sm *SimulatorManager) ListAvailableResources() []ResourceInfo {
 	var resources []ResourceInfo
 
@@ -1507,7 +1508,7 @@ func (sm *SimulatorManager) ListAvailableResources() []ResourceInfo {
 
 	for _, entry := range entries {
 		// Look for directories (new structure) containing JSON files
-		if entry.IsDir() {
+		if entry.IsDir() && !strings.HasPrefix(entry.Name(), "_") {
 			name := entry.Name()
 			deviceType := getDeviceTypeFromName(name)
 

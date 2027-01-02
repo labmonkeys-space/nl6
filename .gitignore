@@ -67,9 +67,16 @@ _bmad/
 # here; never shared, never committed. AGENTS.md / GEMINI.md are NOT
 # listed because those are committed symlinks to CLAUDE.md (single
 # source of truth for project context).
+# The exceptions are the skills every maintainer shares, re-included
+# by name below. Git cannot re-include a path under an ignored
+# directory, so the two directories above them are ignored by content.
 .agent/
 .agents/
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/repo-maintainer/
+!.claude/skills/ci-standard/
 .codex/
 .gemini/
 
