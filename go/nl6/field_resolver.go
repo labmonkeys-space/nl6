@@ -9,10 +9,10 @@
 //
 // Class 1 fields are device-scoped and either constant for a device's
 // lifetime (SysName, Model, Serial, ChassisID — captured at exporter
-// construction) or computed per fire from the fire's IfIndex (IfName,
-// which today synthesises a generic name and will swap to live ifDescr
-// lookup in PR 3). Class 2 random-per-fire fields (PeerIP, User,
-// SourceIP, RuleName, …) are deferred to a follow-up change.
+// construction) or computed per fire from the fire's IfIndex (IfName, the
+// live ifDescr, or a generic name when the device has none). Class 2
+// random-per-fire fields (PeerIP, User, SourceIP, RuleName, …) are deferred
+// to a follow-up change.
 //
 // The interface is narrow so tests can inject a stub FieldResolver
 // without building a full SimulatorManager.

@@ -80,6 +80,10 @@ func TestTrapOnDemandOverrideDescribesThatInterface(t *testing.T) {
 			}
 		})
 	}
+	// The interface of an event wins over an override.
+	if got := (fireOrigin{ifIndex: 5}).interfaceFor(map[string]string{"IfIndex": "11"}, parseIntField, nil); got != 5 {
+		t.Errorf("the templates describe interface %d, want 5, the one of the event", got)
+	}
 	// An override that names no interface leaves the draw in place.
 	for _, v := range []string{"0", "-3", "abc"} {
 		if got := (fireOrigin{}).interfaceFor(map[string]string{"IfIndex": v}, parseIntField, func() int { return 7 }); got != 7 {
