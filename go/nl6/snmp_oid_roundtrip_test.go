@@ -490,7 +490,13 @@ const shippedOIDEncodingDigestBeforeResourceDataDefects = "9c0cdb3d109ad5ef4135b
 // shippedOIDEncodingDigestBeforeHpeVirtualMemory. Reversed by
 // TestHpeVirtualMemoryRePinIsOnlyTheDeletion in
 // snmp_shipped_hpe_virtual_memory_ledger_test.go.
-const shippedOIDEncodingDigest = "a04e1250be5aa0d788307af8a73a6ddd63cf52b5208e80d5d6f1dea5bce63b25"
+// Re-pinned when ospfIfTable and bgpPeerTable were held to their MIBs on 14
+// profiles: the ospfIfTable names without ospfAddressLessIf left the corpus, and
+// the complete ones and four bgpPeerTable columns entered it, pre-change value
+// shippedOIDEncodingDigestBeforeRoutingTables. Reversed by
+// TestRoutingTablesRePinIsOnlyTheEdit in
+// snmp_shipped_routing_tables_ledger_test.go.
+const shippedOIDEncodingDigest = "ff57a36554abc06f99734364465691a7954232ec0f3942425ae5d1bfe9c61fbe"
 
 // TestShippedOIDsUnchangedOnTheWire is the compatibility proof: every OID in
 // every shipped resource file and trap catalog must encode to the same bytes as
