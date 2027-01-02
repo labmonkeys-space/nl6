@@ -78,13 +78,14 @@ Never build the start response from a second read.
 The row takes `if_index` and `if_name` from the copy, the values the templates used.
 The encoders read the original context: an `Uptime` override must not reach the trap `sysUpTime.0` header, and a `SysName` or `DeviceIP` override must not reach the syslog HOSTNAME fallback.
 Resolving into the caller's context once did both, and `TestTrapUptimeOverrideStaysOffTheHeader` and `TestSyslogSysNameOverrideStaysOffTheHostname` pin it.
-An on-demand or background fire draws a random interface, and only the message and the row know which one.
+A background fire, and an on-demand fire without an `IfIndex` override, draws a random interface, and only the message and the row know which one.
 A row lists the interface when the entry's templates reference `IfIndex`, `IfName` or `IfAdminStatus`, decided once at catalog load (`preEncodedEntry.usesInterface`, `SyslogCatalogEntry.usesInterface`), or when the fire carries an interface event.
 Statuses come only from the event.
 An `ifIndex` below 1 names no interface, so an optical alarm, which pins `IfIndex` to 0 and puts the channel in `IfName`, lists none: a `state-change` row may list no interface.
 A row whose entry failed to resolve names no interface.
 The copy is a stack value, so the allocations per fire are unchanged.
-An `IfIndex` override without an `IfName` override leaves the drawn interface's name in the message, and the row shows the same pair on purpose.
+An `IfIndex` override above 0 picks the interface before the context is built (`fireOrigin.interfaceFor`), so `IfName` and `IfAdminStatus` describe that interface unless the caller overrides them too.
+It does not set `origin.ifIndex`, because an override is not an interface event: a `coldStart` fired with one still lists no interface.
 
 ## One source for if_name
 
