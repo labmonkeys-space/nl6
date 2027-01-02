@@ -216,11 +216,19 @@ type fireOrigin struct {
 	oper    uint8 // oper status the event reported; 0 when the fire carries no event
 }
 
-// pinnedOr returns the interface the event names, or the one draw picks when
-// the fire carries no interface event.
-func (o fireOrigin) pinnedOr(draw func() int) int {
+// interfaceFor returns the interface the templates describe: the one the event
+// names, else the one an IfIndex override names, else the one draw picks. parse
+// is the reader the resolve step uses for that override, so the two agree on
+// the index. An override it refuses, or one below 1, names no interface: draw
+// picks one, and the resolve step reports the refusal.
+func (o fireOrigin) interfaceFor(overrides map[string]string, parse func(s, name string) (int, error), draw func() int) int {
 	if o.ifIndex > 0 {
 		return o.ifIndex
+	}
+	if v, ok := overrides["IfIndex"]; ok {
+		if n, err := parse(v, "IfIndex"); err == nil && n > 0 {
+			return n
+		}
 	}
 	return draw()
 }

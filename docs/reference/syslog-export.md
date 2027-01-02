@@ -195,7 +195,7 @@ The same twelve fields work on both sides:
 
 | Field | Evaluation |
 |-------|-----------|
-| `{{.IfIndex}}` | Random ifIndex drawn from the device's simulated interface set at fire time |
+| `{{.IfIndex}}` | ifIndex of the state change or of an `IfIndex` override, else one drawn at random from the device's simulated interface set at fire time |
 | `{{.IfName}}` | `ifDescr.<IfIndex>` live lookup from the device's SNMP OID table; falls back to synthesised `GigabitEthernet0/<N>` on miss |
 | `{{.Uptime}}` | Device uptime in 1/100-second ticks, the value a polled `sysUpTime.0` reads at that instant |
 | `{{.Now}}` | Unix epoch seconds |
@@ -342,6 +342,7 @@ Body:
 `name` is required and must match an entry in the **device's resolved catalog** (per-type overlay if present, universal otherwise).
 `templateOverrides` is optional.
 Supplied keys pin the corresponding template field for this fire only.
+An `IfIndex` override above 0 also picks the interface that `IfName` and `IfAdminStatus` describe, unless they are overridden too.
 Only the twelve fields of the [template vocabulary](#template-vocabulary) are accepted.
 
 Responses:

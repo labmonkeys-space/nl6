@@ -316,9 +316,8 @@ func TestTrapJournalOnDemandNamesTheDrawnInterface(t *testing.T) {
 	}
 }
 
-// An IfIndex override is the interface the message names. An override
-// without IfName leaves the name of the drawn interface in the templates,
-// and the row says what the templates said.
+// An IfIndex override is the interface the message names, and the row says
+// what the templates said.
 func TestTrapJournalOverrideNamesTheOverriddenInterface(t *testing.T) {
 	cat, _ := LoadEmbeddedCatalog()
 	e, sink := wireTrapExporter(t)
@@ -330,24 +329,26 @@ func TestTrapJournalOverrideNamesTheOverriddenInterface(t *testing.T) {
 	if idx := trapIfIndexOnWire(t, sink); idx != 11 {
 		t.Fatalf("wire ifIndex = %d, want the override 11", idx)
 	}
-	want := []JournalInterface{{IfIndex: 11, IfName: "Gi0/9"}}
+	want := []JournalInterface{{IfIndex: 11, IfName: "Gi0/11"}}
 	if got := onlyRow(t, j).ID.Interfaces; !reflect.DeepEqual(got, want) {
 		t.Fatalf("interfaces = %+v, want %+v", got, want)
 	}
 }
 
-// An entry whose templates use no interface names none, and neither does a
-// fire that pins IfIndex to 0, as an optical alarm does.
+// An entry whose templates use no interface names none, whatever the
+// overrides say, and neither does a fire that pins IfIndex to 0, as an optical
+// alarm does.
 func TestTrapJournalNoInterfaceRows(t *testing.T) {
 	cat, _ := LoadEmbeddedCatalog()
 	e, _ := wireTrapExporter(t)
 	j := startedJournal(t)
 
 	e.Fire(cat.ByName["coldStart"], nil)
+	e.Fire(cat.ByName["coldStart"], map[string]string{"IfIndex": "11"})
 	e.fireWithSource(cat.ByName["linkDown"], map[string]string{"IfIndex": "0"}, fireOrigin{src: sourceStateDriven})
 	rows, _ := j.Rows(0, 10)
-	if len(rows) != 2 {
-		t.Fatalf("journal holds %d rows, want 2", len(rows))
+	if len(rows) != 3 {
+		t.Fatalf("journal holds %d rows, want 3", len(rows))
 	}
 	for _, row := range rows {
 		if row.Outcome != journalSent || row.ID.Interfaces != nil {
