@@ -16,7 +16,7 @@ import (
 // safe to build a collector against (#334, tasks 5.1-5.3, 5.6).
 
 // degradeAt publishes an episode whose window is expressed in elapsed
-// seconds from the cycler's startTime, bypassing the wall-clock clamp in
+// seconds from the cycler's boot instant, bypassing the wall-clock clamp in
 // Degrade so a test can place a window deterministically.
 func degradeAt(oc *OpticalCycler, component string, t0, dur, pInSag, nAseRise float64) {
 	slot := oc.slot[component]
@@ -340,7 +340,7 @@ func TestDegradeConcurrentSupersede(t *testing.T) {
 	// No episode may start before the last commit: an overlap would show up as
 	// two simultaneously-active windows.
 	log := oc.episodes[oc.slot[och]].Load()
-	now := time.Since(oc.startTime).Seconds()
+	now := time.Since(oc.boot.Instant()).Seconds()
 	active := 0
 	for _, e := range log.episodes {
 		if e.active(now) {
@@ -367,7 +367,7 @@ func TestDegradeEpisodeListStaysBounded(t *testing.T) {
 			t.Fatalf("Degrade %d: %v", i, err)
 		}
 		// The counter must never walk backwards across a collapse.
-		now := time.Since(oc.startTime).Seconds()
+		now := time.Since(oc.boot.Instant()).Seconds()
 		got := oc.uncorrBlocksAt(slot, now)
 		if got < prev {
 			t.Fatalf("counter decreased across collapse at iteration %d: %d -> %d", i, prev, got)

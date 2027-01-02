@@ -20,7 +20,7 @@ import (
 func movingFrom(d *DeviceSimulator, k int) {
 	reads := 0
 	d.now = func() time.Time {
-		at := d.metricsCycler.startTime.Add(time.Duration(k+reads)*metricsPointInterval + metricsPointInterval/2)
+		at := d.metricsCycler.boot.Instant().Add(time.Duration(k+reads)*metricsPointInterval + metricsPointInterval/2)
 		reads++
 		return at
 	}
@@ -112,6 +112,20 @@ func TestV3GetBulkOverGPUMetricsIsOnePoint(t *testing.T) {
 	assertOnePointPerRequest(t, srv.device, func() []byte {
 		return []byte(fmt.Sprint(v3Bulk(t, srv, 0, 8, cols).varbinds))
 	})
+}
+
+func TestV3ReadOverMetricsIsOnePoint(t *testing.T) {
+	for _, r := range []struct {
+		tag  byte
+		oids []string
+	}{
+		{ASN1_GET_REQUEST, []string{nvidiaGPUMetricPrefix + ".5.0", nvidiaGPUMetricPrefix + ".9.0"}},
+		{ASN1_GET_NEXT, []string{nvidiaGPUMetricPrefix + ".5", nvidiaGPUMetricPrefix + ".9"}},
+	} {
+		srv := gpuDeviceForProfile(t, "nvidia_dgx_h100.json")
+		srv.v3Config = v3TestServer(nil).v3Config
+		assertOnePointPerRequest(t, srv.device, func() []byte { return v3ReadBindings(t, srv, r.tag, r.oids) })
+	}
 }
 
 // Separate requests each read the clock, so the cadence of nl6#971 holds.

@@ -212,7 +212,7 @@ A binding with nothing after it carries `endOfMibView` named with the OID that w
 
 Overflow is `tooBig` rather than truncation for the same reason it is on a GET: the manager named N positions and has no resume point for a binding a shorter response would drop.
 A single-binding GETNEXT is bounded the same way.
-Only an operator resource file carrying a value over roughly 1400 bytes can reach it.
+Over v1 and v2c, only an operator resource file carrying a value over roughly 1400 bytes can reach it.
 Under SNMPv1 the empty binding list is nl6's choice, since RFC 1157 does not settle it, so a `tooBig` cannot be mistaken for an answer.
 
 Two bounds keep a wide request cheap:
@@ -274,6 +274,13 @@ A negative value is treated as 0, per RFC 3416's definition of the field as non-
 
 The same OID carries the same ASN.1 type whichever version answered.
 
+### SNMPv3 GET and GETNEXT answer every binding
+
+A v3 GET or GETNEXT answers the whole variable-bindings list in request order, and a response that fits carries the same PDU, byte for byte, as on v2c.
+An absent object or a column with nothing after it takes its exception in its own binding, and the other bindings keep their values.
+A response that does not fit is replaced by `tooBig` with an empty binding list, as on v2c.
+Because of the larger envelope, a v3 response reaches that point with fewer bindings than a v2c one.
+
 ### SNMPv3 GETBULK answers every column
 
 A v3 GETBULK applies the RFC 3416 §4.2.3 split to every name in the scoped PDU: the first `non-repeaters` columns get one successor each, and the rest are walked `max-repetitions` times, interleaved one binding per column per repetition.
@@ -291,15 +298,12 @@ A declared container length that overruns what contains it is malformed, not abs
 
 ### Known limitations
 
-**An SNMPv3 GET or GETNEXT answers its first variable binding only.**
-A v3 manager fetching several columns per round trip gets the first.
+**SNMPv3 responses are bounded by measurement, not arithmetic.**
+A v3 envelope's size depends on the engine ID, the user name and the privacy padding, so the response is built through the real encoder and measured.
+A GETBULK drops bindings from the end until it fits, and a GET or GETNEXT answers `tooBig`.
 
-**SNMPv3 GETBULK is bounded by measurement, not arithmetic.**
-A v3 envelope's size depends on the engine ID, the user name and the privacy padding, so the response is built through the real encoder and bindings are dropped from the end until it fits.
-
-**SNMPv3 `msgMaxSize`.** A v3 GETBULK response fits the smaller of the link-MTU-derived budget and the `msgMaxSize` the requester declared (RFC 3412 §7.1).
-A declaration below 484, the floor RFC 3412 §7.2 sets, is malformed and is ignored.
-Single-binding v3 GET and GETNEXT responses do not consult `msgMaxSize`, since they cannot approach either bound.
+**SNMPv3 `msgMaxSize`.** A v3 GET, GETNEXT or GETBULK response fits the smaller of the link-MTU-derived budget and the `msgMaxSize` the requester declared (RFC 3416 §4.2).
+A declaration below 484, the floor RFC 3412 §6 sets, is malformed and is ignored.
 
 ### A malformed variable-bindings list discards the request
 
@@ -316,8 +320,8 @@ On SNMPv3:
 
 - A malformed scoped PDU is discarded.
 - A request that fails to decrypt is answered with a `usmStatsDecryptionErrors` Report, as RFC 3414 §3.2 step 8 requires.
-- A PDU type nl6 does not serve (INFORM, TRAP, Report) and an empty variable-bindings list are discarded too, and only the first binding's name is validated.
-- A malformed `SET` list is discarded under the same rule at every version.
+- A PDU type nl6 does not serve (INFORM, TRAP, Report) and an empty variable-bindings list are discarded too.
+- A malformed variable-bindings list discards the request, whichever binding is at fault. The exception is a `GETBULK` whose list cannot be reached, because the PDU length or the list length is damaged. It is answered from its first name.
 - A PRIV-flagged request to a device configured without privacy is answered with a `usmStatsUnsupportedSecLevels` Report (RFC 3414 §3.2 step 5).
 
 A Report carries request-id 1 and the request's `msgID` echoed.
@@ -478,6 +482,7 @@ Fuzz targets hold the guarantee, and `go test` replays their committed corpus un
 
 The envelope is parsed as BER, not DER.
 A non-minimal version INTEGER such as `02 02 00 01`, and a request-id of up to five octets, are read correctly.
+A request-id is signed, and a response echoes a negative one at every version.
 A version INTEGER with no content octets (`02 00`) is not legal BER but is served leniently, as v2c.
 
 ## OID lookup internals
@@ -510,7 +515,7 @@ Every per-interface counter listed below is generated dynamically, not read from
 
 | Column | OID column | Derivation |
 |--------|-----------|------------|
-| `ifHCInOctets` | `.6` | master dial (sine wave, 60 to 100 % of `ifHighSpeed` / `ifSpeed`, 1 h period) |
+| `ifHCInOctets` | `.6` | master dial (sine wave inside the [load band](#per-device-load-scenario), by default 60 to 100 % of `ifHighSpeed` / `ifSpeed`, 1 h period) |
 | `ifHCInUcastPkts` | `.7` | `baseInUcast + (inDeltaOctets / pktSizeIn) × ucastRatioIn` |
 | `ifHCInMulticastPkts` | `.8` | same shape, `mcastRatioIn` |
 | `ifHCInBroadcastPkts` | `.9` | same shape, `bcastRatioIn` |
@@ -562,20 +567,20 @@ At 400 Gb/s that is roughly 5×10⁷ octets per millisecond.
 
 Properties common to every dynamic counter:
 
-- **Monotonic.** The underlying octet integral never decreases (rate floor is 60 % of `ifSpeed`), and every derivation is base-plus-growth, so Counter64 columns are strictly increasing. Counter32 shadow columns wrap naturally at 2³². `ifCounterDiscontinuityTime` (`.19`) is not served: no shipped profile carries it and the cycler does not synthesise it, so a GET answers `noSuchObject`. Wrap is inherent, not a discontinuity.
-- **Pre-seeded.** Each counter starts at a base derived from ~24 h of traffic, ratios, and the active error scenario (see below) so a fresh device doesn't look unrealistically pristine.
+- **Monotonic.** The underlying octet integral never decreases (the lowest rate of any load band is 1 % of `ifSpeed`, and 60 % by default), and every derivation is base-plus-growth, so Counter64 columns are strictly increasing. Counter32 shadow columns wrap naturally at 2³². `ifCounterDiscontinuityTime` (`.19`) is not served: no shipped profile carries it and the cycler does not synthesise it, so a GET answers `noSuchObject`. Wrap is inherent, not a discontinuity.
+- **Pre-seeded.** Each counter starts at a base derived from ~24 h of traffic at the interface's mean load, ratios, and the active error scenario (see below) so a fresh device doesn't look unrealistically pristine.
 - **Per-interface variance.** Packet-size divisor jitters ±20 % around 500 B. Mix ratios jitter ±3 % around 85 / 10 / 5 (in) and 90 / 8 / 2 (out). Error and discard ppm values are drawn once from the scenario band. Every draw comes from a seed hashed from the device IP, interface by interface in ascending ifIndex order, so a device draws the same values after a restart and two devices draw different ones.
-- **Sine-driven correlation.** All derived counters share the master octet sine wave, so when a link is "quiet" (60 % of `ifSpeed`) the full counter family slows together, matching how real hardware behaves under reduced traffic.
+- **Sine-driven correlation.** All derived counters share the master octet sine wave, so when a link is at the low point of its sine the full counter family slows together, matching how real hardware behaves under reduced traffic.
 - **SNMP ↔ sFlow agreement.** Both read paths resolve the same counter engine, so an sFlow `counter_sample` and an SNMP GET evaluated at the same instant carry the same values. Two varbinds in one SNMP response are two instants (see above).
 - **Zero-goroutine cost.** Every counter is computed on-demand from the current time against analytic formulas. There is no per-interface goroutine, no polling loop.
 - Values are visible on both `GET` and `GETNEXT` / `GETBULK`.
 
-**Counter32 wrap guidance.** The fastest-wrapping objects on the device are the two octet columns: `ifInOctets` / `ifOutOctets` cover 2³² octets in about **3.4 s at 10 Gb/s** and about **86 ms at 400 Gb/s** at line rate (the dial's 60 to 100 % duty cycle stretches that by at most two thirds).
+**Counter32 wrap guidance.** The fastest-wrapping objects on the device are the two octet columns: `ifInOctets` / `ifOutOctets` cover 2³² octets in about **3.4 s at 10 Gb/s** and about **86 ms at 400 Gb/s** at line rate, and a lighter load stretches that in proportion.
 No poll interval makes a 32-bit octet counter usable at those speeds, which is why RFC 2863 §3.1.6 requires the 64-bit octet counters above 20 Mb/s.
 Poll `ifHCInOctets` / `ifHCOutOctets` instead.
 
 The packet columns wrap more slowly.
-At 10 Gbps / 80 % util / 500 B average packet size, `ifInUcastPkts` wraps every ~26 minutes, and every ~2.6 minutes at 100 Gbps.
+At 10 Gbps / 80 % util / 500 B average packet size, `ifInUcastPkts` wraps every ~42 minutes, and every ~4.2 minutes at 100 Gbps.
 The rule is the same one: above 20 Mb/s, poll the HC columns.
 Collectors handle a wrap via the delta-modulo convention, which only works if the poll interval is shorter than the wrap.
 
@@ -592,6 +597,34 @@ The `ifInErrors` / `ifOutErrors` / `ifInDiscards` / `ifOutDiscards` rates are dr
 
 Set for the auto-start batch via the CLI flag `-if-error-scenario <name>`, or per-device via `if_error_scenario` in the `POST /api/v1/devices` body.
 See [CLI flags reference](cli-flags.md#error--discard-scenario) and [Web API reference](web-api.md#create-devices).
+
+### Per-device load scenario
+
+Each device has one load band.
+An interface that is up, does not declare speed 0 and has neither a parent nor members runs a one-hour sine inside it:
+
+| Scenario | Share of the interface speed | Typical dashboard appearance |
+|----------|------------------------------|------------------------------|
+| `idle` | 1 to 10 % | Unused access ports |
+| `typical` | 10 to 40 % | Ordinary production links |
+| `busy` | 40 to 70 % | Loaded links below an 80 % alert |
+| `saturated` *(default)* | 60 to 100 % | Links that cross an 80 % alert every hour |
+
+Under `idle`, `typical` and `busy` each such interface draws its own mean and its own swing from the device IP, so two ports of one device carry different loads and a device draws the same loads after a restart.
+Under `saturated` each averages 80 % and swings over the full band, so the load of two ports differs only in phase.
+Both directions of an interface share the mean and the swing and differ in phase.
+
+The other interfaces follow from these:
+
+- A subinterface or a stacked interface carries a share of its parent, so its own utilisation can be below the band.
+- An aggregate carries the sum of its members.
+- An interface that declares speed 0 carries nothing in any band.
+
+The octet, packet, error and discard counters all follow the band, over SNMP, gNMI, sFlow counter samples, NETCONF and YANG-Push.
+The band does not change flow records, whose volume comes from the device's flow profile, or the counter text of the SSH CLI, which is static.
+
+Set for the auto-start batch via the CLI flag `-if-load-scenario <name>`, or per-device via `if_load_scenario` in the `POST /api/v1/devices` body.
+`GET /api/v1/devices` reports the band of a device that is not on the default.
 
 ### Example walks
 
@@ -623,7 +656,7 @@ watch -n 5 "snmpget -v2c -c public 10.42.0.1 \
 
 **`sysUpTime.0` counts from the device's boot instant**, in hundredths of a second, as SNMPv2-MIB defines it.
 The boot instant is stamped once, when the device is created.
-The same instant is the origin of `ifLastChange`, the metric curves, the interface counters, the optical values, the `sysUpTime.0` varbind of every trap, the syslog `{{.Uptime}}` field, the flow `SysUptime` and the engine time an SNMPv3 poll reads.
+The same instant is the origin of `ifLastChange`, the metric curves, the interface counters, the optical values, the `sysUpTime.0` varbind of every trap, the syslog `{{.Uptime}}` field, the flow `SysUptime` and the SNMPv3 engine time, in polls and in traps.
 A trap's `sysUpTime.0` and a syslog `{{.Uptime}}` are the value a poll of `sysUpTime.0` reads at the same instant.
 Every device type serves it, including `linux_server` and the four storage types, whose profiles never carried one.
 The value wraps every 2^32 ticks (about 497 days), as an agent's TimeTicks does, and `ifLastChange` wraps with it.
@@ -636,7 +669,7 @@ Earlier releases skipped `sysName.0` and `sysLocation.0` on a walk of the system
 On a profile that carries a `1.3.6.1.2.1.25.1.1.0` row, which the three NVIDIA profiles do, `hrSystemUptime.0` serves the value `sysUpTime.0` serves at the same instant, with no offset, and wraps with it.
 The row only marks that the profile serves the object, and its value is never served.
 A profile without the row does not serve `hrSystemUptime.0`.
-One SNMP request reads the uptime once, so a v1 or v2c GET or GETNEXT, or a GETBULK of any version, that carries both uptimes answers the same value for them.
+One SNMP request reads the uptime once, so a GET, GETNEXT or GETBULK of any version that carries both uptimes answers the same value for them.
 
 **A host clock jump does not shift `ifLastChange` against `sysUpTime.0`.** Both are measured on the monotonic clock, from the same boot instant.
 A jump is an NTP step, a host suspend, or a VM pause or snapshot.
@@ -644,7 +677,6 @@ The gNMI, NETCONF and YANG-Push `last-change` leaves are the boot instant's wall
 After a jump of J they are therefore off by J against the notification's own timestamp (the gNMI `Notification` timestamp, the NETCONF `eventTime`, the YANG-Push `event-time`), which reads the wall clock.
 
 **What does not move yet.** `snmpEngineBoots` stays 1, and a device cannot be restarted.
-The engine time of an SNMPv3 trap counts from the moment the device's trap exporter was attached, which is its creation, not from the boot instant itself.
 Deleting and re-creating a device makes a new device, with a new boot instant, a new `sysName` and no topology links.
 The SSH `show version` uptime is still static.
 

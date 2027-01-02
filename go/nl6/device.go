@@ -702,7 +702,7 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 
 			// Register the device with the flap scheduler if a non-clean
 			// scenario was seeded. The cycler's State() and IfIndices()
-			// are populated by InitIfCountersWithScenario above; the
+			// are populated by initDeviceCyclers above; the
 			// scheduler holds onto the pointer for the device's lifetime.
 			flapScenario, _ := ParseIfFlapScenario(device.IfFlapScenario)
 			device.IfFlapScenario = string(flapScenario)
@@ -987,24 +987,25 @@ func (sm *SimulatorManager) createDevicesParallel(count int, netmask string, res
 // every request, so the first device of every request served identical curves
 // (nl6#989). Round-robin type assignment stays on the index.
 //
-// It also stamps the device's boot instant, once, before any engine or
-// exporter is built, so every clock of the device counts from one instant
-// (nl6#1031). Each engine used to take its own time.Now(), and the polled
-// sysUpTime.0 was a static resource value that never advanced.
+// It also creates the device's boot clock, once, before any engine or exporter
+// is built, and each of them holds that clock, so every clock of the device
+// counts from one instant.
 func initDeviceCyclers(device *DeviceSimulator) {
-	if device.bootTime.IsZero() {
-		device.bootTime = time.Now()
+	if device.boot == nil {
+		device.boot = newBootClock(time.Now())
 	}
 	profile := GetDeviceProfile(device.resourceFile)
 	device.hrStorageUnits = hrStorageAllocationUnits(device.resources, hrStorageAllocUnits1OID)
 	device.hrVirtualMemoryUnits = hrStorageAllocationUnits(device.resources, hrStorageAllocUnits3OID)
 	devSeed := deviceSeed(device.IP)
-	device.metricsCycler = NewMetricsCycler(devSeed, profile, device.bootTime)
+	device.metricsCycler = NewMetricsCycler(devSeed, profile, device.boot)
 	device.metricsCycler.InitGPUMetrics(devSeed, profile.GPU)
 
 	scenario, _ := ParseIfErrorScenario(device.IfErrorScenario)
 	device.IfErrorScenario = string(scenario) // canonicalise for GET /api/v1/devices
-	device.metricsCycler.InitIfCountersWithScenario(device.resources, devSeed^0x4843_0000, scenario)
+	load, _ := ParseIfLoadScenario(device.IfLoadScenario)
+	device.IfLoadScenario = string(load)
+	device.metricsCycler.InitIfCountersWithLoad(device.resources, devSeed^0x4843_0000, scenario, load)
 
 	// Optical value engine, for optical transport types only. A no-op when
 	// the device has no OCH inventory, so packet types are unaffected.

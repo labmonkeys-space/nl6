@@ -454,7 +454,7 @@ func (e *GnmiDialoutExporter) pushChange(ctx context.Context, ch chan *gnmipb.Su
 		return
 	}
 	now := time.Now()
-	tSec := now.Sub(ic.startTime).Seconds()
+	tSec := now.Sub(ic.boot.Instant()).Seconds()
 	combined := make([]resolvedUpdate, 0, len(e.paths))
 	for _, p := range e.paths {
 		ups, err := changedUpdatesForPath(e.resolver, ic, p, evt, tSec)

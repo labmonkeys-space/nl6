@@ -191,6 +191,53 @@ func TestUSMInteropWithNetSNMP(t *testing.T) {
 	}
 }
 
+// TestV3InteropAnswersEveryBinding asks for several objects in one request with
+// net-snmp's own snmpget and snmpgetnext. They accept a response with fewer
+// bindings than the request, so the test counts the lines they print.
+func TestV3InteropAnswersEveryBinding(t *testing.T) {
+	if os.Getenv("NL6_SNMP_INTEROP") != "1" {
+		t.Skip("set NL6_SNMP_INTEROP=1 to run the net-snmp interop check (net-snmp is not installed by CI)")
+	}
+	for _, r := range []struct {
+		tool string
+		oids []string
+		want []string
+	}{
+		{"snmpget", []string{".1.3.6.1.2.1.2.2.1.2.2", v3ReadAbsent, ".1.3.6.1.2.1.31.1.1.1.6.1"},
+			[]string{".1.3.6.1.2.1.2.2.1.2.2 = STRING: Gi0/2", v3ReadAbsent + " = No Such Object", ".1.3.6.1.2.1.31.1.1.1.6.1 = Counter64: 1099511627777"}},
+		{"snmpgetnext", []string{".1.3.6.1.2.1.2.2.1.2", ".1.3.6.1.2.1.31.1.1.1.18.8", ".1.3.6.1.2.1.31.1.1.1.6"},
+			[]string{".1.3.6.1.2.1.2.2.1.2.1 = STRING: Gi0/1", ".1.3.6.1.2.1.31.1.1.1.18.8 = No more variables", ".1.3.6.1.2.1.31.1.1.1.6.1 = Counter64: 1099511627777"}},
+	} {
+		t.Run(r.tool, func(t *testing.T) {
+			tool, err := exec.LookPath(r.tool)
+			if err != nil {
+				t.Fatalf("NL6_SNMP_INTEROP=1 but %s is not on PATH: %v", r.tool, err)
+			}
+			s := v3ReadServer(SNMPV3_AUTH_SHA1, SNMPV3_PRIV_AES128)
+			s.v3Config.Password = "authpassword"
+			s.v3Config.PrivPassword = "privpassword"
+			port, stop, _ := v3InteropListener(t, s)
+			defer stop()
+
+			args := append([]string{"-v3", "-l", "authPriv", "-u", s.v3Config.Username, "-a", "SHA", "-A", "authpassword",
+				"-x", "AES", "-X", "privpassword", "-On", "-t", "3", "-r", "0", "127.0.0.1:" + strconv.Itoa(port)}, r.oids...)
+			out, err := exec.Command(tool, args...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s failed: %v\noutput: %s", r.tool, err, out)
+			}
+			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+			if len(lines) != len(r.want) {
+				t.Fatalf("%s printed %d bindings, want %d:\n%s", r.tool, len(lines), len(r.want), out)
+			}
+			for i, want := range r.want {
+				if !strings.HasPrefix(strings.ReplaceAll(lines[i], "\"", ""), want) {
+					t.Errorf("binding %d = %q, want %q", i+1, lines[i], want)
+				}
+			}
+		})
+	}
+}
+
 // TestUSMInteropRejectsAWrongPassword is the control for the test above.
 //
 // Without it, an agent that accepted every message would pass every row: six
@@ -426,7 +473,7 @@ func TestSNMPv3TrapInteropWithSnmptrapd(t *testing.T) {
 	for _, row := range v3TrapRows {
 		t.Run(row.name, func(t *testing.T) {
 			cfg := v3TrapTestConfig(row.auth, row.priv)
-			enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg)
+			enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg, nil)
 			if err != nil {
 				t.Fatalf("NewSNMPv3TrapEncoder: %v", err)
 			}
@@ -510,7 +557,7 @@ func TestSNMPv3TrapInteropRejectsAWrongPassword(t *testing.T) {
 	wrong.PrivPassword = "the-wrong-password"
 	port, output := snmptrapdRun(t, snmptrapd, snmptrapdUserConfig(engineID, wrong))
 
-	enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg)
+	enc, err := NewSNMPv3TrapEncoder(deviceIP, cfg, nil)
 	if err != nil {
 		t.Fatalf("NewSNMPv3TrapEncoder: %v", err)
 	}

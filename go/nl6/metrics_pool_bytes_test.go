@@ -32,7 +32,7 @@ func TestPoolBytesKeepTheEngineRatio(t *testing.T) {
 			MemBaseMin: 1, MemBaseMax: 99, MemVariance: 30,
 			TempBaseMin: 30, TempBaseMax: 50, TempSpike: 5,
 		}
-		c := NewMetricsCycler(42, profile, time.Unix(0, 0))
+		c := NewMetricsCycler(42, profile, newBootClock(time.Unix(0, 0)))
 		for p := 0; p < numDataPoints; p++ {
 			used, free := c.PoolBytes32(p)
 			if used < 0 || used > math.MaxUint32 || free < 0 || free > math.MaxUint32 {

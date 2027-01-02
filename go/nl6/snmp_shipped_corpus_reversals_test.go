@@ -121,9 +121,17 @@ type corpusReversal struct {
 // else changes — no ledger test has a chain of its own any more.
 var newestFirstReversals = []corpusReversal{
 	{
+		name:         "ospfIfTable and bgpPeerTable held to their MIBs",
+		file:         "snmp_shipped_routing_tables_ledger_test.go",
+		restoresFrom: corpusHeadRevision,
+		parent:       routingTablesParentRevision,
+		values:       restoreRoutingTables,
+		names:        routingTablesOIDNamesBefore,
+	},
+	{
 		name:         "6wind_vrouter device type",
 		file:         "snmp_shipped_6wind_vrouter_ledger_test.go",
-		restoresFrom: corpusHeadRevision,
+		restoresFrom: routingTablesParentRevision,
 		parent:       sixwindVrouterParentRevision,
 		values:       restore6windVrouterAddition,
 		namesAbsentReason: "every OID name the profile serves is already served by another profile, " +

@@ -31,12 +31,12 @@ type catalogNotification struct {
 
 // catalogResolver answers gNMI paths from a per-type catalogue. One
 // catalogue is shared by every device of the type; the resolver holds
-// only the device pointer. start is the fallback epoch for a device
+// only the device pointer. boot is the fallback epoch for a device
 // without an interface counter cycler; see epoch.
 type catalogResolver struct {
 	dev    *DeviceSimulator
 	cat    *gnmiCatalog
-	start  time.Time
+	boot   *bootClock
 	ifaces atomic.Pointer[catalogIfaces] // built on first use; see interfaces
 }
 
@@ -58,21 +58,21 @@ type catalogIfaces struct {
 }
 
 // epoch is the device's time base: the interface counter cycler's
-// start, which SNMP, sFlow and the legacy gNMI resolver also use, so a
+// origin, which SNMP, sFlow and the legacy gNMI resolver also use, so a
 // counter read at one instant agrees across surfaces and a gNMI server
 // restart does not reset counters or boot timestamps. A device without a
-// counter cycler counts from its boot instant too (nl6#1031).
+// counter cycler counts from its boot instant too.
 func (r *catalogResolver) epoch() time.Time {
 	if r.dev != nil && r.dev.metricsCycler != nil {
 		if ic := r.dev.metricsCycler.ifCounters.Load(); ic != nil {
-			return ic.startTime
+			return ic.boot.Instant()
 		}
 	}
-	return r.start
+	return r.boot.Instant()
 }
 
 func newCatalogResolver(d *DeviceSimulator, cat *gnmiCatalog) *catalogResolver {
-	return &catalogResolver{dev: d, cat: cat, start: d.bootInstant()}
+	return &catalogResolver{dev: d, cat: cat, boot: d.bootClockOrNow()}
 }
 
 // originAccepted reports whether the request origin is one the

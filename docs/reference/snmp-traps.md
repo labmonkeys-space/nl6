@@ -119,7 +119,8 @@ The polling engine's ID is fleet-wide (`-snmpv3-engine-id`).
 A notification originator is authoritative for its own engine (RFC 3414 §2.1) and supplies its own `msgAuthoritativeEngineID`, `msgAuthoritativeEngineBoots` and `msgAuthoritativeEngineTime`.
 There is no discovery on the trap path.
 
-`msgAuthoritativeEngineTime` is seconds since **that device's engine** booted, not a Unix epoch, so a collector applying RFC 3414 §3.2's 150-second window accepts it.
+`msgAuthoritativeEngineTime` is seconds since **that device** booted, the instant its `sysUpTime.0` counts from.
+It is not a Unix epoch, so a collector applying RFC 3414 §3.2's 150-second window accepts it.
 
 ### Configuring a receiver
 
@@ -201,7 +202,7 @@ The embedded universal catalog at `resources/_common/traps.json` is the authorit
       "role": "link-down",
       "varbinds": [
         { "oid": "1.3.6.1.2.1.2.2.1.1.{{.IfIndex}}", "type": "integer", "value": "{{.IfIndex}}" },
-        { "oid": "1.3.6.1.2.1.2.2.1.7.{{.IfIndex}}", "type": "integer", "value": "2" },
+        { "oid": "1.3.6.1.2.1.2.2.1.7.{{.IfIndex}}", "type": "integer", "value": "{{.IfAdminStatus}}" },
         { "oid": "1.3.6.1.2.1.2.2.1.8.{{.IfIndex}}", "type": "integer", "value": "2" }
       ]
     }
@@ -261,8 +262,8 @@ Ships five entries, all from `SNMPv2-MIB`:
 
 | Name | `snmpTrapOID` | Weight | Role | Body varbinds |
 |------|---------------|--------|------|---------------|
-| `linkDown` | `1.3.6.1.6.3.1.1.5.3` | 40 | `link-down` | `ifIndex`, `ifAdminStatus` = 2, `ifOperStatus` = 2 |
-| `linkUp` | `1.3.6.1.6.3.1.1.5.4` | 40 | `link-up` | `ifIndex`, `ifAdminStatus` = 1, `ifOperStatus` = 1 |
+| `linkDown` | `1.3.6.1.6.3.1.1.5.3` | 40 | `link-down` | `ifIndex`, `ifAdminStatus` = `{{.IfAdminStatus}}`, `ifOperStatus` = 2 |
+| `linkUp` | `1.3.6.1.6.3.1.1.5.4` | 40 | `link-up` | `ifIndex`, `ifAdminStatus` = `{{.IfAdminStatus}}`, `ifOperStatus` = 1 |
 | `authenticationFailure` | `1.3.6.1.6.3.1.1.5.5` | 10 | _(none)_ | _(none)_ |
 | `coldStart` | `1.3.6.1.6.3.1.1.5.1` | 5 | `cold-start` | _(none)_ |
 | `warmStart` | `1.3.6.1.6.3.1.1.5.2` | 5 | `warm-start` | _(none)_ |
@@ -299,7 +300,7 @@ The same twelve fields work on both sides:
 
 | Field | Evaluation |
 |-------|-----------|
-| `{{.IfIndex}}` | Random ifIndex drawn from the device's simulated interface set at fire time |
+| `{{.IfIndex}}` | ifIndex of the state change or of an `IfIndex` override, else one drawn at random from the device's simulated interface set at fire time |
 | `{{.IfName}}` | `ifDescr.<IfIndex>` live lookup from the device's SNMP OID table; falls back to synthesised `GigabitEthernet0/<N>` on miss |
 | `{{.Uptime}}` | Device uptime in 1/100-second ticks, the value a polled `sysUpTime.0` reads at that instant |
 | `{{.Now}}` | Unix epoch seconds |
@@ -364,6 +365,7 @@ Body:
 `name` is required and must match an entry in the **device's resolved catalog** (the per-type overlay if present, the universal catalog otherwise).
 `varbindOverrides` is optional.
 Supplied keys pin the corresponding template field for this fire only.
+An `IfIndex` override above 0 also picks the interface that `IfName` and `IfAdminStatus` describe, unless they are overridden too.
 Only the twelve fields of the [template vocabulary](#template-vocabulary) are accepted.
 
 Responses:

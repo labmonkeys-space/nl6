@@ -32,8 +32,10 @@ const HEADER_LINES = 25;
 
 const SOURCE_EXTENSIONS = /\.(go|js|mjs|ts|tsx|css|html|sh|py|nix)$/;
 const SOURCE_BASENAMES = new Set(['Dockerfile', 'Makefile']);
-// Vendored third-party code keeps its own license; see go/nl6/web/libs/README.md.
-const EXCLUDED_PREFIXES = ['go/nl6/web/libs/'];
+// Vendored code keeps its own license and header: the third-party web libraries
+// (go/nl6/web/libs/README.md) and the shared skills, copied verbatim from their
+// own repository.
+const EXCLUDED_PREFIXES = ['go/nl6/web/libs/', '.claude/skills/'];
 
 const COLLECTIVE = /\bCopyright The nl6 Authors\b/;
 const SPDX = /\bSPDX-License-Identifier: Apache-2\.0\b/;

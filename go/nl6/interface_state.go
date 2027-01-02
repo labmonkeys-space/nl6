@@ -93,7 +93,7 @@ type StateChange struct {
 type InterfaceState struct {
 	slots      []atomic.Uint64 // slot = ifIndex - 1; out-of-range ifIndexes return zero values
 	maxIfIndex int             // upper bound; slots has length maxIfIndex
-	bootTime   time.Time       // the device's boot instant, or construction time for an engine built without one; origin of every stored lastChange offset
+	boot       *bootClock      // the device's boot clock, or one stamped at construction for an engine built without one; origin of every stored lastChange offset
 
 	// now is the engine's clock, normalised to time.Now at construction so the
 	// mutation path never branches on nil. Same shape as the four other clock
@@ -203,7 +203,7 @@ func NewInterfaceState(maxIfIndex int, emitted, dropped *uint64) *InterfaceState
 // nil means time.Now and is what every production caller gets (nl6#575).
 //
 // The clock is taken HERE as well as at the setters, and that is the whole
-// point rather than an incidental extra. bootTime is the origin every stored
+// point rather than an incidental extra. The boot clock is the origin every stored
 // lastChange offset is measured from, so an engine whose boot time came from
 // the real clock and whose transitions come from an injected one subtracts a
 // real timestamp from a fake one: the result is a garbage offset, or 0 when the
@@ -220,7 +220,7 @@ func newInterfaceStateWithClock(maxIfIndex int, emitted, dropped *uint64, clock 
 		maxIfIndex: maxIfIndex,
 		now:        clock,
 	}
-	s.bootTime = s.now()
+	s.boot = newBootClock(s.now())
 	if emitted != nil {
 		s.eventsEmitted.Store(emitted)
 	}
@@ -236,9 +236,9 @@ func newInterfaceStateWithClock(maxIfIndex int, emitted, dropped *uint64, clock 
 // engine reads the real clock, so boot must come from the real clock too, which
 // keeps the rule above; initDeviceCyclers stamps it with time.Now(). A test that
 // injects a clock builds its engine with newInterfaceStateWithClock instead.
-func newInterfaceStateBootedAt(maxIfIndex int, emitted, dropped *uint64, boot time.Time) *InterfaceState {
+func newInterfaceStateBootedAt(maxIfIndex int, emitted, dropped *uint64, boot *bootClock) *InterfaceState {
 	s := newInterfaceStateWithClock(maxIfIndex, emitted, dropped, nil)
-	s.bootTime = boot
+	s.boot = boot
 	return s
 }
 
@@ -457,7 +457,7 @@ func (s *InterfaceState) Snapshot(ifIndex int) StateSnapshot {
 		Link:         link,
 		Admin:        admin,
 		PeerDown:     peerDown,
-		LastChangeNs: lastChangeAbs(s.bootTimeNs(), rel),
+		LastChangeNs: lastChangeAbs(s.boot.Instant(), rel),
 		Found:        true,
 	}
 }
@@ -532,7 +532,7 @@ func (s *InterfaceState) LastChangeNs(ifIndex int) uint64 {
 		return 0
 	}
 	_, _, _, rel := unpackState(s.slots[slot].Load())
-	return lastChangeAbs(s.bootTimeNs(), rel)
+	return lastChangeAbs(s.boot.Instant(), rel)
 }
 
 // lastChangeSinceBootNs returns the stored offset of the most recent
@@ -633,7 +633,8 @@ func (s *InterfaceState) SetLinkState(ifIndex int, newLink uint8) (_ LinkMutatio
 		}
 
 		nowAbs := s.now()
-		relNs := sinceBootNs(s.bootTime, nowAbs)
+		boot := s.boot.Instant()
+		relNs := sinceBootNs(boot, nowAbs)
 		if s.slots[slot].CompareAndSwap(cur, packState(newLink, curAdmin, curPeerDown, relNs)) {
 			// An oper transition changes which lldpRemTable rows are live on
 			// both ends of the link, so invalidate cached LLDP served-OID
@@ -648,11 +649,11 @@ func (s *InterfaceState) SetLinkState(ifIndex int, newLink uint8) (_ LinkMutatio
 				Admin:        curAdmin,
 				Link:         newLink,
 				PeerDown:     curPeerDown,
-				LastChangeNs: lastChangeAbs(s.bootTimeNs(), relNs),
+				LastChangeNs: lastChangeAbs(boot, relNs),
 				Changed:      LeafOperStatus,
 				At:           nowAbs,
 			}}
-			return LinkMovedVisible, append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, relNs)...)
+			return LinkMovedVisible, append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, boot, relNs)...)
 		}
 	}
 }
@@ -696,9 +697,10 @@ func (s *InterfaceState) setAdminLeaf(ifIndex int, newVal uint8) (queued []State
 		// lastChange keys on the DERIVED transition, so an admin change that
 		// leaves the operational state where it was (admin up -> down over an
 		// already-down link) does not stamp it.
+		boot := s.boot.Instant()
 		relNs, nowAbs := curRel, s.now()
 		if operMoved {
-			relNs = sinceBootNs(s.bootTime, nowAbs)
+			relNs = sinceBootNs(boot, nowAbs)
 		}
 		if !s.slots[slot].CompareAndSwap(cur, packState(curLink, newVal, curPeerDown, relNs)) {
 			continue
@@ -711,7 +713,7 @@ func (s *InterfaceState) setAdminLeaf(ifIndex int, newVal uint8) (queued []State
 			Admin:        newVal,
 			Link:         curLink,
 			PeerDown:     curPeerDown,
-			LastChangeNs: lastChangeAbs(s.bootTimeNs(), relNs),
+			LastChangeNs: lastChangeAbs(boot, relNs),
 			Changed:      LeafAdminStatus,
 			At:           nowAbs,
 		}}
@@ -724,11 +726,11 @@ func (s *InterfaceState) setAdminLeaf(ifIndex int, newVal uint8) (queued []State
 				Admin:        newVal,
 				Link:         curLink,
 				PeerDown:     curPeerDown,
-				LastChangeNs: lastChangeAbs(s.bootTimeNs(), relNs),
+				LastChangeNs: lastChangeAbs(boot, relNs),
 				Changed:      LeafOperStatus,
 				At:           nowAbs,
 			})
-			evts = append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, relNs)...)
+			evts = append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, boot, relNs)...)
 		}
 		return evts
 	}
@@ -772,7 +774,8 @@ func (s *InterfaceState) SetPeerDown(ifIndex int, down bool) (queued []StateChan
 		}
 
 		nowAbs := s.now()
-		relNs := sinceBootNs(s.bootTime, nowAbs)
+		boot := s.boot.Instant()
+		relNs := sinceBootNs(boot, nowAbs)
 		if s.slots[slot].CompareAndSwap(cur, packState(curLink, curAdmin, down, relNs)) {
 			invalidateLLDPServedCache()
 			evts := []StateChange{{
@@ -782,11 +785,11 @@ func (s *InterfaceState) SetPeerDown(ifIndex int, down bool) (queued []StateChan
 				Admin:        curAdmin,
 				Link:         curLink,
 				PeerDown:     down,
-				LastChangeNs: lastChangeAbs(s.bootTimeNs(), relNs),
+				LastChangeNs: lastChangeAbs(boot, relNs),
 				Changed:      LeafOperStatus,
 				At:           nowAbs,
 			}}
-			return append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, relNs)...)
+			return append(evts, s.cascadeChildren(slot, wasOper, nowOper, nowAbs, boot, relNs)...)
 		}
 	}
 }
@@ -870,7 +873,7 @@ func (s *InterfaceState) seedChildren(slot int, wasParent, nowParent uint8) []in
 //
 // The caller holds familyMu, so neither the parent nor any child can move
 // between the parent's CAS and this walk.
-func (s *InterfaceState) cascadeChildren(slot int, wasParent, nowParent uint8, at time.Time, relNs uint64) []StateChange {
+func (s *InterfaceState) cascadeChildren(slot int, wasParent, nowParent uint8, at, boot time.Time, relNs uint64) []StateChange {
 	if s.children == nil {
 		return nil
 	}
@@ -894,7 +897,7 @@ func (s *InterfaceState) cascadeChildren(slot int, wasParent, nowParent uint8, a
 					Admin:        admin,
 					Link:         link,
 					PeerDown:     peerDown,
-					LastChangeNs: lastChangeAbs(s.bootTimeNs(), relNs),
+					LastChangeNs: lastChangeAbs(boot, relNs),
 					Changed:      LeafOperStatus,
 					At:           at,
 				})
@@ -1242,17 +1245,11 @@ func sinceBootNs(boot, now time.Time) uint64 {
 	return uint64(d) & lastChangeMask
 }
 
-// bootTimeNs is the boot instant as Unix nanoseconds, the origin LastChangeNs
-// adds a stored offset to.
-func (s *InterfaceState) bootTimeNs() uint64 {
-	return uint64(s.bootTime.UnixNano())
-}
-
 // lastChangeAbs reconstructs the absolute Unix-nanosecond timestamp from a
 // stored offset. Used by every mutator for StateChange.LastChangeNs and by
 // LastChangeNs and Snapshot, so the three reconstructions cannot drift.
-func lastChangeAbs(bootNs, relNs uint64) uint64 {
-	return bootNs + relNs
+func lastChangeAbs(boot time.Time, relNs uint64) uint64 {
+	return uint64(boot.UnixNano()) + relNs
 }
 
 func packState(link, admin uint8, peerDown bool, lastChangeNs uint64) uint64 {

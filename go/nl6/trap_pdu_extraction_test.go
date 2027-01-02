@@ -19,7 +19,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 )
 
 // nl6#98, first half: the three seams an SNMPv3 notification encoder needs, with
@@ -446,8 +445,8 @@ func TestV1NotificationOutputUnchangedByPDUExtraction(t *testing.T) {
 // v3ExtractionServer builds a v3 server whose output is REPRODUCIBLE.
 //
 // Two things vary in a v3 message and both are pinned here. engineTime is
-// seconds since boot, so bootedAt is zeroed AFTER the sync.Once derivation runs
-// — engineTimeSeconds() answers exactly 0 for a zero bootedAt, which is the only
+// seconds since boot, so the boot clock is dropped AFTER the sync.Once derivation runs
+// — engineTimeSeconds() answers exactly 0 for a nil clock, which is the only
 // value of it that does not depend on how long the test took. The privacy salt
 // is pinned by the caller via pinPrivSalt.
 //
@@ -470,10 +469,10 @@ func v3ExtractionServer(t *testing.T, auth, priv int) *SNMPServer {
 		AuthProtocol: auth,
 		PrivProtocol: priv,
 	}
-	u := s.usmState() // force the once.Do so bootedAt can be pinned afterwards
-	u.bootedAt = time.Time{}
+	u := s.usmState() // force the once.Do so the clock can be dropped afterwards
+	u.boot = nil
 	if u.engineTimeSeconds() != 0 {
-		t.Fatalf("engineTimeSeconds() = %d with a zero bootedAt, want 0; the digest below would be "+
+		t.Fatalf("engineTimeSeconds() = %d with a nil boot clock, want 0; the digest below would be "+
 			"a function of how long this test took", u.engineTimeSeconds())
 	}
 	return s

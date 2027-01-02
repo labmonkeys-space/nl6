@@ -137,7 +137,7 @@ func flowDigestFor(t *testing.T, c flowDigestCase) string {
 	fe := NewFlowExporter(testDevice(flowDigestDeviceIP), GetFlowProfile(c.deviceType+".json"),
 		30*time.Second, 15*time.Second, 60*time.Second,
 		collector.String(), collector, canon, enc, 0)
-	fe.startTime = flowDigestClock
+	fe.boot = newBootClock(flowDigestClock)
 	fe.nbar2 = cat
 	if c.shape != "" {
 		fe.optionShape = c.shape

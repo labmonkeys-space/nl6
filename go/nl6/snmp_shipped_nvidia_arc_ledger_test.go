@@ -1142,7 +1142,7 @@ func gpuDeviceForProfile(t *testing.T, profile string) *SNMPServer {
 	if dp.GPU == nil {
 		t.Fatalf("%s has no GPU profile, so this fixture cannot exercise the dynamic OIDs", profile)
 	}
-	mc := NewMetricsCycler(1, dp, time.Now())
+	mc := NewMetricsCycler(1, dp, newBootClock(time.Now()))
 	mc.InitGPUMetrics(1, dp.GPU)
 	mc.InitIfCounters(res, 1)
 	return &SNMPServer{device: &DeviceSimulator{

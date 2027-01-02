@@ -37,7 +37,9 @@ func bootedShippedDevice(t testing.TB, profile string, boot time.Time, now *time
 		resourceFile: profile,
 		sysName:      "uptime-" + strings.TrimSuffix(profile, ".json"),
 		sysLocation:  "Lab",
-		bootTime:     boot,
+	}
+	if !boot.IsZero() {
+		device.boot = newBootClock(boot)
 	}
 	if now != nil {
 		device.now = fixedClock(now)
@@ -52,7 +54,7 @@ func TestSysUpTimeCountsFromTheBootInstant(t *testing.T) {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot
 	s := newTestServer(map[string]string{".1.3.6.1.2.1.1.1.0": "descr"})
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	for _, c := range []struct {
@@ -79,7 +81,7 @@ func TestSysUpTimeWrapsLikeTimeTicks(t *testing.T) {
 	boot := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := boot.Add(time.Duration(1<<32+7) * 10 * time.Millisecond)
 	s := newTestServer(map[string]string{".1.3.6.1.2.1.1.1.0": "descr"})
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(sysUpTimeOID); got != "7" {
@@ -98,7 +100,7 @@ func TestSysUpTimeBeforeBootReadsZero(t *testing.T) {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(-5 * time.Second)
 	s := newTestServer(map[string]string{".1.3.6.1.2.1.1.1.0": "descr"})
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(sysUpTimeOID); got != "0" {
@@ -118,7 +120,7 @@ func TestSysUpTimeLiveValueBeatsAStaticRow(t *testing.T) {
 		sysUpTimeOID:         "999",
 		".1.3.6.1.2.1.1.4.0": "contact",
 	})
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 
 	if got := s.findResponse(sysUpTimeOID); got != "4200" {
@@ -178,7 +180,7 @@ func bootedTwoHoursAgo(rows map[string]string) *SNMPServer {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(2 * time.Hour)
 	s := newTestServer(rows)
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 	return s
 }
@@ -213,7 +215,7 @@ func TestWalkStepThatServesNoUptimeFormatsNone(t *testing.T) {
 		return testing.AllocsPerRun(100, func() { s.findNextOIDWithServed(from, served, at) })
 	}
 	booted := allocs()
-	s.device.bootTime = time.Time{}
+	s.device.boot = nil
 	if unbooted := allocs(); booted != unbooted {
 		t.Errorf("a step from %s allocates %v times booted and %v unbooted, want the same", from, booted, unbooted)
 	}
@@ -225,14 +227,14 @@ func TestInitDeviceCyclersStampsTheBootInstant(t *testing.T) {
 	before := time.Now()
 	s := bootedShippedDevice(t, "cisco_ios.json", time.Time{}, nil)
 	after := time.Now()
-	if b := s.device.bootTime; b.Before(before) || b.After(after) {
-		t.Errorf("bootTime = %v, want within [%v, %v]", b, before, after)
+	if b := s.device.boot.Instant(); b.Before(before) || b.After(after) {
+		t.Errorf("boot instant = %v, want within [%v, %v]", b, before, after)
 	}
 
 	pinned := time.Now().Add(-time.Hour)
 	s = bootedShippedDevice(t, "cisco_ios.json", pinned, nil)
-	if !s.device.bootTime.Equal(pinned) {
-		t.Errorf("bootTime = %v, want the pre-set %v kept", s.device.bootTime, pinned)
+	if !s.device.boot.Instant().Equal(pinned) {
+		t.Errorf("boot instant = %v, want the pre-set %v kept", s.device.boot.Instant(), pinned)
 	}
 }
 
@@ -341,7 +343,7 @@ func TestIfLastChangeWrapsLikeSysUpTime(t *testing.T) {
 // device's boot instant as its time base, not the resolver's construction.
 func TestCatalogResolverEpochFallsBackToTheBootInstant(t *testing.T) {
 	boot := time.Now().Add(-time.Hour)
-	r := newCatalogResolver(&DeviceSimulator{bootTime: boot}, nil)
+	r := newCatalogResolver(&DeviceSimulator{boot: newBootClock(boot)}, nil)
 	if got := r.epoch(); !got.Equal(boot) {
 		t.Errorf("epoch() = %v, want the boot instant %v", got, boot)
 	}
@@ -353,15 +355,15 @@ func TestDeviceEnginesShareTheBootInstant(t *testing.T) {
 	boot := time.Now().Add(-time.Hour)
 	s := bootedShippedDevice(t, "asr9k.json", boot, nil)
 	mc := s.device.metricsCycler
-	if !mc.startTime.Equal(boot) {
-		t.Errorf("MetricsCycler.startTime = %v, want %v", mc.startTime, boot)
+	if !mc.boot.Instant().Equal(boot) {
+		t.Errorf("MetricsCycler boot instant = %v, want %v", mc.boot.Instant(), boot)
 	}
 	ic := mc.ifCounters.Load()
 	if ic == nil {
 		t.Fatal("asr9k has no IfCounterCycler")
 	}
-	if !ic.startTime.Equal(boot) {
-		t.Errorf("IfCounterCycler.startTime = %v, want %v", ic.startTime, boot)
+	if !ic.boot.Instant().Equal(boot) {
+		t.Errorf("IfCounterCycler boot instant = %v, want %v", ic.boot.Instant(), boot)
 	}
 	if got, want := ic.State().bootTimeNs(), uint64(boot.UnixNano()); got != want {
 		t.Errorf("InterfaceState.bootTimeNs() = %d, want %d", got, want)
@@ -373,7 +375,7 @@ func TestDeviceEnginesShareTheBootInstant(t *testing.T) {
 		t.Fatal("ciena_waveserver5 has no optical engine")
 	}
 	if !oc.StartTime().Equal(boot) {
-		t.Errorf("OpticalCycler.startTime = %v, want %v", oc.StartTime(), boot)
+		t.Errorf("OpticalCycler boot instant = %v, want %v", oc.StartTime(), boot)
 	}
 }
 
@@ -392,7 +394,7 @@ func TestExportersCountFromTheBootInstant(t *testing.T) {
 		}
 		t.Cleanup(sm.StopTrapExport)
 		device := setupTestDeviceForAttach(t, sm, "dev-uptime-trap", net.IPv4(127, 0, 0, 2))
-		device.bootTime = boot
+		device.boot = newBootClock(boot)
 		device.trapConfig = &DeviceTrapConfig{
 			Collector: "127.0.0.1:16202", Mode: "trap", Community: "public",
 			Interval: jsonDuration(time.Second), InformTimeout: jsonDuration(200 * time.Millisecond),
@@ -403,8 +405,8 @@ func TestExportersCountFromTheBootInstant(t *testing.T) {
 		device.mu.RLock()
 		exp := device.trapExporter
 		device.mu.RUnlock()
-		if !exp.startTime.Equal(boot) {
-			t.Errorf("trap exporter startTime = %v, want the boot instant %v", exp.startTime, boot)
+		if !exp.boot.Instant().Equal(boot) {
+			t.Errorf("trap exporter boot instant = %v, want the boot instant %v", exp.boot.Instant(), boot)
 		}
 		if up := exp.uptimeHundredths(); up < 1200 || up > 1500 {
 			t.Errorf("trap uptime = %d ticks, want about 1200", up)
@@ -420,7 +422,7 @@ func TestExportersCountFromTheBootInstant(t *testing.T) {
 		}
 		t.Cleanup(sm.StopSyslogExport)
 		device := setupTestDeviceForAttach(t, sm, "dev-uptime-syslog", net.IPv4(127, 0, 0, 3))
-		device.bootTime = boot
+		device.boot = newBootClock(boot)
 		device.syslogConfig = &DeviceSyslogConfig{
 			Collector: "127.0.0.1:16515", Format: "5424", Interval: jsonDuration(time.Second),
 		}
@@ -430,8 +432,8 @@ func TestExportersCountFromTheBootInstant(t *testing.T) {
 		device.mu.RLock()
 		exp := device.syslogExporter
 		device.mu.RUnlock()
-		if !exp.startTime.Equal(boot) {
-			t.Errorf("syslog exporter startTime = %v, want the boot instant %v", exp.startTime, boot)
+		if !exp.boot.Instant().Equal(boot) {
+			t.Errorf("syslog exporter boot instant = %v, want the boot instant %v", exp.boot.Instant(), boot)
 		}
 		if up := exp.uptimeHundredths(); up < 1200 || up > 1500 {
 			t.Errorf("syslog uptime = %d ticks, want about 1200", up)
@@ -440,29 +442,29 @@ func TestExportersCountFromTheBootInstant(t *testing.T) {
 
 	t.Run("flow", func(t *testing.T) {
 		device := testDevice("10.42.0.9")
-		device.bootTime = boot
+		device.boot = newBootClock(boot)
 		fe := NewFlowExporter(device, GetFlowProfile("asr9k.json"),
 			30*time.Second, 15*time.Second, time.Minute,
 			"127.0.0.1:2055", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 2055},
 			"netflow9", nil, 0)
-		if !fe.startTime.Equal(boot) {
-			t.Errorf("flow exporter startTime = %v, want the boot instant %v", fe.startTime, boot)
+		if !fe.boot.Instant().Equal(boot) {
+			t.Errorf("flow exporter boot instant = %v, want the boot instant %v", fe.boot.Instant(), boot)
 		}
 	})
 }
 
 // TestUSMEngineTimeCountsFromTheBootInstant: the poll engine's clock starts at
-// the device's boot instant, not at its first v3 message. The notification
-// engine (no device) keeps its own attach-time clock.
+// the device's boot instant, not at its first v3 message. An engine with neither
+// a device nor a clock boots at its first use.
 func TestUSMEngineTimeCountsFromTheBootInstant(t *testing.T) {
 	boot := time.Now().Add(-100 * time.Second)
 	polled := &SNMPServer{
-		device:   &DeviceSimulator{bootTime: boot},
+		device:   &DeviceSimulator{boot: newBootClock(boot)},
 		v3Config: &SNMPv3Config{Enabled: true, EngineID: "800000090300AABBCCDD", Username: "u", Password: "password1"},
 	}
 	u := polled.usmState()
-	if !u.bootedAt.Equal(boot) {
-		t.Errorf("poll engine bootedAt = %v, want the device boot instant %v", u.bootedAt, boot)
+	if !u.boot.Instant().Equal(boot) {
+		t.Errorf("poll engine boot instant = %v, want the device boot instant %v", u.boot.Instant(), boot)
 	}
 	if et := u.engineTimeSeconds(); et < 100 || et > 160 {
 		t.Errorf("engine time on the first v3 message = %d s, want about 100", et)
@@ -470,8 +472,8 @@ func TestUSMEngineTimeCountsFromTheBootInstant(t *testing.T) {
 
 	before := time.Now()
 	notifier := &SNMPServer{v3Config: &SNMPv3Config{Enabled: true, EngineID: "800000090300AABBCCDD", Username: "u", Password: "password1"}}
-	if b := notifier.usmState().bootedAt; b.Before(before) {
-		t.Errorf("deviceless engine bootedAt = %v, want its own first use (after %v)", b, before)
+	if b := notifier.usmState().boot.Instant(); b.Before(before) {
+		t.Errorf("deviceless engine boot instant = %v, want its own first use (after %v)", b, before)
 	}
 }
 
@@ -510,7 +512,7 @@ func TestSysUpTimeWalkOnAnEmptyResourceMap(t *testing.T) {
 	boot := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	now := boot.Add(3 * time.Second)
 	s := newTestServer(map[string]string{})
-	s.device.bootTime = boot
+	s.device.boot = newBootClock(boot)
 	s.device.now = fixedClock(&now)
 	s.device.sysName = "empty"
 

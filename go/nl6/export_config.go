@@ -838,6 +838,9 @@ func applyExportSeed(device *DeviceSimulator, seed *ExportSeed) {
 	if seed.IfFlapScenario != "" {
 		device.IfFlapScenario = string(seed.IfFlapScenario)
 	}
+	if seed.IfLoadScenario != "" {
+		device.IfLoadScenario = string(seed.IfLoadScenario)
+	}
 	if seed.OpticalScenario != "" {
 		device.OpticalScenario = string(seed.OpticalScenario)
 	}

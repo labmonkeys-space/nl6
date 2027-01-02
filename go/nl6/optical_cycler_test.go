@@ -113,7 +113,7 @@ func TestOpticalComponentsSortedAndKeyed(t *testing.T) {
 
 // TestOpticalDeterminismAtEqualOffsets asserts the reproducibility the
 // engine actually offers: identical values at equal ELAPSED offsets from
-// each engine's own startTime, across independently built engines. Equal
+// each engine's own boot instant, across independently built engines. Equal
 // absolute timestamps is a different (and unsatisfiable) claim, since the
 // engine is start-time-relative.
 func TestOpticalDeterminismAtEqualOffsets(t *testing.T) {
@@ -582,7 +582,7 @@ func TestBothCreatePathsInitOpticalCycler(t *testing.T) {
 	requireOnceInCreatePaths(t, src, body, "InitOpticalCycler(",
 		"both paths must initialise the engine, or optical devices silently vary by batch size")
 	// The interface cycler is the reference: both paths init it too.
-	requireOnceInCreatePaths(t, src, body, "InitIfCountersWithScenario(",
+	requireOnceInCreatePaths(t, src, body, "InitIfCountersWithLoad(",
 		"both paths must initialise the interface cycler")
 }
 

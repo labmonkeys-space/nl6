@@ -173,7 +173,7 @@ func hardwareAt(dev *DeviceSimulator, t time.Time) []hardwareReading {
 	var p int
 	var state *InterfaceState
 	if mc != nil {
-		p = metricsPointAt(t.Sub(mc.startTime))
+		p = metricsPointAt(t.Sub(mc.boot.Instant()))
 		state = mc.ifCounters.Load().State()
 	}
 	out := make([]hardwareReading, 0, len(dev.resources.Hardware))

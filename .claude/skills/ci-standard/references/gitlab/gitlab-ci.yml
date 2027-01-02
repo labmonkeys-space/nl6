@@ -1,0 +1,127 @@
+# Copyright 2026 Ronny Trommer <ronny@no42.org>
+# SPDX-License-Identifier: Apache-2.0
+#
+# ci-standard pipeline for GitLab. Gates on every MR, push to the default branch and tag;
+# scanners on the default branch and schedule; preview on the default branch; release on tags.
+
+stages: [gates, test, scan, preview, release]
+
+include:
+  - local: .gitlab/ci/gates.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/SAST.gitlab-ci.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+.on-default-branch:
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+
+.on-tag:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+
+# Docker daemon for jobs that build or run containers. The CLI comes from docker.io in the tools image.
+.dind:
+  services:
+    - name: docker:28-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+
+image-scan:
+  extends: [.ci-standard-tools, .dind, .ci-standard-cache, .on-default-branch]
+  stage: scan
+  timeout: 30m
+  script:
+    - make image image-scan
+
+preview-image:
+  extends: [.ci-standard-tools, .dind]
+  stage: preview
+  timeout: 30m
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      exists: [Containerfile, Dockerfile]
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - make image IMAGE="$CI_REGISTRY_IMAGE" IMAGE_TAG=rc
+    - make image-scan IMAGE="$CI_REGISTRY_IMAGE" IMAGE_TAG=rc
+    - docker push "$CI_REGISTRY_IMAGE:rc"
+
+release-build:
+  extends: [.ci-standard-tools, .dind, .on-tag]
+  stage: release
+  timeout: 45m
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - export VERSION="${CI_COMMIT_TAG#v}" NAME="$(make -s print-NAME)"
+    - make release-build
+    - make sbom
+    # Copied in and out instead of bind-mounted: the dind service does not see the job's filesystem.
+    - |
+      cid=$(docker create ghcr.io/no42-org/blitsbom:report-0.9.1 "/tmp/$NAME-$VERSION.cdx.json" --project "$NAME" --version "$VERSION" --output "/tmp/$NAME-$VERSION-sbom.html")
+      docker cp "dist/$NAME-$VERSION.cdx.json" "$cid:/tmp/$NAME-$VERSION.cdx.json"
+      docker start -a "$cid"
+      docker cp "$cid:/tmp/$NAME-$VERSION-sbom.html" "dist/$NAME-$VERSION-sbom.html"
+      docker rm "$cid" >/dev/null
+    - make -s checksums
+    - cosign sign-blob --yes --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+    - |
+      mkdir -p build
+      for f in dist/*; do
+        n=$(basename "$f")
+        u="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/release/${CI_COMMIT_TAG#v}/$n"
+        curl -fsS --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$f" "$u"
+        echo "{\"name\":\"$n\",\"url\":\"$u\",\"link_type\":\"package\"}" >> build/links.txt
+      done
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+  artifacts:
+    paths: [dist/, build/links.txt]
+
+release-image:
+  extends: [.ci-standard-tools, .dind]
+  stage: release
+  timeout: 30m
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
+      exists: [Containerfile, Dockerfile]
+  script:
+    - export VERSION="${CI_COMMIT_TAG#v}"
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+    - make image IMAGE="$CI_REGISTRY_IMAGE" IMAGE_TAG="$VERSION"
+    - make image-scan IMAGE="$CI_REGISTRY_IMAGE" IMAGE_TAG="$VERSION"
+    - docker push "$CI_REGISTRY_IMAGE:$VERSION"
+    - |
+      case "$VERSION" in
+        *-*) ;;
+        *) docker tag "$CI_REGISTRY_IMAGE:$VERSION" "$CI_REGISTRY_IMAGE:${VERSION%.*}"; docker push "$CI_REGISTRY_IMAGE:${VERSION%.*}"
+           docker tag "$CI_REGISTRY_IMAGE:$VERSION" "$CI_REGISTRY_IMAGE:latest"; docker push "$CI_REGISTRY_IMAGE:latest" ;;
+      esac
+    - digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE:$VERSION")
+    - cosign sign --yes "$digest"
+  id_tokens:
+    SIGSTORE_ID_TOKEN:
+      aud: sigstore
+
+release:
+  extends: .on-tag
+  stage: release
+  timeout: 10m
+  image: registry.gitlab.com/gitlab-org/release-cli:v0.24.0@sha256:3f52d526f48e8d10625c722fa6d6423ee82aadeae1b1aa91f07b62551d96dacf
+  needs: [release-build]
+  script:
+    - |
+      set --
+      while IFS= read -r l; do set -- "$@" --assets-link "$l"; done < build/links.txt
+      release-cli create --name "$CI_COMMIT_TAG" --tag-name "$CI_COMMIT_TAG" --description "Release notes pending." "$@"

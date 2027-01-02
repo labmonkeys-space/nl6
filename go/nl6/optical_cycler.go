@@ -252,14 +252,14 @@ var defaultOpticalBand = opticalBand{
 // once by InitOpticalCycler before the cycler is published, and only
 // read thereafter.
 //
-// Determinism is guaranteed at equal ELAPSED OFFSETS from startTime, not
+// Determinism is guaranteed at equal ELAPSED OFFSETS from the boot instant, not
 // at equal absolute timestamps: like the interface cycler, the engine is
-// start-time-relative, so two engines constructed at different wall-clock
+// boot-relative, so two engines constructed at different wall-clock
 // instants necessarily differ at the same absolute instant. Within one
-// process every protocol surface reads one engine with one startTime, so
+// process every protocol surface reads one engine with one boot clock, so
 // cross-protocol agreement at an instant is unaffected.
 type OpticalCycler struct {
-	startTime time.Time
+	boot *bootClock
 
 	// names is the channel set in sorted order. Sorted rather than map
 	// order because per-channel jitter is assigned positionally, and Go
@@ -767,7 +767,7 @@ func (oc *OpticalCycler) StartTime() time.Time {
 	if oc == nil {
 		return time.Time{}
 	}
-	return oc.startTime
+	return oc.boot.Instant()
 }
 
 // ---- init ---------------------------------------------------------
@@ -804,14 +804,14 @@ func (c *MetricsCycler) InitOpticalCycler(resources *DeviceResources, seed int64
 	copy(chans, resources.Optical)
 	sort.Slice(chans, func(i, j int) bool { return chans[i].Name < chans[j].Name })
 
-	// The device's boot instant, which initDeviceCyclers passed to
-	// NewMetricsCycler, as the counters do (nl6#1031). A cycler built without
-	// one (hand-built test fixtures) boots now.
-	boot := bootOrNow(c.startTime)
+	// The device's boot clock, which initDeviceCyclers passed to
+	// NewMetricsCycler, as the counters do. A cycler built without one
+	// (hand-built test fixtures) boots now.
+	boot := c.boot.orNow()
 
 	n := len(chans)
 	oc := &OpticalCycler{
-		startTime:    boot,
+		boot:         boot,
 		names:        make([]string, n),
 		slot:         make(map[string]int, n),
 		linePort:     make([]string, n),

@@ -344,13 +344,13 @@ func TestInboundV3RequestsAreAuthenticated(t *testing.T) {
 	t.Run("a stale engine time is refused with usmStatsNotInTimeWindows", func(t *testing.T) {
 		s := authTestServer(t, SNMPV3_AUTH_MD5, SNMPV3_PRIV_NONE)
 		// Age the engine past the window without waiting: the state is derived
-		// from bootedAt, so moving that back is the whole simulation.
+		// from the boot instant, so moving that back is the whole simulation.
 		u := s.usmState()
-		u.bootedAt = u.bootedAt.Add(-2 * usmTimeWindowSeconds * 1e9 * 10)
+		u.boot = newBootClock(u.boot.Instant().Add(-2 * usmTimeWindowSeconds * 1e9 * 10))
 
 		// Build with a time inside the (now old) window, then age further.
 		req := buildV3RequestAt(t, s, ASN1_GET_REQUEST, probeOID, 3)
-		u.bootedAt = u.bootedAt.Add(-2 * usmTimeWindowSeconds * 1e9 * 10)
+		u.boot = newBootClock(u.boot.Instant().Add(-2 * usmTimeWindowSeconds * 1e9 * 10))
 
 		resp := s.handleSNMPv3Request(req)
 		got := reportOIDOf(t, s, resp)

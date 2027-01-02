@@ -156,8 +156,8 @@ func TestWalkProfileSyntheticLoadsClean(t *testing.T) {
 	server := deviceForProfile(t, "example_router.json") // fails when the load does
 	device := server.device
 	// An hour of uptime, which is not what the walk has.
-	device.bootTime = time.Unix(0, 0)
-	device.now = func() time.Time { return device.bootTime.Add(time.Hour) }
+	device.boot = newBootClock(time.Unix(0, 0))
+	device.now = func() time.Time { return device.boot.Instant().Add(time.Hour) }
 
 	wireNames := maps.Clone(walkProfileWireNames)
 	wireNames[ASN1_INTEGER] = "INTEGER"

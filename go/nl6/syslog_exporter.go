@@ -97,15 +97,16 @@ type SyslogExporter struct {
 	chassisID string
 
 	// ifIndexFn / ifNameFn return template-context values per fire.
-	// ifIndexFn may be nil — in that case IfIndex = 0. ifNameFn receives
-	// the index returned by ifIndexFn and yields the matching interface
-	// name (empty if no mapping exists).
+	// ifIndexFn draws an interface for a fire that names none; it may be
+	// nil, and IfIndex is then 0. ifNameFn receives the index of the
+	// fire, drawn or named, and yields the matching interface name (empty
+	// if no mapping exists).
 	ifIndexFn       func() int
 	ifNameFn        func(ifIndex int) string
 	ifAdminStatusFn func(ifIndex int) uint8
 
-	startTime time.Time
-	stats     *SyslogStats
+	boot  *bootClock // origin of the uptime
+	stats *SyslogStats
 
 	closing atomic.Bool
 }
@@ -133,9 +134,9 @@ type SyslogExporterOptions struct {
 	Model     string
 	Serial    string
 	ChassisID string
-	// BootTime is the device's boot instant, which `{{.Uptime}}` counts from
-	// (nl6#1031). Zero means the exporter's construction.
-	BootTime  time.Time
+	// Boot is the device's boot clock, which `{{.Uptime}}` counts from. Nil
+	// means the exporter's construction.
+	Boot      *bootClock
 	IfIndexFn func() int
 	IfNameFn  func(ifIndex int) string
 	// IfAdminStatusFn returns the IF-MIB admin status of ifIndex (AdminUp
@@ -201,7 +202,7 @@ func NewSyslogExporter(opts SyslogExporterOptions) *SyslogExporter {
 		ifIndexFn:       opts.IfIndexFn,
 		ifNameFn:        opts.IfNameFn,
 		ifAdminStatusFn: opts.IfAdminStatusFn,
-		startTime:       bootOrNow(opts.BootTime),
+		boot:            opts.Boot.orNow(),
 		stats:           &SyslogStats{},
 	}
 }
@@ -290,8 +291,7 @@ func (e *SyslogExporter) fireScenario(entry *SyslogCatalogEntry, overrides map[s
 // pre-generation decide() per the source-flag counting matrix; wg.Add-then-
 // recheck to close the straggler race against the stop drain barrier;
 // bucket classification later uses a FRESH write-return clock read.
-// origin.ifIndex pins the interface the templates name; without one the
-// funnel draws an interface from ifIndexFn().
+// origin.interfaceFor picks the interface the templates describe.
 func (e *SyslogExporter) fireWithSource(entry *SyslogCatalogEntry, overrides map[string]string, origin fireOrigin) (err error) {
 	// pprof label at the funnel: shared scheduler and HTTP goroutines, so
 	// the label is scoped to the fire.
@@ -324,7 +324,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 		if fidelityMutesBackground(src) {
 			return nil
 		}
-		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, nil, origin)
+		return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntFieldSyslog, e.ifIndexFn)), overrides, nil, origin)
 	}
 	fireTime := p.now()
 	switch p.decide(src, fireTime) {
@@ -346,7 +346,7 @@ func (e *SyslogExporter) fireWithSourceLabelled(entry *SyslogCatalogEntry, overr
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn)), overrides, p, origin)
+	return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntFieldSyslog, e.ifIndexFn)), overrides, p, origin)
 }
 
 // buildCtx assembles the per-fire template context for a given ifIndex.
@@ -511,7 +511,7 @@ func (e *SyslogExporter) write(pdu []byte) error {
 // SNMP TimeTicks semantics so templates can share `{{.Uptime}}` with the
 // trap capability.
 func (e *SyslogExporter) uptimeHundredths() uint32 {
-	return uptimeTicks(e.startTime, time.Now()) // the polled sysUpTime.0 formula (nl6#1031)
+	return uptimeTicks(e.boot.Instant(), time.Now()) // the polled sysUpTime.0 formula
 }
 
 // Close marks the exporter as closing and releases the per-device socket.

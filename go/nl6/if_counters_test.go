@@ -724,7 +724,7 @@ func TestIfCounterCycler_NextDynamicOID_StateNilSkipsStateCols(t *testing.T) {
 	// populated but state==nil. Mirrors what a future test harness
 	// could do; today no production path leaves state nil.
 	ic := &IfCounterCycler{
-		startTime:       time.Now(),
+		boot:            newBootClock(time.Now()),
 		maxIfIndex:      2,
 		knownIfIndexes:  map[int]struct{}{1: {}, 2: {}},
 		sortedIfIndexes: []int{1, 2},
@@ -732,6 +732,7 @@ func TestIfCounterCycler_NextDynamicOID_StateNilSkipsStateCols(t *testing.T) {
 		firstDynOID:     ".1.3.6.1.2.1.2.2.1.7.1",
 		lastDynOID:      ".1.3.6.1.2.1.31.1.1.1.13.2",
 		ifSpeedBps:      []uint64{1_000_000_000, 1_000_000_000},
+		load:            []ifLoad{saturatedLoad, saturatedLoad},
 		baseInOctets:    make([]uint64, 2),
 		baseOutOctets:   make([]uint64, 2),
 		phaseIn:         make([]float64, 2),

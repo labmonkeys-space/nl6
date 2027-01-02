@@ -30,7 +30,8 @@ OpenNMS can see down and up events in testing that a real switch would hide.
 - nl6 refuses `create-subscription` (RFC 5277) and periodic `period` subscriptions, although the device accepts them.
 - nl6 refuses `get` and every other operation except `delete-subscription`, `close-session` and `kill-session`.
 - A session holds at most 256 subscriptions. The cap is nl6's own.
-- The hello lists only the capabilities nl6 serves. It does not list the full device set and it has no `yang-library` capability.
+- The hello lists all 347 capabilities recorded from a Catalyst 9300, `yang-library` included. nl6 serves only the operations named here, so do not read the hello as a list of what works.
+- The capabilities are in the order of the recorded file, which is sorted. A real switch sends them in another order.
 
 ## No TLS
 

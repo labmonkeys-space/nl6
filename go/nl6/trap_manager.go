@@ -734,7 +734,7 @@ func (sm *SimulatorManager) startDeviceTrapExporter(device *DeviceSimulator) err
 		// differently. Construction is where the 1 MB password-to-key step
 		// would land, and it does not: usmPasswordToKey is cached fleet-wide,
 		// so this costs one short localization hash per key (nl6#624's split).
-		v3enc, err := NewSNMPv3TrapEncoder(device.IP, v3Config)
+		v3enc, err := NewSNMPv3TrapEncoder(device.IP, v3Config, device.boot)
 		if err != nil {
 			return err
 		}
@@ -794,7 +794,7 @@ func (sm *SimulatorManager) startDeviceTrapExporter(device *DeviceSimulator) err
 		Model:           modelLabel,
 		Serial:          synthSerial(device.IP),
 		ChassisID:       synthChassisID(device.IP),
-		BootTime:        device.bootTime,
+		Boot:            device.boot,
 	}
 
 	exporter := NewTrapExporter(opts)

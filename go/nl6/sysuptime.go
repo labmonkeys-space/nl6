@@ -7,6 +7,7 @@ package main
 
 import (
 	"sort"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,23 +31,56 @@ const hrSystemUptimeOID = ".1.3.6.1.2.1.25.1.1.0"
 // liveSystemOIDs is the three in walk order.
 var liveSystemOIDs = [...]string{sysUpTimeOID, sysNameOID, sysLocationOID}
 
-// bootInstant is the instant a device's clocks count from: its boot instant,
-// or now for a device built without one (hand-built test fixtures). Callers
-// that construct a clock-bearing engine read it once.
-func (d *DeviceSimulator) bootInstant() time.Time {
-	if d != nil && !d.bootTime.IsZero() {
-		return d.bootTime
-	}
-	return time.Now()
+// bootClock holds the one instant a device's clocks count from. The device owns
+// it, and every engine and exporter of the device keeps the pointer, never a
+// copy of the instant, so they cannot disagree on when the device booted.
+//
+// The instant is an atomic, so replacing it needs no lock on the read paths.
+// State stored as an offset from it does not follow by itself: the lastChange
+// slots of InterfaceState, the counter holds, the optical episodes and the
+// start and end times of cached flows keep their numbers and would silently
+// mean another moment.
+//
+// A value that needs the instant twice reads it once. The bindings of one SNMP
+// request do not share a read: its uptime, its metric point and each of its
+// counters load the instant on their own.
+type bootClock struct {
+	at atomic.Pointer[time.Time]
 }
 
-// bootOrNow is boot, or now when boot is zero: the start of an exporter's
-// uptime clock, given the boot instant its options carry.
-func bootOrNow(boot time.Time) time.Time {
-	if boot.IsZero() {
-		return time.Now()
+// newBootClock returns a clock whose boot instant is at. Pass a time.Now()
+// reading unmodified: the offsets of InterfaceState and sysUpTime.0 are
+// subtracted on its monotonic reading.
+func newBootClock(at time.Time) *bootClock {
+	b := &bootClock{}
+	b.at.Store(&at)
+	return b
+}
+
+// Instant is the boot instant, or the zero time on a nil clock.
+func (b *bootClock) Instant() time.Time {
+	if b == nil {
+		return time.Time{}
 	}
-	return boot
+	return *b.at.Load()
+}
+
+// orNow is b, or a clock that boots now when b is nil: the origin of an engine
+// or exporter built without a device's clock, as hand-built test fixtures are.
+func (b *bootClock) orNow() *bootClock {
+	if b == nil {
+		return newBootClock(time.Now())
+	}
+	return b
+}
+
+// bootClockOrNow is the device's boot clock, or a clock that boots now for a
+// nil device or one built without a clock.
+func (d *DeviceSimulator) bootClockOrNow() *bootClock {
+	if d == nil {
+		return newBootClock(time.Now())
+	}
+	return d.boot.orNow()
 }
 
 // uptimeTicks is the uptime at now of a device booted at boot, in TimeTicks:

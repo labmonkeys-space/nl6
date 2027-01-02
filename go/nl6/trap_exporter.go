@@ -127,7 +127,7 @@ type TrapExporter struct {
 	// every fire, which allocated.
 	deviceIPStr string
 
-	startTime time.Time
+	boot      *bootClock // origin of the uptime
 	nextReqID atomic.Uint32
 
 	informTimeout time.Duration
@@ -151,10 +151,10 @@ type TrapExporter struct {
 	// Template context sources. Class 1 device-context fields (SysName,
 	// Model, Serial, ChassisID) are captured once at exporter construction
 	// because they're stable for the device's lifetime; IfName varies with
-	// IfIndex so it uses a callback (PR 3 swaps synthesis for live lookup).
+	// IfIndex so it uses a callback.
 	ifIndexFn       func() int               // returns a random ifIndex from the device's set
-	ifNameFn        func(ifIndex int) string // returns ifName for a drawn ifIndex
-	ifAdminStatusFn func(ifIndex int) uint8  // AdminUp or AdminDown for a drawn ifIndex
+	ifNameFn        func(ifIndex int) string // returns ifName for the fire's ifIndex
+	ifAdminStatusFn func(ifIndex int) uint8  // AdminUp or AdminDown for the fire's ifIndex
 	sysName         string
 	model           string
 	serial          string
@@ -204,9 +204,9 @@ type TrapExporterOptions struct {
 	Model     string
 	Serial    string
 	ChassisID string
-	// BootTime is the device's boot instant, which the sysUpTime.0 varbind
-	// counts from (nl6#1031). Zero means the exporter's construction.
-	BootTime time.Time
+	// Boot is the device's boot clock, which the sysUpTime.0 varbind counts
+	// from. Nil means the exporter's construction.
+	Boot *bootClock
 }
 
 // NewTrapExporter builds a TrapExporter. The per-device conn is not opened
@@ -250,7 +250,7 @@ func NewTrapExporter(opts TrapExporterOptions) *TrapExporter {
 		collectorStr:    opts.CollectorStr,
 		limiter:         opts.Limiter,
 		sharedConn:      opts.SharedConn,
-		startTime:       bootOrNow(opts.BootTime),
+		boot:            opts.Boot.orNow(),
 		informTimeout:   opts.InformTimeout,
 		informRetries:   opts.InformRetries,
 		pendingCap:      opts.PendingCap,
@@ -366,8 +366,7 @@ func (e *TrapExporter) fireScenario(entry *CatalogEntry, overrides map[string]st
 // idiom (verbatim shape from syslog): one atomic scenPart load (nil =
 // non-participant, byte-for-byte legacy), decide() per the source-flag matrix,
 // drain admit, emitted at produce, and outcome bucketing inside fireWithCtx.
-// origin.ifIndex pins the interface the templates name; without one the
-// funnel draws an interface from ifIndexFn().
+// origin.interfaceFor picks the interface the templates describe.
 func (e *TrapExporter) fireWithSource(entry *CatalogEntry, overrides map[string]string, origin fireOrigin) (reqID uint32) {
 	// pprof label at the funnel: this runs on the shared scheduler
 	// goroutine and on HTTP goroutines, so the label is scoped to the fire.
@@ -395,7 +394,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 		if fidelityMutesBackground(src) {
 			return 0
 		}
-		return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, nil, origin)
+		return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntField, e.ifIndexFn), entry.pre), overrides, nil, origin)
 	}
 	switch p.decide(src, p.now()) {
 	case gateSuppressSilent:
@@ -410,7 +409,7 @@ func (e *TrapExporter) fireWithSourceLabelled(entry *CatalogEntry, overrides map
 	}
 	defer p.drain.leave()
 	p.ledger.emitted.Add(1)
-	return e.fireWithCtx(entry, e.buildCtx(origin.pinnedOr(e.ifIndexFn), entry.pre), overrides, p, origin)
+	return e.fireWithCtx(entry, e.buildCtx(origin.interfaceFor(overrides, parseIntField, e.ifIndexFn), entry.pre), overrides, p, origin)
 }
 
 // FireForInterface emits a trap for `entry` pinned to a SPECIFIC ifIndex (and
@@ -689,7 +688,7 @@ func (e *TrapExporter) nextRequestID() uint32 {
 // uptimeHundredths returns device uptime in 1/100-second ticks, matching
 // SNMP TimeTicks semantics.
 func (e *TrapExporter) uptimeHundredths() uint32 {
-	return uptimeTicks(e.startTime, time.Now()) // the polled sysUpTime.0 formula (nl6#1031)
+	return uptimeTicks(e.boot.Instant(), time.Now()) // the polled sysUpTime.0 formula
 }
 
 // readerLoop demuxes inbound ack datagrams on the per-device socket. Exits

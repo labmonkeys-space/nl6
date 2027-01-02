@@ -33,13 +33,15 @@ import (
 // method on. A notification originator IS an authoritative SNMP engine — RFC
 // 3414 §2.1 — with its own engine ID, its own boots and its own time. So the
 // encoder holds ONE, private to itself, constructed at trap-attach time from
-// the -trap-snmpv3-* configuration and a per-device engine ID.
+// the -trap-snmpv3-* configuration, a per-device engine ID and the device's
+// boot clock.
 //
 // It is emphatically NOT `device.snmpServer.usmState()`. That engine's ID is
 // FLEET-WIDE by explicit decision (`-snmpv3-engine-id` is one value for the
 // whole simulator), and a one-line edit to make it per-device would silently
 // re-identify every POLLED device — the shipped poll path, whose bytes this
-// change must not move. Two engines, two identities, no shared mutable state.
+// change must not move. Two engines, two identities, and nothing
+// shared but the device's boot clock, which both only read.
 //
 // The alternative considered and rejected was parameterising
 // wrapScopedPDUInV3MessageWith over an injected `usmServerState`. That reaches
@@ -275,7 +277,11 @@ const snmpv3MsgIDMask = 0x7FFFFFFF
 // settled on must be the derived one byte for byte. Without that check, a
 // future change to usmState's empty-ID fallback would silently re-share the
 // identity across the fleet with every test in this file still green.
-func NewSNMPv3TrapEncoder(deviceIP net.IP, cfg TrapV3Config) (*SNMPv3TrapEncoder, error) {
+//
+// boot is the device's boot clock, so engine time counts from the instant
+// sysUpTime.0 and the polling engine count from. A nil boot counts from this
+// call.
+func NewSNMPv3TrapEncoder(deviceIP net.IP, cfg TrapV3Config, boot *bootClock) (*SNMPv3TrapEncoder, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -302,6 +308,7 @@ func NewSNMPv3TrapEncoder(deviceIP net.IP, cfg TrapV3Config) (*SNMPv3TrapEncoder
 		enc.msgFlags |= SNMPV3_MSG_FLAG_PRIV
 	}
 
+	enc.engine.usm.boot = boot.orNow() // before usmState, which keeps a clock already set
 	usm := enc.engine.usmState()
 	if !bytes.Equal(usm.engineID, engineID) {
 		return nil, fmt.Errorf("trap export: the engine derived identity %x but this device's is %x; "+

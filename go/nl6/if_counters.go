@@ -228,14 +228,15 @@ func scenarioBand(s IfErrorScenario) (errLo, errHi, discLo, discHi uint32) {
 //
 // Formula per interface i at time t seconds since device start:
 //
-//	octets_in(t)  = baseInOctets  + ifSpeed_Bps/8 × [0.8·t + (0.2·T/2π)·(cos(φᵢⁿ)  − cos(2π·t/T + φᵢⁿ))]
-//	octets_out(t) = baseOutOctets + ifSpeed_Bps/8 × [0.8·t + (0.2·T/2π)·(cos(φᵢᵒᵘᵗ) − cos(2π·t/T + φᵢᵒᵘᵗ))]
+//	octets_in(t)  = baseInOctets  + ifSpeed_Bps/8 × [mean·t + (swing·T/2π)·(cos(φᵢⁿ)  − cos(2π·t/T + φᵢⁿ))]
+//	octets_out(t) = baseOutOctets + ifSpeed_Bps/8 × [mean·t + (swing·T/2π)·(cos(φᵢᵒᵘᵗ) − cos(2π·t/T + φᵢᵒᵘᵗ))]
 //	totalInPkts(t)  = octets_in(t)  / pktSizeIn[i]
 //	totalOutPkts(t) = octets_out(t) / pktSizeOut[i]
 //
-// where T = 3600 s and φᵢ is a per-interface random phase offset. The
-// rate never falls below 60 % of capacity, so every derived counter is
-// strictly monotonic.
+// where T = 3600 s, φᵢ is a per-interface random phase offset, and mean and
+// swing are the interface's load dial (if_load_scenario.go; 0.8 and 0.2 by
+// default). swing is always below mean, so the rate never reaches zero and
+// every derived counter is monotonic.
 //
 // Thread safety: all fields are written once by InitIfCounters before
 // the cycler is published via MetricsCycler.ifCounters.Store(ic), and
@@ -247,7 +248,7 @@ func scenarioBand(s IfErrorScenario) (errLo, errHi, discLo, discHi uint32) {
 // immutable-after-Store contract means concurrent reads in GetDynamic
 // are safe even across a future reset / rescenario control plane.
 type IfCounterCycler struct {
-	startTime      time.Time
+	boot           *bootClock       // origin of t, shared with the state engine
 	maxIfIndex     int              // upper bound for array indexing
 	knownIfIndexes map[int]struct{} // exact set of ifIndex values present in oidIndex
 	// ifIndexList caches knownIfIndexes as a slice so IfIndices is
@@ -263,6 +264,7 @@ type IfCounterCycler struct {
 	firstDynOID string
 	lastDynOID  string
 	ifSpeedBps  []uint64 // per-interface link speed in bps (slot = ifIndex-1)
+	load        []ifLoad // per-interface share of that speed carried
 
 	// Octet-cycler dials (existing).
 	baseInOctets  []uint64  // per-interface starting octet counter (in)
@@ -302,7 +304,7 @@ type IfCounterCycler struct {
 	// state is the interface state engine (oper-status, admin-status,
 	// last-change per ifIndex). Source of truth for the three IF-MIB
 	// state columns (.7, .8, .9) served via GetDynamicAt, and for the
-	// gNMI `state/*` leaves. Set by InitIfCountersWithScenario.
+	// gNMI `state/*` leaves. Set by InitIfCountersWithLoad.
 	state *InterfaceState
 
 	// hold is the per-interface counter hold ledger (if_counter_hold.go):
@@ -323,7 +325,7 @@ type IfCounterCycler struct {
 }
 
 // State returns the interface state engine owned by this cycler. May be
-// nil for cyclers constructed outside InitIfCountersWithScenario (test
+// nil for cyclers constructed outside InitIfCountersWithLoad (test
 // harnesses); callers must nil-check.
 func (ic *IfCounterCycler) State() *InterfaceState {
 	if ic == nil {
@@ -373,13 +375,13 @@ func (ic *IfCounterCycler) GetDynamic(oid string) string {
 	if ic == nil {
 		return ""
 	}
-	return ic.GetDynamicAt(oid, time.Since(ic.startTime).Seconds())
+	return ic.GetDynamicAt(oid, time.Since(ic.boot.Instant()).Seconds())
 }
 
 // GetDynamicAt evaluates the cycler at a caller-supplied t (seconds
-// since the cycler's startTime). Callers that need a coherent snapshot
+// since the device's boot instant). Callers that need a coherent snapshot
 // across several columns capture t once with
-// `time.Since(ic.startTime).Seconds()` and pass the same value to every
+// `time.Since(ic.boot.Instant()).Seconds()` and pass the same value to every
 // lookup — guarantees shadow == low-32(HC) byte-for-byte, and makes
 // sFlow counter_sample values match a concurrent SNMP GET exactly.
 func (ic *IfCounterCycler) GetDynamicAt(oid string, t float64) string {
@@ -590,7 +592,7 @@ func (ic *IfCounterCycler) NextDynamicOID(currentOID string) (string, string) {
 	if ic == nil || len(ic.sortedIfIndexes) == 0 {
 		return "", ""
 	}
-	t := time.Since(ic.startTime).Seconds()
+	t := time.Since(ic.boot.Instant()).Seconds()
 
 	// Parse currentOID into (isIfX, col, ifIndex). The two outcomes that
 	// matter for routing are:
@@ -616,7 +618,7 @@ func (ic *IfCounterCycler) NextDynamicOID(currentOID string) (string, string) {
 	// (.7 ifAdminStatus, .8 ifOperStatus, .9 ifLastChange) when the
 	// cycler was constructed without a state engine (test-harness path:
 	// caller built IfCounterCycler directly, not via
-	// InitIfCountersWithScenario). With stateNil the walk skips those
+	// InitIfCountersWithLoad). With stateNil the walk skips those
 	// columns and starts at colIfInUcastPkts as it did pre-change.
 	stateNil := ic.state == nil
 
@@ -831,7 +833,8 @@ func (ic *IfCounterCycler) deltaOctetsAt(slot int, t float64, inbound bool) uint
 		phase = ic.phaseOut[slot]
 	}
 	T := hcPeriodSec
-	delta := speedBytesPerSec * (0.8*t + 0.2*(T/(2*math.Pi))*(math.Cos(phase)-math.Cos(2*math.Pi*t/T+phase)))
+	load := ic.load[slot]
+	delta := speedBytesPerSec * (load.mean*t + load.swing*(T/(2*math.Pi))*(math.Cos(phase)-math.Cos(2*math.Pi*t/T+phase)))
 	if delta < 0 {
 		delta = 0
 	}
@@ -903,9 +906,15 @@ func (c *MetricsCycler) InitIfCounters(resources *DeviceResources, seed int64) {
 	c.InitIfCountersWithScenario(resources, seed, IfErrorClean)
 }
 
-// InitIfCountersWithScenario sets up per-interface counter cycling for
-// all dynamic IF-MIB columns with the given error scenario. Interface
-// speeds are read from the device's oidIndex (ifHighSpeed in Mbps
+// InitIfCountersWithScenario is InitIfCountersWithLoad at the default
+// load.
+func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, seed int64, scenario IfErrorScenario) {
+	c.InitIfCountersWithLoad(resources, seed, scenario, IfLoadSaturated)
+}
+
+// InitIfCountersWithLoad sets up per-interface counter cycling for
+// all dynamic IF-MIB columns with the given error and load scenarios.
+// Interface speeds are read from the device's oidIndex (ifHighSpeed in Mbps
 // preferred; falls back to ifSpeed in bps).
 //
 // **Single-init only.** Calling this method twice on the same
@@ -914,12 +923,12 @@ func (c *MetricsCycler) InitIfCounters(resources *DeviceResources, seed int64) {
 // registered against the existing state engine. Any future
 // "reload-scenario" feature must explicitly address listener migration
 // before relaxing this guard.
-func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, seed int64, scenario IfErrorScenario) {
+func (c *MetricsCycler) InitIfCountersWithLoad(resources *DeviceResources, seed int64, scenario IfErrorScenario, load IfLoadScenario) {
 	if resources == nil || resources.oidIndex == nil {
 		return
 	}
 	if existing := c.ifCounters.Load(); existing != nil && existing.state != nil {
-		panic("InitIfCountersWithScenario: re-init unsafe — state engine already published; orphaned listeners would silently miss every subsequent event")
+		panic("InitIfCountersWithLoad: re-init unsafe — state engine already published; orphaned listeners would silently miss every subsequent event")
 	}
 
 	// Collect the exact set of ifIndex values that have HC in-octets OIDs.
@@ -975,13 +984,13 @@ func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, s
 	firstDynOID := firstCol.prefix + strconv.Itoa(firstCol.col) + "." + strconv.Itoa(sortedIndexList[0])
 	lastDynOID := lastCol.prefix + strconv.Itoa(lastCol.col) + "." + strconv.Itoa(sortedIndexList[len(sortedIndexList)-1])
 
-	// One boot instant for the counters and the state engine: the device's,
-	// which initDeviceCyclers passed to NewMetricsCycler (nl6#1031). A
-	// cycler built without one (hand-built test fixtures) boots now.
-	boot := bootOrNow(c.startTime)
+	// One boot clock for the counters and the state engine: the device's,
+	// which initDeviceCyclers passed to NewMetricsCycler. A cycler built
+	// without one (hand-built test fixtures) boots now.
+	boot := c.boot.orNow()
 
 	ic := &IfCounterCycler{
-		startTime:       boot,
+		boot:            boot,
 		maxIfIndex:      maxIdx,
 		knownIfIndexes:  knownIdxs,
 		ifIndexList:     indexList,
@@ -989,6 +998,7 @@ func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, s
 		firstDynOID:     firstDynOID,
 		lastDynOID:      lastDynOID,
 		ifSpeedBps:      make([]uint64, maxIdx),
+		load:            make([]ifLoad, maxIdx),
 		baseInOctets:    make([]uint64, maxIdx),
 		baseOutOctets:   make([]uint64, maxIdx),
 		phaseIn:         make([]float64, maxIdx),
@@ -1019,6 +1029,7 @@ func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, s
 	}
 
 	rng := newSeededRand(seed)
+	loadRng := newSeededRand(seed ^ ifLoadSeedSalt)
 	errLo, errHi, discLo, discHi := scenarioBand(scenario)
 
 	// Draw in ascending ifIndex order. Every interface takes its dials from
@@ -1063,10 +1074,11 @@ func (c *MetricsCycler) InitIfCountersWithScenario(resources *DeviceResources, s
 		}
 		ic.ifSpeedBps[slot] = speedBps
 
-		// Seed octet counters with ~24 h of 80 %-average traffic so they
-		// look realistic from the first poll. Up to +5 % per-interface
-		// jitter for variety.
-		avg24h := uint64(float64(speedBps) / 8.0 * 0.8 * 86400.0)
+		// Seed octet counters with ~24 h of traffic at the interface's mean
+		// load so they look realistic from the first poll. Up to +5 %
+		// per-interface jitter for variety.
+		ic.load[slot] = drawIfLoad(loadRng, load)
+		avg24h := uint64(float64(speedBps) / 8.0 * ic.load[slot].mean * 86400.0)
 		ic.baseInOctets[slot] = avg24h + uint64(rng.Float64()*float64(avg24h)*0.05)
 		ic.baseOutOctets[slot] = avg24h + uint64(rng.Float64()*float64(avg24h)*0.05)
 

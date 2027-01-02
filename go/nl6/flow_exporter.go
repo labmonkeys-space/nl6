@@ -192,10 +192,10 @@ type FlowExporter struct {
 	concurrentOverride atomic.Int64
 	rng                *rand.Rand
 	seqNo              uint32
-	domainID           uint32    // device IPv4 as uint32 (RFC 7011 §3.1)
-	phase              uint32    // tick phase, flowTickPhase(domainID); see flow_tick_phase.go
-	subAgentID         uint32    // sFlow sub_agent_id (0 = single-agent default)
-	startTime          time.Time // reference point for SysUptime
+	domainID           uint32 // device IPv4 as uint32 (RFC 7011 §3.1)
+	phase              uint32 // tick phase, flowTickPhase(domainID); see flow_tick_phase.go
+	subAgentID         uint32 // sFlow sub_agent_id (0 = single-agent default)
+	boot               *bootClock
 	lastTempl          time.Time // last template transmission time
 	templateInterval   time.Duration
 
@@ -419,7 +419,7 @@ func NewFlowExporter(device *DeviceSimulator, profile *FlowProfile,
 		domainID:         domainID,
 		phase:            flowTickPhase(domainID),
 		subAgentID:       subAgentID,
-		startTime:        device.bootInstant(), // SysUptime counts from the device's boot (nl6#1031)
+		boot:             device.bootClockOrNow(), // SysUptime counts from the device's boot
 		templateInterval: templateInterval,
 		collectorStr:     collectorStr,
 		collectorAddr:    collectorAddr,
@@ -622,7 +622,7 @@ func (fe *FlowExporter) setConcurrentOverride(n int) {
 // The returned FlowTickStats are summed by tickAllFlowExporters into the
 // per-exporter atomic counters and aggregated at status-endpoint read time.
 func (fe *FlowExporter) Tick(now time.Time, sharedConn *net.UDPConn, bufPool *sync.Pool) FlowTickStats {
-	uptimeMs := uint32(now.Sub(fe.startTime).Milliseconds())
+	uptimeMs := uint32(now.Sub(fe.boot.Instant()).Milliseconds())
 	deviceIP := domainIDtoIP(fe.domainID)
 	encoder := fe.encoder
 	collectorAddr := fe.collectorAddr

@@ -17,6 +17,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 )
 
 // SNMPv3 message parsing and authentication functions
@@ -227,7 +228,11 @@ func (s *SNMPServer) parseUSMSecurityParameters(data []byte, params *SNMPv3Secur
 	return nil
 }
 
-// Helper function to parse integers from ASN.1 encoded data
+// parseInteger reads the BER INTEGER at pos and returns its value and the
+// position after it. The content is two's complement and goes through
+// parseBERInt, the reader the v1/v2c path uses, so a negative request-id or
+// msgID is echoed as sent. An INTEGER that parseBERInt refuses (no content
+// octets, or more than eight after leading zeros) is an error.
 func parseInteger(data []byte, pos int) (int, int, error) {
 	if pos >= len(data) || data[pos] != ASN1_INTEGER {
 		return 0, pos, fmt.Errorf("expected INTEGER tag at pos %d", pos)
@@ -235,18 +240,12 @@ func parseInteger(data []byte, pos int) (int, int, error) {
 	pos++
 
 	length, newPos := parseLength(data, pos)
-	if length == -1 || newPos+length > len(data) {
-		return 0, pos, fmt.Errorf("invalid integer length")
-	}
-	pos = newPos
-
-	value := 0
-	for i := 0; i < length; i++ {
-		value = (value << 8) | int(data[pos])
-		pos++
+	value, ok := parseBERInt(data, newPos, length)
+	if !ok {
+		return 0, pos, fmt.Errorf("invalid integer content")
 	}
 
-	return value, pos, nil
+	return value, newPos + length, nil
 }
 
 // Helper function to parse octet strings from ASN.1 encoded data
@@ -346,6 +345,83 @@ func (s *SNMPServer) validateSNMPv3Credentials(msg *SNMPv3Message) bool {
 	// UNIX epoch, which really is at the mercy of wall-clock skew, where
 	// seconds-since-boot is a value the manager learns from us.
 	return true
+}
+
+// handleSNMPv3Read answers an SNMPv3 GET or GETNEXT: every variable binding of
+// the request, in request order (RFC 3416 §4.2.1 and §4.2.2).
+//
+// It never answers from the first name alone, the one the dispatcher has
+// validated. That gives a manager that asked for several objects one of them,
+// with nothing to say that the others were dropped.
+//
+// When it fits, the Response-PDU is byte-identical to the v2c one for the same
+// bindings, so the lookups are the v2c ones. Only the envelope and its size
+// differ.
+func (s *SNMPServer) handleSNMPv3Read(pduType byte, msg *SNMPv3Message, scopedPDU []byte) []byte {
+	oids, ok := parseAllOIDsFromScopedPDU(scopedPDU)
+	if !ok || len(oids) == 0 {
+		// RFC 3412 §7.2: a malformed list discards the datagram. The dispatcher
+		// has already read a first name, so no names here means that a length
+		// on the way to the list is damaged, not that the list is empty.
+		s.logFirstMalformedV3List(errV3VarBindListMalformed)
+		return []byte{}
+	}
+
+	var respOIDs, respVals []string
+	if pduType == ASN1_GET_NEXT {
+		if len(oids) > maxGetNextBindings() {
+			// tooBig is already decided, so do not walk for it. See
+			// maxGetNextBindings.
+			return s.createSNMPv3ReadResponse(nil, snmpErrTooBig, msg)
+		}
+		// Every version but SNMPv1 has Counter64, so nothing is skipped.
+		respOIDs, respVals = s.getNextBindingsForRequest(oids, s.lldpServedOIDs(), snmpVersion2c,
+			newCounter64SkipBudget())
+	} else {
+		respOIDs, respVals = oids, make([]string, len(oids))
+		at := s.takeReading() // one reading for every binding
+		for i, oid := range oids {
+			respVals[i] = s.findResponseAt(oid, at)
+		}
+	}
+
+	var varBinds []byte
+	for i, oid := range respOIDs {
+		varBinds = append(varBinds, encodeVarBind(oid, encodeTypedValue(oid, respVals[i]))...)
+	}
+	resp := s.createSNMPv3ReadResponse(varBinds, snmpErrNoError, msg)
+	if len(resp) > snmpV3ResponseLimit(msg) {
+		// RFC 3416 §4.2.1, §4.2.2: the manager named these bindings and has no
+		// resume point, so a response that does not fit says so instead of shrinking.
+		// The size is measured on the encoded message, for the reason given in
+		// createSNMPv3GetBulkResponse.
+		return s.createSNMPv3ReadResponse(nil, snmpErrTooBig, msg)
+	}
+	return resp
+}
+
+// createSNMPv3ReadResponse wraps already-encoded variable bindings in a
+// response to msg. It returns no bytes, so no datagram, when the message
+// cannot be built.
+func (s *SNMPServer) createSNMPv3ReadResponse(varBinds []byte, errStatus int, msg *SNMPv3Message) []byte {
+	resp, err := s.wrapScopedPDUInV3Message(s.createScopedPDUEncoded(varBinds, errStatus, 0, msg), msg)
+	if err != nil {
+		log.Printf("Error creating SNMPv3 response: %v", err)
+		return []byte{}
+	}
+	return resp
+}
+
+// snmpV3ResponseLimit is the largest message that may answer msg: the datagram
+// budget, further reduced by the manager's own msgMaxSize when it declares a
+// smaller one. RFC 3416 §4.2 requires a response to fit what the requester said
+// it can receive. RFC 3412 §6 puts the legal range at 484 and up, so a
+// declaration below that is malformed and is ignored rather than honoured.
+func snmpV3ResponseLimit(msg *SNMPv3Message) int {
+	if m := msg.GlobalData.MsgMaxSize; m >= snmpV3MinMsgMaxSize && m < maxSNMPResponseSize {
+		return m
+	}
+	return maxSNMPResponseSize
 }
 
 // handleSNMPv3GetBulk processes SNMPv3 GetBulk requests.
@@ -787,16 +863,8 @@ func (s *SNMPServer) createSNMPv3GetBulkResponse(requestedOID string, oids []str
 	// the same answer in O(log n) encodes while still MEASURING every candidate
 	// rather than predicting any of them.
 	//
-	// The ceiling is the datagram budget, further reduced by the manager's
-	// own msgMaxSize when it declares a smaller one: RFC 3412 §7.1 requires a
-	// response to fit what the requester said it can receive. RFC 3412 §7.2
-	// puts the legal range at 484 and up, so a declaration below that is
-	// malformed and is ignored rather than honoured.
-	limit := maxSNMPResponseSize
-	if m := msg.GlobalData.MsgMaxSize; m >= snmpV3MinMsgMaxSize && m < limit {
-		limit = m
-	}
-	resp, err := largestFittingPrefix(len(oids), limit, func(n int) ([]byte, error) {
+	// The ceiling is snmpV3ResponseLimit.
+	resp, err := largestFittingPrefix(len(oids), snmpV3ResponseLimit(msg), func(n int) ([]byte, error) {
 		scopedPDU, err := s.createScopedPDUMulti(oids[:n], responses[:n], msg)
 		if err != nil {
 			return nil, err
@@ -863,5 +931,5 @@ func largestFittingPrefix(count, limit int, build func(int) ([]byte, error)) ([]
 }
 
 // snmpV3MinMsgMaxSize is the smallest msgMaxSize an SNMPv3 message may declare
-// (RFC 3412 §7.2, "484..2147483647"). A declaration below it is not honoured.
+// (RFC 3412 §6, "484..2147483647"). A declaration below it is not honoured.
 const snmpV3MinMsgMaxSize = 484

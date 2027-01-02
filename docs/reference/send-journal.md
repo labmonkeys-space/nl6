@@ -178,7 +178,7 @@ What each protocol puts in `id`:
 
 - **Trap.** `entry` and `trap_oid`.
   When the entry's varbinds use the interface fields (`IfIndex`, `IfName` or `IfAdminStatus`), the row lists the interface the message was built with, whatever the cause.
-  For an on-demand or background send that is the interface nl6 drew at random, which only the message and the row name.
+  For a background send, and for an on-demand one without an `IfIndex` override, that is the interface nl6 drew at random, which only the message and the row name.
   A link trap from a state change lists the interface with both statuses.
   Any other send lists it with none.
   An entry that uses no interface field, such as `coldStart`, lists none.
@@ -191,8 +191,7 @@ What each protocol puts in `id`:
   A paged `push-update` is one row per message, so several rows share one `subscription_id`.
   `6wind_vrouter` sends no `push-change-update`.
 
-An on-demand `IfIndex` override names that interface.
-An `IfIndex` override without an `IfName` override leaves the drawn interface's name in the message, and the row shows the same pair.
+When the entry uses the interface fields, an on-demand `IfIndex` override above 0 names that interface, in the message and in the row.
 
 ### Capacity and dropped rows
 

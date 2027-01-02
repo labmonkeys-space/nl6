@@ -18,7 +18,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
 )
 
 // handleSNMPv3Request handles SNMPv3 requests with USM authentication
@@ -159,11 +158,10 @@ func (s *SNMPServer) handleSNMPv3Request(requestData []byte) []byte {
 		//
 		// The extractor's error is broader than the v2c list check: it also
 		// covers a PDU type this server does not serve (INFORM, TRAP, Report;
-		// SET is served since add-snmp-set) and an empty variable-bindings
-		// list, and it validates the
-		// FIRST binding's name only. All of those are discarded here; the
-		// v2c path answers an empty list from its default OID. Before nl6#547
-		// every one of them was answered as a GET of sysDescr.0.
+		// SET is served) and an empty variable-bindings list. All of those are
+		// discarded here, where the v2c path answers an empty list from its
+		// default OID. It validates the FIRST binding's name only. The handler
+		// of each PDU type parses the whole list.
 		//
 		// This is also the last route to nl6#526's symptom: answering here
 		// substituted sysDescr.0, an OID sorting before almost any request, so
@@ -172,20 +170,7 @@ func (s *SNMPServer) handleSNMPv3Request(requestData []byte) []byte {
 		return []byte{}
 	}
 
-	// Handle GetNext request for SNMP walk (same logic as SNMPv2)
-	var responseOID string
-	var response string
-
-	if pduType == ASN1_GET_NEXT {
-		// log.Printf("SNMPv3: Processing GetNext request for OID: %s", oid)
-		responseOID, response = s.findNextOID(oid)
-		if responseOID == "" {
-			// End of MIB view - use a special response
-			responseOID = oid
-			response = valueEndOfMibView
-		}
-		// log.Printf("SNMPv3 %s: GetNext %s -> %s = %s", s.device.ID, oid, responseOID, response)
-	} else if pduType == ASN1_GET_BULK {
+	if pduType == ASN1_GET_BULK {
 		// Handle GetBulk request for SNMPv3
 		return s.handleSNMPv3GetBulk(oid, v3Msg, scopedPDU)
 	} else if pduType == ASN1_SET_REQUEST {
@@ -225,20 +210,10 @@ func (s *SNMPServer) handleSNMPv3Request(requestData []byte) []byte {
 			return s.createSNMPv3ReportResponseSigned(oidUsmStatsUnsupportedSecLevels, v3Msg, signed)
 		}
 		return s.handleSNMPv3Set(v3Msg, scopedPDU)
-	} else {
-		// Handle regular Get request
-		responseOID = oid
-		response = s.findResponse(oid)
-		// log.Printf("SNMPv3 %s: Get %s -> %s", s.device.ID, oid, response)
 	}
 
-	// Create SNMPv3 response (use responseOID for the response)
-	responseBytes, err := s.createSNMPv3Response(responseOID, response, v3Msg)
-	if err != nil {
-		log.Printf("Error creating SNMPv3 response: %v", err)
-		return []byte{}
-	}
-	return responseBytes
+	// GET and GETNEXT, the two types servedPDUTag leaves.
+	return s.handleSNMPv3Read(pduType, v3Msg, scopedPDU)
 }
 
 // servedPDUTag is the ONE list of PDU tags the dispatchers serve, at every
@@ -361,14 +336,14 @@ func (s *SNMPServer) extractOIDAndTypeFromScopedPDU(scopedPDU []byte) (string, b
 	return oid, pduType, nil
 }
 
-// errV3VarBindListMalformed is the fault a v3 GETBULK reports when its
-// variable-bindings list, or a container length on the way to it, is not a
-// valid ASN.1 encoding.
+// errV3VarBindListMalformed is the fault a v3 GET, GETNEXT or GETBULK reports
+// when its variable-bindings list, or a container length on the way to it, is
+// not a valid ASN.1 encoding.
 //
 // A package-level sentinel rather than an inline fmt.Errorf so a test can
 // assert WHICH fault occurred with errors.Is instead of grepping the log line
 // the dispatcher wraps it in.
-var errV3VarBindListMalformed = errors.New("GETBULK variable-bindings list is not a valid ASN.1 encoding")
+var errV3VarBindListMalformed = errors.New("variable-bindings list is not a valid ASN.1 encoding")
 
 // parseAllOIDsFromScopedPDU extracts every variable-binding NAME from an
 // SNMPv3 scoped PDU in CONTENTS form (contextEngineID, contextName, PDU), the
@@ -384,8 +359,9 @@ var errV3VarBindListMalformed = errors.New("GETBULK variable-bindings list is no
 //	(nil, true)   the envelope before the list was never reached — a tag that
 //	              is not the expected one, a field that ends the buffer, or a
 //	              length parseLength cannot read at all — or the list is empty.
-//	              The single OID extractOIDAndTypeFromScopedPDU already
-//	              validated still covers that case.
+//	              GETBULK answers it from the single OID
+//	              extractOIDAndTypeFromScopedPDU already validated. GET and
+//	              GETNEXT discard it.
 //
 // Collapsing the two would either drop requests this server used to answer or
 // answer ones RFC 3412 requires it to discard, which is why the bool exists

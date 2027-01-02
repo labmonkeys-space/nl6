@@ -36,3 +36,14 @@ Moved from CLAUDE.md so the auto-loaded file stays under its size limit. Read th
 The engine now serves it as RAM plus swap: `DeviceProfile.SwapKB` and `SwapUsedKB` (set by `withSwap`, from `free -h` and `top`) are added to the memory size and use, in the row's own `hrStorageAllocationUnits.3`, resolved once into `DeviceSimulator.hrVirtualMemoryUnits` by the row 1 rule.
 The two static rows are DELETED, not corrected (one ledger link, both names leave the corpus, both digests re-pinned).
 It is the only shipped profile with a virtual memory row, since the HOST-RESOURCES-MIB row completion deleted Dell's; `TestVirtualMemoryRowIsServedIffTheProfileHasSwap` ties the row to swap in the profile.
+
+**OSPF and BGP tables are held to their MIBs.** The load rules prove that a value can be encoded, not that it sits in its own column, and a value one column off passes all of them.
+`snmp_routing_tables_test.go` checks each column of `ospfIfTable` and `bgpPeerTable` on the 14 profiles that serve them, and refuses a column it does not know.
+The index of a row is complete (`ospfIfIpAddress` and `ospfAddressLessIf`), and it equals the columns it is made of.
+An OSPF interface is up exactly when a full neighbour is on its link, and the OSPF timers are the MIB defaults.
+An AS number is a documentation or private one, so most counters in that column are caught, and a keepalive is at most a third of its hold time.
+A message count fits the updates and the session time, with room for the jitter RFC 4271 allows on the keepalive timer.
+Two counters that are both plausible in each other's place are not told apart.
+`bgpVersion.0` and `bgpPeerLastError` are octet strings: the resource files write them as `"\u0010"` and `"\u0000\u0000"`, and a value that does not parse as a number goes out as an OCTET STRING.
+A decimal number there would go out as an INTEGER, because `oidTypeTable` has no row for OSPF-MIB or BGP4-MIB.
+For the same reason the addresses of both tables go out as OCTET STRING, and the Counter32 and Gauge32 columns of `bgpPeerTable` as INTEGER.
