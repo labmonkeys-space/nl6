@@ -253,6 +253,7 @@ curl -X POST http://localhost:8080/api/v1/devices \
 | `pre_allocate` | bool | `false` | Accepted and ignored. A batch of 10 or more devices always pre-allocates its TUN interfaces. |
 | `max_workers` | int | `0` (adaptive) | Worker count for TUN pre-allocation, `0` to `1000`. A value outside that range is rejected with 400. |
 | `if_error_scenario` | string | `clean` | Per-device error and discard scenario. See below. |
+| `if_load_scenario` | string | `saturated` | Per-device interface load band: `idle`, `typical`, `busy` or `saturated`. Not inherited from `-if-load-scenario`. An unknown value is rejected with 400. See [Per-device load scenario](snmp.md#per-device-load-scenario). |
 | `if_flap_scenario` | string | `clean` | Per-device link-flap scenario: `clean`, `rare`, `typical` or `aggressive`. Not inherited from `-if-flap-scenario`. An unknown value is rejected with 400. |
 | `optical_scenario` | string | `clean` | Optical health band. See [Optical health band](#optical-health-band). |
 | `write_community` | string | empty | SNMPv1/v2c write community. See [Write admission](#write-admission). |

@@ -702,7 +702,7 @@ func (sm *SimulatorManager) createDevicesWithOptionsLocked(batch *createBatchInf
 
 			// Register the device with the flap scheduler if a non-clean
 			// scenario was seeded. The cycler's State() and IfIndices()
-			// are populated by InitIfCountersWithScenario above; the
+			// are populated by initDeviceCyclers above; the
 			// scheduler holds onto the pointer for the device's lifetime.
 			flapScenario, _ := ParseIfFlapScenario(device.IfFlapScenario)
 			device.IfFlapScenario = string(flapScenario)
@@ -1004,7 +1004,9 @@ func initDeviceCyclers(device *DeviceSimulator) {
 
 	scenario, _ := ParseIfErrorScenario(device.IfErrorScenario)
 	device.IfErrorScenario = string(scenario) // canonicalise for GET /api/v1/devices
-	device.metricsCycler.InitIfCountersWithScenario(device.resources, devSeed^0x4843_0000, scenario)
+	load, _ := ParseIfLoadScenario(device.IfLoadScenario)
+	device.IfLoadScenario = string(load)
+	device.metricsCycler.InitIfCountersWithLoad(device.resources, devSeed^0x4843_0000, scenario, load)
 
 	// Optical value engine, for optical transport types only. A no-op when
 	// the device has no OCH inventory, so packet types are unaffected.

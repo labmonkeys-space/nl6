@@ -66,6 +66,7 @@ var reportedFlags = map[string]bool{
 	"if-failure-pct":               true,
 	"if-flap-global-cap":           true,
 	"if-flap-scenario":             true,
+	"if-load-scenario":             true,
 	"if-scenario":                  true,
 	"nbar2-catalog":                true,
 	"netconf-authorized-keys":      true,

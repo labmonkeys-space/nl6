@@ -341,6 +341,9 @@ func (sm *SimulatorManager) ListDevices() []DeviceInfo {
 		if device.IfFlapScenario != "" && device.IfFlapScenario != string(IfFlapClean) {
 			info.IfFlapScenario = device.IfFlapScenario
 		}
+		if device.IfLoadScenario != "" && device.IfLoadScenario != string(IfLoadSaturated) {
+			info.IfLoadScenario = device.IfLoadScenario
+		}
 		// Geolocation: the assigned world-city string plus coordinates.
 		// Coordinates are emitted only when a location resolved (Name
 		// non-empty) so an unset location omits the pair rather than

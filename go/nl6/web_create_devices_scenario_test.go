@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +46,27 @@ func TestCreateDevicesHandler_RejectsUnknownIfErrorScenario(t *testing.T) {
 	}
 	if resp.Message == "" {
 		t.Error("APIResponse.Message empty; should name the accepted scenarios for self-service debugging")
+	}
+}
+
+// An unknown if_load_scenario rejects the batch with 400 before it reaches the
+// manager, and the message names the accepted values.
+func TestCreateDevicesHandler_RejectsUnknownIfLoadScenario(t *testing.T) {
+	body, _ := json.Marshal(CreateDevicesRequest{
+		StartIP:        "10.0.0.1",
+		DeviceCount:    1,
+		Netmask:        "24",
+		IfLoadScenario: "clean",
+	})
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/devices", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+
+	createDevicesHandler(w, r)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for unknown scenario", w.Code)
+	}
+	if got := w.Body.String(); !strings.Contains(got, "accepted: idle, typical, busy, saturated") {
+		t.Errorf("body %s does not name the accepted values", got)
 	}
 }
