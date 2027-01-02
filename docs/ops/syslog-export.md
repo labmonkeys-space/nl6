@@ -149,10 +149,11 @@ sudo ./nl6 -auto-start-ip 127.0.0.1 -auto-count 5 \
 ```
 
 You should see lines arriving every few seconds.
-Only the untagged universal entries are scheduled: `auth-success` (weight 20), `auth-failure` (20), `config-change` (10) and `system-restart` (5).
-`interface-up` / `interface-down` carry a `role` and never fire from the scheduler.
-They fire on an interface oper-status transition.
+Only the untagged universal entries are scheduled: `auth-success` (weight 20), `auth-failure` (20) and `config-change` (10).
+The others carry a `role` and never fire from the scheduler.
+`interface-up` / `interface-down` fire on an interface oper-status transition.
 To see them, add `-if-flap-scenario typical` or `POST /api/v1/devices/{ip}/interfaces/{ifIndex}/oper-status`.
+`system-restart` is sent only when you ask for it by name.
 
 For vendor-flavoured content (e.g., Cisco `%LINK-3-UPDOWN:` or Juniper `MIB2D_IFD_IFL_ENCAPS_MISMATCH:`), select a device type with a per-type overlay.
 See [Syslog reference → Per-type catalogs](../reference/syslog-export.md#per-type-catalog-overlays).

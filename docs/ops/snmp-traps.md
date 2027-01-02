@@ -20,7 +20,7 @@ The feature is off by default.
 Pass `-trap-collector <host:port>` to enable it; every other `-trap-*` flag has a sensible default for common trap collectors.
 
 ```bash
-# 100 devices firing a random scheduled catalog trap every ~30s (Poisson-distributed)
+# 100 devices, each firing a scheduled catalog trap every ~30s (Poisson-distributed)
 sudo ./nl6 -auto-start-ip 10.0.0.1 -auto-count 100 \
   -trap-collector 192.168.1.10:162
 
@@ -102,11 +102,11 @@ sudo ./nl6 -auto-start-ip 127.0.0.1 -auto-count 5 \
   -trap-collector 127.0.0.1:162 -trap-interval 2s
 ```
 
-You should see lines arriving every few seconds tagged with the simulated device IP as the sender and an OID from the universal catalog.
-Only the untagged entries are scheduled: `authenticationFailure` (weight 10), `coldStart` (5) and `warmStart` (5).
-`linkDown` / `linkUp` carry a `role` and never fire from the scheduler.
-They fire on an interface oper-status transition.
+You should see `authenticationFailure` traps arrive, each with a simulated device IP as the sender.
+It is the only entry of the universal catalog without a `role`, so the only one the scheduler sends.
+`linkDown` / `linkUp` fire on an interface oper-status transition.
 To see them, add `-if-flap-scenario typical` or `POST /api/v1/devices/{ip}/interfaces/{ifIndex}/oper-status`.
+`coldStart` / `warmStart` are sent only when you [ask for them by name](../reference/snmp-traps.md#fire-a-trap-on-demand).
 
 ### Receive SNMPv3 notifications
 
@@ -155,8 +155,8 @@ Use lab credentials only, and never a password that protects anything else.
 
 For vendor-flavoured content (e.g., Cisco `ciscoConfigManEvent` or Juniper `jnxPowerSupplyFailure`), select a device type with a per-type overlay.
 See [SNMP trap reference → Per-type catalog overlays](../reference/snmp-traps.md#per-type-catalog-overlays).
-`cisco_ios` devices fire from 12 merged entries (universal 5 + 7 Cisco), `juniper_mx240` devices fire from a comparable 12-entry Juniper set.
-`juniper_mx10004` devices fire from the same 12-entry Juniper set.
+`cisco_ios`, `juniper_mx240` and `juniper_mx10004` each add 7 vendor entries to the 5 universal ones.
+The scheduler draws from those 7 and `authenticationFailure`.
 `ciena_waveserver5` adds 4 role-tagged optical pre-FEC alarm entries (`opticalPreFecSdRaise` / `Clear`, `opticalPreFecSfRaise` / `Clear`).
 
 To fire a trap on demand:

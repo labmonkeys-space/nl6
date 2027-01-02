@@ -244,7 +244,7 @@ type syslogSDEntry struct {
 type SyslogCatalogEntry struct {
 	Name           string
 	Weight         int
-	Role           string // "" | link-down | link-up (correlate-state-notifications)
+	Role           string // "" or one of catalogRoles (correlate-state-notifications)
 	Facility       SyslogFacility
 	Severity       SyslogSeverity
 	AppName        string
@@ -279,8 +279,8 @@ type SyslogCatalog struct {
 	cumulativeW []int
 	totalWeight int
 
-	// Schedulable subset: untagged entries only (role-tagged fire from state
-	// transitions). schedTotalWeight may be zero without invalidating the catalog.
+	// Schedulable subset: untagged entries only (the scheduler never fires a
+	// role-tagged one). schedTotalWeight may be zero without invalidating the catalog.
 	schedEntries     []*SyslogCatalogEntry
 	schedCumulativeW []int
 	schedTotalWeight int
@@ -786,8 +786,8 @@ func validateSyslogEntrySize(entry *SyslogCatalogEntry, source string) error {
 }
 
 // Pick selects a catalog entry via weighted-random draw over the schedulable
-// (untagged) subset. rnd must be non-nil. Role-tagged entries fire from state
-// transitions, not the scheduler, so an all-role-tagged catalog yields nil.
+// (untagged) subset. rnd must be non-nil. The scheduler never fires a
+// role-tagged entry, so an all-role-tagged catalog yields nil.
 func (c *SyslogCatalog) Pick(rnd *rand.Rand) *SyslogCatalogEntry {
 	if c == nil || c.schedTotalWeight <= 0 {
 		return nil

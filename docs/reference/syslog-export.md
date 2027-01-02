@@ -161,7 +161,7 @@ Per-entry:
 |-------|------|----------|---------|
 | `name` | string | yes | Unique within the catalog. Used by the HTTP fire-on-demand endpoint and for log attribution. |
 | `weight` | integer | no (default `1`) | Relative weight for weighted-random selection. `0` or omitted is coerced to `1`; a negative value fails catalog load. To keep an entry out of scheduled firing, give it a `role`. |
-| `role` | string | no | Tags the entry as state-driven. Allowed: `link-down`, `link-up`, `optical-sd-raise`, `optical-sd-clear`, `optical-sf-raise`, `optical-sf-clear`. Unknown values fail catalog load, and the error lists the allowed roles. A role-tagged entry is excluded from the scheduler's weighted pick. The link roles fire on an interface oper-status transition, the optical roles on an optical alarm raise or clear. Empty means untagged, scheduler-driven. |
+| `role` | string | no | Tags the entry as the report of a device event. Allowed: `link-down`, `link-up`, `optical-sd-raise`, `optical-sd-clear`, `optical-sf-raise`, `optical-sf-clear`, `cold-start`, `warm-start`, `restart`. Unknown values fail catalog load, and the error lists the allowed roles. A role-tagged entry is excluded from the scheduler's weighted pick. The link roles fire on an interface oper-status transition, the optical roles on an optical alarm raise or clear. Nothing fires the last three by itself: see [Restart roles](snmp-traps.md#restart-roles). Empty means untagged, scheduler-driven. |
 | `facility` | string or integer | yes | Canonical name (`kern`..`local7`) or integer 0..23. |
 | `severity` | string or integer | yes | Canonical name (`emerg`..`debug`) or integer 0..7. |
 | `appName` | string | yes | RFC 5424 APP-NAME / RFC 3164 TAG. 1..48 ASCII chars; sanitised at render time. |
@@ -181,11 +181,13 @@ Ships six generic entries matching common network-device semantics:
 | `auth-success` | `authpriv.info` | `sshd` | `LOGIN` | 20 | _(none)_ |
 | `auth-failure` | `authpriv.warning` | `sshd` | `FAIL` | 20 | _(none)_ |
 | `config-change` | `local7.notice` | `SYSMGR` | `CONFIG` | 10 | _(none)_ |
-| `system-restart` | `local7.warning` | `SYSMGR` | `RESTART` | 5 | _(none)_ |
+| `system-restart` | `local7.warning` | `SYSMGR` | `RESTART` | 5 | `restart` |
 
-Weights sum to 135, but `interface-up` and `interface-down` are role-tagged and never fire from the scheduler.
-They fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
-The scheduler draws from the four untagged entries only, so the scheduled weight is 55.
+The scheduler draws from the three entries without a role, so the scheduled weight is 50.
+A `syslog` [load-test scenario](loadtest-overview.md) draws from the same entries.
+
+`interface-up` and `interface-down` fire on an interface oper-status transition: a flap scenario (`-if-flap-scenario`), a REST `oper-status` or `admin-status` POST, or an SNMP SET of `ifAdminStatus`.
+`system-restart` is sent only through the [on-demand endpoint](#fire-a-syslog-message-on-demand).
 
 ### Template vocabulary
 
@@ -228,7 +230,7 @@ The default is `"extends": true`.
 
 | Slug | Count | Notable entries |
 |------|-------|-----------------|
-| `cisco_ios` | 8 Cisco-format entries (merged total 14) | `cisco-link-updown-up/down` (`%LINK-3-UPDOWN:`), `cisco-lineproto-updown-up/down` (`%LINEPROTO-5-UPDOWN:`), `cisco-sys-config` (`%SYS-5-CONFIG_I:`), `cisco-snmp-coldstart`, `cisco-sys-restart` (uses `{{.Model}}` / `{{.Serial}}` / `{{.ChassisID}}`), `cisco-envmon-temp-ok` |
+| `cisco_ios` | 8 Cisco-format entries (merged total 14) | `cisco-link-updown-up/down` (`%LINK-3-UPDOWN:`), `cisco-lineproto-updown-up/down` (`%LINEPROTO-5-UPDOWN:`), `cisco-sys-config` (`%SYS-5-CONFIG_I:`), `cisco-snmp-coldstart` (role `cold-start`), `cisco-sys-restart` (role `restart`; uses `{{.Model}}` / `{{.Serial}}` / `{{.ChassisID}}`), `cisco-envmon-temp-ok` |
 | `cisco_asr9902` | 5 IOS XR-format entries (merged total 11) | `xr-link-updown-up/down` (`%PKT_INFRA-LINK-3-UPDOWN :`), `xr-lineproto-updown-up/down` (`%PKT_INFRA-LINEPROTO-5-UPDOWN :`), `xr-config-commit` (`%MGBL-CONFIG-6-DB_COMMIT :`) |
 | `juniper_mx240` | 7 Junos-format entries (merged total 13) | `juniper-snmp-link-up/down` (`SNMP_TRAP_LINK_*`), `juniper-mib2d-encaps-mismatch` (`MIB2D_IFD_IFL_ENCAPS_MISMATCH`), `juniper-chassisd-temp-critical` (`CHASSISD_FRU_TEMP_CRITICAL`), `juniper-chassisd-eeprom-fail` (uses `{{.ChassisID}}` / `{{.Serial}}`), `juniper-license-expired`, `juniper-ui-commit-complete` |
 | `juniper_mx10004` | 7 Junos-format entries (merged total 13) | The same seven entry names as `juniper_mx240`. |

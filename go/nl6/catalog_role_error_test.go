@@ -19,6 +19,7 @@ func TestCatalogUnknownRoleErrorListsEveryRole(t *testing.T) {
 	want := []string{
 		roleLinkDown, roleLinkUp,
 		roleOpticalSDRaise, roleOpticalSDClear, roleOpticalSFRaise, roleOpticalSFClear,
+		roleColdStart, roleWarmStart, roleRestart,
 	}
 	cases := []struct {
 		name string

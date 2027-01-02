@@ -290,13 +290,30 @@ func TestLoadCatalogFromFile_WeightDefaultsToOne(t *testing.T) {
 }
 
 func TestCatalog_Pick_WeightDistribution(t *testing.T) {
-	cat, err := LoadEmbeddedCatalog()
+	// The merged cisco_ios catalog, because the universal one schedules a
+	// single entry, which any draw picks whatever its weight.
+	universal, err := LoadEmbeddedCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
+	perType, err := ScanPerTypeTrapCatalogs(universal, "resources")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat := perType["cisco_ios"]
+	if cat == nil {
+		t.Fatal("cisco_ios catalog missing")
+	}
+	weights := map[int]struct{}{}
+	for _, e := range cat.schedEntries {
+		weights[e.Weight] = struct{}{}
+	}
+	if len(weights) < 2 {
+		t.Fatal("every scheduled entry has the same weight, so the draw proves nothing")
+	}
 	// Sample many draws; assert each entry's frequency is within a tolerance
-	// of its weight share. 10k draws, weights totalling 100, tolerance ±3%
-	// absolute. Uses fixed seed for reproducibility.
+	// of its weight share. 10k draws, tolerance ±3% absolute. Uses fixed seed
+	// for reproducibility.
 	const draws = 10000
 	const absTol = 0.03
 	rnd := rand.New(rand.NewSource(42))
@@ -306,8 +323,8 @@ func TestCatalog_Pick_WeightDistribution(t *testing.T) {
 		counts[e.Name]++
 	}
 	for _, e := range cat.Entries {
-		// Role-tagged (link-down/link-up) entries are state-driven and excluded
-		// from the scheduler's Pick — they must never be drawn.
+		// Role-tagged entries are excluded from the scheduler's Pick and must
+		// never be drawn.
 		if e.Role != "" {
 			if counts[e.Name] != 0 {
 				t.Errorf("%s: role-tagged entry picked %d times, want 0 (excluded from scheduler)",
