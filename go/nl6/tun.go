@@ -153,10 +153,9 @@ func createTunInterfaceInNamespaceViaExec(nsName string, tunName string, ip net.
 		return nil, fmt.Errorf("TUNSETIFF failed: %v", errno)
 	}
 
-	// Return to original namespace. Failure here would leak the
-	// goroutine's namespace switch — log and continue (the goroutine
-	// is locked to the OS thread; on next unlock it would migrate
-	// back).
+	// Return to original namespace. A failure here leaves the thread in the
+	// device namespace, and unlocking it does not move it back: log and
+	// continue.
 	if err := unix.Setns(origFd, syscall.CLONE_NEWNET); err != nil {
 		log.Printf("tun: failed to restore original namespace after creating %s in %s: %v", tunName, nsName, err)
 	}

@@ -501,6 +501,28 @@ func TestDeleteTaggedForwardRulesWarnsOnlyWhenNotDone(t *testing.T) {
 // netnsChildEnv marks the process that TestNamespaceSwitchReturnsToItsOwn starts.
 const netnsChildEnv = "NL6_TEST_NETNS_CHILD"
 
+// netnsChildDevice is the second namespace that the main thread of that
+// process holds.
+var netnsChildDevice struct {
+	fd  int
+	err error
+}
+
+// Go runs init on the main thread, and the lock keeps the main goroutine there,
+// so the test function runs on another thread. Do not look for the main thread
+// from a test: it can be parked in the network poller until the test timeout,
+// and a loop that locks goroutines meanwhile creates threads without limit.
+func init() {
+	if os.Getenv(netnsChildEnv) == "" {
+		return
+	}
+	runtime.LockOSThread()
+	d := &netnsChildDevice
+	if d.err = unix.Unshare(unix.CLONE_NEWNET); d.err == nil {
+		d.fd, d.err = unix.Open("/proc/thread-self/ns/net", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	}
+}
+
 // A dial can hold the main thread in the device namespace for seconds. A thread
 // that enters the namespace meanwhile must come back to where it was, not to
 // where the main thread is: left behind, it runs whatever Go puts on it next in
@@ -516,7 +538,9 @@ func TestNamespaceSwitchReturnsToItsOwn(t *testing.T) {
 		}
 		out, err := cmd.CombinedOutput()
 		switch {
-		case cmd.ProcessState == nil && (errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EINVAL)):
+		case cmd.ProcessState == nil && slices.ContainsFunc(
+			[]error{syscall.EPERM, syscall.EACCES, syscall.ENOSPC, syscall.EINVAL, syscall.ENOSYS},
+			func(refusal error) bool { return errors.Is(err, refusal) }):
 			t.Skipf("this host allows no user namespace: %v", err)
 		case err != nil:
 			t.Fatalf("%v\n%s", err, out)
@@ -536,36 +560,10 @@ func TestNamespaceSwitchReturnsToItsOwn(t *testing.T) {
 		return link
 	}
 
-	// Lock goroutines to threads until one has the main thread, which moves to
-	// a second namespace and stays there. The others stay locked as well, so
-	// the switches below run on another thread.
-	release := make(chan struct{})
-	defer close(release)
-	type result struct {
-		fd  int
-		err error
+	if netnsChildDevice.err != nil {
+		t.Skipf("this host allows no network namespace: %v", netnsChildDevice.err)
 	}
-	entered := make(chan result)
-	for held := false; !held; {
-		main := make(chan bool)
-		go func() {
-			runtime.LockOSThread() // never unlocked: the thread ends with the goroutine
-			isMain := unix.Gettid() == os.Getpid()
-			main <- isMain
-			if isMain {
-				err := unix.Unshare(unix.CLONE_NEWNET)
-				fd, _ := unix.Open("/proc/thread-self/ns/net", unix.O_RDONLY|unix.O_CLOEXEC, 0)
-				entered <- result{fd, err}
-			}
-			<-release
-		}()
-		held = <-main
-	}
-	device := <-entered
-	if device.err != nil {
-		t.Skipf("this host allows no network namespace: %v", device.err)
-	}
-	ns := &NetNamespace{Name: NETNS_NAME, NsFd: device.fd, OrigNsFd: -1}
+	ns := &NetNamespace{Name: NETNS_NAME, NsFd: netnsChildDevice.fd, OrigNsFd: -1}
 
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
