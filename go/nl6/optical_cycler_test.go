@@ -582,7 +582,7 @@ func TestBothCreatePathsInitOpticalCycler(t *testing.T) {
 	requireOnceInCreatePaths(t, src, body, "InitOpticalCycler(",
 		"both paths must initialise the engine, or optical devices silently vary by batch size")
 	// The interface cycler is the reference: both paths init it too.
-	requireOnceInCreatePaths(t, src, body, "InitIfCountersWithScenario(",
+	requireOnceInCreatePaths(t, src, body, "InitIfCountersWithLoad(",
 		"both paths must initialise the interface cycler")
 }
 

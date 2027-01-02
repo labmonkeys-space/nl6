@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -697,5 +698,43 @@ func TestNetconfSubsystemRefusesSamePorts(t *testing.T) {
 	}
 	if sm.netconfSubsystemActive.Load() {
 		t.Error("subsystem active after a refused start")
+	}
+}
+
+// netconfRecordingChannel is an SSH channel whose client reads everything and
+// sends EOF. It keeps the size of each write.
+type netconfRecordingChannel struct {
+	ssh.Channel
+	got     []byte
+	largest int
+}
+
+func (c *netconfRecordingChannel) Read([]byte) (int, error) { return 0, io.EOF }
+func (c *netconfRecordingChannel) Close() error             { return nil }
+func (c *netconfRecordingChannel) Write(p []byte) (int, error) {
+	c.got = append(c.got, p...)
+	c.largest = max(c.largest, len(p))
+	return len(p), nil
+}
+
+type netconfNopConn struct{ ssh.Conn }
+
+func (netconfNopConn) Close() error { return nil }
+
+// x/crypto/ssh keeps two buffers as large as the largest packet a channel
+// ever sent, for as long as the channel lives. One 47 KB write for the hello
+// would cost every idle session about 79 KB.
+func TestNetconfHelloLeavesInSmallSSHPackets(t *testing.T) {
+	mgr := useNetconfTestManager(t, true)
+	dev, _, _ := newNetconfListenDevice(t, mgr)
+	s := &netconfServer{ctx: context.Background(), dev: dev, reg: newNetconfSessionRegistry(), dia: netconfDialects["cisco_catalyst_9500"]}
+	s.wg.Add(1)
+	ch := &netconfRecordingChannel{}
+	s.serveChannel(netconfNopConn{}, ch)
+	if want := string(netconfServerHello(1)) + netconfEOM; string(ch.got) != want {
+		t.Errorf("client got %d bytes, want the %d bytes of the hello", len(ch.got), len(want))
+	}
+	if ch.largest > netconfSSHMaxWrite {
+		t.Errorf("largest write is %d bytes, want at most %d", ch.largest, netconfSSHMaxWrite)
 	}
 }

@@ -203,6 +203,20 @@ func TestV3GetBulkOfBothUptimesIsOneInstant(t *testing.T) {
 	}
 }
 
+func TestV3ReadOfBothUptimesIsOneInstant(t *testing.T) {
+	for _, r := range []struct {
+		tag  byte
+		oids []string
+	}{
+		{ASN1_GET_REQUEST, []string{sysUpTimeOID, hrSystemUptimeOID}},
+		{ASN1_GET_NEXT, uptimePredecessors},
+	} {
+		s := uptimeDevice(t)
+		s.v3Config = v3TestServer(nil).v3Config
+		assertOneUptimePerRequest(t, s.device, func() []byte { return v3ReadBindings(t, s, r.tag, r.oids) })
+	}
+}
+
 // TestGetNextOverBothWalkRoutesIsOneInstant: on a fixture with no interface
 // rows, the GETNEXT from sysDescr.0 takes the slow path onto sysUpTime.0 and
 // the one from ifNumber.0 the fast path onto the hrSystemUptime.0 row. Both

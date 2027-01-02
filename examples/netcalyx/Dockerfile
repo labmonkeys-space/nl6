@@ -10,7 +10,7 @@
 # under a green CI. Dependabot (docker ecosystem, /examples/netcalyx) bumps the
 # base. Bump the .deb by hand with the release's asset digest:
 #   gh release view vX.Y.Z -R network-analytics/NetCalyx --json assets -q '.assets[]|select(.name|endswith(".deb"))|.digest'
-FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG NETCALYX_VERSION=0.4.0
 ARG NETCALYX_DEB_SHA256=1ec6dc688bb3244b8b928daf8475b322102af69dc2cf835e74fb2f604b392ab0

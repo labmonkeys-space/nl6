@@ -204,6 +204,11 @@ type DeviceSimulator struct {
 	// the lifetime of the device. When non-clean the flap scheduler
 	// registers the device's ifIndexes at the end of CreateDevicesWithOptions.
 	IfFlapScenario string
+	// IfLoadScenario is the per-device interface load band: "idle" |
+	// "typical" | "busy" | "saturated" (default). Set at device creation from
+	// the auto-start ExportSeed or the `if_load_scenario` field in
+	// POST /api/v1/devices, and frozen for the lifetime of the device.
+	IfLoadScenario string
 	// OpticalScenario controls the steady-state optical health band the
 	// per-device optical value engine draws its dial means from:
 	// "clean" | "typical" | "degraded" | "failing". Empty is treated as
@@ -317,9 +322,9 @@ type SNMPServer struct {
 	// (see logFirstNonAdvance).
 	firstNonAdvance sync.Once
 
-	// firstMalformedV3List gates the log line for a discarded SNMPv3 GETBULK
-	// whose variable-bindings list is not a valid ASN.1 encoding (see
-	// logFirstMalformedV3List).
+	// firstMalformedV3List gates the log line for a discarded SNMPv3 GET,
+	// GETNEXT or GETBULK whose variable-bindings list is not a valid ASN.1
+	// encoding (see logFirstMalformedV3List).
 	//
 	// Its OWN gate, not firstMalformedV3's. That one covers a scoped PDU whose
 	// first binding or PDU type is bad; this one covers a LATER binding in a
@@ -970,6 +975,10 @@ type CreateDevicesRequest struct {
 	// Empty maps to "clean". Same opt-in-explicit semantics as
 	// if_error_scenario: REST bodies do NOT inherit the CLI seed.
 	IfFlapScenario string `json:"if_flap_scenario,omitempty"`
+	// IfLoadScenario selects the per-device interface load band: "idle" |
+	// "typical" | "busy" | "saturated". Empty maps to "saturated", never to
+	// the CLI seed. An unknown value rejects the batch with 400.
+	IfLoadScenario string `json:"if_load_scenario,omitempty"`
 	// OpticalScenario selects the per-device optical health band for
 	// optical transport device types: clean (default) | typical |
 	// degraded | failing. Omitting the field yields clean even when the
@@ -1101,6 +1110,9 @@ type DeviceInfo struct {
 	// IfFlapScenario surfaces the per-device link-flap scenario set at
 	// creation time. Omitted when clean-default for the same reason.
 	IfFlapScenario string `json:"if_flap_scenario,omitempty"`
+	// IfLoadScenario surfaces the per-device interface load band set at
+	// creation time. Omitted when saturated, the default.
+	IfLoadScenario string `json:"if_load_scenario,omitempty"`
 	// OpticalScenario surfaces the per-device optical health band set at
 	// creation time. Omitted when clean-default, matching the two
 	// interface scenarios above.
@@ -1242,6 +1254,9 @@ type ExportSeed struct {
 	// device created from this seed. Same semantics as IfErrorScenario:
 	// non-empty value seeds the device; empty = "clean" no-flap default.
 	IfFlapScenario IfFlapScenario
+	// IfLoadScenario is the per-device interface load band for every device
+	// created from this seed. Empty = "saturated".
+	IfLoadScenario IfLoadScenario
 	// OpticalScenario is the per-device optical health band for every
 	// device created from this seed. Same semantics as IfErrorScenario:
 	// it applies to the auto-start batch only, and a REST request that

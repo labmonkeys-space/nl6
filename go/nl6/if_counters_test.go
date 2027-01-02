@@ -732,6 +732,7 @@ func TestIfCounterCycler_NextDynamicOID_StateNilSkipsStateCols(t *testing.T) {
 		firstDynOID:     ".1.3.6.1.2.1.2.2.1.7.1",
 		lastDynOID:      ".1.3.6.1.2.1.31.1.1.1.13.2",
 		ifSpeedBps:      []uint64{1_000_000_000, 1_000_000_000},
+		load:            []ifLoad{saturatedLoad, saturatedLoad},
 		baseInOctets:    make([]uint64, 2),
 		baseOutOctets:   make([]uint64, 2),
 		phaseIn:         make([]float64, 2),

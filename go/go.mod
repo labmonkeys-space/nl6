@@ -6,7 +6,7 @@ require (
 	github.com/aristanetworks/goarista v0.0.0-20251201112602-a373d7c9f0d9
 	github.com/gorilla/mux v1.8.1
 	github.com/grafana/pyroscope-go v1.5.0
-	github.com/grafana/pyroscope-go/godeltaprof v0.1.12
+	github.com/grafana/pyroscope-go/godeltaprof v0.1.13
 	github.com/miekg/dns v1.1.74
 	github.com/openconfig/gnmi v0.14.1
 	github.com/openconfig/goyang v1.6.3
